@@ -35,9 +35,37 @@ import (
 
 const alertRunbookBaseline = "internal/engdocs/alert_runbook_baseline.json"
 
-// alertRunbookTarget matches `runbook: "doc/..."` in the alert rules. The value is
-// a repository-relative path, not a URL: these are read in the source tree.
-var alertRunbookTarget = regexp.MustCompile(`runbook:\s*"([^"]+)"`)
+// alertRunbookTargetFloor is how many distinct `runbook:` targets the shipped alert file must
+// name before the gate may call itself clean.
+//
+// 7 on 2026-11-29: one architecture document (four alerts) and six operator runbooks. The floor
+// is the answer to the second blindness this gate had: the first version only matched the
+// double-quoted YAML scalar, so an annotation retyped unquoted or single-quoted simply
+// vanished from the scan — a document that is no longer read reports the same green as a
+// document that is tracked. Raise it when you add targets; never lower it.
+const alertRunbookTargetFloor = 7
+
+// alertRunbookTarget matches the value of a `runbook:` annotation in YAML.
+//
+// It accepts all three scalar forms on purpose (`runbook: "doc/a.md"`, `runbook: 'doc/a.md'`,
+// `runbook: doc/a.md`), because writing the third form is legal YAML and used to be invisible
+// here: the annotation would ship, the file would be missing, and the gate would count six
+// targets instead of seven and still pass. A leading `#` is accepted too — a commented-out
+// annotation is counted rather than dropped, which is the fail-closed direction: it still names
+// a document an on-call reader may be sent to.
+var alertRunbookTarget = regexp.MustCompile(`(?m)^[ \t]*#?[ \t]*runbook:[ \t]*(?:"([^"]+)"|'([^']+)'|([^\s#]+))`)
+
+// alertRunbookTargetPath returns the first non-empty capture group, i.e. the path however the
+// scalar was written. A match with no group (impossible with the pattern above) would return
+// the empty string and be dropped, so the caller never sees a half-parsed target.
+func alertRunbookTargetPath(match []string) string {
+	for _, group := range match[1:] {
+		if group != "" {
+			return group
+		}
+	}
+	return ""
+}
 
 func TestAlertRunbookTargetsAreTrackedOrFrozen(t *testing.T) {
 	root, err := RepoRoot()
@@ -54,6 +82,10 @@ func TestAlertRunbookTargetsAreTrackedOrFrozen(t *testing.T) {
 	referenced := collectAlertRunbookTargets(t, root)
 	if len(referenced) == 0 {
 		t.Fatalf("no runbook: annotation found under config/ — either the alerts moved or this regexp rotted")
+	}
+	if len(referenced) < alertRunbookTargetFloor {
+		t.Fatalf("only %d distinct runbook: target(s) found, floor is %d: the scan went blind (a target stored unquoted?) or the alerts lost annotations — a scan that reads fewer targets reports the same green",
+			len(referenced), alertRunbookTargetFloor)
 	}
 
 	untracked := map[string]bool{}
@@ -107,10 +139,12 @@ func collectAlertRunbookTargets(t *testing.T, root string) []string {
 			return err
 		}
 		for _, m := range alertRunbookTarget.FindAllStringSubmatch(string(raw), -1) {
-			if !seen[m[1]] {
-				seen[m[1]] = true
-				out = append(out, m[1])
+			path := alertRunbookTargetPath(m)
+			if path == "" || seen[path] {
+				continue
 			}
+			seen[path] = true
+			out = append(out, path)
 		}
 		return nil
 	})

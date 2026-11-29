@@ -187,6 +187,13 @@ func main() {
 		report(contracts, patches, an.objOnly, len(specOps))
 		return
 	}
+	// `-check` and `-audit-hand` share one derivation and can run together, because the
+	// expensive half is the type-checking, not either verdict: one process pays for the
+	// analysis once and answers both questions the release gate asks — "is the committed
+	// contract what the handlers actually say" and "does each hand-written block name only
+	// codes its handler can return". Reporting both instead of stopping at the first keeps a
+	// failure from hiding the second one.
+	verdict := 0
 	if *check {
 		old, err := os.ReadFile(*out)
 		if err != nil {
@@ -194,13 +201,18 @@ func main() {
 		}
 		if !sameText(old, src) {
 			fmt.Fprintf(os.Stderr, "contract file is stale: regenerate with `go run ./cmd/apicontract`\n")
-			os.Exit(1)
+			verdict = 1
+		} else {
+			fmt.Printf("contract file is fresh: %d operations\n", len(contracts))
 		}
-		fmt.Printf("contract file is fresh: %d operations\n", len(contracts))
-		return
 	}
 	if *auditHand {
-		os.Exit(auditHandAnnotations(an, handlers, specOps, hand, *handFile))
+		if code := auditHandAnnotations(an, handlers, specOps, hand, *handFile); code != 0 {
+			verdict = code
+		}
+	}
+	if *check || *auditHand {
+		os.Exit(verdict)
 	}
 	if *apply {
 		if err := applyPatches(patches); err != nil {
@@ -441,21 +453,23 @@ func auditHandAnnotations(an *analyzer, handlers map[string]string, ops []specOp
 	for _, b := range blocks {
 		claimed[b.Method+" "+b.Path] = b
 	}
-	var documented int
+	counts := handAuditCounts{}
 	var lies, gaps int
 	for _, op := range ops {
 		key := op.Method + " " + op.Path
 		if !hand[key] {
 			continue
 		}
-		documented++
+		counts.Documented++
 		b, ok := claimed[key]
 		if !ok {
+			counts.NoCodes++
 			fmt.Printf("%-6s %-52s no `@Failure` codes named (nothing to audit)\n", op.Method, op.Path)
 			continue
 		}
 		c, why := an.describe(op.Method, op.Path, handlers[key])
 		if len(why) > 0 {
+			counts.Underivable++
 			fmt.Printf("%-6s %-52s cannot derive the handler: %s\n", op.Method, op.Path, strings.Join(why, "；"))
 			continue
 		}
@@ -468,6 +482,15 @@ func auditHandAnnotations(an *analyzer, handlers map[string]string, ops []specOp
 				reachable[e.Code] = true
 			}
 		}
+		// An operation that names no code and can return none compares two empty sets and
+		// proves nothing; counting it as a comparison is how the floor would stay satisfied
+		// while the whole file lost its `@Failure` rows.
+		if len(b.Codes) == 0 && len(reachable) == 0 {
+			counts.Vacuous++
+			fmt.Printf("%-6s %-52s claims no code and reaches none (vacuous comparison)\n", op.Method, op.Path)
+			continue
+		}
+		counts.Audited++
 		var extra, missing []int
 		for _, n := range b.Codes {
 			if !reachable[n] {
@@ -490,13 +513,74 @@ func auditHandAnnotations(an *analyzer, handlers map[string]string, ops []specOp
 			fmt.Printf("       gap   reachable but undocumented: %s\n", joinInts(missing))
 		}
 	}
-	fmt.Printf("\nhand-annotated operations audited: %d, code sets with an unreachable code: %d, with an undocumented code: %d\n", documented, lies, gaps)
-	if lies > 0 {
-		fmt.Fprintf(os.Stderr, "FAIL  a documented error code cannot be returned by its handler — fix the annotation or the handler (doc/310 §22.5 P-310-13)\n")
+	fmt.Printf("\nhand-annotated operations: %d (non-vacuous code sets compared: %d; vacuously empty: %d; no `@Failure` codes: %d; handler underivable: %d), floor %d\n",
+		counts.Documented, counts.Audited, counts.Vacuous, counts.NoCodes, counts.Underivable, handAuditFloor)
+	fmt.Printf("code sets with an unreachable code: %d, with an undocumented code: %d\n", lies, gaps)
+	counts.Lies, counts.Gaps = lies, gaps
+	if problems := judgeHandAudit(counts); len(problems) > 0 {
+		for _, problem := range problems {
+			fmt.Fprintf(os.Stderr, "FAIL  %s\n", problem)
+		}
 		return 1
 	}
 	fmt.Printf("PASS  no annotation names a code its handler cannot return\n")
 	return 0
+}
+
+// handAuditFloor is how many hand-annotated operations must have had a non-vacuous code set
+// before this audit is allowed to call itself clean.
+//
+// 23 on 2026-11-29: 32 hand-written `@Router` operations, minus the two OIDC callbacks (no
+// success call for the derivation to follow) and minus seven that name no code and can return
+// none — an empty-versus-empty comparison proves nothing, so it is not a comparison. A drop
+// means operations stopped being *read*, which is the same green as operations that are
+// correct. Raise it when you add annotations; never lower it.
+const handAuditFloor = 23
+
+// handAuditCounts is what one audit run measured. `Audited` is the only number the result
+// depends on, and that is the point: `Documented` can stay at 32 while every set becomes
+// unreadable, and the previous `lies == 0` sentence would still have called that clean.
+type handAuditCounts struct {
+	Documented  int
+	Audited     int
+	Vacuous     int
+	NoCodes     int
+	Underivable int
+	Lies        int
+	Gaps        int
+}
+
+// judgeHandAudit turns one run into the sentences a failure prints.
+//
+// Two of them are about blindness rather than about the contract:
+//
+//   - zero documented operations means the `@Router` scan found nothing (the file moved, the
+//     comment form changed), and a green run over zero operations is not evidence — the same
+//     rule `secret-scan` follows for an empty input set (doc/321 §4);
+//   - a comparison count below the floor means the run skipped what it could not parse, which
+//     reads exactly like a run that found nothing wrong.
+//
+// Gaps are deliberately not a failure: a `@Failure` row that omits a reachable code makes the
+// document incomplete, not wrong, and forcing every row to grow with the call graph is how a
+// document stops being read (doc/310 §22.5).
+func judgeHandAudit(c handAuditCounts) []string {
+	var problems []string
+	// Every documented operation lands in exactly one bucket; when the buckets do not add up,
+	// a counter is being maintained in two places and the floor is measuring something other
+	// than what it claims to measure.
+	if sum := c.Audited + c.Vacuous + c.NoCodes + c.Underivable; sum != c.Documented {
+		problems = append(problems, fmt.Sprintf("the audit classified %d operation(s) but reports %d documented — the counters disagree, so the floor is not measuring this run", sum, c.Documented))
+	}
+	if c.Documented == 0 {
+		problems = append(problems, "no hand-annotated operation was found: either the `@Router` lines moved or this audit is measuring nothing, and a green run over zero operations is not evidence (doc/321 §4)")
+	}
+	if c.Audited < handAuditFloor {
+		problems = append(problems, fmt.Sprintf("only %d of %d hand-annotated operation(s) had a non-vacuous code set; the floor is %d — a run that skips what it cannot parse (or compares two empty sets) reports the same green as a clean one", c.Audited, c.Documented, handAuditFloor))
+	}
+	if c.Lies > 0 {
+		problems = append(problems, fmt.Sprintf("%d code set(s) name a code the handler cannot return — fix the annotation or the handler (doc/310 §22.5 P-310-13)", c.Lies))
+	}
+	return problems
 }
 
 func containsInt(xs []int, n int) bool {

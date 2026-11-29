@@ -751,6 +751,31 @@ if tier_selected static; then
   run_check "s33.openapi-contract-extensions" "static" 1 "each operation carries the permission accessRules enforces and the business codes its failures name, in all three artifacts, and 7 mutations of that claim are refused (doc/310 §22.5 T310-05/T310-06; doc/304 §4 E173)" \
     bash -c "\"$PYTHON\" scripts/release-gate/openapi_extensions.py check internal/docs --rules internal/router/access.go && \"$PYTHON\" scripts/release-gate/openapi_extensions.py --selftest"
 
+  # doc/310 §22.5 P-310-13 recorded a defect that "only a human could catch": `deleteRole`
+  # advertised three 409xx codes its handler never returns. The fix was a manual grep — a
+  # ritual, not a check — and the same drift came back in v1.4 when role reads moved to
+  # 404/403 and the annotations did not. `cmd/apicontract -audit-hand` is that check, and it
+  # existed for four rounds while every round remembered to run it by hand: the same shape as
+  # E120 (`--list` was a second hand-written list) and E130 (a sentence with no reader).
+  #
+  # Making it a row exposes the blindness it shared with every other scanner: it printed
+  # `lies == 0` both when 30 code sets were compared and when none were readable, because the
+  # number it reported was the operation count. The audit now floors the *non-vacuous
+  # comparison* count — 23 of 32 hand-written operations today: the two OIDC callbacks have no
+  # success call for the derivation to follow, and seven name no code and can return none, so
+  # their empty-versus-empty result proves nothing — and refuses to call a zero-operation run
+  # clean. The four counts must also add up to the operation count, so a counter maintained in
+  # two places cannot quietly become the evidence.
+  #
+  # The row asks both questions the tool can answer, in one process: the committed contract file
+  # must equal a fresh derivation from the handlers (`-check`), and each hand-written block must
+  # name only codes its handler can reach (`-audit-hand`). The expensive half is the source
+  # type-checking (83 s here, paid once), not either verdict — and on the Go side of the chain a
+  # stale contract file is the same defect class as the 474-line stale `openapi.d.ts` that s35
+  # was added for.
+  run_check "s36.apicontract-truth" "static" 1 "the committed contract == a fresh derivation from the handlers, and every hand-written block names only codes its handler can reach; a run with fewer than 23 non-vacuous code sets is not clean (doc/310 §22.5 P-310-13; the ritual that was never a gate)" \
+    bash -c 'go run ./cmd/apicontract -check -audit-hand'
+
   # T310-10 / doc/304 §7 item 48: "how do I turn the docs surface on" was answerable on exactly
   # one machine, because the recipe lived in `localenv/151-test/deploy.sh` — a path `.gitignore`
   # excludes. A prose runbook rots silently, so the recipe is now a script whose selftest reads
