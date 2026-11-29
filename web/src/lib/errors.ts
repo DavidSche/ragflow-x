@@ -99,6 +99,10 @@ const ERROR_MESSAGES: Record<number, string> = {
   41121: "引擎尚未注册嵌入模型，请先配置默认嵌入模型",
   41122: "没有可更新的字段",
   41130: "相邻审批步骤不能由同一人审批",
+  // A malformed batch decision used to borrow 40101, which this table maps to
+  // "用户名或密码错误" — and a 401 also drops the session, so typing a bad batch
+  // logged the operator out. The code is now its own (doc/develop/332).
+  41131: "批量审批请求不合法：决定只能是同意或拒绝，一次 1–100 条且 id 不能重复",
   41140: "引擎拒绝了这个请求",
   // A duplicate Search App name is fixable by the operator (rename it), so the
   // sentence points at the name field. RAGFlow reports it as HTTP 200 + code 102
@@ -116,6 +120,12 @@ const ERROR_MESSAGES: Record<number, string> = {
   41165: "平台工作区不可改名、停用或删除",
   41166: "工作区仍有用户、团队或数据集，需确认强制删除后才能删除",
   41167: "该操作需要审批流，但当前未启用审批流",
+  // M2.5 route evaluation. Three refusals, three remedies; they used to share two
+  // numeric codes with other domains — 40101 (login, at 401: a missing question text
+  // cleared the session) and 40100/40102 (approval delegation and policy targets).
+  41170: "路由评测请求没有带来任何用例，请至少给一条问题与期望路由",
+  41171: "路由评测用例缺少问题文本",
+  41172: "路由评测用例的 expected_kind 只能是 chat 或 agent",
 
   // ── 409xx — 资源冲突 ───────────────────────────────
   40920: "企业微信回调重复，请勿重复提交",

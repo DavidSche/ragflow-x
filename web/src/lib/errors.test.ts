@@ -68,6 +68,19 @@ describe("getErrorMessage", () => {
       .toBe("该模板没有智能体画布，请选择对话或检索形态");
     expect(getErrorMessage(41130, 400, "the same user cannot approve adjacent steps"))
       .toBe("相邻审批步骤不能由同一人审批");
+    // A malformed batch decision and a missing evaluation question used to answer
+    // 401/40101, i.e. "wrong password" plus "drop the session" (doc/develop/332);
+    // the three evaluation refusals used to share 40100/40102/40101 with other domains.
+    expect(getErrorMessage(41131, 400, "decision must be approve or reject"))
+      .toBe("批量审批请求不合法：决定只能是同意或拒绝，一次 1–100 条且 id 不能重复");
+    expect(getErrorMessage(41170, 400, "route evaluation cases are required"))
+      .toBe("路由评测请求没有带来任何用例，请至少给一条问题与期望路由");
+    expect(getErrorMessage(41171, 400, "route evaluation case question is required"))
+      .toBe("路由评测用例缺少问题文本");
+    expect(getErrorMessage(41172, 400, "route evaluation expected_kind is invalid"))
+      .toBe("路由评测用例的 expected_kind 只能是 chat 或 agent");
+    // Control: the credential sentence is still keyed by 40101 and only by it.
+    expect(getErrorMessage(40101, 401, "invalid username or password")).toBe("用户名或密码错误");
     // 41150 is the credential-lifecycle exception: a 409, not a 400, because "already
     // rotated" is a state conflict. It still belongs to the 411xx precondition block
     // (the request itself is well-formed) so a client can translate it.

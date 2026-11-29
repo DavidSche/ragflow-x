@@ -129,6 +129,20 @@ func listLogicalDocumentPublishAttempts(c *gin.Context) {
 	response.OKPage(c, items, total, page, pageSize)
 }
 
+// getLogicalDocumentStatus serves doc/306 P0a's read-only projection. It is a
+// GET on purpose: the projection writes nothing, so a caller that cannot publish
+// can still see why nothing was published. The access rule reuses `read` on the
+// logical document, which already resolves to the dataset scope.
+func getLogicalDocumentStatus(c *gin.Context) {
+	tenantID := c.GetString(middleware.ContextTenantID)
+	item, err := handlerFrom(c).Service.GetDocumentStatus(c.Request.Context(), tenantID, c.Param("id"))
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, item)
+}
+
 func RegisterLogicalDocumentRoutes(group *gin.RouterGroup) {
 	group.GET("/logical-documents", listLogicalDocuments)
 	group.POST("/logical-documents", createLogicalDocument)
@@ -140,4 +154,5 @@ func RegisterLogicalDocumentRoutes(group *gin.RouterGroup) {
 	group.POST("/logical-documents/:id/supersede", supersedeLogicalDocumentVersion)
 	group.POST("/logical-documents/:id/restore", restoreLogicalDocumentVersion)
 	group.GET("/logical-documents/:id/publish-attempts", listLogicalDocumentPublishAttempts)
+	group.GET("/logical-documents/:id/status", getLogicalDocumentStatus)
 }

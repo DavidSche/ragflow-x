@@ -1,0 +1,709 @@
+package service
+
+import (
+	"context"
+	"math"
+	"sort"
+	"time"
+
+	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
+	"github.com/ragflow-x/ragflow-x/internal/repository"
+)
+
+// doc/306 P0a, second slice: dataset-level and tenant-level freshness.
+//
+// This file does not define a second set of rules. Every state it prints comes
+// from the same three pure evaluators as the per-document projection
+// (document_status.go), fed with the same inputs, and a test asserts that the two
+// surfaces agree for the same source. A dataset summary that re-derived
+// "publication is fine" from `ledger.state` would be a fourth opinion about
+// freshness, and the first time the two disagreed the reader would have no way to
+// tell which one was lying.
+//
+// Two things are deliberately absent from the payload:
+//
+//   - No single `freshness_state`/`score`. doc/306 §9.2 forbids it: the three
+//     dimensions answer three different questions, and a caller that can sort by
+//     one number will sort by it.
+//   - No invented SLA. P0a's schema has no policy table (§11.5 is P1a), so the
+//     policy block says `configured: false` and every SLA field is null. A
+//     hardcoded `sync_sla_minutes: 60` would turn a product promise nobody made
+//     into a red light nobody can fix.
+
+// freshnessSourceLimit bounds how many sources one projection reads. The limit is
+// reported as `scanned`/`total`/`truncated` rather than silently applied: a
+// summary that quietly covers 200 of 5 000 sources is a lying summary, while one
+// that says "200 of 5 000, truncated" is a usable partial reading.
+const freshnessSourceLimit = 200
+
+// freshnessDatasetLimit bounds the tenant overview the same way.
+const freshnessDatasetLimit = 200
+
+// FreshnessPolicyView is the effective policy the three dimensions were judged
+// against. In P0a nothing is configured, and the view says so instead of
+// pretending a default is a commitment.
+type FreshnessPolicyView struct {
+	Configured           bool   `json:"configured"`
+	Source               string `json:"source"`
+	SyncSLAMinutes       *int   `json:"sync_sla_minutes"`
+	PublishSLAMinutes    *int   `json:"publish_sla_minutes"`
+	CheckIntervalMinutes *int   `json:"check_interval_minutes"`
+	ContentReviewDays    *int   `json:"content_review_days"`
+	Basis                string `json:"basis"`
+}
+
+func freshnessPolicyView() FreshnessPolicyView {
+	return FreshnessPolicyView{
+		Configured: false,
+		Source:     "unconfigured",
+		Basis: "no freshness policy storage exists in P0a (doc/306 §11.5 is P1a), " +
+			"so Sync Health is judged against each connector's own schedule and " +
+			"Publication/Validity carry no SLA yet",
+	}
+}
+
+// SyncHealthCounts counts one dimension over the scanned sources. `Observed` is
+// `Total - Unknown`: coverage says how much of the picture is measured, so a page
+// of all-`unknown` reads as "nothing measured" (coverage 0) rather than "all
+// good" (zero failures).
+type SyncHealthCounts struct {
+	Healthy     int     `json:"healthy"`
+	Delayed     int     `json:"delayed"`
+	Failed      int     `json:"failed"`
+	Unknown     int     `json:"unknown"`
+	Total       int     `json:"total"`
+	Observed    int     `json:"observed"`
+	CoveragePct float64 `json:"coverage_pct"`
+}
+
+type PublicationCounts struct {
+	UpToDate    int     `json:"up_to_date"`
+	Pending     int     `json:"pending"`
+	Blocked     int     `json:"blocked"`
+	Failed      int     `json:"failed"`
+	Unknown     int     `json:"unknown"`
+	Total       int     `json:"total"`
+	Observed    int     `json:"observed"`
+	CoveragePct float64 `json:"coverage_pct"`
+}
+
+type ValidityCounts struct {
+	Valid       int     `json:"valid"`
+	ReviewDue   int     `json:"review_due"`
+	Expired     int     `json:"expired"`
+	Unknown     int     `json:"unknown"`
+	Total       int     `json:"total"`
+	Observed    int     `json:"observed"`
+	CoveragePct float64 `json:"coverage_pct"`
+}
+
+func coveragePct(observed, total int) float64 {
+	if total <= 0 {
+		return 0
+	}
+	return math.Round(float64(observed)/float64(total)*1000) / 10
+}
+
+// FreshnessSourceItem is one source row. It reuses DocumentStatusDimension so the
+// reason stays attached to the dimension it explains; doc/306 §9.2's draft has a
+// single `reason` field, which cannot be honest about three dimensions and is
+// therefore split here (recorded as a contract deviation in doc/develop/331).
+type FreshnessSourceItem struct {
+	SourceKey           string                  `json:"source_key"`
+	Name                string                  `json:"name"`
+	LogicalDocumentID   string                  `json:"logical_document_id"`
+	BindingID           string                  `json:"binding_id"`
+	Provider            string                  `json:"provider"`
+	LedgerState         string                  `json:"ledger_state"`
+	LedgerFailureReason string                  `json:"ledger_failure_reason"`
+	Timeline            DocumentStatusTimeline  `json:"timeline"`
+	SyncHealth          DocumentStatusDimension `json:"sync_health"`
+	PublicationState    DocumentStatusDimension `json:"publication_freshness"`
+	Validity            DocumentStatusDimension `json:"content_validity"`
+	ActiveRevision      *int64                  `json:"active_revision"`
+	ObservedFingerprint string                  `json:"latest_observed_fingerprint"`
+	ActiveFingerprint   string                  `json:"active_fingerprint"`
+	SyncSLADueAt        *time.Time              `json:"sync_sla_due_at"`
+	PublishSLADueAt     *time.Time              `json:"publish_sla_due_at"`
+	LastRunID           string                  `json:"last_run_id"`
+	ACLStatus           string                  `json:"acl_status"`
+	Actions             []string                `json:"actions"`
+}
+
+// DatasetFreshnessSummary is the three counters side by side, never merged.
+type DatasetFreshnessSummary struct {
+	TotalSources int               `json:"total_sources"`
+	Scanned      int               `json:"scanned"`
+	Truncated    bool              `json:"truncated"`
+	SyncHealth   SyncHealthCounts  `json:"sync_health"`
+	Publication  PublicationCounts `json:"publication"`
+	Validity     ValidityCounts    `json:"validity"`
+}
+
+// WorstFreshness is the worst state present per dimension, kept per dimension for
+// the same reason as above: "worst" across three axes is not a state.
+type WorstFreshness struct {
+	SyncHealth  string `json:"sync_health"`
+	Publication string `json:"publication"`
+	Validity    string `json:"validity"`
+}
+
+// NeedsAttention is the "silent expiry" list doc/306 §1.4 asks for: sources whose
+// state is already failed or blocked, worst first. It is defined by state alone —
+// "pending for too long" needs a policy, and inventing one here would flag healthy
+// work as stale.
+type DatasetFreshness struct {
+	DatasetID      string                  `json:"dataset_id"`
+	Name           string                  `json:"name"`
+	Policy         FreshnessPolicyView     `json:"policy"`
+	Summary        DatasetFreshnessSummary `json:"summary"`
+	Worst          WorstFreshness          `json:"worst_sources"`
+	LastCheckedAt  *time.Time              `json:"last_checked_at"`
+	NeedsAttention []FreshnessSourceItem   `json:"needs_attention"`
+	Unavailable    []string                `json:"unavailable_stages"`
+}
+
+// freshnessIndex is the shared read used by all three P0a endpoints.
+type freshnessIndex struct {
+	datasetID     string
+	name          string
+	sources       []FreshnessSourceItem
+	total         int
+	truncated     bool
+	lastCheckedAt *time.Time
+	lastRunID     string
+	lastRunAt     *time.Time
+	syncState     string
+	syncReason    string
+}
+
+// FreshnessSourceFilter narrows a listing by the dimension the caller named. Each
+// filter matches exactly one dimension; a filter never stands in for the others.
+type FreshnessSourceFilter struct {
+	SyncHealth  string
+	Publication string
+	Validity    string
+	Page        int
+	PageSize    int
+}
+
+// GetDatasetFreshness is `GET /api/v1/datasets/:id/freshness`.
+func (s *Service) GetDatasetFreshness(ctx context.Context, tenantID, datasetID string) (*DatasetFreshness, error) {
+	index, err := s.buildFreshnessIndex(ctx, tenantID, datasetID, freshnessSourceLimit)
+	if err != nil {
+		return nil, err
+	}
+	out := &DatasetFreshness{
+		DatasetID:      index.datasetID,
+		Name:           index.name,
+		Policy:         freshnessPolicyView(),
+		Worst:          WorstFreshness{},
+		LastCheckedAt:  index.lastCheckedAt,
+		NeedsAttention: []FreshnessSourceItem{},
+		Unavailable: []string{
+			"source_updated_at: the source timestamp is not captured until P0b's source adapter lands",
+			"indexed_at: the ledger records verification, not the engine's parse completion",
+			"binding_to_document_identity: no source_key↔logical_document mapping yet (P1a), so Sync Health is judged per dataset",
+			"publish_attempts: joined per logical document, so a source with no logical document shows the ledger verdict only",
+			"freshness_policy: no policy table in P0a, so no SLA is compared and no due_at is guessed",
+		},
+	}
+	out.Summary.TotalSources = index.total
+	out.Summary.Scanned = len(index.sources)
+	out.Summary.Truncated = index.truncated
+	for i := range index.sources {
+		item := index.sources[i]
+		countSource(&out.Summary, item)
+		out.Worst.SyncHealth = worseState("sync_health", out.Worst.SyncHealth, item.SyncHealth.State)
+		out.Worst.Publication = worseState("publication", out.Worst.Publication, item.PublicationState.State)
+		out.Worst.Validity = worseState("validity", out.Worst.Validity, item.Validity.State)
+	}
+	if out.Worst.SyncHealth == "" {
+		// With no sources at all the dataset still has a sync verdict: its
+		// connectors either run or they do not.
+		out.Worst.SyncHealth = index.syncState
+	}
+	finalizeSyncCounts(&out.Summary.SyncHealth)
+	finalizePublicationCounts(&out.Summary.Publication)
+	finalizeValidityCounts(&out.Summary.Validity)
+	for i := range index.sources {
+		if freshnessRank(index.sources[i]) > rankBlocked {
+			continue
+		}
+		out.NeedsAttention = append(out.NeedsAttention, index.sources[i])
+		if len(out.NeedsAttention) >= 20 {
+			break
+		}
+	}
+	return out, nil
+}
+
+// ListDatasetFreshnessSources is `GET /api/v1/datasets/:id/freshness/sources`.
+func (s *Service) ListDatasetFreshnessSources(ctx context.Context, tenantID, datasetID string, filter FreshnessSourceFilter) ([]FreshnessSourceItem, int64, error) {
+	index, err := s.buildFreshnessIndex(ctx, tenantID, datasetID, freshnessSourceLimit)
+	if err != nil {
+		return nil, 0, err
+	}
+	matched := make([]FreshnessSourceItem, 0, len(index.sources))
+	for _, item := range index.sources {
+		if filter.SyncHealth != "" && item.SyncHealth.State != filter.SyncHealth {
+			continue
+		}
+		if filter.Publication != "" && item.PublicationState.State != filter.Publication {
+			continue
+		}
+		if filter.Validity != "" && item.Validity.State != filter.Validity {
+			continue
+		}
+		matched = append(matched, item)
+	}
+	page, pageSize := filter.Page, filter.PageSize
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 200 {
+		pageSize = 20
+	}
+	total := int64(len(matched))
+	start := (page - 1) * pageSize
+	if start >= len(matched) {
+		return []FreshnessSourceItem{}, total, nil
+	}
+	end := start + pageSize
+	if end > len(matched) {
+		end = len(matched)
+	}
+	return matched[start:end], total, nil
+}
+
+// DatasetFreshnessRow is one dataset line of the overview.
+type DatasetFreshnessRow struct {
+	DatasetID              string                  `json:"dataset_id"`
+	Name                   string                  `json:"name"`
+	TotalSources           int                     `json:"total_sources"`
+	Scanned                int                     `json:"scanned"`
+	Truncated              bool                    `json:"truncated"`
+	SyncHealthCoveragePct  float64                 `json:"sync_health_coverage_pct"`
+	PublicationCoveragePct float64                 `json:"publication_coverage_pct"`
+	ValidityCoveragePct    float64                 `json:"validity_coverage_pct"`
+	Failed                 int                     `json:"failed"`
+	Pending                int                     `json:"pending"`
+	ReviewDue              int                     `json:"review_due"`
+	Expired                int                     `json:"expired"`
+	OldestContentDays      *int                    `json:"oldest_content_days"`
+	Summary                DatasetFreshnessSummary `json:"summary"`
+}
+
+type FreshnessTotals struct {
+	Datasets          int               `json:"datasets"`
+	TotalSources      int               `json:"total_sources"`
+	Scanned           int               `json:"scanned"`
+	Truncated         bool              `json:"truncated"`
+	SyncHealth        SyncHealthCounts  `json:"sync_health"`
+	Publication       PublicationCounts `json:"publication"`
+	Validity          ValidityCounts    `json:"validity"`
+	OldestContentDays *int              `json:"oldest_content_days"`
+}
+
+// KnowledgeFreshnessOverview is `GET /api/v1/knowledge-freshness/overview`.
+type KnowledgeFreshnessOverview struct {
+	Datasets    []DatasetFreshnessRow `json:"datasets"`
+	Totals      FreshnessTotals       `json:"totals"`
+	Unavailable []string              `json:"unavailable_stages"`
+}
+
+// GetKnowledgeFreshnessOverview aggregates per dataset. It reads the local dataset
+// links on purpose: asking the engine for the dataset list would make the
+// freshness page fail exactly when the engine is the thing that is stale.
+func (s *Service) GetKnowledgeFreshnessOverview(ctx context.Context, tenantID string) (*KnowledgeFreshnessOverview, error) {
+	links, err := s.Store.ListByTenant(ctx, tenantID, repository.DatasetFilter{})
+	if err != nil {
+		return nil, err
+	}
+	out := &KnowledgeFreshnessOverview{
+		Datasets: []DatasetFreshnessRow{},
+		Unavailable: []string{
+			"binding_to_document_identity: Sync Health is judged per dataset until P1a's source identity map lands",
+			"freshness_policy: no SLA is compared in P0a, so `failed/pending/review_due/expired` are state counts, not breach counts",
+		},
+	}
+	truncated := false
+	if len(links) > freshnessDatasetLimit {
+		links = links[:freshnessDatasetLimit]
+		truncated = true
+	}
+	out.Totals.Truncated = truncated
+	for _, link := range links {
+		index, err := s.buildFreshnessIndex(ctx, tenantID, link.ID, freshnessSourceLimit)
+		if err != nil {
+			return nil, err
+		}
+		row := DatasetFreshnessRow{
+			DatasetID:    index.datasetID,
+			Name:         index.name,
+			TotalSources: index.total,
+			Scanned:      len(index.sources),
+			Truncated:    index.truncated,
+		}
+		for i := range index.sources {
+			countSource(&row.Summary, index.sources[i])
+			if days := index.sources[i].Timeline.ContentAgeDays; days != nil {
+				if row.OldestContentDays == nil || *days > *row.OldestContentDays {
+					row.OldestContentDays = days
+				}
+			}
+		}
+		finalizeSyncCounts(&row.Summary.SyncHealth)
+		finalizePublicationCounts(&row.Summary.Publication)
+		finalizeValidityCounts(&row.Summary.Validity)
+		row.SyncHealthCoveragePct = row.Summary.SyncHealth.CoveragePct
+		row.PublicationCoveragePct = row.Summary.Publication.CoveragePct
+		row.ValidityCoveragePct = row.Summary.Validity.CoveragePct
+		row.Failed = row.Summary.Publication.Failed + row.Summary.SyncHealth.Failed
+		row.Pending = row.Summary.Publication.Pending
+		row.ReviewDue = row.Summary.Validity.ReviewDue
+		row.Expired = row.Summary.Validity.Expired
+		out.Datasets = append(out.Datasets, row)
+
+		out.Totals.Datasets++
+		out.Totals.TotalSources += row.TotalSources
+		out.Totals.Scanned += row.Scanned
+		if row.OldestContentDays != nil {
+			if out.Totals.OldestContentDays == nil || *row.OldestContentDays > *out.Totals.OldestContentDays {
+				out.Totals.OldestContentDays = row.OldestContentDays
+			}
+		}
+		out.Totals.SyncHealth.Healthy += row.Summary.SyncHealth.Healthy
+		out.Totals.SyncHealth.Delayed += row.Summary.SyncHealth.Delayed
+		out.Totals.SyncHealth.Failed += row.Summary.SyncHealth.Failed
+		out.Totals.SyncHealth.Unknown += row.Summary.SyncHealth.Unknown
+		out.Totals.Publication.UpToDate += row.Summary.Publication.UpToDate
+		out.Totals.Publication.Pending += row.Summary.Publication.Pending
+		out.Totals.Publication.Blocked += row.Summary.Publication.Blocked
+		out.Totals.Publication.Failed += row.Summary.Publication.Failed
+		out.Totals.Publication.Unknown += row.Summary.Publication.Unknown
+		out.Totals.Validity.Valid += row.Summary.Validity.Valid
+		out.Totals.Validity.ReviewDue += row.Summary.Validity.ReviewDue
+		out.Totals.Validity.Expired += row.Summary.Validity.Expired
+		out.Totals.Validity.Unknown += row.Summary.Validity.Unknown
+		out.Totals.SyncHealth.Total += row.Summary.SyncHealth.Total
+		out.Totals.Publication.Total += row.Summary.Publication.Total
+		out.Totals.Validity.Total += row.Summary.Validity.Total
+	}
+	finalizeSyncCounts(&out.Totals.SyncHealth)
+	finalizePublicationCounts(&out.Totals.Publication)
+	finalizeValidityCounts(&out.Totals.Validity)
+	return out, nil
+}
+
+// buildFreshnessIndex reads one dataset's sources. `limit` is a parameter rather
+// than the constant so the truncation rule itself can be tested with two rows.
+func (s *Service) buildFreshnessIndex(ctx context.Context, tenantID, datasetID string, limit int) (*freshnessIndex, error) {
+	link, err := s.Store.GetDatasetLink(ctx, tenantID, datasetID)
+	if err != nil {
+		return nil, err
+	}
+	if link == nil {
+		// A dataset the caller cannot read is a 404, same as everywhere else: a 403
+		// here would confirm the dataset exists in another tenant.
+		return nil, httperr.NotFound("dataset not found")
+	}
+	now := time.Now().UTC()
+	index := &freshnessIndex{datasetID: link.ID, name: link.Name}
+
+	// Scan side first: the sync verdict is a dataset-level fact in P0a because no
+	// source_key↔logical_document mapping exists yet.
+	bindings, err := s.Store.ListConnectorsForDataset(ctx, tenantID, datasetID)
+	if err != nil {
+		return nil, err
+	}
+	syncInput := syncHealthInput{Now: now}
+	for i := range bindings {
+		binding := bindings[i]
+		in := syncHealthBindingInput{
+			Enabled:       binding.Enabled,
+			Status:        binding.Status,
+			LastRunAt:     binding.LastRunAt,
+			LastRunStatus: binding.LastRunStatus,
+		}
+		if binding.Enabled && binding.LastRunAt != nil {
+			if due, err := s.Store.ConnectorScheduleRunAfter(ctx, &binding, *binding.LastRunAt); err == nil {
+				in.NextDueAt = &due
+			}
+		}
+		syncInput.Bindings = append(syncInput.Bindings, in)
+		runs, _, err := s.Store.ListConnectorRunsForScope(ctx, false, []string{tenantID}, binding.ID, 1, 1)
+		if err != nil {
+			return nil, err
+		}
+		if len(runs) > 0 {
+			created := runs[0].CreatedAt
+			if index.lastRunAt == nil || created.After(*index.lastRunAt) {
+				index.lastRunID = runs[0].ID
+				index.lastRunAt = &created
+			}
+		}
+	}
+	index.syncState, index.syncReason = evaluateSyncHealth(syncInput)
+
+	rows, err := s.Store.ListIncrementalLedger(ctx, tenantID, datasetID)
+	if err != nil {
+		return nil, err
+	}
+	// One source, one row: the ledger keeps a row per revision, and the newest
+	// revision is the current observation.
+	latestByKey := map[string]model.IncrementalLedger{}
+	keys := make([]string, 0, len(latestByKey))
+	for _, row := range rows {
+		prev, seen := latestByKey[row.SourceKey]
+		if !seen {
+			keys = append(keys, row.SourceKey)
+		}
+		if !seen || row.Revision > prev.Revision {
+			latestByKey[row.SourceKey] = row
+		}
+	}
+	sort.Strings(keys)
+	index.total = len(keys)
+	if limit > 0 && len(keys) > limit {
+		keys = keys[:limit]
+		index.truncated = true
+	}
+
+	// Resolve every page's logical document, then fetch attempts in one query.
+	versions := make(map[string]*model.DocumentVersion, len(keys))
+	logicalIDs := make([]string, 0, len(keys))
+	for _, key := range keys {
+		ledger := latestByKey[key]
+		version, err := s.Store.GetDocumentVersionByRAGFlowDocument(ctx, tenantID, ledger.RAGFlowDocumentID)
+		if err != nil {
+			return nil, err
+		}
+		if version != nil {
+			versions[key] = version
+			logicalIDs = append(logicalIDs, version.LogicalDocumentID)
+		}
+	}
+	attempts, err := s.Store.ListLatestVersionPublishAttempts(ctx, tenantID, logicalIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, key := range keys {
+		ledger := latestByKey[key]
+		index.sources = append(index.sources, s.freshnessSourceItem(ledger, versions[key], attempts, index, now))
+	}
+	sort.SliceStable(index.sources, func(i, j int) bool {
+		ri, rj := freshnessRank(index.sources[i]), freshnessRank(index.sources[j])
+		if ri != rj {
+			return ri < rj
+		}
+		return index.sources[i].SourceKey < index.sources[j].SourceKey
+	})
+	// Last checked = the newest evidence anyone has: a source observation or a
+	// connector run. Both are "we looked", and neither is a publish time.
+	for i := range index.sources {
+		if at := index.sources[i].Timeline.ObservedAt; at != nil {
+			if index.lastCheckedAt == nil || at.After(*index.lastCheckedAt) {
+				index.lastCheckedAt = at
+			}
+		}
+	}
+	if index.lastRunAt != nil && (index.lastCheckedAt == nil || index.lastRunAt.After(*index.lastCheckedAt)) {
+		index.lastCheckedAt = index.lastRunAt
+	}
+	return index, nil
+}
+
+func (s *Service) freshnessSourceItem(
+	ledger model.IncrementalLedger,
+	version *model.DocumentVersion,
+	attempts map[string]model.VersionPublishAttempt,
+	index *freshnessIndex,
+	now time.Time,
+) FreshnessSourceItem {
+	item := FreshnessSourceItem{
+		SourceKey:           ledger.SourceKey,
+		Name:                ledger.Name,
+		LedgerState:         ledger.State,
+		LedgerFailureReason: trimReason(ledger.FailureReason),
+		ObservedFingerprint: ledger.ContentSHA256,
+		Actions:             []string{},
+		SyncHealth:          DocumentStatusDimension{State: index.syncState, Reason: index.syncReason},
+	}
+	if ledger.LastSeenAt != nil {
+		item.Timeline.ObservedAt = ledger.LastSeenAt
+	} else {
+		observed := ledger.CreatedAt
+		item.Timeline.ObservedAt = &observed
+	}
+	staged := ledger.CreatedAt
+	item.Timeline.StagedAt = &staged
+	item.Timeline.VerifiedAt = ledger.VerifiedAt
+
+	activeExists := version != nil && version.Status == model.DocumentVersionActive
+	if version != nil {
+		item.LogicalDocumentID = version.LogicalDocumentID
+		item.ActiveFingerprint = version.ContentHash
+		if activeExists {
+			item.ActiveRevision = &version.Version
+			published := version.UpdatedAt
+			item.Timeline.PublishedAt = &published
+		}
+	}
+
+	// Publication is decided by the same rule as the document projection, with the
+	// same inputs: ledger + active revision + newest attempt.
+	shim := &DocumentStatus{}
+	shim.Publication.ObservedFingerprint = ledger.ContentSHA256
+	shim.Publication.ActiveFingerprint = item.ActiveFingerprint
+	if attempt, ok := attempts[item.LogicalDocumentID]; ok {
+		shim.Publication.LastAttemptState = attempt.State
+	}
+	item.PublicationState.State, item.PublicationState.Reason = evaluatePublicationFreshness(
+		publicationInputOf(shim, &ledger, activeExists, now),
+	)
+	item.Validity.State, item.Validity.Reason = evaluateContentValidity(validityInputOf(now))
+
+	item.Timeline.ContentAgeDays = daysSince(item.Timeline.VerifiedAt, item.Timeline.ObservedAt, now)
+	fillLags(&item.Timeline)
+
+	// Only entry points that exist may be advertised: a `resync` action that
+	// resolves to no route is the same defect as a documented endpoint that does
+	// not exist. Per-source resync is P0b; today the retry is a dataset rescan.
+	if ledger.State == model.IncrementalStateFailed {
+		item.Actions = append(item.Actions, "rescan_dataset")
+	}
+	if item.LogicalDocumentID != "" {
+		item.Actions = append(item.Actions, "view_status")
+	}
+	return item
+}
+
+func countSource(summary *DatasetFreshnessSummary, item FreshnessSourceItem) {
+	switch item.SyncHealth.State {
+	case model.SyncHealthHealthy:
+		summary.SyncHealth.Healthy++
+	case model.SyncHealthDelayed:
+		summary.SyncHealth.Delayed++
+	case model.SyncHealthFailed:
+		summary.SyncHealth.Failed++
+	default:
+		summary.SyncHealth.Unknown++
+	}
+	switch item.PublicationState.State {
+	case model.PublicationFreshnessUpToDate:
+		summary.Publication.UpToDate++
+	case model.PublicationFreshnessPending:
+		summary.Publication.Pending++
+	case model.PublicationFreshnessBlocked:
+		summary.Publication.Blocked++
+	case model.PublicationFreshnessFailed:
+		summary.Publication.Failed++
+	default:
+		summary.Publication.Unknown++
+	}
+	switch item.Validity.State {
+	case model.ContentValidityValid:
+		summary.Validity.Valid++
+	case model.ContentValidityReviewDue:
+		summary.Validity.ReviewDue++
+	case model.ContentValidityExpired:
+		summary.Validity.Expired++
+	default:
+		summary.Validity.Unknown++
+	}
+}
+
+func finalizeSyncCounts(c *SyncHealthCounts) {
+	if c.Total == 0 {
+		c.Total = c.Healthy + c.Delayed + c.Failed + c.Unknown
+	}
+	c.Observed = c.Total - c.Unknown
+	c.CoveragePct = coveragePct(c.Observed, c.Total)
+}
+
+func finalizePublicationCounts(c *PublicationCounts) {
+	if c.Total == 0 {
+		c.Total = c.UpToDate + c.Pending + c.Blocked + c.Failed + c.Unknown
+	}
+	c.Observed = c.Total - c.Unknown
+	c.CoveragePct = coveragePct(c.Observed, c.Total)
+}
+
+func finalizeValidityCounts(c *ValidityCounts) {
+	if c.Total == 0 {
+		c.Total = c.Valid + c.ReviewDue + c.Expired + c.Unknown
+	}
+	c.Observed = c.Total - c.Unknown
+	c.CoveragePct = coveragePct(c.Observed, c.Total)
+}
+
+// Ranks order the twelve states by how much they deserve attention. The scale is
+// shared across dimensions so a listing can sort sources, but the ranks are never
+// added up: `freshnessRank` takes the worst single dimension, which is a
+// selection, not a score.
+const (
+	rankFailed = iota
+	rankBlocked
+	rankPending
+	rankUnknown
+	rankHealthy
+)
+
+// freshnessStateRank is keyed by dimension as well as by state: the same word
+// means different things in different dimensions ("failed" is a dead connector in
+// Sync Health and a failed publish in Publication), and one flat string table
+// would silently conflate them.
+var freshnessStateRank = map[string]map[string]int{
+	"sync_health": {
+		model.SyncHealthFailed:  rankFailed,
+		model.SyncHealthDelayed: rankPending,
+		model.SyncHealthUnknown: rankUnknown,
+		model.SyncHealthHealthy: rankHealthy,
+	},
+	"publication": {
+		model.PublicationFreshnessFailed:   rankFailed,
+		model.PublicationFreshnessBlocked:  rankBlocked,
+		model.PublicationFreshnessPending:  rankPending,
+		model.PublicationFreshnessUnknown:  rankUnknown,
+		model.PublicationFreshnessUpToDate: rankHealthy,
+	},
+	"validity": {
+		model.ContentValidityExpired:   rankFailed,
+		model.ContentValidityReviewDue: rankPending,
+		model.ContentValidityUnknown:   rankUnknown,
+		model.ContentValidityValid:     rankHealthy,
+	},
+}
+
+func freshnessRank(item FreshnessSourceItem) int {
+	rank := rankHealthy
+	for dimension, state := range map[string]string{
+		"sync_health": item.SyncHealth.State,
+		"publication": item.PublicationState.State,
+		"validity":    item.Validity.State,
+	} {
+		if value, ok := freshnessStateRank[dimension][state]; ok && value < rank {
+			rank = value
+		}
+	}
+	return rank
+}
+
+// worseState keeps the more attention-worthy of two states. An unknown state is
+// worse than a healthy one because it is an unanswered question, but it is not
+// worse than a known failure.
+func worseState(dimension, current, next string) string {
+	if current == "" {
+		return next
+	}
+	if next == "" {
+		return current
+	}
+	if freshnessStateRank[dimension][next] < freshnessStateRank[dimension][current] {
+		return next
+	}
+	return current
+}

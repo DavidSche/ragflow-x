@@ -219,6 +219,46 @@ type TenantPage struct {
 	Items []model.Tenant `json:"items"`
 }
 
+// DocumentStatusEnvelope is the success envelope carrying doc/306 P0a's read-only
+// freshness projection (GET /api/v1/logical-documents/{id}/status). The payload keeps the
+// three freshness dimensions as separate objects; it deliberately has no single
+// `freshness_state` field, because one enum cannot answer all three questions (§5.4).
+type DocumentStatusEnvelope struct {
+	EnvelopeMeta
+	Data service.DocumentStatus `json:"data"`
+}
+
+// DatasetFreshnessEnvelope is the success envelope carrying doc/306 P0a's
+// dataset-level freshness summary (GET /api/v1/datasets/{id}/freshness). The three
+// dimensions are three sibling objects with their own coverage; there is no
+// aggregate score field and no single `freshness_state`.
+type DatasetFreshnessEnvelope struct {
+	EnvelopeMeta
+	Data service.DatasetFreshness `json:"data"`
+}
+
+// FreshnessSourcePage carries one page of sources with the three dimensions kept
+// apart per row.
+type FreshnessSourcePage struct {
+	response.Page
+	Items []service.FreshnessSourceItem `json:"items"`
+}
+
+// FreshnessSourcePageEnvelope is the success envelope for
+// GET /api/v1/datasets/{id}/freshness/sources.
+type FreshnessSourcePageEnvelope struct {
+	EnvelopeMeta
+	Data FreshnessSourcePage `json:"data"`
+}
+
+// KnowledgeFreshnessOverviewEnvelope is the success envelope for
+// GET /api/v1/knowledge-freshness/overview: one row per dataset plus totals, both
+// computed from the same per-dimension counts.
+type KnowledgeFreshnessOverviewEnvelope struct {
+	EnvelopeMeta
+	Data service.KnowledgeFreshnessOverview `json:"data"`
+}
+
 // LoginEnvelope is the success envelope carrying the token pair returned by POST /api/v1/auth/login.
 type LoginEnvelope struct {
 	EnvelopeMeta

@@ -203,14 +203,14 @@ func (s *Service) RunRouteEvaluation(ctx context.Context, actorID, tenantID stri
 		source = "manual"
 	}
 	if len(cases) == 0 {
-		return nil, httperr.BadRequest(40100, "route evaluation cases are required")
+		return nil, httperr.BadRequest(httperr.CodeEvaluationCasesRequired, "route evaluation cases are required")
 	}
 	for index, evalCase := range cases {
 		if strings.TrimSpace(evalCase.Question) == "" {
-			return nil, httperr.BadRequest(40101, "route evaluation case question is required")
+			return nil, httperr.BadRequest(httperr.CodeEvaluationQuestionRequired, "route evaluation case question is required")
 		}
 		if evalCase.ExpectedKind != "" && evalCase.ExpectedKind != model.AssistantKindChat && evalCase.ExpectedKind != model.AssistantKindAgent {
-			return nil, httperr.BadRequest(40102, "route evaluation expected_kind is invalid")
+			return nil, httperr.BadRequest(httperr.CodeEvaluationExpectedKindInvalid, "route evaluation expected_kind is invalid")
 		}
 		cases[index].Question = strings.TrimSpace(evalCase.Question)
 	}

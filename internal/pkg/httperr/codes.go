@@ -56,6 +56,13 @@ const (
 
 	// Approval workflow (41130-41139).
 	CodeApprovalAdjacentApproverConflict = 41130 // same user on adjacent steps
+	// A batch decision whose own shape is wrong (decision not approve/reject, batch
+	// size out of bounds, an empty or duplicated id). It used to borrow 40101, whose
+	// other life is `invalid username or password` at 401: the web client maps the
+	// code to a sentence *and* treats 401 as "drop the session", so a malformed batch
+	// logged the operator out. A well-formed session with a malformed body is this
+	// block's contract; 40101 keeps the credential meaning (doc/develop/332).
+	CodeApprovalDecisionMalformed = 41131 // batch decision request is malformed
 
 	// Upstream business rejection (41140-41149).
 	CodeUpstreamRejected = 41140 // engine answered 200 with a non-zero envelope code
@@ -104,6 +111,17 @@ const (
 	// parties (a role edit / an operation that needs a second pair of eyes), so they get
 	// different codes rather than a shared sentence.
 	CodeApprovalWorkflowDisabled = 41167 // the operation needs the approval workflow, which is disabled
+
+	// M2.5 offline route evaluation (41170-41179). Three refusals about a request whose
+	// shape is wrong, each with a different remedy (add cases / fill the question /
+	// choose a supported kind). They used to share two numeric codes with two other
+	// domains: 40101 also meant "invalid username or password" at 401 — so a missing
+	// question cleared the caller's session — and 40100/40102 were shared with approval
+	// delegation and approval-policy targets (doc/develop/332 §3). One code, one
+	// remedy, one block.
+	CodeEvaluationCasesRequired       = 41170 // route evaluation request carries no cases
+	CodeEvaluationQuestionRequired    = 41171 // route evaluation case has no question text
+	CodeEvaluationExpectedKindInvalid = 41172 // route evaluation expected_kind is not chat/agent
 )
 
 // Declaration documents one code: what it means and who may emit it.
@@ -135,6 +153,7 @@ var Declared = []Declaration{
 	{CodeDatasetPatchEmpty, "dataset_patch_empty", "更新请求没有可更新字段"},
 
 	{CodeApprovalAdjacentApproverConflict, "approval_adjacent_approver_conflict", "相邻审批步骤由同一人审批"},
+	{CodeApprovalDecisionMalformed, "approval_decision_malformed", "批量审批请求本身不合法（decision 取值、批量大小或 id 重复为空）"},
 
 	{CodeUpstreamRejected, "upstream_rejected", "引擎以 HTTP 200 + 非零 envelope code 拒绝业务请求"},
 	{CodeSearchAppNameTaken, "search_app_name_taken", "已存在同名搜索应用，引擎不允许重名"},
@@ -147,4 +166,7 @@ var Declared = []Declaration{
 	{CodeTenantPlatformImmutable, "tenant_platform_immutable", "平台工作区不可改名、停用或删除"},
 	{CodeTenantNotEmpty, "tenant_not_empty", "工作区仍有用户/团队/数据集，未指定 force 时不可删除"},
 	{CodeApprovalWorkflowDisabled, "approval_workflow_disabled", "该操作需要审批流，但审批流未启用"},
+	{CodeEvaluationCasesRequired, "evaluation_cases_required", "路由评测请求没有携带任何用例"},
+	{CodeEvaluationQuestionRequired, "evaluation_question_required", "路由评测用例缺少问题文本"},
+	{CodeEvaluationExpectedKindInvalid, "evaluation_expected_kind_invalid", "路由评测用例的 expected_kind 只能是 chat 或 agent"},
 }

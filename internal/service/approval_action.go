@@ -588,10 +588,10 @@ func (s *Service) DeleteApprovalDelegation(ctx context.Context, actorID, actorTe
 
 func (s *Service) BatchDecideApprovals(ctx context.Context, actorID, actorTenantID, decision string, req ApprovalBatchDecisionRequest) ([]ApprovalBatchDecisionResult, error) {
 	if decision != model.ApprovalDecisionApprove && decision != model.ApprovalDecisionReject {
-		return nil, httperr.BadRequest(40101, "decision must be approve or reject")
+		return nil, httperr.BadRequest(httperr.CodeApprovalDecisionMalformed, "decision must be approve or reject")
 	}
 	if len(req.IDs) == 0 || len(req.IDs) > 100 {
-		return nil, httperr.BadRequest(40101, "batch size must be between 1 and 100")
+		return nil, httperr.BadRequest(httperr.CodeApprovalDecisionMalformed, "batch size must be between 1 and 100")
 	}
 	if strings.TrimSpace(req.Comment) == "" {
 		return nil, httperr.BadRequest(40097, "comment is required")
@@ -602,7 +602,7 @@ func (s *Service) BatchDecideApprovals(ctx context.Context, actorID, actorTenant
 	seen := map[string]bool{}
 	for _, approvalID := range req.IDs {
 		if approvalID == "" || seen[approvalID] {
-			return nil, httperr.BadRequest(40101, "batch ids must be unique and non-empty")
+			return nil, httperr.BadRequest(httperr.CodeApprovalDecisionMalformed, "batch ids must be unique and non-empty")
 		}
 		seen[approvalID] = true
 	}

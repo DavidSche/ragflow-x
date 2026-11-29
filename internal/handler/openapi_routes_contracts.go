@@ -126,6 +126,69 @@ func contractGetPermissionCatalog() {}
 // @Router /api/v1/roles/{id}/permissions [get]
 func contractGetRolePermissions() {}
 
+// contractGetLogicalDocumentStatus documents GET /api/v1/logical-documents/{id}/status.
+//
+// @Summary 读取逻辑文档的新鲜度投影（只读）
+// @Description doc/306 P0a：一次只读投影，写盘为零。返回六个时间戳、三个互相独立的维度（Sync Health / Publication Freshness / Content Validity）、账本失败原因，以及扫描侧与发布侧分开的明细。缺数据的维度回答 `unknown` 并给出原因，绝不借用健康词：把「没有记录」渲染成「正常」正是这条投影要消灭的缺陷。`unavailable_stages` 点名当前 schema 还答不出的阶段。
+// @Tags logical-document
+// @ID getLogicalDocumentStatus
+// @Produce json
+// @Param id path string true "逻辑文档 ID"
+// @Success 200 {object} DocumentStatusEnvelope
+// @Failure 404 {object} docs.Envelope "逻辑文档不存在或不可见"
+// @Failure 500 {object} docs.Envelope "读取投影失败"
+// @Security BearerAuth
+// @Router /api/v1/logical-documents/{id}/status [get]
+func contractGetLogicalDocumentStatus() {}
+
+// contractGetDatasetFreshness documents GET /api/v1/datasets/{id}/freshness.
+//
+// @Summary 读取数据集的新鲜度汇总（只读）
+// @Description doc/306 P0a：三个维度分别计数、分别给覆盖率，不合成单一分数，也不提供 `freshness_state`。没有配置策略表时 `policy.configured` 为 false，SLA 字段一律 null——编一个默认 SLA 就是把没人做过的承诺变成没人能修的告警。`needs_attention` 列出已经 failed/blocked 的来源（静默过期清单），`scanned/total/truncated` 如实报告本次读到多少来源。
+// @Tags dataset
+// @ID getDatasetFreshness
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Success 200 {object} DatasetFreshnessEnvelope
+// @Failure 404 {object} docs.Envelope "数据集不存在或不可见"
+// @Failure 500 {object} docs.Envelope "读取投影失败"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/freshness [get]
+func contractGetDatasetFreshness() {}
+
+// contractListDatasetFreshnessSources documents GET /api/v1/datasets/{id}/freshness/sources.
+//
+// @Summary 分页列出数据集的来源及其三个新鲜度维度（只读）
+// @Description 每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。筛选参数各自只作用于同名维度：`sync_health` 不会筛出「发布失败」，因为它们是两个问题。`actions` 只列出真实存在的入口（`rescan_dataset`、`view_status`），不存在的能力不会出现在这里。
+// @Tags dataset
+// @ID listDatasetFreshnessSources
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param sync_health query string false "按同步健康过滤：healthy / delayed / failed / unknown"
+// @Param publication query string false "按发布新鲜度过滤：up_to_date / pending / blocked / failed / unknown"
+// @Param validity query string false "按内容有效性过滤：valid / review_due / expired / unknown"
+// @Param page query int false "页码，从 1 开始（默认 1）"
+// @Param page_size query int false "每页条数（默认 20，上限 200）"
+// @Success 200 {object} FreshnessSourcePageEnvelope
+// @Failure 404 {object} docs.Envelope "数据集不存在或不可见"
+// @Failure 500 {object} docs.Envelope "读取投影失败"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/freshness/sources [get]
+func contractListDatasetFreshnessSources() {}
+
+// contractGetKnowledgeFreshnessOverview documents GET /api/v1/knowledge-freshness/overview.
+//
+// @Summary 读取工作区的更新中心总览（只读）
+// @Description doc/306 P0a：每个数据集一行，三组覆盖率分开给，`failed/pending/review_due/expired` 是按维度统计的状态数而不是违约数（P0a 没有 SLA）。只读本地数据集与账本，不向引擎取数据集列表——引擎正是可能已经过期的那一环。
+// @Tags dataset
+// @ID getKnowledgeFreshnessOverview
+// @Produce json
+// @Success 200 {object} KnowledgeFreshnessOverviewEnvelope
+// @Failure 500 {object} docs.Envelope "读取投影失败"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-freshness/overview [get]
+func contractGetKnowledgeFreshnessOverview() {}
+
 // contractListTenants documents GET /api/v1/tenants.
 //
 // @Summary 分页查询工作区（租户）

@@ -206,6 +206,12 @@ func protectedRoutes() []string {
 		"POST /api/v1/logical-documents/:id/supersede",
 		"POST /api/v1/logical-documents/:id/restore",
 		"GET /api/v1/logical-documents/:id/publish-attempts",
+		// Freshness projection (doc/306 P0a).
+		"GET /api/v1/logical-documents/:id/status",
+		// Freshness projections (doc/306 P0a, second slice).
+		"GET /api/v1/datasets/:id/freshness",
+		"GET /api/v1/datasets/:id/freshness/sources",
+		"GET /api/v1/knowledge-freshness/overview",
 		// Deterministic tool routing routes (doc/129 P0-C Slice 4).
 		"GET /api/v1/tool-registry",
 		"POST /api/v1/tool-registry",

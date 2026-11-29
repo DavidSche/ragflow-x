@@ -6350,28 +6350,28 @@ func contractCreateApprovalEnvelope() {}
 // contractBatchApproveApprovalsEnvelope documents POST /api/v1/approvals/batch-approve.
 //
 // @Summary Batch Approve Approvals
-// @Description 需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 4 个业务错误码：40000(400)、40097(400)、40098(400)、40101(400)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 4 个业务错误码：40000(400)、40097(400)、40098(400)、41131(400)（括号内是 HTTP 状态）
 // @Tags approval
 // @ID batchApproveApprovals
 // @Security BearerAuth
 // @Accept json
 // @Param body body approvalBatchDecisionRequest true "请求体（approvalBatchDecisionRequest）"
 // @Success 200 {object} BatchApproveApprovalsEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000 / 40097 / 40098 / 40101"
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40097 / 40098 / 41131"
 // @Router /api/v1/approvals/batch-approve [post]
 func contractBatchApproveApprovalsEnvelope() {}
 
 // contractBatchRejectApprovalsEnvelope documents POST /api/v1/approvals/batch-reject.
 //
 // @Summary Batch Reject Approvals
-// @Description 需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 4 个业务错误码：40000(400)、40097(400)、40098(400)、40101(400)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 4 个业务错误码：40000(400)、40097(400)、40098(400)、41131(400)（括号内是 HTTP 状态）
 // @Tags approval
 // @ID batchRejectApprovals
 // @Security BearerAuth
 // @Accept json
 // @Param body body approvalBatchDecisionRequest true "请求体（approvalBatchDecisionRequest）"
 // @Success 200 {object} BatchRejectApprovalsEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000 / 40097 / 40098 / 40101"
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40097 / 40098 / 41131"
 // @Router /api/v1/approvals/batch-reject [post]
 func contractBatchRejectApprovalsEnvelope() {}
 
@@ -7938,14 +7938,14 @@ func contractListRouteEvaluationRunsEnvelope() {}
 // contractRunRouteEvaluationEnvelope documents POST /api/v1/conversation/routing/evaluations.
 //
 // @Summary RunRouteEvaluation executes the M2.5 offline discovery gate
-// @Description RunRouteEvaluation executes the M2.5 offline discovery gate.。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.RouteEvaluationRequest。成功返回 *service.RouteEvaluationReport。声明了 3 个业务错误码：40100(400)、40101(400)、40102(400)（括号内是 HTTP 状态）
+// @Description RunRouteEvaluation executes the M2.5 offline discovery gate.。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.RouteEvaluationRequest。成功返回 *service.RouteEvaluationReport。声明了 3 个业务错误码：41170(400)、41171(400)、41172(400)（括号内是 HTTP 状态）
 // @Tags assistant
 // @ID runRouteEvaluation
 // @Security BearerAuth
 // @Accept json
 // @Param body body service.RouteEvaluationRequest true "请求体（service.RouteEvaluationRequest）"
 // @Success 200 {object} RunRouteEvaluationEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40100 / 40101 / 40102"
+// @Failure 400 {object} docs.Envelope "错误码 41170 / 41171 / 41172"
 // @Router /api/v1/conversation/routing/evaluations [post]
 func contractRunRouteEvaluationEnvelope() {}
 

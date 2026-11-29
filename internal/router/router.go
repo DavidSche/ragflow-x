@@ -123,6 +123,7 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		handler.RegisterOutboxEventRoutes(protected)
 		handler.RegisterEvalCaseEvidenceRoutes(protected)
 		handler.RegisterLogicalDocumentRoutes(protected)
+		handler.RegisterFreshnessRoutes(protected)
 		handler.RegisterDBConnectionRoutes(protected)
 		handler.RegisterReportRoutes(protected)
 		protected.POST("/conversation/route", h.RouteConversation)

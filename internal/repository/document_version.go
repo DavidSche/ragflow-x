@@ -30,6 +30,16 @@ type DocumentVersionRepo interface {
 
 	CreateDocumentVersion(ctx context.Context, version *model.DocumentVersion) error
 	GetDocumentVersion(ctx context.Context, tenantID, id string) (*model.DocumentVersion, error)
+	// GetDocumentVersionByRAGFlowDocument resolves the engine document id back to the
+	// revision that owns it. doc/306 P0a needs this direction: the incremental ledger
+	// is keyed by source, and the pilot rows that actually failed have no logical
+	// document at all, so a document-first scan would hide exactly the defect the
+	// projection exists to expose.
+	GetDocumentVersionByRAGFlowDocument(ctx context.Context, tenantID, ragflowDocumentID string) (*model.DocumentVersion, error)
+	// ListLatestVersionPublishAttempts returns the newest attempt per logical
+	// document in one query. The dataset projection must not run one attempt query
+	// per source: that would make a summary endpoint's cost grow with the dataset.
+	ListLatestVersionPublishAttempts(ctx context.Context, tenantID string, logicalDocumentIDs []string) (map[string]model.VersionPublishAttempt, error)
 	ListDocumentVersions(ctx context.Context, tenantID, logicalDocumentID string, page, pageSize int) ([]model.DocumentVersion, int64, error)
 	FindDocumentVersionByContentHash(ctx context.Context, tenantID, logicalDocumentID, contentHash string) (*model.DocumentVersion, error)
 	CountDocumentVersions(ctx context.Context, tenantID, logicalDocumentID string) (int64, error)
@@ -207,6 +217,42 @@ func (s *store) NextDocumentVersionNo(ctx context.Context, tenantID, logicalDocu
 		Where("tenant_id = ? AND logical_document_id = ?", tenantID, logicalDocumentID).
 		Select("COALESCE(MAX(version), 0)").Scan(&versionNo).Error
 	return versionNo + 1, err
+}
+
+func (s *store) GetDocumentVersionByRAGFlowDocument(ctx context.Context, tenantID, ragflowDocumentID string) (*model.DocumentVersion, error) {
+	if ragflowDocumentID == "" {
+		return nil, nil
+	}
+	var version model.DocumentVersion
+	err := s.WithContext(ctx).Where(
+		"tenant_id = ? AND ragflow_document_id = ?", tenantID, ragflowDocumentID,
+	).Order("version DESC").First(&version).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &version, nil
+}
+
+func (s *store) ListLatestVersionPublishAttempts(ctx context.Context, tenantID string, logicalDocumentIDs []string) (map[string]model.VersionPublishAttempt, error) {
+	latest := make(map[string]model.VersionPublishAttempt, len(logicalDocumentIDs))
+	if len(logicalDocumentIDs) == 0 {
+		return latest, nil
+	}
+	rows := make([]model.VersionPublishAttempt, 0, len(logicalDocumentIDs))
+	if err := s.WithContext(ctx).Where(
+		"tenant_id = ? AND logical_document_id IN ?", tenantID, logicalDocumentIDs,
+	).Order("created_at DESC, id DESC").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if _, seen := latest[row.LogicalDocumentID]; !seen {
+			latest[row.LogicalDocumentID] = row
+		}
+	}
+	return latest, nil
 }
 
 func (s *store) ListGovernanceDocumentVersions(ctx context.Context, tenantID, logicalDocumentID string) ([]model.DocumentVersion, error) {

@@ -9206,6 +9206,113 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshness": {
+                "properties": {
+                    "dataset_id": {
+                        "type": "string"
+                    },
+                    "last_checked_at": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "needs_attention": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessSourceItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "policy": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyView"
+                    },
+                    "summary": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshnessSummary"
+                    },
+                    "unavailable_stages": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "worst_sources": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.WorstFreshness"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshnessRow": {
+                "properties": {
+                    "dataset_id": {
+                        "type": "string"
+                    },
+                    "expired": {
+                        "type": "integer"
+                    },
+                    "failed": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "oldest_content_days": {
+                        "type": "integer"
+                    },
+                    "pending": {
+                        "type": "integer"
+                    },
+                    "publication_coverage_pct": {
+                        "type": "number"
+                    },
+                    "review_due": {
+                        "type": "integer"
+                    },
+                    "scanned": {
+                        "type": "integer"
+                    },
+                    "summary": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshnessSummary"
+                    },
+                    "sync_health_coverage_pct": {
+                        "type": "number"
+                    },
+                    "total_sources": {
+                        "type": "integer"
+                    },
+                    "truncated": {
+                        "type": "boolean"
+                    },
+                    "validity_coverage_pct": {
+                        "type": "number"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshnessSummary": {
+                "properties": {
+                    "publication": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.PublicationCounts"
+                    },
+                    "scanned": {
+                        "type": "integer"
+                    },
+                    "sync_health": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.SyncHealthCounts"
+                    },
+                    "total_sources": {
+                        "type": "integer"
+                    },
+                    "truncated": {
+                        "type": "boolean"
+                    },
+                    "validity": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ValidityCounts"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.DatasetLifecycleInput": {
                 "properties": {
                     "business_domain": {
@@ -9531,6 +9638,203 @@ const docTemplate = `{
                 "required": [
                     "level"
                 ],
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.DocumentStatus": {
+                "properties": {
+                    "content_validity": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension"
+                    },
+                    "dataset_id": {
+                        "type": "string"
+                    },
+                    "ledger_failure_reason": {
+                        "type": "string"
+                    },
+                    "ledger_state": {
+                        "description": "LedgerState/LedgerFailureReason surface the existing incremental ledger row\nverbatim. doc/306 §1.4: the failure reason is already stored and is shown\nto operators instead of staying in logs.",
+                        "type": "string"
+                    },
+                    "logical_document_id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "publication": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusPublication"
+                    },
+                    "publication_freshness": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension"
+                    },
+                    "runs": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusRuns"
+                    },
+                    "sync_health": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension"
+                    },
+                    "timeline": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusTimeline"
+                    },
+                    "unavailable_stages": {
+                        "description": "Unavailable names the stages this tenancy cannot answer yet, so the reader\ndoes not have to infer \"null means empty\" from a field list.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusBinding": {
+                "properties": {
+                    "connector_id": {
+                        "type": "string"
+                    },
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "last_run_at": {
+                        "type": "string"
+                    },
+                    "last_run_status": {
+                        "type": "string"
+                    },
+                    "next_due_at": {
+                        "type": "string"
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension": {
+                "properties": {
+                    "due_at": {
+                        "description": "DueAt is set only for dimensions that have a policy bound to them, so the\ncaller can say \"overdue since\" without recomputing the policy.",
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusPublication": {
+                "properties": {
+                    "active_fingerprint": {
+                        "type": "string"
+                    },
+                    "active_ragflow_document_id": {
+                        "type": "string"
+                    },
+                    "active_revision": {
+                        "type": "integer"
+                    },
+                    "last_publish_attempt_error": {
+                        "type": "string"
+                    },
+                    "last_publish_attempt_state": {
+                        "type": "string"
+                    },
+                    "latest_observed_fingerprint": {
+                        "type": "string"
+                    },
+                    "newest_revision": {
+                        "type": "integer"
+                    },
+                    "newest_revision_status": {
+                        "type": "string"
+                    },
+                    "open_publish_attempt_engine_phase": {
+                        "type": "string"
+                    },
+                    "open_publish_attempt_id": {
+                        "type": "string"
+                    },
+                    "open_publish_attempt_state": {
+                        "type": "string"
+                    },
+                    "product_status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusRuns": {
+                "properties": {
+                    "bindings": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusBinding"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "last_run_at": {
+                        "type": "string"
+                    },
+                    "last_run_finished_at": {
+                        "type": "string"
+                    },
+                    "last_run_id": {
+                        "type": "string"
+                    },
+                    "last_run_status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusTimeline": {
+                "properties": {
+                    "content_age_days": {
+                        "type": "integer"
+                    },
+                    "detect_lag_seconds": {
+                        "type": "integer"
+                    },
+                    "end_to_end_lag_seconds": {
+                        "type": "integer"
+                    },
+                    "index_lag_seconds": {
+                        "type": "integer"
+                    },
+                    "indexed_at": {
+                        "type": "string"
+                    },
+                    "observed_at": {
+                        "type": "string"
+                    },
+                    "publish_lag_seconds": {
+                        "type": "integer"
+                    },
+                    "published_at": {
+                        "type": "string"
+                    },
+                    "source_updated_at": {
+                        "type": "string"
+                    },
+                    "stage_lag_seconds": {
+                        "type": "integer"
+                    },
+                    "staged_at": {
+                        "type": "string"
+                    },
+                    "verified_at": {
+                        "type": "string"
+                    },
+                    "verify_lag_seconds": {
+                        "type": "integer"
+                    }
+                },
                 "type": "object"
             },
             "github_com_ragflow-x_ragflow-x_internal_service.DocumentSummary": {
@@ -9963,6 +10267,127 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyView": {
+                "properties": {
+                    "basis": {
+                        "type": "string"
+                    },
+                    "check_interval_minutes": {
+                        "type": "integer"
+                    },
+                    "configured": {
+                        "type": "boolean"
+                    },
+                    "content_review_days": {
+                        "type": "integer"
+                    },
+                    "publish_sla_minutes": {
+                        "type": "integer"
+                    },
+                    "source": {
+                        "type": "string"
+                    },
+                    "sync_sla_minutes": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.FreshnessSourceItem": {
+                "properties": {
+                    "acl_status": {
+                        "type": "string"
+                    },
+                    "actions": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "active_fingerprint": {
+                        "type": "string"
+                    },
+                    "active_revision": {
+                        "type": "integer"
+                    },
+                    "binding_id": {
+                        "type": "string"
+                    },
+                    "content_validity": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension"
+                    },
+                    "last_run_id": {
+                        "type": "string"
+                    },
+                    "latest_observed_fingerprint": {
+                        "type": "string"
+                    },
+                    "ledger_failure_reason": {
+                        "type": "string"
+                    },
+                    "ledger_state": {
+                        "type": "string"
+                    },
+                    "logical_document_id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "publication_freshness": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension"
+                    },
+                    "publish_sla_due_at": {
+                        "type": "string"
+                    },
+                    "source_key": {
+                        "type": "string"
+                    },
+                    "sync_health": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension"
+                    },
+                    "sync_sla_due_at": {
+                        "type": "string"
+                    },
+                    "timeline": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusTimeline"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.FreshnessTotals": {
+                "properties": {
+                    "datasets": {
+                        "type": "integer"
+                    },
+                    "oldest_content_days": {
+                        "type": "integer"
+                    },
+                    "publication": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.PublicationCounts"
+                    },
+                    "scanned": {
+                        "type": "integer"
+                    },
+                    "sync_health": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.SyncHealthCounts"
+                    },
+                    "total_sources": {
+                        "type": "integer"
+                    },
+                    "truncated": {
+                        "type": "boolean"
+                    },
+                    "validity": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ValidityCounts"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.GatewayMeteringHealth": {
                 "properties": {
                     "failed": {
@@ -10186,6 +10611,28 @@ const docTemplate = `{
                     },
                     "source_key": {
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeFreshnessOverview": {
+                "properties": {
+                    "datasets": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshnessRow"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "totals": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessTotals"
+                    },
+                    "unavailable_stages": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     }
                 },
                 "type": "object"
@@ -11122,6 +11569,35 @@ const docTemplate = `{
                     },
                     "tenant_name": {
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.PublicationCounts": {
+                "properties": {
+                    "blocked": {
+                        "type": "integer"
+                    },
+                    "coverage_pct": {
+                        "type": "number"
+                    },
+                    "failed": {
+                        "type": "integer"
+                    },
+                    "observed": {
+                        "type": "integer"
+                    },
+                    "pending": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    },
+                    "unknown": {
+                        "type": "integer"
+                    },
+                    "up_to_date": {
+                        "type": "integer"
                     }
                 },
                 "type": "object"
@@ -14713,6 +15189,32 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.SyncHealthCounts": {
+                "properties": {
+                    "coverage_pct": {
+                        "type": "number"
+                    },
+                    "delayed": {
+                        "type": "integer"
+                    },
+                    "failed": {
+                        "type": "integer"
+                    },
+                    "healthy": {
+                        "type": "integer"
+                    },
+                    "observed": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    },
+                    "unknown": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.SystemSettingSecretRequest": {
                 "properties": {
                     "confirmed": {
@@ -15552,6 +16054,32 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.ValidityCounts": {
+                "properties": {
+                    "coverage_pct": {
+                        "type": "number"
+                    },
+                    "expired": {
+                        "type": "integer"
+                    },
+                    "observed": {
+                        "type": "integer"
+                    },
+                    "review_due": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    },
+                    "unknown": {
+                        "type": "integer"
+                    },
+                    "valid": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.VersionPublishResult": {
                 "properties": {
                     "content_hash": {
@@ -15580,6 +16108,20 @@ const docTemplate = `{
                     },
                     "published_version": {
                         "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.WorstFreshness": {
+                "properties": {
+                    "publication": {
+                        "type": "string"
+                    },
+                    "sync_health": {
+                        "type": "string"
+                    },
+                    "validity": {
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -18085,6 +18627,23 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.DatasetFreshnessEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshness"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.DecideDuplicateCandidateEnvelope": {
                 "properties": {
                     "code": {
@@ -19167,6 +19726,23 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.DocumentStatusEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DocumentStatus"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.DryRunTemplateInstanceEnvelope": {
                 "properties": {
                     "code": {
@@ -19378,6 +19954,44 @@ const docTemplate = `{
                     },
                     "data": {
                         "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.ScenarioTemplateAsset"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.FreshnessSourcePage": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessSourceItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "page_size": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.FreshnessSourcePageEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.FreshnessSourcePage"
                     },
                     "message": {
                         "type": "string"
@@ -21397,6 +22011,23 @@ const docTemplate = `{
                     },
                     "data": {
                         "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.TemplateInstanceView"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeFreshnessOverviewEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeFreshnessOverview"
                     },
                     "message": {
                         "type": "string"
@@ -34174,10 +34805,10 @@ const docTemplate = `{
         },
         "/api/v1/approvals/batch-approve": {
             "post": {
-                "description": "需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 4 个业务错误码：40000(400)、40097(400)、40098(400)、40101(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 4 个业务错误码：40000(400)、40097(400)、40098(400)、41131(400)（括号内是 HTTP 状态）",
                 "operationId": "batchApproveApprovals",
                 "x-ragflow-permission": "manage:approval",
-                "x-error-codes": ["40000", "40097", "40098", "40101"],
+                "x-error-codes": ["40000", "40097", "40098", "41131"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -34210,7 +34841,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40097 / 40098 / 40101"
+                        "description": "错误码 40000 / 40097 / 40098 / 41131"
                     }
                 },
                 "security": [
@@ -34226,10 +34857,10 @@ const docTemplate = `{
         },
         "/api/v1/approvals/batch-reject": {
             "post": {
-                "description": "需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 4 个业务错误码：40000(400)、40097(400)、40098(400)、40101(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 4 个业务错误码：40000(400)、40097(400)、40098(400)、41131(400)（括号内是 HTTP 状态）",
                 "operationId": "batchRejectApprovals",
                 "x-ragflow-permission": "manage:approval",
-                "x-error-codes": ["40000", "40097", "40098", "40101"],
+                "x-error-codes": ["40000", "40097", "40098", "41131"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -34262,7 +34893,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40097 / 40098 / 40101"
+                        "description": "错误码 40000 / 40097 / 40098 / 41131"
                     }
                 },
                 "security": [
@@ -42620,10 +43251,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "RunRouteEvaluation executes the M2.5 offline discovery gate.。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.RouteEvaluationRequest。成功返回 *service.RouteEvaluationReport。声明了 3 个业务错误码：40100(400)、40101(400)、40102(400)（括号内是 HTTP 状态）",
+                "description": "RunRouteEvaluation executes the M2.5 offline discovery gate.。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.RouteEvaluationRequest。成功返回 *service.RouteEvaluationReport。声明了 3 个业务错误码：41170(400)、41171(400)、41172(400)（括号内是 HTTP 状态）",
                 "operationId": "runRouteEvaluation",
                 "x-ragflow-permission": "manage:assistant",
-                "x-error-codes": ["40100", "40101", "40102"],
+                "x-error-codes": ["41170", "41171", "41172"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -42656,7 +43287,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40100 / 40101 / 40102"
+                        "description": "错误码 41170 / 41171 / 41172"
                     }
                 },
                 "security": [
@@ -46505,6 +47136,166 @@ const docTemplate = `{
                 "summary": "PreviewDocument streams a document's raw file so the original can be shown alongside its parsed chunks",
                 "tags": [
                     "document"
+                ]
+            }
+        },
+        "/api/v1/datasets/{id}/freshness": {
+            "get": {
+                "description": "doc/306 P0a：三个维度分别计数、分别给覆盖率，不合成单一分数，也不提供 ` + "`" + `freshness_state` + "`" + `。没有配置策略表时 ` + "`" + `policy.configured` + "`" + ` 为 false，SLA 字段一律 null——编一个默认 SLA 就是把没人做过的承诺变成没人能修的告警。` + "`" + `needs_attention` + "`" + ` 列出已经 failed/blocked 的来源（静默过期清单），` + "`" + `scanned/total/truncated` + "`" + ` 如实报告本次读到多少来源。",
+                "operationId": "getDatasetFreshness",
+                "x-ragflow-permission": "read:dataset",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.DatasetFreshnessEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "数据集不存在或不可见"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "读取投影失败"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取数据集的新鲜度汇总（只读）",
+                "tags": [
+                    "dataset"
+                ]
+            }
+        },
+        "/api/v1/datasets/{id}/freshness/sources": {
+            "get": {
+                "description": "每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。筛选参数各自只作用于同名维度：` + "`" + `sync_health` + "`" + ` 不会筛出「发布失败」，因为它们是两个问题。` + "`" + `actions` + "`" + ` 只列出真实存在的入口（` + "`" + `rescan_dataset` + "`" + `、` + "`" + `view_status` + "`" + `），不存在的能力不会出现在这里。",
+                "operationId": "listDatasetFreshnessSources",
+                "x-ragflow-permission": "read:dataset",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按同步健康过滤：healthy / delayed / failed / unknown",
+                        "in": "query",
+                        "name": "sync_health",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按发布新鲜度过滤：up_to_date / pending / blocked / failed / unknown",
+                        "in": "query",
+                        "name": "publication",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按内容有效性过滤：valid / review_due / expired / unknown",
+                        "in": "query",
+                        "name": "validity",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "页码，从 1 开始（默认 1）",
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "每页条数（默认 20，上限 200）",
+                        "in": "query",
+                        "name": "page_size",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.FreshnessSourcePageEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "数据集不存在或不可见"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "读取投影失败"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "分页列出数据集的来源及其三个新鲜度维度（只读）",
+                "tags": [
+                    "dataset"
                 ]
             }
         },
@@ -53314,6 +54105,45 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/v1/knowledge-freshness/overview": {
+            "get": {
+                "description": "doc/306 P0a：每个数据集一行，三组覆盖率分开给，` + "`" + `failed/pending/review_due/expired` + "`" + ` 是按维度统计的状态数而不是违约数（P0a 没有 SLA）。只读本地数据集与账本，不向引擎取数据集列表——引擎正是可能已经过期的那一环。",
+                "operationId": "getKnowledgeFreshnessOverview",
+                "x-ragflow-permission": "read:dataset",
+                "x-error-codes": [],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeFreshnessOverviewEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "读取投影失败"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取工作区的更新中心总览（只读）",
+                "tags": [
+                    "dataset"
+                ]
+            }
+        },
         "/api/v1/knowledge-impact-reports": {
             "get": {
                 "description": "需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ImpactReport",
@@ -56690,6 +57520,66 @@ const docTemplate = `{
                     }
                 ],
                 "summary": "restore Logical Document Version",
+                "tags": [
+                    "logical-document"
+                ]
+            }
+        },
+        "/api/v1/logical-documents/{id}/status": {
+            "get": {
+                "description": "doc/306 P0a：一次只读投影，写盘为零。返回六个时间戳、三个互相独立的维度（Sync Health / Publication Freshness / Content Validity）、账本失败原因，以及扫描侧与发布侧分开的明细。缺数据的维度回答 ` + "`" + `unknown` + "`" + ` 并给出原因，绝不借用健康词：把「没有记录」渲染成「正常」正是这条投影要消灭的缺陷。` + "`" + `unavailable_stages` + "`" + ` 点名当前 schema 还答不出的阶段。",
+                "operationId": "getLogicalDocumentStatus",
+                "x-ragflow-permission": "read:logical-document",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "逻辑文档 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.DocumentStatusEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "逻辑文档不存在或不可见"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "读取投影失败"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取逻辑文档的新鲜度投影（只读）",
                 "tags": [
                     "logical-document"
                 ]

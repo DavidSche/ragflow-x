@@ -826,7 +826,7 @@ export type paths = {
         put?: never;
         /**
          * Batch Approve Approvals
-         * @description 需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 4 个业务错误码：40000(400)、40097(400)、40098(400)、40101(400)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 4 个业务错误码：40000(400)、40097(400)、40098(400)、41131(400)（括号内是 HTTP 状态）
          */
         post: operations["batchApproveApprovals"];
         delete?: never;
@@ -846,7 +846,7 @@ export type paths = {
         put?: never;
         /**
          * Batch Reject Approvals
-         * @description 需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 4 个业务错误码：40000(400)、40097(400)、40098(400)、40101(400)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 4 个业务错误码：40000(400)、40097(400)、40098(400)、41131(400)（括号内是 HTTP 状态）
          */
         post: operations["batchRejectApprovals"];
         delete?: never;
@@ -2394,7 +2394,7 @@ export type paths = {
         put?: never;
         /**
          * RunRouteEvaluation executes the M2.5 offline discovery gate
-         * @description RunRouteEvaluation executes the M2.5 offline discovery gate.。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.RouteEvaluationRequest。成功返回 *service.RouteEvaluationReport。声明了 3 个业务错误码：40100(400)、40101(400)、40102(400)（括号内是 HTTP 状态）
+         * @description RunRouteEvaluation executes the M2.5 offline discovery gate.。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.RouteEvaluationRequest。成功返回 *service.RouteEvaluationReport。声明了 3 个业务错误码：41170(400)、41171(400)、41172(400)（括号内是 HTTP 状态）
          */
         post: operations["runRouteEvaluation"];
         delete?: never;
@@ -2893,6 +2893,46 @@ export type paths = {
          * @description StopDocuments stops parsing for documents of a dataset.。需要权限 execute:document（由 accessRules 强制）。请求体类型 parseRequest。成功返回 StopDocumentsResponse。声明了 5 个业务错误码：40000(400)、40305(403)、41167(400)、50000(500)、50205(502)（括号内是 HTTP 状态）
          */
         post: operations["stopDocuments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{id}/freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取数据集的新鲜度汇总（只读）
+         * @description doc/306 P0a：三个维度分别计数、分别给覆盖率，不合成单一分数，也不提供 `freshness_state`。没有配置策略表时 `policy.configured` 为 false，SLA 字段一律 null——编一个默认 SLA 就是把没人做过的承诺变成没人能修的告警。`needs_attention` 列出已经 failed/blocked 的来源（静默过期清单），`scanned/total/truncated` 如实报告本次读到多少来源。
+         */
+        get: operations["getDatasetFreshness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{id}/freshness/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页列出数据集的来源及其三个新鲜度维度（只读）
+         * @description 每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。筛选参数各自只作用于同名维度：`sync_health` 不会筛出「发布失败」，因为它们是两个问题。`actions` 只列出真实存在的入口（`rescan_dataset`、`view_status`），不存在的能力不会出现在这里。
+         */
+        get: operations["listDatasetFreshnessSources"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4235,6 +4275,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/knowledge-freshness/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取工作区的更新中心总览（只读）
+         * @description doc/306 P0a：每个数据集一行，三组覆盖率分开给，`failed/pending/review_due/expired` 是按维度统计的状态数而不是违约数（P0a 没有 SLA）。只读本地数据集与账本，不向引擎取数据集列表——引擎正是可能已经过期的那一环。
+         */
+        get: operations["getKnowledgeFreshnessOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowledge-impact-reports": {
         parameters: {
             query?: never;
@@ -4949,6 +5009,26 @@ export type paths = {
          * @description 需要权限 execute:logical-document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.VersionPublishResult。声明了 3 个业务错误码：40090(400)、40995(409)、40997(409)（括号内是 HTTP 状态）
          */
         post: operations["restoreLogicalDocumentVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logical-documents/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取逻辑文档的新鲜度投影（只读）
+         * @description doc/306 P0a：一次只读投影，写盘为零。返回六个时间戳、三个互相独立的维度（Sync Health / Publication Freshness / Content Validity）、账本失败原因，以及扫描侧与发布侧分开的明细。缺数据的维度回答 `unknown` 并给出原因，绝不借用健康词：把「没有记录」渲染成「正常」正是这条投影要消灭的缺陷。`unavailable_stages` 点名当前 schema 还答不出的阶段。
+         */
+        get: operations["getLogicalDocumentStatus"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -13180,6 +13260,40 @@ export type components = {
             shared_usage?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DatasetSharedUsage"];
             verdict?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshness": {
+            dataset_id?: string;
+            last_checked_at?: string;
+            name?: string;
+            needs_attention?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessSourceItem"][];
+            policy?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyView"];
+            summary?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshnessSummary"];
+            unavailable_stages?: string[];
+            worst_sources?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.WorstFreshness"];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshnessRow": {
+            dataset_id?: string;
+            expired?: number;
+            failed?: number;
+            name?: string;
+            oldest_content_days?: number;
+            pending?: number;
+            publication_coverage_pct?: number;
+            review_due?: number;
+            scanned?: number;
+            summary?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshnessSummary"];
+            sync_health_coverage_pct?: number;
+            total_sources?: number;
+            truncated?: boolean;
+            validity_coverage_pct?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshnessSummary": {
+            publication?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.PublicationCounts"];
+            scanned?: number;
+            sync_health?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.SyncHealthCounts"];
+            total_sources?: number;
+            truncated?: boolean;
+            validity?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ValidityCounts"];
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.DatasetLifecycleInput": {
             business_domain?: string;
             effective_at?: string;
@@ -13305,6 +13419,83 @@ export type components = {
             source?: string;
             /** @description Status is the 发布状态 (draft / published, default published). */
             status?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DocumentStatus": {
+            content_validity?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension"];
+            dataset_id?: string;
+            ledger_failure_reason?: string;
+            /**
+             * @description LedgerState/LedgerFailureReason surface the existing incremental ledger row
+             *     verbatim. doc/306 §1.4: the failure reason is already stored and is shown
+             *     to operators instead of staying in logs.
+             */
+            ledger_state?: string;
+            logical_document_id?: string;
+            name?: string;
+            publication?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusPublication"];
+            publication_freshness?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension"];
+            runs?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusRuns"];
+            sync_health?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension"];
+            timeline?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusTimeline"];
+            /**
+             * @description Unavailable names the stages this tenancy cannot answer yet, so the reader
+             *     does not have to infer "null means empty" from a field list.
+             */
+            unavailable_stages?: string[];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusBinding": {
+            connector_id?: string;
+            enabled?: boolean;
+            last_run_at?: string;
+            last_run_status?: string;
+            next_due_at?: string;
+            provider?: string;
+            status?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension": {
+            /**
+             * @description DueAt is set only for dimensions that have a policy bound to them, so the
+             *     caller can say "overdue since" without recomputing the policy.
+             */
+            due_at?: string;
+            reason?: string;
+            state?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusPublication": {
+            active_fingerprint?: string;
+            active_ragflow_document_id?: string;
+            active_revision?: number;
+            last_publish_attempt_error?: string;
+            last_publish_attempt_state?: string;
+            latest_observed_fingerprint?: string;
+            newest_revision?: number;
+            newest_revision_status?: string;
+            open_publish_attempt_engine_phase?: string;
+            open_publish_attempt_id?: string;
+            open_publish_attempt_state?: string;
+            product_status?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusRuns": {
+            bindings?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusBinding"][];
+            last_run_at?: string;
+            last_run_finished_at?: string;
+            last_run_id?: string;
+            last_run_status?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusTimeline": {
+            content_age_days?: number;
+            detect_lag_seconds?: number;
+            end_to_end_lag_seconds?: number;
+            index_lag_seconds?: number;
+            indexed_at?: string;
+            observed_at?: string;
+            publish_lag_seconds?: number;
+            published_at?: string;
+            source_updated_at?: string;
+            stage_lag_seconds?: number;
+            staged_at?: string;
+            verified_at?: string;
+            verify_lag_seconds?: number;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.DocumentSummary": {
             chunk_count?: number;
@@ -13442,6 +13633,46 @@ export type components = {
                 [key: string]: number;
             };
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyView": {
+            basis?: string;
+            check_interval_minutes?: number;
+            configured?: boolean;
+            content_review_days?: number;
+            publish_sla_minutes?: number;
+            source?: string;
+            sync_sla_minutes?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.FreshnessSourceItem": {
+            acl_status?: string;
+            actions?: string[];
+            active_fingerprint?: string;
+            active_revision?: number;
+            binding_id?: string;
+            content_validity?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension"];
+            last_run_id?: string;
+            latest_observed_fingerprint?: string;
+            ledger_failure_reason?: string;
+            ledger_state?: string;
+            logical_document_id?: string;
+            name?: string;
+            provider?: string;
+            publication_freshness?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension"];
+            publish_sla_due_at?: string;
+            source_key?: string;
+            sync_health?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension"];
+            sync_sla_due_at?: string;
+            timeline?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusTimeline"];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.FreshnessTotals": {
+            datasets?: number;
+            oldest_content_days?: number;
+            publication?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.PublicationCounts"];
+            scanned?: number;
+            sync_health?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.SyncHealthCounts"];
+            total_sources?: number;
+            truncated?: boolean;
+            validity?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ValidityCounts"];
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.GatewayMeteringHealth": {
             failed?: number;
             intents?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.MeteringIntent"][];
@@ -13527,6 +13758,11 @@ export type components = {
             name?: string;
             operation?: string;
             source_key?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeFreshnessOverview": {
+            datasets?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshnessRow"][];
+            totals?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessTotals"];
+            unavailable_stages?: string[];
         };
         "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeHealthSummary": {
             average_quality_score?: number;
@@ -13877,6 +14113,16 @@ export type components = {
             status?: string;
             tenant_id?: string;
             tenant_name?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.PublicationCounts": {
+            blocked?: number;
+            coverage_pct?: number;
+            failed?: number;
+            observed?: number;
+            pending?: number;
+            total?: number;
+            unknown?: number;
+            up_to_date?: number;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.RAGFlowCapability": {
             api_profile?: string;
@@ -15528,6 +15774,15 @@ export type components = {
             from?: string;
             to?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.SyncHealthCounts": {
+            coverage_pct?: number;
+            delayed?: number;
+            failed?: number;
+            healthy?: number;
+            observed?: number;
+            total?: number;
+            unknown?: number;
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.SystemSettingSecretRequest": {
             confirmed?: boolean;
             note?: string;
@@ -15841,6 +16096,15 @@ export type components = {
         "github_com_ragflow-x_ragflow-x_internal_service.UpdateRoutePolicyRequest": {
             auto_route_mode?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.ValidityCounts": {
+            coverage_pct?: number;
+            expired?: number;
+            observed?: number;
+            review_due?: number;
+            total?: number;
+            unknown?: number;
+            valid?: number;
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.VersionPublishResult": {
             content_hash?: string;
             effective_from?: string;
@@ -15851,6 +16115,11 @@ export type components = {
             publish_attempt_id?: string;
             published_at?: string;
             published_version?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.WorstFreshness": {
+            publication?: string;
+            sync_health?: string;
+            validity?: string;
         };
         "internal_handler.ActivateAssistantReleaseEnvelope": {
             code?: number;
@@ -16848,6 +17117,12 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.DatasetFreshnessEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshness"];
+            message?: string;
+            trace_id?: string;
+        };
         "internal_handler.DecideDuplicateCandidateEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.DuplicateCandidate"];
@@ -17245,6 +17520,12 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.DocumentStatusEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DocumentStatus"];
+            message?: string;
+            trace_id?: string;
+        };
         "internal_handler.DryRunTemplateInstanceEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.TemplateInstanceDryRunReport"];
@@ -17320,6 +17601,18 @@ export type components = {
         "internal_handler.ForkScenarioTemplateEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ScenarioTemplateAsset"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.FreshnessSourcePage": {
+            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessSourceItem"][];
+            page?: number;
+            page_size?: number;
+            total?: number;
+        };
+        "internal_handler.FreshnessSourcePageEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.FreshnessSourcePage"];
             message?: string;
             trace_id?: string;
         };
@@ -18032,6 +18325,12 @@ export type components = {
         "internal_handler.InstantiateTemplateInstanceEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.TemplateInstanceView"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.KnowledgeFreshnessOverviewEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeFreshnessOverview"];
             message?: string;
             trace_id?: string;
         };
@@ -23704,7 +24003,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.BatchApproveApprovalsEnvelope"];
                 };
             };
-            /** @description 错误码 40000 / 40097 / 40098 / 40101 */
+            /** @description 错误码 40000 / 40097 / 40098 / 41131 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -23738,7 +24037,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.BatchRejectApprovalsEnvelope"];
                 };
             };
-            /** @description 错误码 40000 / 40097 / 40098 / 40101 */
+            /** @description 错误码 40000 / 40097 / 40098 / 41131 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29039,7 +29338,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.RunRouteEvaluationEnvelope"];
                 };
             };
-            /** @description 错误码 40100 / 40101 / 40102 */
+            /** @description 错误码 41170 / 41171 / 41172 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -31461,6 +31760,99 @@ export interface operations {
             };
             /** @description 错误码 50205 */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getDatasetFreshness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DatasetFreshnessEnvelope"];
+                };
+            };
+            /** @description 数据集不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 读取投影失败 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    listDatasetFreshnessSources: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 开始（默认 1） */
+                page?: number;
+                /** @description 每页条数（默认 20，上限 200） */
+                page_size?: number;
+                /** @description 按发布新鲜度过滤：up_to_date / pending / blocked / failed / unknown */
+                publication?: string;
+                /** @description 按同步健康过滤：healthy / delayed / failed / unknown */
+                sync_health?: string;
+                /** @description 按内容有效性过滤：valid / review_due / expired / unknown */
+                validity?: string;
+            };
+            header?: never;
+            path: {
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.FreshnessSourcePageEnvelope"];
+                };
+            };
+            /** @description 数据集不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 读取投影失败 */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35956,6 +36348,35 @@ export interface operations {
             };
         };
     };
+    getKnowledgeFreshnessOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeFreshnessOverviewEnvelope"];
+                };
+            };
+            /** @description 读取投影失败 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     listKnowledgeImpactReports: {
         parameters: {
             query?: {
@@ -38024,6 +38445,47 @@ export interface operations {
             };
             /** @description 错误码 40995 / 40997 */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getLogicalDocumentStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 逻辑文档 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DocumentStatusEnvelope"];
+                };
+            };
+            /** @description 逻辑文档不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 读取投影失败 */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

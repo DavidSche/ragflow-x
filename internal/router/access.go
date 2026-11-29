@@ -223,6 +223,11 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "GET", Path: "/api/v1/datasets/:id", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "POST", Path: "/api/v1/datasets/:id/retrieval-test", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "GET", Path: "/api/v1/datasets/:id/graph", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		// doc/306 P0a freshness projections. Read-only, and read is enough: a
+		// caller who cannot publish still needs to see why nothing was published.
+		{Method: "GET", Path: "/api/v1/datasets/:id/freshness", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		{Method: "GET", Path: "/api/v1/datasets/:id/freshness/sources", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		{Method: "GET", Path: "/api/v1/knowledge-freshness/overview", Action: "read", Resource: "dataset"},
 		{Method: "DELETE", Path: "/api/v1/datasets/:id", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "PUT", Path: "/api/v1/datasets/:id", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "GET", Path: "/api/v1/datasets/:id/parse-profile", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
@@ -533,6 +538,7 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "POST", Path: "/api/v1/logical-documents/:id/supersede", Action: "execute", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "POST", Path: "/api/v1/logical-documents/:id/restore", Action: "execute", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "GET", Path: "/api/v1/logical-documents/:id/publish-attempts", Action: "read", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
+		{Method: "GET", Path: "/api/v1/logical-documents/:id/status", Action: "read", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "GET", Path: "/api/v1/tool-registry", Action: "read", Resource: "tool-registry"},
 		{Method: "POST", Path: "/api/v1/tool-registry", Action: "manage", Resource: "tool-registry"},
 		{Method: "GET", Path: "/api/v1/tool-registry/:id", Action: "read", Resource: "tool-registry", Resolve: resolveToolRegistryScope(svc)},
