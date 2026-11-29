@@ -4,6 +4,23 @@
 #   git config core.hooksPath scripts/git-hooks
 # (or install a copy into .git/hooks/pre-commit). Delegates to
 # scripts/secret-scan.sh, which is shared with CI.
+#
+# One exception, and only one: `git commit --amend` that stages nothing. The scan's rule
+# "an empty input set is never clean" is right for a real commit — a commit whose content
+# was never scanned must not look scanned. But an amend that changes only the message
+# commits exactly the tree HEAD already holds, and that tree passed this hook when it was
+# written. Without this branch the only way to fix a typo in a commit message was
+# `--no-verify`, i.e. the rule's one honest boundary pushed the maintainer to disable the
+# rule entirely (done once in this repo, 2026-11-29, and recorded in
+# localenv/commit-queue/STATUS.md). The branch is narrow on purpose: amend *and* an index
+# that equals HEAD, nothing else.
+if [ "${GIT_REFLOG_ACTION:-}" = "commit (amend)" ] &&
+   git rev-parse --verify -q HEAD >/dev/null 2>&1 &&
+   git diff --cached --quiet HEAD; then
+  echo "pre-commit: message-only amend — the tree is unchanged, so the staged scan has nothing to read; HEAD already passed this hook when it was written."
+  exit 0
+fi
+
 bash scripts/secret-scan.sh
 status=$?
 if [ $status -ne 0 ]; then

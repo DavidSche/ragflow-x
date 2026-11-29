@@ -156,6 +156,13 @@ GATE_LIVE="${RGX_GATE_LIVE_DIR:-localenv/probes}"
 GATE_TMP="${RGX_GATE_TMP_DIR:-tmp}"
 export GATE_LIVE GATE_TMP
 
+# Rows run Python (contract auditors, drills, probes). A Windows console hands the
+# child a GBK stdout, and any row that prints `✓` or CJK then dies with
+# `UnicodeEncodeError` — a red about the terminal, recorded as a red about the code.
+# The gate declares UTF-8 for every row instead of asking each one to do it.
+export PYTHONIOENCODING=utf-8
+export PYTHONUTF8=1
+
 # `command -v python3` on Windows can resolve to the Store alias, which exits
 # 49 and prints nothing; probe each candidate instead of trusting the name.
 pick_python() {

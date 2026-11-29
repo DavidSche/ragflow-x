@@ -15,6 +15,14 @@
 #   via /dist-drill/); remove the directory afterwards to keep the tree clean.
 set -euo pipefail
 
+# Console encoding is not a property of this script's correctness: this rehearsal prints
+# CJK (release-notes rendering) and a `✓` (staged contract), and a Windows console can
+# arrive here as GBK. Inheriting it turns a healthy drill into `UnicodeEncodeError: 'gbk'
+# codec can't encode character '\u2713'` — a red that says nothing about the package.
+# Declare the encoding instead of hoping (2026-11-29, v0.6.6 rehearsal).
+export PYTHONIOENCODING=utf-8
+export PYTHONUTF8=1
+
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 VERSION="${1:-v0.2.0-drill}"
@@ -55,12 +63,18 @@ cp README.md "$DIST/bundle/"
 bash "$ROOT/scripts/release/spec-artifact.sh" stage "$VERSION" "$DIST/bundle"
 # Git Bash on Windows often lacks `zip`; fall back to Python's zipfile.
 # Argument is a directory; it is packed with paths relative to itself.
+#
+# The destination is resolved to an absolute path *before* the subshell changes directory:
+# the first version used `"$OLDPWD/$dst"`, which is only defined if some earlier `cd` set it
+# — under `set -u` that is an error, without `set -u` it is an empty prefix and the archive
+# lands wherever `zip` feels like. Relative destinations are now impossible to get wrong.
 zip_one() {
-  local src="$1" dst="$2"
+  local src="$1" dst="$2" absdst
+  absdst="$(cd "$(dirname "$dst")" && pwd)/$(basename "$dst")"
   if command -v zip >/dev/null 2>&1; then
-    ( cd "$src" && zip -qr "$OLDPWD/$dst" . )
+    ( cd "$src" && zip -qr "$absdst" . )
   else
-    python - "$src" "$dst" <<'PY'
+    python - "$src" "$absdst" <<'PY'
 import os, sys, zipfile
 src, dst = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as z:
@@ -102,6 +116,26 @@ PY
   # same spec, and spec-artifact.sh verify already proved it equals a fresh render of the
   # index. Here it only has to survive the copy and the checksum manifest.
   cp "bundle/api-reference-${VERSION_NUM}.html" .
+
+  # Every platform package the workflow publishes must exist before the checksum manifest
+  # is written. Without this guard a skipped archive reaches the reader as
+  # `sha256sum: '*.zip': No such file or directory` — a message about a glob, not about the
+  # package that was never built (2026-11-29: the v0.6.6 rehearsal died exactly there and
+  # named nothing).
+  missing=""
+  for want in "ragflow-x-${VERSION_NUM}-linux-amd64.tar.gz" \
+              "ragflow-x-${VERSION_NUM}-linux-arm64.tar.gz" \
+              "ragflow-x-${VERSION_NUM}-darwin-amd64.tar.gz" \
+              "ragflow-x-${VERSION_NUM}-windows-amd64.zip" \
+              "ragflow-x-${VERSION_NUM}-web.tar.gz"; do
+    [ -f "$want" ] || missing="$missing $want"
+  done
+  if [ -n "$missing" ]; then
+    echo "DRILL FAILED: packaging produced no:$missing" >&2
+    echo "  (the cross-build or the zip fallback skipped a platform without saying so;" >&2
+    echo "   check `go build -o` output above and whether `python` resolves on this shell)" >&2
+    exit 1
+  fi
   sha256sum *.tar.gz *.zip openapi-*.json openapi-*.yaml api-reference-*.html > SHA256SUMS
 
   # Layout guard (mirrors the release.yml packaging check): every platform

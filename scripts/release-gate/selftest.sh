@@ -269,14 +269,18 @@ expect_gate "--skip twice accumulates: both excluded, 0 checks, exit 2" 2 "selec
 # copied a newer `doc/` next to an older committed snapshot and turned s12 red inside a clean
 # clone. Only rows whose answer cannot depend on the tree belong here.
 expect_gate "--only twice accumulates: 2 selected, 2 run" 0 "required 2/2 passed"   -- --tier static --only s16.probes-selfcheck --only s03.go-vet
-# The two ids below are chosen for what they *do not* need: `s19` reads a snapshot that is
-# in the checkout, and `s16` reads the probes, so both answer the same way in a tree with
-# `doc/` and in a clean clone — which is where CI runs this suite (`.gitignore:91`).
-# Naming `s18` here was the first version of this case and it was subtly wrong: in a clean
-# clone `s18` exits 3, the gate records FAIL (not N/A, because this suite does not pass
-# `--ci`), and the case failed for every reader who does not carry `doc/` — a selftest that
-# only passes on the author's machine is the failure mode it exists to catch.
-expect_gate "a normal selection still runs exactly what it names" 0 "required 2/2 passed"   -- --tier static --only s16.probes-selfcheck,s19.docs-ledger-snapshot
+# The two ids below are chosen for what they *never* read: `s16` reads the probes and `s03`
+# runs `go vet`, so both answer the same way in a tree with `doc/`, in a tree with a *newer*
+# `doc/`, and in a clean clone (which is where CI runs this suite, `.gitignore:91`).
+#
+# `s19` was here and it was wrong for a second, subtler reason than `s18`: `s19` reads a
+# snapshot that is in the checkout, so it looked tree-independent — but with `doc/` present
+# it also compares that snapshot against the documents, and a tree carrying newer documents
+# next to an older committed snapshot (exactly what `clean-clone.sh` produces, and what the
+# v0.6.6 maintenance worktree produced on 2026-11-29) turns it red. s12 then goes red inside
+# a checkout that is perfectly healthy, which is the "only passes on the author's machine"
+# failure mode this suite exists to catch, met one level up.
+expect_gate "a normal selection still runs exactly what it names" 0 "required 2/2 passed"   -- --tier static --only s16.probes-selfcheck,s03.go-vet
 
 # Deselect the entire static tier. The ids come from `--list`, not from a list typed here,
 # so adding a check cannot quietly turn this case into a partial run.
