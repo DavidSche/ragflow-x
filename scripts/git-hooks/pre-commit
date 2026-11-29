@@ -14,9 +14,14 @@
 # rule entirely (done once in this repo, 2026-11-29, and recorded in
 # localenv/commit-queue/STATUS.md). The branch is narrow on purpose: amend *and* an index
 # that equals HEAD, nothing else.
-if [ "${GIT_REFLOG_ACTION:-}" = "commit (amend)" ] &&
-   git rev-parse --verify -q HEAD >/dev/null 2>&1 &&
-   git diff --cached --quiet HEAD; then
+# The three facts the decision needs are gathered here, and judged in amend-only.sh —
+# a separate script so a control case can feed it every combination without manufacturing
+# an amend (the judgement is where the risk is, not the `git diff`).
+has_head=0
+git rev-parse --verify -q HEAD >/dev/null 2>&1 && has_head=1
+index_equals_head=0
+[ "$has_head" = "1" ] && git diff --cached --quiet HEAD && index_equals_head=1
+if sh scripts/git-hooks/amend-only.sh "${GIT_REFLOG_ACTION:-}" "$has_head" "$index_equals_head"; then
   echo "pre-commit: message-only amend — the tree is unchanged, so the staged scan has nothing to read; HEAD already passed this hook when it was written."
   exit 0
 fi
