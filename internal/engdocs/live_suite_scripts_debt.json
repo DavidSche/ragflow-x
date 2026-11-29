@@ -1,0 +1,12 @@
+{
+  "why": "scripts/release-gate/suites.tsv 的 live 套件把脚本路径写成了 tmp/ 与 localenv/probes/ 这两个被 gitignore 的目录。2026-11-29 在一棵干净的工作树上跑 --tier all 时，七行里有四行是 MISSING（suite script not found），另外三行能跑只是因为本机 localenv/probes 恰好有文件。也就是说：live 层在任何干净克隆上都跑不起来，而 pre-push 只接受 releasable=true，于是 releasable 只能在本机成立。这不是可以悄悄留着的状态，也不是可以假装已修的状态——脚本里写死了演练主机与口令变量，搬进仓库要先脱敏，属于单独一轮的工作。所以把它冻结成一份只许缩小的债表：新出现一个未跟踪路径立刻红，清单里的路径一旦被提交进仓库也必须立刻从表里删掉（否则表在说谎）。缩表的唯一路径是 scripts/release-gate/live/ 下的脱敏副本 + 清单改指向它。",
+  "untracked": [
+    "tmp/verify_dataflow_validate.py",
+    "tmp/ui_dataflow_probe.mjs",
+    "tmp/verify_agent_validate.py",
+    "tmp/ui_validate_probe.mjs",
+    "localenv/probes/agent_live_verify.py",
+    "localenv/probes/report_live_verify.py",
+    "localenv/probes/report_p2_surface_verify.py"
+  ]
+}
