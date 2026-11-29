@@ -37,6 +37,12 @@
 //	go run ./cmd/apicontract                   # write the contract file
 //	go run ./cmd/apicontract -apply            # contract file + rewrite gin.H call sites
 //	go run ./cmd/apicontract -check            # regenerate and compare with the committed file
+//	go run ./cmd/apicontract -audit-hand       # each hand-written block names only reachable codes
+//	go run ./cmd/apicontract -check -audit-hand # s36.apicontract-truth: both verdicts, one derivation
+//
+// The last two are the release gate's (`scripts/release-gate.sh`), which is why `-audit-hand`
+// floors the *non-vacuous comparison* count and refuses a run that measured nothing: a check
+// only its author remembers to run is a comment, and a green over zero comparisons is worse.
 package main
 
 import (
