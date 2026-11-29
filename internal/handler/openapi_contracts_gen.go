@@ -7496,7 +7496,7 @@ func contractListConnectorsEnvelope() {}
 // contractCreateConnectorEnvelope documents POST /api/v1/connectors.
 //
 // @Summary Create Connector
-// @Description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 9 个业务错误码：40000(400)、40060(400)、40305(403)、40331(409)、40332(502)、40333(400)、40335(400)、40338(400)、50000(500)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 9 个业务错误码：40000(400)、40060(400)、40305(403)、40332(502)、40333(400)、40335(400)、40338(400)、41191(409)、50000(500)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID createConnector
 // @Security BearerAuth
@@ -7507,7 +7507,7 @@ func contractListConnectorsEnvelope() {}
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40060 / 40333 / 40335 / 40338"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
-// @Failure 409 {object} docs.Envelope "错误码 40331"
+// @Failure 409 {object} docs.Envelope "错误码 41191"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 40332"
 // @Router /api/v1/connectors [post]
@@ -7581,7 +7581,7 @@ func contractGetConnectorEnvelope() {}
 // contractUpdateConnectorEnvelope documents PUT /api/v1/connectors/{id}.
 //
 // @Summary Update Connector
-// @Description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 11 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、50000(500)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 12 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、41191(409)、50000(500)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID updateConnector
 // @Security BearerAuth
@@ -7594,6 +7594,7 @@ func contractGetConnectorEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 40330"
+// @Failure 409 {object} docs.Envelope "错误码 41191"
 // @Failure 500 {object} docs.Envelope "错误码 40340 / 50000"
 // @Failure 502 {object} docs.Envelope "错误码 40332"
 // @Router /api/v1/connectors/{id} [put]
@@ -7700,7 +7701,7 @@ func contractGetConnectorRunEnvelope() {}
 // contractSetConnectorScheduleEnvelope documents PUT /api/v1/connectors/{id}/schedule.
 //
 // @Summary SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule)
-// @Description SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 7 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、50000(500)（括号内是 HTTP 状态）
+// @Description SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 8 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、41191(409)、50000(500)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID setConnectorSchedule
 // @Security BearerAuth
@@ -7713,6 +7714,7 @@ func contractGetConnectorRunEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 40330"
+// @Failure 409 {object} docs.Envelope "错误码 41191"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 40332"
 // @Router /api/v1/connectors/{id}/schedule [put]
@@ -10685,7 +10687,7 @@ func contractGetKnowledgeTaskEnvelope() {}
 // contractUpdateKnowledgeTaskEnvelope documents PATCH /api/v1/knowledge-tasks/{id}.
 //
 // @Summary Update Knowledge Task
-// @Description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.KnowledgeTaskUpdateInput。成功返回 *model.KnowledgeTask。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40097(400)、40098(409)、40099(400)、41167(400)、42940(429)、50000(500)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.KnowledgeTaskUpdateInput。成功返回 *model.KnowledgeTask。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40097(400)、40099(400)、41167(400)、41192(409)、42940(429)、50000(500)（括号内是 HTTP 状态）
 // @Tags knowledge-ops
 // @ID updateKnowledgeTask
 // @Security BearerAuth
@@ -10695,7 +10697,7 @@ func contractGetKnowledgeTaskEnvelope() {}
 // @Success 200 {object} UpdateKnowledgeTaskEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40087 / 40088 / 40097 / 40099 / 41167"
 // @Failure 404 {object} docs.Envelope "错误码 404"
-// @Failure 409 {object} docs.Envelope "错误码 40098"
+// @Failure 409 {object} docs.Envelope "错误码 41192"
 // @Failure 429 {object} docs.Envelope "错误码 42940"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Router /api/v1/knowledge-tasks/{id} [patch]
@@ -12645,7 +12647,7 @@ func contractListReleasesEnvelope() {}
 // contractCreateReleaseEnvelope documents POST /api/v1/releases.
 //
 // @Summary create Release
-// @Description 需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.Release。声明了 3 个业务错误码：40076(400)、40988(409)、50396(503)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.Release。声明了 4 个业务错误码：40076(400)、40988(409)、41190(403)、50396(503)（括号内是 HTTP 状态）
 // @Tags release-governance
 // @ID createRelease
 // @Security BearerAuth
@@ -12653,7 +12655,7 @@ func contractListReleasesEnvelope() {}
 // @Param body body object false "本接口不接受请求体"
 // @Success 200 {object} CreateReleaseEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40076"
-// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 41190"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40988"
 // @Failure 503 {object} docs.Envelope "错误码 50396"
@@ -15021,7 +15023,7 @@ func contractUpdateToolRegistryPutEnvelope() {}
 // contractExecuteToolRegistryEnvelope documents POST /api/v1/tool-registry/{id}/execute.
 //
 // @Summary execute Tool Registry
-// @Description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ToolExecutionResult。声明了 14 个业务错误码：40120(400)、40121(400)、40129(400)、40130(400)、40131(400)、40132(400)、40133(400)、40134(400)、40183(400)、40193(400)、40996(409)、50200(502)、50201(502)、50300(503)（括号内是 HTTP 状态）
+// @Description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ToolExecutionResult。声明了 15 个业务错误码：40120(400)、40121(400)、40129(400)、40130(400)、40131(400)、40132(400)、40133(400)、40134(400)、40183(400)、40193(400)、40996(409)、41193(501)、50200(502)、50201(502)、50300(503)（括号内是 HTTP 状态）
 // @Tags tool-registry
 // @ID executeToolRegistry
 // @Security BearerAuth
@@ -15032,6 +15034,7 @@ func contractUpdateToolRegistryPutEnvelope() {}
 // @Failure 400 {object} docs.Envelope "错误码 40120 / 40121 / 40129 / 40130 / 40131 / 40132 / 40133 / 40134 / 40183 / 40193"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40996"
+// @Failure 501 {object} docs.Envelope "错误码 41193"
 // @Failure 502 {object} docs.Envelope "错误码 50200 / 50201"
 // @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /api/v1/tool-registry/{id}/execute [post]
@@ -15130,7 +15133,7 @@ func contractExecuteRoutedMixedToolAnswerEnvelope() {}
 // contractExecuteRoutedSQLToolAnswerEnvelope documents POST /api/v1/tool-routing/routed-sql-answer.
 //
 // @Summary execute Routed S Q L Tool Answer
-// @Description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLToolAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40132(501)、40997(409)（括号内是 HTTP 状态）
+// @Description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLToolAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40997(409)、41193(501)（括号内是 HTTP 状态）
 // @Tags tool-registry
 // @ID executeRoutedSQLToolAnswer
 // @Security BearerAuth
@@ -15140,14 +15143,14 @@ func contractExecuteRoutedMixedToolAnswerEnvelope() {}
 // @Failure 400 {object} docs.Envelope "错误码 40120 / 40121 / 40122 / 40123 / 40131"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40997"
-// @Failure 501 {object} docs.Envelope "错误码 40132"
+// @Failure 501 {object} docs.Envelope "错误码 41193"
 // @Router /api/v1/tool-routing/routed-sql-answer [post]
 func contractExecuteRoutedSQLToolAnswerEnvelope() {}
 
 // contractExecuteRoutedSQLMultiSubqueryAnswerEnvelope documents POST /api/v1/tool-routing/routed-sql-answers.
 //
 // @Summary execute Routed S Q L Multi Subquery Answer
-// @Description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLMultiSubqueryAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40132(501)、40997(409)（括号内是 HTTP 状态）
+// @Description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLMultiSubqueryAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40997(409)、41193(501)（括号内是 HTTP 状态）
 // @Tags tool-registry
 // @ID executeRoutedSQLMultiSubqueryAnswer
 // @Security BearerAuth
@@ -15157,7 +15160,7 @@ func contractExecuteRoutedSQLToolAnswerEnvelope() {}
 // @Failure 400 {object} docs.Envelope "错误码 40120 / 40121 / 40122 / 40123 / 40131"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40997"
-// @Failure 501 {object} docs.Envelope "错误码 40132"
+// @Failure 501 {object} docs.Envelope "错误码 41193"
 // @Router /api/v1/tool-routing/routed-sql-answers [post]
 func contractExecuteRoutedSQLMultiSubqueryAnswerEnvelope() {}
 

@@ -88,6 +88,28 @@ describe("getErrorMessage", () => {
       .toBe("该 API Key 已吊销或已轮换，不能再轮换");
   });
 
+  // doc/develop/333 — the last four two-status codes. Each one used to be translatable at
+  // two different HTTP statuses, which is impossible for a status-then-code client. The
+  // controls below fire the *old* code at the status it keeps, so a rename of the whole
+  // family would fail here instead of quietly moving every other caller.
+  test("translates the four split codes and keeps the codes they left behind", () => {
+    expect(getErrorMessage(41190, 403, "production release blocked by version preflight: x"))
+      .toContain("版本预检");
+    expect(getErrorMessage(41191, 409, "connector source is already bound"))
+      .toContain("另一个连接器");
+    expect(getErrorMessage(41192, 409, "invalid knowledge task status transition"))
+      .toContain("知识任务当前状态");
+    expect(getErrorMessage(41193, 501, "mcp tool execution is not enabled yet"))
+      .toContain("未开放 MCP");
+
+    // Controls: the 400 halves stayed put, at 400 — and the four new codes do not
+    // steal the sentences those halves already own.
+    expect(getErrorMessage(40098, 400, "comment must be at most 512 characters"))
+      .not.toBe(getErrorMessage(41192, 409, "comment must be at most 512 characters"));
+    expect(getErrorMessage(40132, 400, "percentage_diff denominator must not be zero"))
+      .not.toBe(getErrorMessage(41193, 501, "percentage_diff denominator must not be zero"));
+  });
+
   test("keeps 40085 for the role sentence only", () => {
     expect(getErrorMessage(40085, 400, "role cannot be its own parent"))
       .toBe("角色不能是自身的父角色");

@@ -2755,9 +2755,9 @@
 - 说明：Create Connector
 - 鉴权：BearerAuth
 - 所需权限：`manage:connector`
-- 业务错误码：`40000`、`40060`、`40305`、`40331`、`40332`、`40333`、`40335`、`40338`、`50000`
+- 业务错误码：`40000`、`40060`、`40305`、`40332`、`40333`、`40335`、`40338`、`41191`、`50000`
 - operationId：`createConnector`
-- 描述：需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 9 个业务错误码：40000(400)、40060(400)、40305(403)、40331(409)、40332(502)、40333(400)、40335(400)、40338(400)、50000(500)（括号内是 HTTP 状态）
+- 描述：需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 9 个业务错误码：40000(400)、40060(400)、40305(403)、40332(502)、40333(400)、40335(400)、40338(400)、41191(409)、50000(500)（括号内是 HTTP 状态）
 
 | 请求体类型 | Schema | 必填 |
 | --- | --- | --- |
@@ -2770,7 +2770,7 @@
 | 400 | 错误码 40000 / 40060 / 40333 / 40335 / 40338 | application/json → `docs.Envelope` |
 | 401 | 错误码 401 | application/json → `docs.Envelope` |
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
-| 409 | 错误码 40331 | application/json → `docs.Envelope` |
+| 409 | 错误码 41191 | application/json → `docs.Envelope` |
 | 500 | 错误码 50000 | application/json → `docs.Envelope` |
 | 502 | 错误码 40332 | application/json → `docs.Envelope` |
 
@@ -2838,9 +2838,9 @@
 - 说明：Update Connector
 - 鉴权：BearerAuth
 - 所需权限：`manage:connector`
-- 业务错误码：`40000`、`40060`、`40305`、`40330`、`40331`、`40332`、`40333`、`40335`、`40338`、`40340`、`50000`
+- 业务错误码：`40000`、`40060`、`40305`、`40330`、`40331`、`40332`、`40333`、`40335`、`40338`、`40340`、`41191`、`50000`
 - operationId：`updateConnector`
-- 描述：需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 11 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、50000(500)（括号内是 HTTP 状态）
+- 描述：需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 12 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、41191(409)、50000(500)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -2858,6 +2858,7 @@
 | 401 | 错误码 401 | application/json → `docs.Envelope` |
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
 | 404 | 错误码 40330 | application/json → `docs.Envelope` |
+| 409 | 错误码 41191 | application/json → `docs.Envelope` |
 | 500 | 错误码 40340 / 50000 | application/json → `docs.Envelope` |
 | 502 | 错误码 40332 | application/json → `docs.Envelope` |
 
@@ -3019,9 +3020,9 @@
 - 说明：SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule)
 - 鉴权：BearerAuth
 - 所需权限：`manage:connector`
-- 业务错误码：`40305`、`40330`、`40331`、`40332`、`40333`、`40335`、`50000`
+- 业务错误码：`40305`、`40330`、`40331`、`40332`、`40333`、`40335`、`41191`、`50000`
 - operationId：`setConnectorSchedule`
-- 描述：SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 7 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、50000(500)（括号内是 HTTP 状态）
+- 描述：SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 8 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、41191(409)、50000(500)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -3039,6 +3040,7 @@
 | 401 | 错误码 401 | application/json → `docs.Envelope` |
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
 | 404 | 错误码 40330 | application/json → `docs.Envelope` |
+| 409 | 错误码 41191 | application/json → `docs.Envelope` |
 | 500 | 错误码 50000 | application/json → `docs.Envelope` |
 | 502 | 错误码 40332 | application/json → `docs.Envelope` |
 
@@ -7121,9 +7123,9 @@
 - 说明：Update Knowledge Task
 - 鉴权：BearerAuth
 - 所需权限：`manage:knowledge-ops`
-- 业务错误码：`40000`、`40087`、`40088`、`40097`、`40098`、`40099`、`41167`、`42940`、`50000`
+- 业务错误码：`40000`、`40087`、`40088`、`40097`、`40099`、`41167`、`41192`、`42940`、`50000`
 - operationId：`updateKnowledgeTask`
-- 描述：需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.KnowledgeTaskUpdateInput。成功返回 *model.KnowledgeTask。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40097(400)、40098(409)、40099(400)、41167(400)、42940(429)、50000(500)（括号内是 HTTP 状态）
+- 描述：需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.KnowledgeTaskUpdateInput。成功返回 *model.KnowledgeTask。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40097(400)、40099(400)、41167(400)、41192(409)、42940(429)、50000(500)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -7138,7 +7140,7 @@
 | 200 | OK | application/json → `internal_handler.UpdateKnowledgeTaskEnvelope` |
 | 400 | 错误码 40000 / 40087 / 40088 / 40097 / 40099 / 41167 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
-| 409 | 错误码 40098 | application/json → `docs.Envelope` |
+| 409 | 错误码 41192 | application/json → `docs.Envelope` |
 | 429 | 错误码 42940 | application/json → `docs.Envelope` |
 | 500 | 错误码 50000 | application/json → `docs.Envelope` |
 
@@ -9801,9 +9803,9 @@
 - 说明：create Release
 - 鉴权：BearerAuth
 - 所需权限：`manage:release-governance`
-- 业务错误码：`40076`、`40988`、`50396`
+- 业务错误码：`40076`、`40988`、`41190`、`50396`
 - operationId：`createRelease`
-- 描述：需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.Release。声明了 3 个业务错误码：40076(400)、40988(409)、50396(503)（括号内是 HTTP 状态）
+- 描述：需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.Release。声明了 4 个业务错误码：40076(400)、40988(409)、41190(403)、50396(503)（括号内是 HTTP 状态）
 
 | 请求体类型 | Schema | 必填 |
 | --- | --- | --- |
@@ -9814,7 +9816,7 @@
 | --- | --- | --- |
 | 200 | OK | application/json → `internal_handler.CreateReleaseEnvelope` |
 | 400 | 错误码 40076 | application/json → `docs.Envelope` |
-| 403 | 错误码 403 | application/json → `docs.Envelope` |
+| 403 | 错误码 403 / 41190 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
 | 409 | 错误码 40988 | application/json → `docs.Envelope` |
 | 503 | 错误码 50396 | application/json → `docs.Envelope` |
@@ -13319,9 +13321,9 @@
 - 说明：execute Tool Registry
 - 鉴权：BearerAuth
 - 所需权限：`execute:tool-registry`
-- 业务错误码：`40120`、`40121`、`40129`、`40130`、`40131`、`40132`、`40133`、`40134`、`40183`、`40193`、`40996`、`50200`、`50201`、`50300`
+- 业务错误码：`40120`、`40121`、`40129`、`40130`、`40131`、`40132`、`40133`、`40134`、`40183`、`40193`、`40996`、`41193`、`50200`、`50201`、`50300`
 - operationId：`executeToolRegistry`
-- 描述：需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ToolExecutionResult。声明了 14 个业务错误码：40120(400)、40121(400)、40129(400)、40130(400)、40131(400)、40132(400)、40133(400)、40134(400)、40183(400)、40193(400)、40996(409)、50200(502)、50201(502)、50300(503)（括号内是 HTTP 状态）
+- 描述：需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ToolExecutionResult。声明了 15 个业务错误码：40120(400)、40121(400)、40129(400)、40130(400)、40131(400)、40132(400)、40133(400)、40134(400)、40183(400)、40193(400)、40996(409)、41193(501)、50200(502)、50201(502)、50300(503)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -13338,6 +13340,7 @@
 | 400 | 错误码 40120 / 40121 / 40129 / 40130 / 40131 / 40132 / 40133 / 40134 / 40183 / 40193 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
 | 409 | 错误码 40996 | application/json → `docs.Envelope` |
+| 501 | 错误码 41193 | application/json → `docs.Envelope` |
 | 502 | 错误码 50200 / 50201 | application/json → `docs.Envelope` |
 | 503 | 错误码 50300 | application/json → `docs.Envelope` |
 
@@ -13471,9 +13474,9 @@
 - 说明：execute Routed S Q L Tool Answer
 - 鉴权：BearerAuth
 - 所需权限：`execute:tool-registry`
-- 业务错误码：`40120`、`40121`、`40122`、`40123`、`40131`、`40132`、`40997`
+- 业务错误码：`40120`、`40121`、`40122`、`40123`、`40131`、`40997`、`41193`
 - operationId：`executeRoutedSQLToolAnswer`
-- 描述：需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLToolAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40132(501)、40997(409)（括号内是 HTTP 状态）
+- 描述：需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLToolAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40997(409)、41193(501)（括号内是 HTTP 状态）
 
 | 请求体类型 | Schema | 必填 |
 | --- | --- | --- |
@@ -13486,16 +13489,16 @@
 | 400 | 错误码 40120 / 40121 / 40122 / 40123 / 40131 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
 | 409 | 错误码 40997 | application/json → `docs.Envelope` |
-| 501 | 错误码 40132 | application/json → `docs.Envelope` |
+| 501 | 错误码 41193 | application/json → `docs.Envelope` |
 
 ### POST `/api/v1/tool-routing/routed-sql-answers`
 
 - 说明：execute Routed S Q L Multi Subquery Answer
 - 鉴权：BearerAuth
 - 所需权限：`execute:tool-registry`
-- 业务错误码：`40120`、`40121`、`40122`、`40123`、`40131`、`40132`、`40997`
+- 业务错误码：`40120`、`40121`、`40122`、`40123`、`40131`、`40997`、`41193`
 - operationId：`executeRoutedSQLMultiSubqueryAnswer`
-- 描述：需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLMultiSubqueryAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40132(501)、40997(409)（括号内是 HTTP 状态）
+- 描述：需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLMultiSubqueryAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40997(409)、41193(501)（括号内是 HTTP 状态）
 
 | 请求体类型 | Schema | 必填 |
 | --- | --- | --- |
@@ -13508,7 +13511,7 @@
 | 400 | 错误码 40120 / 40121 / 40122 / 40123 / 40131 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
 | 409 | 错误码 40997 | application/json → `docs.Envelope` |
-| 501 | 错误码 40132 | application/json → `docs.Envelope` |
+| 501 | 错误码 41193 | application/json → `docs.Envelope` |
 
 ## trial-runs（4 个操作）
 

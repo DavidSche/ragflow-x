@@ -152,7 +152,9 @@ func TestExecuteMCPToolRegistryIsExplicitlyNotEnabled(t *testing.T) {
 	}
 	if _, err := svc.ExecuteToolRegistry(ctx, tenant, user, tool.ID, ToolExecutionInput{Input: json.RawMessage(`{"city":"shanghai"}`)}); err == nil {
 		t.Fatal("mcp execution must be rejected until the runtime slice lands")
-	} else if businessErr, ok := err.(*httperr.Error); !ok || businessErr.Status != 501 || businessErr.Code != 40132 {
-		t.Fatalf("expected 501/40132, got %#v", err)
+	} else if businessErr, ok := err.(*httperr.Error); !ok || businessErr.Status != 501 || businessErr.Code != httperr.CodeMCPExecutionNotAvailable {
+		// 41193, not the calculator's 40132: "this release does not run MCP tools" is not
+		// "your arithmetic request has no answer" (doc/develop/333).
+		t.Fatalf("expected 501/%d, got %#v", httperr.CodeMCPExecutionNotAvailable, err)
 	}
 }

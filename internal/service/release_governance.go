@@ -1228,7 +1228,7 @@ func (s *Service) CreateRelease(ctx context.Context, tenantID, userID string, in
 	if input.Environment == "production" &&
 		(preflightDecision == string(ragflow.VersionGateVerificationRequired) ||
 			preflightDecision == string(ragflow.VersionGateBlock)) {
-		return nil, httperr.New(403, 40076, "production release blocked by version preflight: "+preflightReason)
+		return nil, httperr.New(403, httperr.CodeReleasePreflightBlocked, "production release blocked by version preflight: "+preflightReason)
 	}
 	release := &model.Release{
 		ID: id.New(), TenantID: tenantID, ReleaseCandidateID: candidate.CandidateID,

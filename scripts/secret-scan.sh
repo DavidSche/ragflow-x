@@ -28,10 +28,26 @@ set -u
 MODE="${1:-staged}"
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 
-# --selftest runs two throwaway repositories through this same script: one where
-# a credential hides behind a Chinese filename (must exit 1) and one that is
-# clean (must exit 0). See the header for why the first case is the one that
-# regressed.
+# Mode names are normalised and unknown ones are refused. The scanner used to treat
+# *anything* that was not the literal word `staged` as "scan every tracked file", so
+# `--staged` (the obvious spelling, and the one the docs used) silently ran a
+# repository-wide scan: the caller believed it had checked the commit, and the
+# reading it printed was about a different question.
+case "$MODE" in
+  staged | --staged) MODE=staged ;;
+  all | --all) MODE=all ;;
+  --selftest) ;;
+  *)
+    echo "secret-scan: FAIL (unknown mode: $MODE) — use staged, --all, or --selftest" >&2
+    exit 1
+    ;;
+esac
+
+# --selftest runs throwaway repositories through this same script: (a) a
+# credential behind a Chinese filename (must exit 1), (b) a clean tree (must exit
+# 0), (c) an empty input set (must exit 1 unless --allow-empty), (d) `--all` from
+# a subdirectory (must exit 1). See the header for why (a) is the case that
+# regressed, and the list-versus-read check below for what (c)/(d) protect.
 if [ "$MODE" = "--selftest" ]; then
   # Assembled at runtime: this file is exempt from its own scan, so a token
   # spelled out here would be the one credential no scan can ever see.
@@ -56,8 +72,35 @@ if [ "$MODE" = "--selftest" ]; then
     fails=$((fails + 1))
   fi
 
+  # Third case: an empty input set must not read as clean. This is the shape the
+  # scanner had for its whole first year (`nothing to scan` + exit 0).
+  mkdir -p "$work/empty"
+  ( cd "$work/empty" && git init -q . ) >/dev/null 2>&1
+  if ( cd "$work/empty" && bash "$SELF" --all ) >/dev/null 2>&1; then
+    echo "SELFTEST FAIL: --all over an empty repository reported clean" >&2
+    fails=$((fails + 1))
+  fi
+  if ! ( cd "$work/empty" && bash "$SELF" --all --allow-empty ) >/dev/null 2>&1; then
+    echo "SELFTEST FAIL: --allow-empty was not honoured for a genuinely empty set" >&2
+    fails=$((fails + 1))
+  fi
+
+  # Fourth case: `--all` from a subdirectory. `git ls-files` happily lists the
+  # subtree and the scan reports clean about everything it never looked at.
+  mkdir -p "$work/sub/inner"
+  ( cd "$work/sub" && git init -q . && printf 'module x\n' > go.mod && \
+    printf 'nothing here\n' > inner/plain.md && git add -A ) >/dev/null 2>&1
+  if ( cd "$work/sub/inner" && bash "$SELF" --all ) >/dev/null 2>&1; then
+    echo "SELFTEST FAIL: --all from a subdirectory reported clean" >&2
+    fails=$((fails + 1))
+  fi
+  if ! ( cd "$work/sub" && bash "$SELF" --all ) >/dev/null 2>&1; then
+    echo "SELFTEST FAIL: --all from the repository root was rejected" >&2
+    fails=$((fails + 1))
+  fi
+
   if [ "$fails" -ne 0 ]; then exit 1; fi
-  echo "secret-scan: selftest ok (2/2 cases)" >&2
+  echo "secret-scan: selftest ok (4/4 cases)" >&2
   exit 0
 fi
 
@@ -67,14 +110,52 @@ fi
 list_file="$(mktemp)"
 if [ "$MODE" = "staged" ]; then
   git -c core.quotepath=false diff --cached --name-only -z --diff-filter=ACM > "$list_file"
+  list_status=$?
 else
   git -c core.quotepath=false ls-files -z > "$list_file"
+  list_status=$?
 fi
 
-if [ ! -s "$list_file" ]; then
-  echo "secret-scan: nothing to scan ($MODE)"
+# A file list that could not be built is not an empty repository, and "nothing
+# matched" is not "clean". Both used to print `nothing to scan` and exit 0, so a
+# reader that broke could only ever look greener.
+if [ "$list_status" -ne 0 ]; then
+  echo "secret-scan: FAIL (git could not list files, exit $list_status) [$MODE]" >&2
   rm -f "$list_file"
-  exit 0
+  exit 1
+fi
+
+list_size=0
+if [ -s "$list_file" ]; then
+  list_size=$(tr -cd '\0' < "$list_file" | wc -c | tr -d ' ')
+fi
+if [ "$list_size" -eq 0 ]; then
+  rm -f "$list_file"
+  if [ "${2:-}" = "--allow-empty" ]; then
+    echo "secret-scan: 0 file(s) to scan ($MODE), allowed by --allow-empty" >&2
+    exit 0
+  fi
+  echo "secret-scan: FAIL (0 file(s) to scan [$MODE]) — a scan without input proves nothing;" >&2
+  echo "secret-scan: pass --allow-empty if an empty set is genuinely what you meant." >&2
+  exit 1
+fi
+
+# `--all` claims "every tracked file". Only a scan started at the repository root
+# can make that claim: `git ls-files` in a subdirectory lists that subtree and
+# prints a clean result for it, which reads exactly like a clean repository. The
+# probe is a file only the root has.
+if [ "$MODE" != "staged" ]; then
+  at_root=0
+  while IFS= read -r -d '' entry; do
+    [ "$entry" = "go.mod" ] && { at_root=1; break; }
+  done < "$list_file"
+  if [ "$at_root" -ne 1 ]; then
+    echo "secret-scan: FAIL (--all did not see go.mod: $list_size file(s) listed, so this is a" >&2
+    echo "secret-scan: subtree rather than the repository root) — run it from the root; a" >&2
+    echo "secret-scan: subdirectory scan reports clean about the part it cannot see." >&2
+    rm -f "$list_file"
+    exit 1
+  fi
 fi
 
 hard_failed=0
@@ -97,6 +178,7 @@ scan_file() {
   local f="$1" out aws
   [ -f "$f" ] || return 0
   [ -n "$f" ] || return 0
+  read_count=$((read_count + 1))
   if path_redline "$f"; then hard_failed=1; fi
 
   # The scanner itself defines the token patterns, so it (and its hook) must
@@ -142,12 +224,24 @@ scan_file() {
 }
 
 scanned=0
+read_count=0
 while IFS= read -r -d '' f; do
   [ -n "$f" ] || continue
   scanned=$((scanned + 1))
   scan_file "$f"
 done < "$list_file"
 rm -f "$list_file"
+
+# Listed versus opened: the 2026-11 quotepath bug listed every file and opened
+# almost none, and the only visible symptom was a lower `scanned` number nobody
+# was comparing against anything. Counting both turns that silent skip into a red
+# row, in every mode, without needing a fixed floor (a staged commit of one file
+# is legitimate; a staged commit of one file out of two listed is not).
+if [ "$read_count" -ne "$scanned" ]; then
+  echo "secret-scan: FAIL (listed $scanned file(s) but only $read_count existed on disk) [$MODE] —" >&2
+  echo "secret-scan: the path reader is losing entries, which is how it reports clean." >&2
+  exit 1
+fi
 
 # Printed so "clean" reads as "N files were looked at", not "nothing matched":
 # before the quotepath fix those two were the same sentence.

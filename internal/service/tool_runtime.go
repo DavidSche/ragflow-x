@@ -73,7 +73,7 @@ func (s *Service) ExecuteToolRegistry(
 	case model.ToolTypeMCP:
 		// C5 registers MCP tools through the governance contract first; execution
 		// lands behind an explicit runtime slice once MCP transport exists.
-		return nil, httperr.New(501, 40132, "mcp tool execution is not enabled yet")
+		return nil, httperr.New(501, httperr.CodeMCPExecutionNotAvailable, "mcp tool execution is not enabled yet")
 	default:
 		return nil, httperr.BadRequest(40131, "unsupported tool type")
 	}

@@ -106,8 +106,8 @@ func TestReleaseCreateProductionBlocksNewerThanVerifiedBand(t *testing.T) {
 		t.Fatal("expected version-band verification_required to block production release")
 	}
 	he, ok := err.(*httperr.Error)
-	if !ok || he.Status != 403 || he.Code != 40076 {
-		t.Fatalf("error = %#v, want httperr 403/40076", err)
+	if !ok || he.Status != 403 || he.Code != httperr.CodeReleasePreflightBlocked {
+		t.Fatalf("error = %#v, want httperr 403/%d (a preflight veto is not the request-shape 40076)", err, httperr.CodeReleasePreflightBlocked)
 	}
 	if !strings.Contains(he.Message, "version preflight") {
 		t.Fatalf("error message = %q, want version preflight detail", he.Message)
@@ -126,8 +126,8 @@ func TestReleaseCreateProductionBlocksUnparseableVersion(t *testing.T) {
 		t.Fatal("expected unparseable engine version to block production release")
 	}
 	he, ok := err.(*httperr.Error)
-	if !ok || he.Status != 403 || he.Code != 40076 {
-		t.Fatalf("error = %#v, want httperr 403/40076", err)
+	if !ok || he.Status != 403 || he.Code != httperr.CodeReleasePreflightBlocked {
+		t.Fatalf("error = %#v, want httperr 403/%d (a preflight veto is not the request-shape 40076)", err, httperr.CodeReleasePreflightBlocked)
 	}
 }
 

@@ -450,7 +450,7 @@ func (s *Service) CreateConnector(ctx context.Context, tenantID string, in Conne
 	if taken, terr := s.connectorSourceTaken(ctx, tenantID, in.TargetDatasetID, in.Provider, sourceKey, ""); terr != nil {
 		return nil, terr
 	} else if taken {
-		return nil, httperr.New(409, 40331, "connector source is already bound to another connector in this tenant and dataset")
+		return nil, httperr.New(409, httperr.CodeConnectorSourceBound, "connector source is already bound to another connector in this tenant and dataset")
 	}
 	// Fail closed on a credential/spec combination the provider rejects.
 	if hasCred || p.Type() != model.ConnectorProviderLocalFolder {
@@ -495,7 +495,7 @@ func (s *Service) CreateConnector(ctx context.Context, tenantID string, in Conne
 	}
 	if err := s.Store.CreateConnector(ctx, c); err != nil {
 		if isConnectorOwnershipConflict(err) {
-			return nil, httperr.New(409, 40331, "connector source is already bound to another connector in this tenant and dataset")
+			return nil, httperr.New(409, httperr.CodeConnectorSourceBound, "connector source is already bound to another connector in this tenant and dataset")
 		}
 		return nil, err
 	}
@@ -660,14 +660,14 @@ func (s *Service) UpdateConnector(ctx context.Context, scopeAll bool, tenantIDs 
 		if taken, terr := s.connectorSourceTaken(ctx, c.TenantID, c.TargetDatasetID, c.Provider, sourceKey, c.ID); terr != nil {
 			return nil, terr
 		} else if taken {
-			return nil, httperr.New(409, 40331, "connector source is already bound to another connector in this tenant and dataset")
+			return nil, httperr.New(409, httperr.CodeConnectorSourceBound, "connector source is already bound to another connector in this tenant and dataset")
 		}
 		c.SourceOwnershipKey = sourceKey
 	}
 	ok, uerr := s.Store.UpdateConnector(ctx, c)
 	if uerr != nil {
 		if isConnectorOwnershipConflict(uerr) {
-			return nil, httperr.New(409, 40331, "connector source is already bound to another connector in this tenant and dataset")
+			return nil, httperr.New(409, httperr.CodeConnectorSourceBound, "connector source is already bound to another connector in this tenant and dataset")
 		}
 		return nil, uerr
 	}

@@ -187,7 +187,7 @@ func (s *Service) UpdateKnowledgeTask(ctx context.Context, actorID, tenantID, ta
 	}
 	if input.Status != "" {
 		if !validKnowledgeTaskTransition(task, input.Status) {
-			return nil, httperr.New(409, 40098, "invalid knowledge task status transition")
+			return nil, httperr.New(409, httperr.CodeKnowledgeTaskTransition, "invalid knowledge task status transition")
 		}
 		updates["status"] = input.Status
 	}

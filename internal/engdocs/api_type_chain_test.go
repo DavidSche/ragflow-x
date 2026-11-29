@@ -18,8 +18,12 @@ package engdocs
 // guard has to consume the production one (the package.json script and the file on disk),
 // not a copy the test keeps in sync by hand.
 //
-// What this gate is not: it does not run Node. `--check` in CI is the thing that compares
-// bytes; this test is what stops a *second* chain from existing before anyone notices.
+// What this gate is not: it does not run Node. `--check` in CI (`s35.fe-types-fresh`) is the
+// thing that compares bytes; this test is what stops a *second* chain from existing before
+// anyone notices — and, since 2026-11-29, what stops the compare verb from existing without a
+// caller. That incident is the reason for S-6-b's second half: the verb was there, the baseline
+// was 474 lines stale, and the static suite reported 33/33 because no row invoked it. A verb
+// with no caller is a comment.
 
 import (
 	"encoding/json"
@@ -30,6 +34,11 @@ import (
 )
 
 const (
+	newlineChar = "\n"
+	tabChar     = "\t"
+	commentChar = "#"
+	emptyStr    = ""
+
 	apiTypeGeneratorScript   = "web/scripts/api-types.mjs"
 	apiTypeControlledBase    = "web/src/types/openapi.d.ts"
 	apiTypeAliasLayer        = "web/src/types/api.ts"
@@ -167,6 +176,46 @@ func TestApiTypeChainHasOneGenerator(t *testing.T) {
 		t.Fatalf("web/package.json has API-type scripts beyond gen:types/check:types: %v\n"+
 			"S-6-a: write and compare are two verbs of one chain, not two chains.", unexpected)
 	}
+	// S-6-b, the caller half: the compare verb must be reachable from the release gate, and the
+	// writer must not be. Two independent ways to lose this — deleting the row (nothing compares
+	// the baseline) or pointing a row at the writer (the row repairs the drift it reports, so it
+	// is green on a tree that shipped stale). Both are checked here rather than in the shell,
+	// because a shell row cannot report that it is the only caller.
+	gateScript := filepath.Join(root, "scripts", "release-gate.sh")
+	var gateBody []byte
+	if gateBody, err = os.ReadFile(gateScript); err != nil {
+		t.Fatalf("read scripts/release-gate.sh: %v — S-6-b names the caller as part of the freeze", err)
+	}
+	// Read the row *commands*, not the file: the rows carry long prose descriptions that name
+	// both verbs (this freeze explains itself), and a claim about what the gate runs must not be
+	// satisfied — or broken — by a sentence. Same distinction the log-delta gate had to make
+	// between a path in a message and a command in a shell (doc/325).
+	rows := gateRowCommands(string(gateBody))
+	if len(rows) < 20 {
+		t.Fatalf("parsed only %d run_check row(s) out of scripts/release-gate.sh: a parser that lost "+
+			"the rows would report zero callers and no caller identically, so the floor is part of "+
+			"the claim", len(rows))
+	}
+	callers, writers := 0, 0
+	for _, row := range rows {
+		if strings.Contains(row.command, "check:types") {
+			callers++
+		}
+		if strings.Contains(row.command, "gen:types") {
+			writers++
+		}
+	}
+	if writers != 0 {
+		t.Fatalf("%d release-gate row(s) invoke `gen:types`: a gate that regenerates its own baseline "+
+			"reports green on the drift it was meant to catch (S-6-b: compare, never repair)", writers)
+	}
+	if callers == 0 {
+		t.Fatalf("no release-gate row invokes `check:types` (parsed %d row(s)): the compare verb exists "+
+			"but has no caller, so a stale %s passes every static check — that is exactly what happened "+
+			"before 2026-11-29, 474 lines of drift behind a 33/33 PASS. A compare nobody runs is a comment.",
+			len(rows), apiTypeControlledBase)
+	}
+
 	for name, wantCheck := range map[string]bool{"gen:types": false, "check:types": true} {
 		command, ok := scripts[name]
 		if !ok {
@@ -245,4 +294,137 @@ func apiTypePackageScripts(t *testing.T, root string) (map[string]string, error)
 		return nil, err
 	}
 	return pkg.Scripts, nil
+}
+
+// gateRowCommands splits scripts/release-gate.sh into its `run_check` rows and returns each
+// row's identifier and command text. The row grammar is
+// `run_check "<id>" "<tier>" <n> "<description>" <command>`, so the four declarative fields are
+// skipped and everything up to the next row is the command — including the continuation lines a
+// multi-line command uses. Prose is therefore never part of the claim, which is the whole point:
+// `check:types` may be *described* anywhere, but it only has a caller if it is *run* somewhere.
+func gateRowCommands(body string) []struct{ id, command string } {
+	var rows []struct{ id, command string }
+	const marker = `run_check "`
+	for offset := 0; ; {
+		start := strings.Index(body[offset:], marker)
+		if start < 0 {
+			return rows
+		}
+		start += offset
+		// A commented-out row is not a row. Comparing against the shell's *effective* text is the
+		// difference between "the gate runs it" and "the gate mentions it on a line starting with #"
+		// — the failure mode this whole reader exists to prevent, one level up.
+		if !gateRowStartsLine(body, start) {
+			offset = start + len(marker)
+			continue
+		}
+		end := len(body)
+		if next := strings.Index(body[start+len(marker):], marker); next >= 0 {
+			end = start + len(marker) + next
+		}
+		row := body[start:end]
+		rows = append(rows, struct{ id, command string }{
+			id:      gateRowID(row),
+			command: gateRowCommand(row),
+		})
+		offset = end
+	}
+}
+
+// gateRowID returns the row's identifier (`s35.fe-types-fresh`) so a failure names the row a
+// reader has to look at.
+func gateRowID(row string) string {
+	first := strings.Index(row, `"`)
+	if first < 0 {
+		return "?"
+	}
+	rest := row[first+1:]
+	second := strings.Index(rest, `"`)
+	if second < 0 {
+		return "?"
+	}
+	return rest[:second]
+}
+
+// gateRowCommand drops the four declarative fields (id, tier, required flag, description) and
+// returns the remainder. Quoted fields are consumed one at a time rather than by splitting on
+// whitespace, so a description containing spaces cannot shift the split by a field and hand back
+// prose as if it were the command.
+func gateRowCommand(row string) string {
+	rest := strings.TrimLeft(row, " \\t\\r\\n")
+	for field := 0; field < 4; field++ {
+		rest = strings.TrimLeft(rest, " \\t\\r\\n")
+		quote := ""
+		switch {
+		case strings.HasPrefix(rest, `"`):
+			quote = `"`
+		case strings.HasPrefix(rest, `'`):
+			quote = `'`
+		}
+		if quote == "" {
+			// An unquoted field: the required flag. A command that starts unquoted also lands
+			// here on the last iteration, which is why the loop keeps going instead of eating it.
+			if space := strings.IndexAny(rest, " \\t\\r\\n"); space >= 0 {
+				rest = rest[space+1:]
+				continue
+			}
+			return rest
+		}
+		closing := gateClosingQuote(rest[1:], quote[0])
+		if closing < 0 {
+			return ""
+		}
+		rest = rest[closing+2:]
+	}
+	return gateContinuationLines(rest)
+}
+
+// gateContinuationLines keeps a row's first line and the indented continuation lines that belong
+// to it (`run_check ... \` shapes), and stops at the first blank line or comment. Without the
+// stop, the comment block that documents the *next* row would be read as this row's command — and
+// a prose sentence naming a verb would then count as an invocation, which is the exact confusion
+// this reader exists to avoid.
+func gateContinuationLines(rest string) string {
+	lines := strings.Split(rest, newlineChar)
+	var out strings.Builder
+	out.WriteString(lines[0])
+	for _, line := range lines[1:] {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == emptyStr || strings.HasPrefix(trimmed, commentChar) {
+			break
+		}
+		if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, tabChar) {
+			break
+		}
+		out.WriteString(" ")
+		out.WriteString(trimmed)
+	}
+	return out.String()
+}
+
+// gateClosingQuote returns the index of the quote that ends the field, honouring backslash
+// escapes for double-quoted fields. Shell single quotes do not escape, so they end at the first
+// match — a command wrapped in single quotes therefore keeps its own quotes intact.
+func gateClosingQuote(body string, quote byte) int {
+	for i := 0; i < len(body); i++ {
+		switch {
+		case quote == '"' && body[i] == '\\':
+			i++
+		case body[i] == quote:
+			return i
+		}
+	}
+	return -1
+}
+
+// gateRowStartsLine reports whether the marker at index starts a line (only whitespace before it).
+// `run_check "x" ...` inside a comment or an `if` arm is prose, not a row.
+func gateRowStartsLine(body string, index int) bool {
+	lineStart := strings.LastIndex(body[:index], newlineChar)
+	if lineStart < 0 {
+		lineStart = 0
+	} else {
+		lineStart++
+	}
+	return strings.TrimSpace(body[lineStart:index]) == emptyStr
 }

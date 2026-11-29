@@ -500,7 +500,7 @@ if tier_selected static; then
   # every Chinese-named file was C-quoted by git and skipped by `[ -f ]` in silence, so a tree
   # of 305 Chinese-named documents scanned 7 and printed "clean". A scanner that can be blind
   # is worse than no scanner, because it is trusted (doc/321 §4).
-  run_check "s01a.secret-scan-selftest" "static" 1 "the secret scanner still blocks a credential behind a non-ASCII filename" \
+  run_check "s01a.secret-scan-selftest" "static" 1 "the secret scanner still blocks a credential behind a non-ASCII filename, refuses an empty input set, and refuses --all outside the repository root (4 cases)" \
     bash scripts/secret-scan.sh --selftest
 
   run_check "s01.secret-scan" "static" 1 "no credential material or local-env fingerprints in the tree" \
@@ -762,6 +762,20 @@ if tier_selected static; then
 
   run_check "s08.fe-typecheck" "static" 1 "frontend typecheck" bash -c 'cd web && npx tsc -b'
   run_check "s09.fe-test" "static" 1 "frontend unit tests" bash -c 'cd web && npx vitest run --maxWorkers=2'
+
+  # S-6-b (doc/specification/16 §5, doc/322 R-04) says a baseline that can only be
+  # refreshed, never compared, is not a controlled baseline. The compare verb existed —
+  # `web/package.json` has carried `check:types` — and **no gate called it**, so on
+  # 2026-11-29 the committed `openapi.d.ts` was 474 lines behind the spec (an earlier round
+  # regenerated swagger but never re-ran `gen:types`) while this suite reported 33/33 PASS.
+  # A compare nobody runs is decoration; the caller is what makes the verb a check.
+  #
+  # Two shapes are deliberately wrong here and both are refused by the Go half
+  # (`internal/engdocs/api_type_chain_test.go`, SC-DOC-004): a gate that runs `gen:types`
+  # would repair the drift it is supposed to report, and a tree with no row mentioning
+  # `check:types` is the regression this row exists to prevent. `npm run` rather than
+  # `node scripts/api-types.mjs --check` so the row consumes the pinned wiring, not a copy.
+  run_check "s35.fe-types-fresh" "static" 1 "the committed OpenAPI TypeScript baseline still equals a fresh generation from the spec (doc/specification/16 §5 S-6-b; the 474-line stale baseline that 33/33 could not see)"     bash -c 'cd web && npm run --silent check:types'
 
   # doc/304 §7 item 38: "it also passes in a fresh clone" had no entry point — three stumbles
   # in one round, two of them about the method rather than the code. This row runs the entry

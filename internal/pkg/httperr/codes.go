@@ -122,6 +122,18 @@ const (
 	CodeEvaluationCasesRequired       = 41170 // route evaluation request carries no cases
 	CodeEvaluationQuestionRequired    = 41171 // route evaluation case has no question text
 	CodeEvaluationExpectedKindInvalid = 41172 // route evaluation expected_kind is not chat/agent
+
+	// Object state and release state (41190-41199). Four sites used to answer with a status
+	// their bucket did not mean: a preflight veto arrived as a 400 ("check your input"), a
+	// state-machine refusal as the settings-validation 40098, a duplicate source binding as
+	// the field-immutability 40331, and "MCP execution is not enabled in this release" as the
+	// arithmetic 40132 — that last one is how a `percentage_diff` denominator of zero and "this
+	// build cannot run MCP tools" became the same sentence in the console. Each is now one
+	// code with one status and one client action (doc/develop/333).
+	CodeReleasePreflightBlocked  = 41190 // production release vetoed by the engine version preflight
+	CodeConnectorSourceBound     = 41191 // the source is already bound to another connector in this tenant
+	CodeKnowledgeTaskTransition  = 41192 // the knowledge task cannot move to the requested status
+	CodeMCPExecutionNotAvailable = 41193 // MCP tool execution is not part of this release
 )
 
 // Declaration documents one code: what it means and who may emit it.
@@ -169,4 +181,8 @@ var Declared = []Declaration{
 	{CodeEvaluationCasesRequired, "evaluation_cases_required", "路由评测请求没有携带任何用例"},
 	{CodeEvaluationQuestionRequired, "evaluation_question_required", "路由评测用例缺少问题文本"},
 	{CodeEvaluationExpectedKindInvalid, "evaluation_expected_kind_invalid", "路由评测用例的 expected_kind 只能是 chat 或 agent"},
+	{CodeReleasePreflightBlocked, "release_preflight_blocked", "生产发布被引擎版本预检否决，需先重新演练版本带"},
+	{CodeConnectorSourceBound, "connector_source_bound", "该数据源已被本工作区另一个连接器占用"},
+	{CodeKnowledgeTaskTransition, "knowledge_task_transition", "知识任务当前状态不允许迁移到请求的状态"},
+	{CodeMCPExecutionNotAvailable, "mcp_execution_not_available", "本次发布未开放 MCP 工具执行"},
 }

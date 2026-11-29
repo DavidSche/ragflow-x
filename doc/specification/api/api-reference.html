@@ -1924,8 +1924,8 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>403</td><td>错误码 40305</td><td>application/json → `docs.Envelope`</td></tr>
 </table>
 <h3 id="POST-/api/v1/connectors"><span class="method">POST</span> /api/v1/connectors</h3>
-<ul class="op"><li>说明：Create Connector</li><li>鉴权：BearerAuth</li><li>所需权限：<code>manage:connector</code></li><li>业务错误码：<code>40000</code>、<code>40060</code>、<code>40305</code>、<code>40331</code>、<code>40332</code>、<code>40333</code>、<code>40335</code>、<code>40338</code>、<code>50000</code></li><li>operationId：<code>createConnector</code></li>
-<li>描述：需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 9 个业务错误码：40000(400)、40060(400)、40305(403)、40331(409)、40332(502)、40333(400)、40335(400)、40338(400)、50000(500)（括号内是 HTTP 状态）</li>
+<ul class="op"><li>说明：Create Connector</li><li>鉴权：BearerAuth</li><li>所需权限：<code>manage:connector</code></li><li>业务错误码：<code>40000</code>、<code>40060</code>、<code>40305</code>、<code>40332</code>、<code>40333</code>、<code>40335</code>、<code>40338</code>、<code>41191</code>、<code>50000</code></li><li>operationId：<code>createConnector</code></li>
+<li>描述：需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 9 个业务错误码：40000(400)、40060(400)、40305(403)、40332(502)、40333(400)、40335(400)、40338(400)、41191(409)、50000(500)（括号内是 HTTP 状态）</li>
 </ul>
 <table><tr><th>请求体类型</th><th>Schema</th><th>必填</th></tr>
 <tr><td>application/json</td><td>`internal_handler.connectorPayloadFromRequest`</td><td>是</td></tr>
@@ -1936,7 +1936,7 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>400</td><td>错误码 40000 / 40060 / 40333 / 40335 / 40338</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>401</td><td>错误码 401</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>403</td><td>错误码 40305</td><td>application/json → `docs.Envelope`</td></tr>
-<tr><td>409</td><td>错误码 40331</td><td>application/json → `docs.Envelope`</td></tr>
+<tr><td>409</td><td>错误码 41191</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>500</td><td>错误码 50000</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>502</td><td>错误码 40332</td><td>application/json → `docs.Envelope`</td></tr>
 </table>
@@ -1980,8 +1980,8 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>404</td><td>错误码 40330</td><td>application/json → `docs.Envelope`</td></tr>
 </table>
 <h3 id="PUT-/api/v1/connectors/-id-"><span class="method">PUT</span> /api/v1/connectors/{id}</h3>
-<ul class="op"><li>说明：Update Connector</li><li>鉴权：BearerAuth</li><li>所需权限：<code>manage:connector</code></li><li>业务错误码：<code>40000</code>、<code>40060</code>、<code>40305</code>、<code>40330</code>、<code>40331</code>、<code>40332</code>、<code>40333</code>、<code>40335</code>、<code>40338</code>、<code>40340</code>、<code>50000</code></li><li>operationId：<code>updateConnector</code></li>
-<li>描述：需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 11 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、50000(500)（括号内是 HTTP 状态）</li>
+<ul class="op"><li>说明：Update Connector</li><li>鉴权：BearerAuth</li><li>所需权限：<code>manage:connector</code></li><li>业务错误码：<code>40000</code>、<code>40060</code>、<code>40305</code>、<code>40330</code>、<code>40331</code>、<code>40332</code>、<code>40333</code>、<code>40335</code>、<code>40338</code>、<code>40340</code>、<code>41191</code>、<code>50000</code></li><li>operationId：<code>updateConnector</code></li>
+<li>描述：需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 12 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、41191(409)、50000(500)（括号内是 HTTP 状态）</li>
 </ul>
 <table><tr><th>参数</th><th>位置</th><th>类型</th><th>必填</th><th>说明</th></tr>
 <tr><td><code>id</code></td><td>path</td><td>string</td><td>是</td><td>路径参数 id</td></tr>
@@ -1996,6 +1996,7 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>401</td><td>错误码 401</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>403</td><td>错误码 40305</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>404</td><td>错误码 40330</td><td>application/json → `docs.Envelope`</td></tr>
+<tr><td>409</td><td>错误码 41191</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>500</td><td>错误码 40340 / 50000</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>502</td><td>错误码 40332</td><td>application/json → `docs.Envelope`</td></tr>
 </table>
@@ -2108,8 +2109,8 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>404</td><td>错误码 404</td><td>application/json → `docs.Envelope`</td></tr>
 </table>
 <h3 id="PUT-/api/v1/connectors/-id-/schedule"><span class="method">PUT</span> /api/v1/connectors/{id}/schedule</h3>
-<ul class="op"><li>说明：SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule)</li><li>鉴权：BearerAuth</li><li>所需权限：<code>manage:connector</code></li><li>业务错误码：<code>40305</code>、<code>40330</code>、<code>40331</code>、<code>40332</code>、<code>40333</code>、<code>40335</code>、<code>50000</code></li><li>operationId：<code>setConnectorSchedule</code></li>
-<li>描述：SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 7 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、50000(500)（括号内是 HTTP 状态）</li>
+<ul class="op"><li>说明：SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule)</li><li>鉴权：BearerAuth</li><li>所需权限：<code>manage:connector</code></li><li>业务错误码：<code>40305</code>、<code>40330</code>、<code>40331</code>、<code>40332</code>、<code>40333</code>、<code>40335</code>、<code>41191</code>、<code>50000</code></li><li>operationId：<code>setConnectorSchedule</code></li>
+<li>描述：SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 8 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、41191(409)、50000(500)（括号内是 HTTP 状态）</li>
 </ul>
 <table><tr><th>参数</th><th>位置</th><th>类型</th><th>必填</th><th>说明</th></tr>
 <tr><td><code>id</code></td><td>path</td><td>string</td><td>是</td><td>路径参数 id</td></tr>
@@ -2124,6 +2125,7 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>401</td><td>错误码 401</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>403</td><td>错误码 40305</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>404</td><td>错误码 40330</td><td>application/json → `docs.Envelope`</td></tr>
+<tr><td>409</td><td>错误码 41191</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>500</td><td>错误码 50000</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>502</td><td>错误码 40332</td><td>application/json → `docs.Envelope`</td></tr>
 </table>
@@ -4873,8 +4875,8 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>404</td><td>错误码 404</td><td>application/json → `docs.Envelope`</td></tr>
 </table>
 <h3 id="PATCH-/api/v1/knowledge-tasks/-id-"><span class="method">PATCH</span> /api/v1/knowledge-tasks/{id}</h3>
-<ul class="op"><li>说明：Update Knowledge Task</li><li>鉴权：BearerAuth</li><li>所需权限：<code>manage:knowledge-ops</code></li><li>业务错误码：<code>40000</code>、<code>40087</code>、<code>40088</code>、<code>40097</code>、<code>40098</code>、<code>40099</code>、<code>41167</code>、<code>42940</code>、<code>50000</code></li><li>operationId：<code>updateKnowledgeTask</code></li>
-<li>描述：需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.KnowledgeTaskUpdateInput。成功返回 *model.KnowledgeTask。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40097(400)、40098(409)、40099(400)、41167(400)、42940(429)、50000(500)（括号内是 HTTP 状态）</li>
+<ul class="op"><li>说明：Update Knowledge Task</li><li>鉴权：BearerAuth</li><li>所需权限：<code>manage:knowledge-ops</code></li><li>业务错误码：<code>40000</code>、<code>40087</code>、<code>40088</code>、<code>40097</code>、<code>40099</code>、<code>41167</code>、<code>41192</code>、<code>42940</code>、<code>50000</code></li><li>operationId：<code>updateKnowledgeTask</code></li>
+<li>描述：需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.KnowledgeTaskUpdateInput。成功返回 *model.KnowledgeTask。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40097(400)、40099(400)、41167(400)、41192(409)、42940(429)、50000(500)（括号内是 HTTP 状态）</li>
 </ul>
 <table><tr><th>参数</th><th>位置</th><th>类型</th><th>必填</th><th>说明</th></tr>
 <tr><td><code>id</code></td><td>path</td><td>string</td><td>是</td><td>路径参数 id</td></tr>
@@ -4886,7 +4888,7 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>200</td><td>OK</td><td>application/json → `internal_handler.UpdateKnowledgeTaskEnvelope`</td></tr>
 <tr><td>400</td><td>错误码 40000 / 40087 / 40088 / 40097 / 40099 / 41167</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>404</td><td>错误码 404</td><td>application/json → `docs.Envelope`</td></tr>
-<tr><td>409</td><td>错误码 40098</td><td>application/json → `docs.Envelope`</td></tr>
+<tr><td>409</td><td>错误码 41192</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>429</td><td>错误码 42940</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>500</td><td>错误码 50000</td><td>application/json → `docs.Envelope`</td></tr>
 </table>
@@ -6663,8 +6665,8 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>200</td><td>OK</td><td>application/json → `internal_handler.ListReleasesEnvelope`</td></tr>
 </table>
 <h3 id="POST-/api/v1/releases"><span class="method">POST</span> /api/v1/releases</h3>
-<ul class="op"><li>说明：create Release</li><li>鉴权：BearerAuth</li><li>所需权限：<code>manage:release-governance</code></li><li>业务错误码：<code>40076</code>、<code>40988</code>、<code>50396</code></li><li>operationId：<code>createRelease</code></li>
-<li>描述：需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.Release。声明了 3 个业务错误码：40076(400)、40988(409)、50396(503)（括号内是 HTTP 状态）</li>
+<ul class="op"><li>说明：create Release</li><li>鉴权：BearerAuth</li><li>所需权限：<code>manage:release-governance</code></li><li>业务错误码：<code>40076</code>、<code>40988</code>、<code>41190</code>、<code>50396</code></li><li>operationId：<code>createRelease</code></li>
+<li>描述：需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.Release。声明了 4 个业务错误码：40076(400)、40988(409)、41190(403)、50396(503)（括号内是 HTTP 状态）</li>
 </ul>
 <table><tr><th>请求体类型</th><th>Schema</th><th>必填</th></tr>
 <tr><td>application/json</td><td>object</td><td>否</td></tr>
@@ -6673,7 +6675,7 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <table><tr><th>状态码</th><th>说明</th><th>响应 schema</th></tr>
 <tr><td>200</td><td>OK</td><td>application/json → `internal_handler.CreateReleaseEnvelope`</td></tr>
 <tr><td>400</td><td>错误码 40076</td><td>application/json → `docs.Envelope`</td></tr>
-<tr><td>403</td><td>错误码 403</td><td>application/json → `docs.Envelope`</td></tr>
+<tr><td>403</td><td>错误码 403 / 41190</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>404</td><td>错误码 404</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>409</td><td>错误码 40988</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>503</td><td>错误码 50396</td><td>application/json → `docs.Envelope`</td></tr>
@@ -8974,8 +8976,8 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>200</td><td>OK</td><td>application/json → `internal_handler.DeleteToolRegistryEnvelope`</td></tr>
 </table>
 <h3 id="POST-/api/v1/tool-registry/-id-/execute"><span class="method">POST</span> /api/v1/tool-registry/{id}/execute</h3>
-<ul class="op"><li>说明：execute Tool Registry</li><li>鉴权：BearerAuth</li><li>所需权限：<code>execute:tool-registry</code></li><li>业务错误码：<code>40120</code>、<code>40121</code>、<code>40129</code>、<code>40130</code>、<code>40131</code>、<code>40132</code>、<code>40133</code>、<code>40134</code>、<code>40183</code>、<code>40193</code>、<code>40996</code>、<code>50200</code>、<code>50201</code>、<code>50300</code></li><li>operationId：<code>executeToolRegistry</code></li>
-<li>描述：需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ToolExecutionResult。声明了 14 个业务错误码：40120(400)、40121(400)、40129(400)、40130(400)、40131(400)、40132(400)、40133(400)、40134(400)、40183(400)、40193(400)、40996(409)、50200(502)、50201(502)、50300(503)（括号内是 HTTP 状态）</li>
+<ul class="op"><li>说明：execute Tool Registry</li><li>鉴权：BearerAuth</li><li>所需权限：<code>execute:tool-registry</code></li><li>业务错误码：<code>40120</code>、<code>40121</code>、<code>40129</code>、<code>40130</code>、<code>40131</code>、<code>40132</code>、<code>40133</code>、<code>40134</code>、<code>40183</code>、<code>40193</code>、<code>40996</code>、<code>41193</code>、<code>50200</code>、<code>50201</code>、<code>50300</code></li><li>operationId：<code>executeToolRegistry</code></li>
+<li>描述：需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ToolExecutionResult。声明了 15 个业务错误码：40120(400)、40121(400)、40129(400)、40130(400)、40131(400)、40132(400)、40133(400)、40134(400)、40183(400)、40193(400)、40996(409)、41193(501)、50200(502)、50201(502)、50300(503)（括号内是 HTTP 状态）</li>
 </ul>
 <table><tr><th>参数</th><th>位置</th><th>类型</th><th>必填</th><th>说明</th></tr>
 <tr><td><code>id</code></td><td>path</td><td>string</td><td>是</td><td>路径参数 id</td></tr>
@@ -8989,6 +8991,7 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>400</td><td>错误码 40120 / 40121 / 40129 / 40130 / 40131 / 40132 / 40133 / 40134 / 40183 / 40193</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>404</td><td>错误码 404</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>409</td><td>错误码 40996</td><td>application/json → `docs.Envelope`</td></tr>
+<tr><td>501</td><td>错误码 41193</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>502</td><td>错误码 50200 / 50201</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>503</td><td>错误码 50300</td><td>application/json → `docs.Envelope`</td></tr>
 </table>
@@ -9074,8 +9077,8 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>400</td><td>错误码 40120 / 40131</td><td>application/json → `docs.Envelope`</td></tr>
 </table>
 <h3 id="POST-/api/v1/tool-routing/routed-sql-answer"><span class="method">POST</span> /api/v1/tool-routing/routed-sql-answer</h3>
-<ul class="op"><li>说明：execute Routed S Q L Tool Answer</li><li>鉴权：BearerAuth</li><li>所需权限：<code>execute:tool-registry</code></li><li>业务错误码：<code>40120</code>、<code>40121</code>、<code>40122</code>、<code>40123</code>、<code>40131</code>、<code>40132</code>、<code>40997</code></li><li>operationId：<code>executeRoutedSQLToolAnswer</code></li>
-<li>描述：需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLToolAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40132(501)、40997(409)（括号内是 HTTP 状态）</li>
+<ul class="op"><li>说明：execute Routed S Q L Tool Answer</li><li>鉴权：BearerAuth</li><li>所需权限：<code>execute:tool-registry</code></li><li>业务错误码：<code>40120</code>、<code>40121</code>、<code>40122</code>、<code>40123</code>、<code>40131</code>、<code>40997</code>、<code>41193</code></li><li>operationId：<code>executeRoutedSQLToolAnswer</code></li>
+<li>描述：需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLToolAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40997(409)、41193(501)（括号内是 HTTP 状态）</li>
 </ul>
 <table><tr><th>请求体类型</th><th>Schema</th><th>必填</th></tr>
 <tr><td>application/json</td><td>object</td><td>否</td></tr>
@@ -9086,11 +9089,11 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>400</td><td>错误码 40120 / 40121 / 40122 / 40123 / 40131</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>404</td><td>错误码 404</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>409</td><td>错误码 40997</td><td>application/json → `docs.Envelope`</td></tr>
-<tr><td>501</td><td>错误码 40132</td><td>application/json → `docs.Envelope`</td></tr>
+<tr><td>501</td><td>错误码 41193</td><td>application/json → `docs.Envelope`</td></tr>
 </table>
 <h3 id="POST-/api/v1/tool-routing/routed-sql-answers"><span class="method">POST</span> /api/v1/tool-routing/routed-sql-answers</h3>
-<ul class="op"><li>说明：execute Routed S Q L Multi Subquery Answer</li><li>鉴权：BearerAuth</li><li>所需权限：<code>execute:tool-registry</code></li><li>业务错误码：<code>40120</code>、<code>40121</code>、<code>40122</code>、<code>40123</code>、<code>40131</code>、<code>40132</code>、<code>40997</code></li><li>operationId：<code>executeRoutedSQLMultiSubqueryAnswer</code></li>
-<li>描述：需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLMultiSubqueryAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40132(501)、40997(409)（括号内是 HTTP 状态）</li>
+<ul class="op"><li>说明：execute Routed S Q L Multi Subquery Answer</li><li>鉴权：BearerAuth</li><li>所需权限：<code>execute:tool-registry</code></li><li>业务错误码：<code>40120</code>、<code>40121</code>、<code>40122</code>、<code>40123</code>、<code>40131</code>、<code>40997</code>、<code>41193</code></li><li>operationId：<code>executeRoutedSQLMultiSubqueryAnswer</code></li>
+<li>描述：需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLMultiSubqueryAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40997(409)、41193(501)（括号内是 HTTP 状态）</li>
 </ul>
 <table><tr><th>请求体类型</th><th>Schema</th><th>必填</th></tr>
 <tr><td>application/json</td><td>object</td><td>否</td></tr>
@@ -9101,7 +9104,7 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>400</td><td>错误码 40120 / 40121 / 40122 / 40123 / 40131</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>404</td><td>错误码 404</td><td>application/json → `docs.Envelope`</td></tr>
 <tr><td>409</td><td>错误码 40997</td><td>application/json → `docs.Envelope`</td></tr>
-<tr><td>501</td><td>错误码 40132</td><td>application/json → `docs.Envelope`</td></tr>
+<tr><td>501</td><td>错误码 41193</td><td>application/json → `docs.Envelope`</td></tr>
 </table>
 <h2 id="g-trial-runs">trial-runs（4 个操作）</h2>
 <h3 id="GET-/api/v1/trial-runs"><span class="method">GET</span> /api/v1/trial-runs</h3>

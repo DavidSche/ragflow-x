@@ -16,11 +16,14 @@
 //  1. a code raised with more than one status is a defect — the client branches on the status
 //     before it reads the code, so `409` "refresh and retry" and `400` "your request was
 //     malformed" cannot be the same code;
-//  2. `statusDriftDebt` freezes the four that are already like this, and it fails **both** when
+//  2. `statusDriftDebt` freezes the ones that are already like this, and it fails **both** when
 //     a new one appears and when a frozen one is repaired. A debt table that only fails in one
 //     direction becomes a list of things nobody is allowed to fix. 40101 was the fifth and is
 //     repaid (doc/develop/332): the approval and route-evaluation sites moved to 41131/41170,
 //     so the credential code answers 401 only — a malformed batch no longer drops the session.
+//     The remaining four were repaid on 2026-11-29 (doc/develop/333) by the same move into the
+//     request-precondition block: 41190/41191/41192/41193 took the 403, 409, 409 and 501 sites.
+//     The table is empty and that is the point — it is a debt ledger, not a licence.
 package httperr
 
 import (
@@ -37,31 +40,12 @@ import (
 
 // statusDriftDebt is the frozen list of codes that are raised with two different statuses
 // today. Every entry is a real defect, not a judgement call; the reason says what would have
-// to change. Three of them are not repaired here because repaying one means either renumbering
-// a code the web client already has wording for, or deciding which of the two statuses is the
-// truthful one for the other site. 40101 was repaired on 2026-11-29 by moving the non-credential
-// sites to the request-precondition block, and its row is gone from this table — the table has to
-// shrink as well as grow, which is what the `repaid` half of the classifier enforces.
-var statusDriftDebt = map[int][]int{
-	// 40076 is a grab-bag: "invalid attachment reference", "unsupported release environment",
-	// "release evidence chain mismatch" and then a 403 for "production release blocked by
-	// version preflight". Repair: the 403 site wants its own code — a preflight veto is not a
-	// malformed request, and the client should say "blocked" rather than "check your input".
-	40076: {400, 403},
-	// 40098 collects setting/approval/memory validation at 400 and a state-machine refusal at
-	// 409 (`invalid knowledge task status transition`). Repair: split the transition refusal
-	// out; `memory.go`'s "embedding model is required" and `setting_revision.go`'s "unsupported
-	// system setting secret" do not belong to the same sentence either.
-	40098: {400, 409},
-	// 40132 is "mcp tool execution is not enabled yet" at 501, dictionary/arithmetic refusals at
-	// 400. Repair: the 501 site gets its own code, so "not implemented" stops being reachable
-	// from a `percentage_diff` denominator of zero.
-	40132: {400, 501},
-	// 40331 is "connector source is already bound" at 409 and "connector provider is immutable"
-	// at 400. Repair: the immutable-field refusals need their own code — they are a different
-	// client action ("remove the field") than "detach the other connector first".
-	40331: {400, 409},
-}
+// to change. It is empty as of 2026-11-29: all five rows were repaid by moving the odd-status
+// site into the request-precondition block, which is what "one code, one semantic" means in
+// practice (doc/develop/332 for 40101, doc/develop/333 for the other four). Keeping the empty
+// map instead of deleting the mechanism is deliberate — the test still fails when a *new*
+// two-status code appears, and a new row has to be argued for rather than inherited.
+var statusDriftDebt = map[int][]int{}
 
 var (
 	codeWithStatus = regexp.MustCompile(`httperr\.New\(\s*(\d{3})\s*,\s*(\d{5})\b`)

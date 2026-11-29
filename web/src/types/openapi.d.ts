@@ -1942,7 +1942,7 @@ export type paths = {
         put?: never;
         /**
          * Create Connector
-         * @description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 9 个业务错误码：40000(400)、40060(400)、40305(403)、40331(409)、40332(502)、40333(400)、40335(400)、40338(400)、50000(500)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 9 个业务错误码：40000(400)、40060(400)、40305(403)、40332(502)、40333(400)、40335(400)、40338(400)、41191(409)、50000(500)（括号内是 HTTP 状态）
          */
         post: operations["createConnector"];
         delete?: never;
@@ -1965,7 +1965,7 @@ export type paths = {
         get: operations["getConnector"];
         /**
          * Update Connector
-         * @description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 11 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、50000(500)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 12 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、41191(409)、50000(500)（括号内是 HTTP 状态）
          */
         put: operations["updateConnector"];
         post?: never;
@@ -2089,7 +2089,7 @@ export type paths = {
         get?: never;
         /**
          * SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule)
-         * @description SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 7 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、50000(500)（括号内是 HTTP 状态）
+         * @description SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 8 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、41191(409)、50000(500)（括号内是 HTTP 状态）
          */
         put: operations["setConnectorSchedule"];
         post?: never;
@@ -4894,7 +4894,7 @@ export type paths = {
         head?: never;
         /**
          * Update Knowledge Task
-         * @description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.KnowledgeTaskUpdateInput。成功返回 *model.KnowledgeTask。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40097(400)、40098(409)、40099(400)、41167(400)、42940(429)、50000(500)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.KnowledgeTaskUpdateInput。成功返回 *model.KnowledgeTask。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40097(400)、40099(400)、41167(400)、41192(409)、42940(429)、50000(500)（括号内是 HTTP 状态）
          */
         patch: operations["updateKnowledgeTask"];
         trace?: never;
@@ -6558,7 +6558,7 @@ export type paths = {
         put?: never;
         /**
          * create Release
-         * @description 需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.Release。声明了 3 个业务错误码：40076(400)、40988(409)、50396(503)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.Release。声明了 4 个业务错误码：40076(400)、40988(409)、41190(403)、50396(503)（括号内是 HTTP 状态）
          */
         post: operations["createRelease"];
         delete?: never;
@@ -9214,7 +9214,7 @@ export type paths = {
         put?: never;
         /**
          * execute Tool Registry
-         * @description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ToolExecutionResult。声明了 14 个业务错误码：40120(400)、40121(400)、40129(400)、40130(400)、40131(400)、40132(400)、40133(400)、40134(400)、40183(400)、40193(400)、40996(409)、50200(502)、50201(502)、50300(503)（括号内是 HTTP 状态）
+         * @description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ToolExecutionResult。声明了 15 个业务错误码：40120(400)、40121(400)、40129(400)、40130(400)、40131(400)、40132(400)、40133(400)、40134(400)、40183(400)、40193(400)、40996(409)、41193(501)、50200(502)、50201(502)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["executeToolRegistry"];
         delete?: never;
@@ -9338,7 +9338,7 @@ export type paths = {
         put?: never;
         /**
          * execute Routed S Q L Tool Answer
-         * @description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLToolAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40132(501)、40997(409)（括号内是 HTTP 状态）
+         * @description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLToolAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40997(409)、41193(501)（括号内是 HTTP 状态）
          */
         post: operations["executeRoutedSQLToolAnswer"];
         delete?: never;
@@ -9358,7 +9358,7 @@ export type paths = {
         put?: never;
         /**
          * execute Routed S Q L Multi Subquery Answer
-         * @description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLMultiSubqueryAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40132(501)、40997(409)（括号内是 HTTP 状态）
+         * @description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLMultiSubqueryAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40997(409)、41193(501)（括号内是 HTTP 状态）
          */
         post: operations["executeRoutedSQLMultiSubqueryAnswer"];
         delete?: never;
@@ -27850,7 +27850,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40331 */
+            /** @description 错误码 41191 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -28007,6 +28007,15 @@ export interface operations {
             };
             /** @description 错误码 40330 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41191 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28526,6 +28535,15 @@ export interface operations {
             };
             /** @description 错误码 40330 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41191 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38074,7 +38092,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40098 */
+            /** @description 错误码 41192 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -44378,7 +44396,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 */
+            /** @description 错误码 403 / 41190 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -52293,6 +52311,15 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
+            /** @description 错误码 41193 */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
             /** @description 错误码 50200 / 50201 */
             502: {
                 headers: {
@@ -52634,7 +52661,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40132 */
+            /** @description 错误码 41193 */
             501: {
                 headers: {
                     [name: string]: unknown;
@@ -52696,7 +52723,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40132 */
+            /** @description 错误码 41193 */
             501: {
                 headers: {
                     [name: string]: unknown;
