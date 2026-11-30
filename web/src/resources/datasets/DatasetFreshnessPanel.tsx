@@ -1,0 +1,353 @@
+/**
+ * DatasetFreshnessPanel – the P0a freshness surface for one dataset (doc/306 §9, doc/331).
+ *
+ * Reads two endpoints and renders what they say:
+ *   GET /datasets/:id/freshness          counters per dimension + declared gaps
+ *   GET /datasets/:id/freshness/sources  one row per source, with the backend's `actions`
+ *
+ * Four constraints, each of which has a test in DatasetFreshnessPanel.test.tsx:
+ *
+ *   a. the frontend does not decide a business state. Every badge prints the state the
+ *      backend sent (`sync_health.state`, `publication_freshness.state`, `content_validity
+ *      .state`); nothing here derives, upgrades or guesses one from timestamps or counts.
+ *   b. `unknown` is never drawn as healthy. It is muted, labelled "未观测", and it carries
+ *      the backend's `reason` verbatim — an operator reading "unknown" needs the reason,
+ *      not a green dot.
+ *   c. the three dimensions are never merged and never summed. Three cards, three
+ *      coverages, no total, no score, no worst-of badge at the top.
+ *   d. every button comes from the backend's `actions` list. An action this build cannot
+ *      serve is shown as a chip with the reason, never as a button that 404s.
+ *
+ * Two readings that are easy to drop and are therefore rendered explicitly:
+ *   * `unavailable_stages` — "we cannot produce `indexed_at` yet" is information;
+ *   * `policy.configured === false` — no SLA is compared, so no due time is shown, and
+ *     the panel says why instead of printing 0 minutes as if it were a threshold.
+ */
+import { useCallback, useEffect, useState } from "react";
+import { useNotify, useRecordContext, useTranslate } from "ra-core";
+import { Link } from "react-router-dom";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { CircleAlert, Clock3, Info, RefreshCw } from "lucide-react";
+import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
+import {
+  coverageText,
+  isUnmeasured,
+  ITEM_DIMENSION_KEYS,
+  stateTone,
+  type DatasetFreshness,
+  type DatasetFreshnessPage,
+  type DimensionCounters,
+  type FreshnessDimension,
+  type FreshnessSourceItem,
+  type StateWithReason,
+} from "./freshness-types";
+
+const DIMENSION_TITLE_KEYS: Record<FreshnessDimension, string> = {
+  sync_health: "datasets.freshness_sync_health",
+  publication: "datasets.freshness_publication",
+  validity: "datasets.freshness_validity",
+};
+
+const DIMENSION_HINT_KEYS: Record<FreshnessDimension, string> = {
+  sync_health: "datasets.freshness_sync_health_hint",
+  publication: "datasets.freshness_publication_hint",
+  validity: "datasets.freshness_validity_hint",
+};
+
+/**
+ * Actions this build can serve, mirroring `service.FreshnessActionRoutes`.
+ *
+ * `view_status` opens the logical document's three dimensions — a page that exists
+ * (`logical-documents/:id/show`). Anything else the backend may advertise later is drawn as
+ * a chip with a reason, never as a button: a control that resolves to nothing is a worse lie
+ * than an absent control.
+ *
+ * `rescan_dataset` used to be here as an unservable chip. It is gone from the backend too
+ * (doc/339 §4 N-04: no route rescans a dataset), so this build keeps no copy of a capability
+ * that does not exist; the tests still exercise the unservable path with a synthetic name, so
+ * the guard survives the next backend slip.
+ */
+export const SERVEABLE_ACTIONS = ["view_status"] as const;
+
+/**
+ * Where a serveable action goes. Deliberately explicit: a backend action name that this map
+ * does not know stays a chip, so adding an action to the API cannot silently create a link
+ * to a route the frontend never implemented.
+ */
+export const ACTION_TARGETS: Record<string, (item: FreshnessSourceItem) => string> = {
+  view_status: (item) => `/logical-documents/${encodeURIComponent(item.logical_document_id)}/show`,
+};
+
+const StateBadge = ({ block }: { block: StateWithReason }) => {
+  const t = useTranslate();
+  const tone = stateTone(block.state);
+  return (
+    <Badge variant={tone.variant} data-state={block.state} data-testid="freshness-state-badge">
+      {t(tone.labelKey, { _: block.state })}
+    </Badge>
+  );
+};
+
+const DimensionCard = ({
+  dimension,
+  counters,
+}: {
+  dimension: FreshnessDimension;
+  counters: DimensionCounters;
+}) => {
+  const t = useTranslate();
+  const unmeasured = isUnmeasured(counters);
+  return (
+    <Card data-testid={`freshness-dimension-${dimension}`} data-unmeasured={unmeasured}>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm">{t(DIMENSION_TITLE_KEYS[dimension])}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-1 text-xs text-muted-foreground">
+        <div data-testid={`freshness-coverage-${dimension}`}>
+          {t("datasets.freshness_coverage")}：{coverageText(counters)}
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {Object.entries(counters)
+            .filter(([key]) => !["total", "observed", "coverage_pct"].includes(key))
+            .filter(([, value]) => typeof value === "number" && value > 0)
+            .map(([state, value]) => (
+              <Badge key={state} variant={stateTone(state).variant} data-state={state}>
+                {t(stateTone(state).labelKey, { _: state })} {value as number}
+              </Badge>
+            ))}
+        </div>
+        {unmeasured && (
+          <div className="flex items-start gap-1" data-testid={`freshness-unmeasured-${dimension}`}>
+            <Info className="mt-0.5 size-3 shrink-0" aria-hidden />
+            <span>{t(DIMENSION_HINT_KEYS[dimension])}</span>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
+
+const ActionChips = ({ actions, item }: { actions: string[]; item: FreshnessSourceItem }) => {
+  const t = useTranslate();
+  if (!actions.length) return null;
+  return (
+    <div className="flex flex-wrap gap-1" data-testid="freshness-actions">
+      {actions.map((action) => {
+        const serveable = (SERVEABLE_ACTIONS as readonly string[]).includes(action);
+        const target = serveable ? ACTION_TARGETS[action]?.(item) : undefined;
+        const label = t(`datasets.freshness_action_${action}`, { _: action });
+        if (target) {
+          return (
+            <Badge
+              key={action}
+              variant="secondary"
+              asChild
+              data-action={action}
+              data-serveable="true"
+            >
+              <Link to={target}>{label}</Link>
+            </Badge>
+          );
+        }
+        // Not serveable, or serveable with no page behind it in this build: a chip that says
+        // so, and no `button` element to click. The tests assert both halves.
+        return (
+          <Badge
+            key={action}
+            variant="outline"
+            data-action={action}
+            data-serveable="false"
+            title={t("datasets.freshness_action_unknown")}
+          >
+            {label} · {t("datasets.freshness_action_unavailable")}
+          </Badge>
+        );
+      })}
+    </div>
+  );
+};
+
+const SourceRow = ({ item }: { item: FreshnessSourceItem }) => {
+  const t = useTranslate();
+  return (
+    <div className="rounded-md border p-2 text-xs" data-testid="freshness-source-row">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium" data-testid="freshness-source-name">
+          {item.name || item.source_key}
+        </span>
+        {(["sync_health", "publication", "validity"] as FreshnessDimension[]).map((dimension) => (
+          <span key={dimension} className="flex items-center gap-1">
+            <span className="text-muted-foreground">{t(DIMENSION_TITLE_KEYS[dimension])}</span>
+            <StateBadge block={item[ITEM_DIMENSION_KEYS[dimension]] as StateWithReason} />
+          </span>
+        ))}
+      </div>
+      {item.ledger_failure_reason && (
+        <div className="mt-1 text-destructive" data-testid="freshness-ledger-failure">
+          {item.ledger_failure_reason}
+        </div>
+      )}
+      <div className="mt-1 space-y-0.5 text-muted-foreground">
+        {(["sync_health", "publication", "validity"] as FreshnessDimension[]).map((dimension) => {
+          const block = item[ITEM_DIMENSION_KEYS[dimension]] as StateWithReason;
+          return block?.reason ? (
+            <div key={dimension} data-testid={`freshness-reason-${dimension}`}>
+              {t(DIMENSION_TITLE_KEYS[dimension])}：{block.reason}
+            </div>
+          ) : null;
+        })}
+      </div>
+      <div className="mt-1">
+        <ActionChips actions={item.actions ?? []} item={item} />
+      </div>
+    </div>
+  );
+};
+
+export const DatasetFreshnessPanel = () => {
+  const record = useRecordContext<{ id?: string }>();
+  const datasetId = record?.id;
+  const t = useTranslate();
+  const notify = useNotify();
+
+  const [detail, setDetail] = useState<DatasetFreshness | null>(null);
+  const [page, setPage] = useState<DatasetFreshnessPage | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!datasetId) return;
+    setLoading(true);
+    setFailed(false);
+    try {
+      const [head, rows] = await Promise.all([
+        unwrap(api.get<ApiEnvelope<DatasetFreshness>>(`/datasets/${encodeURIComponent(datasetId)}/freshness`)),
+        unwrap(
+          api.get<ApiEnvelope<DatasetFreshnessPage>>(
+            `/datasets/${encodeURIComponent(datasetId)}/freshness/sources?page=1&page_size=50`,
+          ),
+        ),
+      ]);
+      setDetail(head);
+      setPage(rows);
+    } catch (error) {
+      setFailed(true);
+      setDetail(null);
+      setPage(null);
+      notify(error instanceof ApiError ? error.displayMessage : t("datasets.freshness_load_failed"), {
+        type: "error",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [datasetId, notify, t]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const header = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        <Clock3 className="size-4" aria-hidden />
+        <span className="font-medium">{t("datasets.freshness_title")}</span>
+        <span className="text-xs text-muted-foreground">{t("datasets.freshness_subtitle")}</span>
+      </div>
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        onClick={() => void load()}
+        aria-label={t("datasets.freshness_refresh")}
+        data-testid="freshness-refresh"
+      >
+        <RefreshCw className="size-3" aria-hidden />
+        {t("datasets.freshness_refresh")}
+      </button>
+    </div>
+  );
+
+  if (loading && !detail) {
+    return (
+      <Card data-testid="freshness-panel">
+        <CardHeader>{header}</CardHeader>
+        <CardContent>
+          <Skeleton className="h-20 w-full" data-testid="freshness-loading" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (failed) {
+    return (
+      <Card data-testid="freshness-panel">
+        <CardHeader>{header}</CardHeader>
+        <CardContent>
+          <div className="text-xs text-destructive" data-testid="freshness-error">
+            {t("datasets.freshness_load_failed")}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  // Empty means "this dataset has no source at all". That is not the same as "all healthy",
+  // and it is not the same as "all unknown" either — so it gets its own line.
+  const empty = !detail || (detail.summary?.total_sources ?? 0) === 0;
+
+  return (
+    <Card data-testid="freshness-panel">
+      <CardHeader>{header}</CardHeader>
+      <CardContent className="space-y-2">
+        {empty ? (
+          <div className="text-xs text-muted-foreground" data-testid="freshness-empty">
+            {t("datasets.freshness_empty")}
+          </div>
+        ) : (
+          <>
+            <div className="grid gap-2 md:grid-cols-3">
+              {(["sync_health", "publication", "validity"] as FreshnessDimension[]).map((dimension) => (
+                <DimensionCard
+                  key={dimension}
+                  dimension={dimension}
+                  counters={detail.summary[dimension]}
+                />
+              ))}
+            </div>
+
+            {detail.policy && !detail.policy.configured && (
+              <div className="flex items-start gap-1 text-xs text-muted-foreground" data-testid="freshness-policy-unconfigured">
+                <CircleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
+                <span>{detail.policy.basis || t("datasets.freshness_policy_unconfigured")}</span>
+              </div>
+            )}
+
+            {detail.unavailable_stages?.length > 0 && (
+              <div className="text-xs text-muted-foreground" data-testid="freshness-unavailable-stages">
+                <div>{t("datasets.freshness_unavailable_stages")}</div>
+                <ul className="list-disc pl-4">
+                  {detail.unavailable_stages.map((stage) => (
+                    <li key={stage}>{stage}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <div className="text-xs text-muted-foreground">
+                {t("datasets.freshness_sources")}（{page?.total ?? 0}）
+                {detail.summary.truncated && ` · ${t("datasets.freshness_truncated")}`}
+              </div>
+              <div className="space-y-1" data-testid="freshness-source-list">
+                {(page?.items ?? []).map((item) => (
+                  <SourceRow key={item.source_key} item={item} />
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+};

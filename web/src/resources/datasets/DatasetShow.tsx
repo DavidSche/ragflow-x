@@ -11,6 +11,7 @@ import { useRecordContext, useTranslate } from "ra-core";
 import { ConfigurationPanel } from "./ConfigurationPanel";
 import { DocumentsPanel } from "./DocumentsPanel";
 import { DatasetConnectorsPanel } from "./DatasetConnectorsPanel";
+import { DatasetFreshnessPanel } from "./DatasetFreshnessPanel";
 import { KnowledgeCompilationPanel } from "./KnowledgeCompilationPanel";
 import { KnowledgeGraphPanel } from "./KnowledgeGraphPanel";
 import { RetrievalTestPanel } from "./RetrievalTestPanel";
@@ -34,6 +35,7 @@ const DatasetDetail = () => {
       </div>
       <DocumentsPanel />
       <DatasetConnectorsPanel />
+      <DatasetFreshnessPanel />
       <RetrievalTestPanel />
       <ConfigurationPanel />
       <KnowledgeGraphPanel />

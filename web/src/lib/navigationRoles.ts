@@ -93,6 +93,7 @@ const INTERACTION_RESOURCES = [
 ] as const;
 const LIFECYCLE_RESOURCES = [
   "knowledge-ops",
+  "knowledge-freshness",
   "asset-governance",
   "release-governance",
   "assistant-releases",
