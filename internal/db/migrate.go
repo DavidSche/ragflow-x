@@ -3846,6 +3846,98 @@ var migrations = []Migration{
 			return tx.AutoMigrate(&model.ReportEvidenceSnapshot{})
 		},
 	},
+	{
+		Version: 195,
+		Name:    "knowledge_change_event",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/306 §5.2 constraint 10 (P0b S1, doc/develop/340): the durable side
+			// of the knowledge-update loop. Two empty tables and the indexes that make
+			// the invariants structural rather than remembered — no producer and no
+			// consumer exists yet, which is exactly why the errors that would describe
+			// their failures stay unminted (a code with no return point is a tombstone;
+			// see internal/pkg/httperr/blocks_test.go).
+			//
+			// `rgx_source_event_head` is one row per (tenant, dataset, source_key_hash)
+			// because it *is* the serialization point: every write, supersede and
+			// publication CAS for one source key takes that row first, and the sequence
+			// is `latest_event_seq + 1` inside the same transaction. Timestamps and
+			// commit order are not a total order, so "newest" has to be a stored number.
+			//
+			// `rgx_change_event` carries two different identity columns on purpose
+			// (doc/306 §5.2 constraint 5): `idempotency_key` names one delivery/replay
+			// (retrying a finished event must be a no-op), `open_dedupe_key` names one
+			// *unfinished logical change* (the same observation seen again by a later
+			// scan must not enqueue a second event). Making (source_key, fingerprint,
+			// op) the unique key instead would reject A→B→A's third A as history.
+			if err := tx.AutoMigrate(&model.ChangeEvent{}, &model.SourceEventHead{}); err != nil {
+				return err
+			}
+
+			// One head row per source key. This is what makes the first-scan race
+			// resolvable by idempotent insert + read-back instead of "select then
+			// insert" (two scanners would both decide the row is missing).
+			if !tx.Migrator().HasIndex(&model.SourceEventHead{}, "uk_rgx_source_event_head_source") {
+				if err := tx.Exec(`CREATE UNIQUE INDEX uk_rgx_source_event_head_source
+					ON rgx_source_event_head (tenant_id, dataset_id, source_key_hash)`).Error; err != nil {
+					return err
+				}
+			}
+
+			// A replay of one delivery must land on the same row. Tenant and dataset are
+			// in the key because the same source key may legitimately appear in two
+			// workspaces.
+			if !tx.Migrator().HasIndex(&model.ChangeEvent{}, "uk_rgx_change_event_idempotency") {
+				if err := tx.Exec(`CREATE UNIQUE INDEX uk_rgx_change_event_idempotency
+					ON rgx_change_event (tenant_id, dataset_id, source_key_hash, idempotency_key)`).Error; err != nil {
+					return err
+				}
+			}
+
+			// At most one *open* event per source key per stream, and the two streams do
+			// not compete: a content event must not swallow an ACL update, and an ACL
+			// update must not make a Worker skip a pending content change. Two partial
+			// unique indexes express that. `open_dedupe_key IS NULL` on terminal rows is
+			// what lets a third A after A→B→A enqueue at all, so the predicate is on the
+			// dedupe key rather than on `status` — the two must agree, and
+			// internal/model/change_event.go keeps the mapping in one function.
+			//
+			// A second open event in the same stream is refused by the database instead
+			// of being resolved by "whichever Worker looks newest wins".
+			for _, idx := range []struct {
+				name      string
+				predicate string
+			}{
+				{"uk_rgx_change_event_open_content", "op <> 'acl_update'"},
+				{"uk_rgx_change_event_open_acl", "op = 'acl_update'"},
+			} {
+				if tx.Migrator().HasIndex(&model.ChangeEvent{}, idx.name) {
+					continue
+				}
+				stmt := `CREATE UNIQUE INDEX ` + idx.name + `
+					ON rgx_change_event (tenant_id, dataset_id, source_key_hash)
+					WHERE open_dedupe_key IS NOT NULL AND ` + idx.predicate
+				if err := tx.Exec(stmt).Error; err != nil {
+					return err
+				}
+			}
+
+			// The Worker's claim query: open rows whose retry time has come or whose
+			// lease has lapsed. Ordered by the index so a busy queue does not table-scan.
+			if !tx.Migrator().HasIndex(&model.ChangeEvent{}, "idx_rgx_change_event_claim") {
+				if err := tx.Exec(`CREATE INDEX idx_rgx_change_event_claim
+					ON rgx_change_event (status, next_retry_at, claim_expires_at)`).Error; err != nil {
+					return err
+				}
+			}
+
+			// Supersede lookup: "is there an open event in this stream for this source".
+			if !tx.Migrator().HasIndex(&model.ChangeEvent{}, "idx_rgx_change_event_open_lookup") {
+				return tx.Exec(`CREATE INDEX idx_rgx_change_event_open_lookup
+					ON rgx_change_event (tenant_id, dataset_id, source_key_hash, status)`).Error
+			}
+			return nil
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`
