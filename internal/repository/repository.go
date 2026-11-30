@@ -94,6 +94,11 @@ type Store interface {
 	MemoryPolicyRepo
 	ConversationContextRepo
 	ReleaseGateRuntimeEvidenceRepo
+	// ChangeEventRepo is doc/306 P0b's event ledger (doc/develop/340). It is its own
+	// interface because the head row is a serialization point, not a CRUD table: a
+	// repository that could read the head without allocating from it would be a way
+	// around the sequence discipline.
+	ChangeEventRepo
 	FactGuardRepo
 	ConnectorRepo
 	TrialRunRepo
