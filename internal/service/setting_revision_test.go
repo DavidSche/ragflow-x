@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/config"
 	"github.com/ragflow-x/ragflow-x/internal/model"
@@ -425,5 +426,378 @@ func TestSystemSettingsKeepsTraceUITemplateAcrossRevisions(t *testing.T) {
 	}
 	if got := svc.CurrentObservabilityConfig().TraceUIURLTemplate; got != "https://jaeger.example.com/trace/{trace_id}?uiFind={span_id}" {
 		t.Fatalf("template lost across revisions: %q", got)
+	}
+}
+
+// TestDeploymentStateKeepsApplyAndHeartbeatApart is the N-03 guard (doc/339 §4).
+//
+// The shipped defect was one word, `degraded`, for two unrelated failures: a process that
+// never applied the revision, and a process that applied it and then went quiet. The host
+// that exposed it had been "degraded" for five days while every instance reported the desired
+// revision applied — the reading was not wrong so much as unreadable, and it invited the
+// conclusion "the settings are broken" for a host that had simply not re-reported.
+//
+// So the test asserts three things per case: the rollup, the two facts separately, and that
+// the basis carries the numbers (a verdict without a reading is what made this field hard to
+// trust in the first place).
+func TestDeploymentStateKeepsApplyAndHeartbeatApart(t *testing.T) {
+	desired := &model.SettingRevision{ID: "rev-7"}
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	const timeout = 90
+
+	old := func(id string) model.RuntimeSettingInstanceState {
+		return model.RuntimeSettingInstanceState{
+			RuntimeInstanceID: id, RuntimeRevisionID: desired.ID,
+			ApplyStatus: model.RuntimeApplyApplied, LastSeenAt: now.Add(-5 * time.Second),
+		}
+	}
+	// Stale but inside the retention window (20 x 90 s = 30 min): quiet, not gone. The
+	// expired case is covered separately in TestExpiredInstancesDoNotVoteOnTheDeploymentReading.
+	staleApplied := old("quiet")
+	staleApplied.LastSeenAt = now.Add(-5 * time.Minute)
+	notApplied := model.RuntimeSettingInstanceState{
+		RuntimeInstanceID: "behind", RuntimeRevisionID: "rev-6",
+		ApplyStatus: model.RuntimeApplyApplied, LastSeenAt: now.Add(-5 * time.Second),
+	}
+	pending := model.RuntimeSettingInstanceState{
+		RuntimeInstanceID: "half", RuntimeRevisionID: desired.ID,
+		ApplyStatus: model.RuntimeApplyPending, LastSeenAt: now.Add(-5 * time.Second),
+	}
+
+	cases := []struct {
+		name          string
+		desired       *model.SettingRevision
+		states        []model.RuntimeSettingInstanceState
+		wantRollup    string
+		wantApply     string
+		wantHeartbeat string
+	}{
+		{"no revision written", nil, nil, DeploymentRollupNotInitialized, DeploymentApplyNone, DeploymentHeartbeatNone},
+		{"nothing reported", desired, nil, DeploymentRollupNoInstances, DeploymentApplyNone, DeploymentHeartbeatNone},
+		{"applied and fresh", desired, []model.RuntimeSettingInstanceState{old("a"), old("b")}, DeploymentRollupAppliedFresh, DeploymentApplyApplied, DeploymentHeartbeatFresh},
+		// The N-03 case: applied, but nothing has confirmed it lately. It must NOT read as
+		// "not applied", and it must NOT read as in effect either.
+		{"applied but quiet", desired, []model.RuntimeSettingInstanceState{staleApplied}, DeploymentRollupAppliedStale, DeploymentApplyApplied, DeploymentHeartbeatStale},
+		// Requiring *every* retained row to be fresh made a healthy host read `stale` for 20
+		// minutes after every rollout (the replaced container's row is retained as evidence).
+		// `heartbeat` now answers "is anybody still confirming?", and the distribution is
+		// carried as numbers: one quiet instance must show up in Fresh/Instances, not kill
+		// the word.
+		{"one quiet instance is a count, not a dead fleet", desired, []model.RuntimeSettingInstanceState{old("a"), staleApplied}, DeploymentRollupAppliedFresh, DeploymentApplyApplied, DeploymentHeartbeatFresh},
+		{"an instance on the previous revision", desired, []model.RuntimeSettingInstanceState{old("a"), notApplied}, DeploymentRollupPartial, DeploymentApplyPartial, DeploymentHeartbeatFresh},
+		{"nobody applied it", desired, []model.RuntimeSettingInstanceState{notApplied}, DeploymentRollupNotApplied, DeploymentApplyNotApplied, DeploymentHeartbeatFresh},
+		{"apply reported but pending", desired, []model.RuntimeSettingInstanceState{pending}, DeploymentRollupNotApplied, DeploymentApplyNotApplied, DeploymentHeartbeatFresh},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := deploymentState(tc.desired, tc.states, timeout, now)
+			if got.Rollup != tc.wantRollup {
+				t.Errorf("rollup = %q, want %q", got.Rollup, tc.wantRollup)
+			}
+			if got.View.Apply != tc.wantApply {
+				t.Errorf("apply = %q, want %q", got.View.Apply, tc.wantApply)
+			}
+			if got.View.Heartbeat != tc.wantHeartbeat {
+				t.Errorf("heartbeat = %q, want %q", got.View.Heartbeat, tc.wantHeartbeat)
+			}
+			if got.View.Instances != len(tc.states) && tc.desired != nil {
+				t.Errorf("instances = %d, want %d", got.View.Instances, len(tc.states))
+			}
+			if got.View.Fresh > got.View.Instances || got.View.Applied > got.View.Instances {
+				t.Errorf("nonsense distribution: %+v", got.View)
+			}
+			// The numbers the UI localizes. `timeout_sec` and `revision_id` must always be
+			// filled; `newest_age_sec` must be nil — never 0 — when nobody reported.
+			if got.View.TimeoutSec != timeout {
+				t.Errorf("timeout_sec = %d, want %d", got.View.TimeoutSec, timeout)
+			}
+			if len(tc.states) == 0 {
+				if got.View.NewestAgeSec != nil {
+					t.Errorf("newest_age_sec = %d with no reports, want null", *got.View.NewestAgeSec)
+				}
+			} else if got.View.NewestAgeSec == nil {
+				t.Error("newest_age_sec is null although instances reported")
+			}
+			if strings.TrimSpace(got.View.Basis) == "" {
+				t.Error("basis is empty — a verdict without a reading is the defect this field had")
+			}
+			if tc.states != nil && !strings.Contains(got.View.Basis, "instance(s)") {
+				t.Errorf("basis does not carry the instance count: %q", got.View.Basis)
+			}
+			// The word that merged the two facts must not come back.
+			if got.Rollup == "degraded" || got.Rollup == "consistent" {
+				t.Errorf("rollup reused the collapsed vocabulary %q", got.Rollup)
+			}
+		})
+	}
+
+	t.Run("the quiet host keeps its applied reading and says how long", func(t *testing.T) {
+		got := deploymentState(desired, []model.RuntimeSettingInstanceState{staleApplied}, timeout, now)
+		if !strings.Contains(got.View.Basis, "5m0s ago") {
+			t.Errorf("basis must carry the heartbeat age, got %q", got.View.Basis)
+		}
+		if !strings.Contains(got.View.Basis, "1/1 instance(s)") {
+			t.Errorf("basis must carry the applied count, got %q", got.View.Basis)
+		}
+	})
+
+	t.Run("a mixed rollout names every revision it saw", func(t *testing.T) {
+		got := deploymentState(desired, []model.RuntimeSettingInstanceState{old("a"), notApplied}, timeout, now)
+		if !strings.Contains(got.View.Basis, "rev-6") || !strings.Contains(got.View.Basis, desired.ID) {
+			t.Errorf("basis must name the revisions in the rollout, got %q", got.View.Basis)
+		}
+	})
+}
+
+// TestExpiredInstancesDoNotVoteOnTheDeploymentReading is the second half of N-03.
+//
+// Making the field honest was not enough: the rollup was computed over every row ever
+// written, and every container restart writes a new row (the default instance id is derived
+// from the hostname). The test host carried seven rows, six of them containers that had been
+// gone for days, so `applied_fresh` was arithmetically unreachable — a reading that can never
+// be green is a broken reading, not a strict one.
+//
+// The rule under test: a row silent for more than RuntimeInstanceRetentionFactor timeouts is
+// kept as evidence but stops voting, `ignored` counts it, and `basis` says so out loud.
+func TestExpiredInstancesDoNotVoteOnTheDeploymentReading(t *testing.T) {
+	desired := &model.SettingRevision{ID: "rev-9"}
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	const timeout = 60
+	retention := time.Duration(timeout*RuntimeInstanceRetentionFactor) * time.Second
+
+	live := model.RuntimeSettingInstanceState{
+		RuntimeInstanceID: "current", RuntimeRevisionID: desired.ID,
+		ApplyStatus: model.RuntimeApplyApplied, LastSeenAt: now.Add(-2 * time.Second),
+	}
+	dead := model.RuntimeSettingInstanceState{
+		RuntimeInstanceID: "gone", RuntimeRevisionID: "rev-8",
+		ApplyStatus: model.RuntimeApplyApplied, LastSeenAt: now.Add(-99 * time.Hour),
+	}
+	quiet := model.RuntimeSettingInstanceState{
+		RuntimeInstanceID: "quiet", RuntimeRevisionID: desired.ID,
+		ApplyStatus: model.RuntimeApplyApplied, LastSeenAt: now.Add(-5 * time.Minute),
+	}
+
+	t.Run("a dead sibling no longer blocks a green reading", func(t *testing.T) {
+		got := deploymentState(desired, []model.RuntimeSettingInstanceState{live, dead}, timeout, now)
+		if got.Rollup != DeploymentRollupAppliedFresh {
+			t.Fatalf("rollup = %s, want %s (basis %q)", got.Rollup, DeploymentRollupAppliedFresh, got.View.Basis)
+		}
+		if got.View.Ignored != 1 {
+			t.Fatalf("ignored = %d, want 1", got.View.Ignored)
+		}
+		if !strings.Contains(got.View.Basis, "1 instance(s) silent beyond") {
+			t.Fatalf("basis must name the omission: %q", got.View.Basis)
+		}
+		// The denominator is the retained set, not the raw row count: "1/1 instance(s)".
+		if !strings.Contains(got.View.Basis, "1/1 instance(s)") {
+			t.Fatalf("basis counts expired rows in the denominator: %q", got.View.Basis)
+		}
+	})
+
+	t.Run("quiet is stale, dead is expired", func(t *testing.T) {
+		if state := runtimeInstanceState(quiet, timeout, now); state != DeploymentHeartbeatStale {
+			t.Fatalf("5m-silent instance = %s, want stale", state)
+		}
+		if state := runtimeInstanceState(dead, timeout, now); state != DeploymentHeartbeatExpired {
+			t.Fatalf("99h-silent instance = %s, want expired", state)
+		}
+	})
+
+	t.Run("the boundary is exactly the retention window", func(t *testing.T) {
+		inside := live
+		inside.LastSeenAt = now.Add(-retention + time.Second)
+		if state := runtimeInstanceState(inside, timeout, now); state != DeploymentHeartbeatStale {
+			t.Fatalf("just inside retention = %s, want stale", state)
+		}
+		outside := live
+		outside.LastSeenAt = now.Add(-retention - time.Second)
+		if state := runtimeInstanceState(outside, timeout, now); state != DeploymentHeartbeatExpired {
+			t.Fatalf("just outside retention = %s, want expired", state)
+		}
+	})
+
+	t.Run("nothing left to count is no_instances, not green", func(t *testing.T) {
+		got := deploymentState(desired, []model.RuntimeSettingInstanceState{dead}, timeout, now)
+		if got.Rollup != DeploymentRollupNoInstances {
+			t.Fatalf("rollup = %s, want %s", got.Rollup, DeploymentRollupNoInstances)
+		}
+		if got.View.Apply != DeploymentApplyNone || got.View.Heartbeat != DeploymentHeartbeatNone {
+			t.Fatalf("expired-only must not claim facts: %+v", got.View)
+		}
+		if !strings.Contains(got.View.Basis, "silent beyond") {
+			t.Fatalf("basis must say why nothing counts: %q", got.View.Basis)
+		}
+		// "nobody is alive, and the last sign of life was 99 hours ago" is a different page
+		// from "nobody has ever reported": the age survives even when the row stops voting.
+		if got.View.NewestAgeSec == nil {
+			t.Fatal("newest_age_sec is null although a (dead) instance had reported")
+		}
+		if age := *got.View.NewestAgeSec; age < 99*3600 {
+			t.Fatalf("newest_age_sec = %d, want ~99h from the dead row", age)
+		}
+	})
+
+	t.Run("a zero timeout keeps the old behaviour instead of expiring everything", func(t *testing.T) {
+		// timeout=0 means "do not judge liveness" (the shipped default for setups that
+		// never configured a heartbeat). Nothing may be dropped in that mode.
+		got := deploymentState(desired, []model.RuntimeSettingInstanceState{quiet}, 0, now)
+		if got.Rollup != DeploymentRollupAppliedFresh || got.View.Ignored != 0 {
+			t.Fatalf("timeout=0 rollup = %s ignored = %d, want applied_fresh/0", got.Rollup, got.View.Ignored)
+		}
+	})
+}
+
+// TestBootingOntoAnExistingRevisionRegistersTheProcess is the defect that made the reading
+// above meaningless: only the settings-change path ever wrote "I am here". A container that
+// restarted onto revision 29 applied the snapshot and then told nobody — the 151 host had no
+// row at all for the process that was serving the request.
+func TestBootingOntoAnExistingRevisionRegistersTheProcess(t *testing.T) {
+	svc := newAuthzSvc(t)
+	ctx := context.Background()
+	if err := svc.InitializeSystemSettingsFromConfig(ctx, config.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	current, err := svc.Store.GetCurrentSettingRevision(ctx)
+	if err != nil || current == nil {
+		t.Fatalf("no current revision: %v", err)
+	}
+	instanceID, identity := svc.runtimeInstanceID()
+
+	// Simulate the row of a previous boot on the same host: older revision, old heartbeat.
+	stale := time.Now().UTC().Add(-72 * time.Hour)
+	if err := svc.Store.UpsertRuntimeSettingInstanceState(ctx, &model.RuntimeSettingInstanceState{
+		RuntimeInstanceID: instanceID, InstanceIdentity: identity,
+		RuntimeRevisionID: "older-revision", ApplyStatus: model.RuntimeApplyApplied,
+		LastSeenAt: stale, CreatedAt: stale, UpdatedAt: stale,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.InitializeSystemSettingsFromConfig(ctx, config.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	states, err := svc.Store.ListRuntimeSettingInstanceStates(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, state := range states {
+		if state.RuntimeInstanceID != instanceID {
+			continue
+		}
+		found = true
+		if state.RuntimeRevisionID != current.ID {
+			t.Fatalf("boot registered revision %s, want %s", state.RuntimeRevisionID, current.ID)
+		}
+		if state.ApplyStatus != model.RuntimeApplyApplied {
+			t.Fatalf("boot apply status = %s, want applied", state.ApplyStatus)
+		}
+		if time.Since(state.LastSeenAt) > time.Minute {
+			t.Fatalf("boot did not refresh last_seen_at: %s", state.LastSeenAt)
+		}
+	}
+	if !found {
+		t.Fatalf("boot left no row for %s: %+v", instanceID, states)
+	}
+
+	view, err := svc.GetSystemSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A freshly booted process is inside the heartbeat window, so the reading is green —
+	// unless the snapshot asked for a restart, which is its own honest answer.
+	if view.DeploymentEffectiveState == DeploymentRollupNoInstances ||
+		view.DeploymentEffectiveState == DeploymentRollupNotApplied {
+		t.Fatalf("freshly booted process rolled up as %s (basis %q)", view.DeploymentEffectiveState, view.DeploymentState.Basis)
+	}
+}
+
+// TestRefreshRuntimeHeartbeatKeepsTheProcessFresh guards the loop in cmd/server: without it
+// the row goes stale one timeout after boot and no reading can ever be fresh again.
+func TestRefreshRuntimeHeartbeatKeepsTheProcessFresh(t *testing.T) {
+	svc := newAuthzSvc(t)
+	ctx := context.Background()
+	svc.SetRuntimeConfig(config.Runtime{HeartbeatTimeoutSec: 60})
+	if err := svc.InitializeSystemSettingsFromConfig(ctx, config.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	instanceID, identity := svc.runtimeInstanceID()
+	// Ten minutes of silence: stale but not expired, exactly the state a server without a
+	// heartbeat loop reaches one minute after boot.
+	silent := time.Now().UTC().Add(-10 * time.Minute)
+	if err := svc.Store.UpsertRuntimeSettingInstanceState(ctx, &model.RuntimeSettingInstanceState{
+		RuntimeInstanceID: instanceID, InstanceIdentity: identity,
+		RuntimeRevisionID: "whatever", ApplyStatus: model.RuntimeApplyApplied,
+		LastSeenAt: silent, CreatedAt: silent, UpdatedAt: silent,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RefreshRuntimeHeartbeat(ctx); err != nil {
+		t.Fatalf("refresh must be a no-op before the process asserts anything, got %v", err)
+	}
+	if err := svc.InitializeSystemSettingsFromConfig(ctx, config.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RefreshRuntimeHeartbeat(ctx); err != nil {
+		t.Fatal(err)
+	}
+	states, err := svc.Store.ListRuntimeSettingInstanceStates(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range states {
+		if state.RuntimeInstanceID != instanceID {
+			continue
+		}
+		if time.Since(state.LastSeenAt) > 30*time.Second {
+			t.Fatalf("heartbeat did not refresh last_seen_at: %s", state.LastSeenAt)
+		}
+		// A heartbeat is not a status report: it must not re-assert apply status, and it
+		// must not rewrite created_at (a `Save` of the whole row would, which is why the
+		// repository got a dedicated touch-only update).
+		if state.ApplyStatus != model.RuntimeApplyApplied {
+			t.Fatalf("heartbeat changed apply status to %s", state.ApplyStatus)
+		}
+		if state.CreatedAt.After(state.UpdatedAt) {
+			t.Fatalf("touch rewrote created_at (%s) past updated_at (%s)", state.CreatedAt, state.UpdatedAt)
+		}
+		return
+	}
+	t.Fatalf("no row for %s after boot: %+v", instanceID, states)
+}
+
+// The wire contract for a missing heartbeat: JSON `null`, not 0 and not an omitted key.
+// A client that reads `newest_age_sec ?? 0` would print "0s ago" for a deployment that has
+// never phoned home, which is the one thing this field exists to prevent.
+func TestDeploymentStateWireKeepsMissingHeartbeatNull(t *testing.T) {
+	payload, err := json.Marshal(DeploymentStateView{
+		Apply:      DeploymentApplyNone,
+		Heartbeat:  DeploymentHeartbeatNone,
+		TimeoutSec: 90,
+	})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(payload, &decoded); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	value, present := decoded["newest_age_sec"]
+	if !present {
+		t.Fatalf("newest_age_sec disappeared from the payload: %s", payload)
+	}
+	if value != nil {
+		t.Fatalf("newest_age_sec = %v, want null for \"never reported\": %s", value, payload)
+	}
+
+	age := 17
+	payload, err = json.Marshal(DeploymentStateView{NewestAgeSec: &age})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.Contains(string(payload), `"newest_age_sec":17`) {
+		t.Fatalf("newest_age_sec is not the plain number of seconds: %s", payload)
 	}
 }

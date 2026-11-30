@@ -78,7 +78,8 @@ const syncSetting = {
       await route.fulfill(json({
         revision: 1,
         desired_revision_id: "revision-1",
-        deployment_effective_state: "applied",
+        deployment_effective_state: "applied_fresh",
+        deployment_state: { apply: "applied", heartbeat: "fresh", basis: "1/1 instance(s) report revision r1 applied; 1/1 heartbeat(s) within 60s; newest heartbeat 1s ago" },
         groups: {},
         runtime_instances: [],
         secret_references: {},

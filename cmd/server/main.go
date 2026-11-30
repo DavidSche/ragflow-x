@@ -23,6 +23,7 @@ import (
 	"time"
 
 	_ "github.com/ragflow-x/ragflow-x/internal/docs"
+	"gorm.io/gorm"
 
 	"github.com/ragflow-x/ragflow-x/internal/config"
 	"github.com/ragflow-x/ragflow-x/internal/obs"
@@ -146,6 +147,7 @@ func main() {
 			os.Exit(1)
 		}
 		go startApprovalMaintenance(workStop, mgr.Service, effectiveCfg.Approval.ExpireScanIntervalSec)
+		go startRuntimeHeartbeat(workStop, mgr.Service, effectiveCfg.Runtime.HeartbeatTimeoutSec)
 	}
 
 	stop := make(chan os.Signal, 1)
@@ -220,6 +222,34 @@ func startApprovalMaintenance(stop <-chan struct{}, getSvc func() *service.Servi
 			if s := getSvc(); s != nil {
 				if err := s.RunApprovalMaintenance(context.Background()); err != nil {
 					logger.Warn("approval maintenance failed", "err", err)
+				}
+			}
+		}
+	}
+}
+
+// startRuntimeHeartbeat keeps this process's own runtime instance row fresh.
+//
+// The deployment reading (`deployment_state` on GET /system/settings) compares every
+// instance's `last_seen_at` against `heartbeat_timeout_sec`; before this loop the only writer
+// was the settings-change path, so a healthy server went "stale" 60 s after boot and
+// `applied_fresh` could never be observed. The interval is a third of the timeout (never
+// below 5 s) so two missed ticks still leave the row inside the window.
+func startRuntimeHeartbeat(stop <-chan struct{}, getSvc func() *service.Service, timeoutSec int) {
+	interval := time.Duration(timeoutSec) * time.Second / 3
+	if interval < 5*time.Second {
+		interval = 5 * time.Second
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			if s := getSvc(); s != nil {
+				if err := s.RefreshRuntimeHeartbeat(context.Background()); err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+					logger.Warn("runtime heartbeat refresh failed", "err", err)
 				}
 			}
 		}

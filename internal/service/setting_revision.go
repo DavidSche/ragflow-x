@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -826,10 +827,57 @@ type SystemSettingsPatchRequest struct {
 	Confirmed        bool                   `json:"confirmed"`
 }
 
+// DeploymentStateView is the N-03 fix: the two facts that `deployment_effective_state` used
+// to merge into the single word `degraded`.
+//
+// A stale heartbeat and a failed apply are different problems with different owners — one is
+// "no process has confirmed anything recently", the other is "the code did not take the
+// revision". Reading them off one string meant a host whose app had simply been quiet for a
+// week reported the same value as a host whose settings never applied (doc/339 §4 N-03).
+// There is deliberately no third "is it in effect" boolean: `apply=applied` +
+// `heartbeat=stale` says "the records say applied, nothing has confirmed it lately", and a
+// boolean would throw that difference away again.
+type DeploymentStateView struct {
+	// Apply is what the instance records say: applied / partially_applied / not_applied / none.
+	Apply string `json:"apply"`
+	// Heartbeat is whether those records are recent: fresh / stale / none.
+	Heartbeat string `json:"heartbeat"`
+	// Instances, Applied and Fresh are the distribution behind the two words above: how many
+	// retained instances voted, how many report the desired revision applied, how many
+	// confirmed within the heartbeat timeout. They exist so the UI can print "2/3" next to a
+	// word instead of hiding a wedged node behind a single "fresh".
+	Instances int `json:"instances"`
+	Applied   int `json:"applied"`
+	Fresh     int `json:"fresh"`
+	// Ignored is how many reported instances were left out of this reading because they had
+	// been silent for more than RuntimeInstanceRetentionFactor heartbeat timeouts. They stay
+	// in `runtime_instances` (the row is evidence); they just do not vote.
+	Ignored int `json:"ignored"`
+	// NewestAgeSec is how many seconds ago the most recent heartbeat was, or nil when nobody
+	// has ever reported. Nil, not 0: "never" and "just now" are different facts, and drawing
+	// a missing heartbeat as "0s ago" is the exact failure this field exists to avoid.
+	NewestAgeSec *int `json:"newest_age_sec"`
+	// TimeoutSec is the heartbeat timeout this reading was judged against, so `all`/`fresh`
+	// has a number attached to it ("within 60s").
+	TimeoutSec int `json:"timeout_sec"`
+	// RevisionID is the revision the reading is about (the desired one).
+	RevisionID string `json:"revision_id"`
+	// Basis is the server-side sentence (counts, revision id, ages, timeout). It exists for
+	// logs and API consumers; the UI builds its own localized line from the numbers above
+	// rather than pasting an English sentence into a Chinese page.
+	Basis string `json:"basis"`
+}
+
 type SystemSettingsView struct {
-	Revision                 int64                               `json:"revision"`
-	SchemaVersion            int                                 `json:"schema_version"`
+	Revision      int64 `json:"revision"`
+	SchemaVersion int   `json:"schema_version"`
+	// DeploymentEffectiveState is a rollup for clients that only have room for one word:
+	// not_initialized / no_instances / not_applied / partially_applied / applied_stale /
+	// applied_fresh. It no longer says `degraded`, because that word merged "did not apply"
+	// with "went quiet"; the rollup stays a faithful projection of `deployment_state` instead
+	// of re-merging the two facts behind the client's back.
 	DeploymentEffectiveState string                              `json:"deployment_effective_state"`
+	DeploymentState          DeploymentStateView                 `json:"deployment_state"`
 	DesiredRevisionID        string                              `json:"desired_revision_id"`
 	Groups                   map[string]map[string]interface{}   `json:"groups"`
 	RuntimeInstances         []model.RuntimeSettingInstanceState `json:"runtime_instances"`
@@ -883,14 +931,18 @@ func (s *Service) GetSystemSettings(ctx context.Context) (*SystemSettingsView, e
 	}
 	runtime := s.CurrentRuntimeConfig()
 	for index := range states {
-		states[index].HeartbeatState = runtimeHeartbeatState(states[index], runtime.HeartbeatTimeoutSec, time.Now().UTC())
+		// Three words on the wire, not two: an operator needs to see that a row is dead, not
+		// just quiet, because dead rows are also the ones the rollup leaves out.
+		states[index].HeartbeatState = runtimeInstanceState(states[index], runtime.HeartbeatTimeoutSec, time.Now().UTC())
 	}
+	deployment := deploymentState(revision, states, runtime.HeartbeatTimeoutSec, time.Now().UTC())
 	view := &SystemSettingsView{
 		SchemaVersion:            SystemSettingsSchemaVersion,
 		Groups:                   viewGroups,
 		RuntimeInstances:         states,
 		SourcePolicies:           settingKeyPolicies,
-		DeploymentEffectiveState: deploymentEffectiveState(revision, states, runtime.HeartbeatTimeoutSec),
+		DeploymentEffectiveState: deployment.Rollup,
+		DeploymentState:          deployment.View,
 		SecretReferences:         map[string]map[string]interface{}{},
 	}
 	if revision != nil {
@@ -999,22 +1051,206 @@ func hmacSha256(key, plaintext []byte) []byte {
 	return mac.Sum(nil)
 }
 
-func deploymentEffectiveState(desired *model.SettingRevision, states []model.RuntimeSettingInstanceState, heartbeatTimeoutSec int) string {
-	if desired == nil {
-		return "not_initialized"
-	}
-	if len(states) == 0 {
-		return "pending_apply"
-	}
-	for _, state := range states {
-		if state.RuntimeRevisionID != desired.ID || state.ApplyStatus != model.RuntimeApplyApplied ||
-			runtimeHeartbeatState(state, heartbeatTimeoutSec, time.Now().UTC()) != "live" {
-			return "degraded"
-		}
-	}
-	return "consistent"
+// Deployment apply/heartbeat vocabularies. Closed sets: the UI renders these words, so a new
+// value has to be added here and in the i18n dictionary together.
+const (
+	DeploymentApplyNone       = "none"
+	DeploymentApplyNotApplied = "not_applied"
+	DeploymentApplyPartial    = "partially_applied"
+	DeploymentApplyApplied    = "applied"
+
+	DeploymentHeartbeatNone    = "none"
+	DeploymentHeartbeatFresh   = "fresh"
+	DeploymentHeartbeatStale   = "stale"
+	DeploymentHeartbeatExpired = "expired"
+
+	DeploymentRollupNotInitialized = "not_initialized"
+	DeploymentRollupNoInstances    = "no_instances"
+	DeploymentRollupNotApplied     = "not_applied"
+	DeploymentRollupPartial        = "partially_applied"
+	DeploymentRollupAppliedStale   = "applied_stale"
+	DeploymentRollupAppliedFresh   = "applied_fresh"
+)
+
+// RuntimeInstanceRetentionFactor is how many heartbeat timeouts a silent instance keeps
+// counting towards the deployment reading. With the shipped 60 s timeout that is 20 minutes.
+//
+// Why this exists: every container restart registers a new runtime instance id (the default
+// id is derived from the hostname), and nothing ever removed the old row. The test host had
+// seven instances, six of them containers that had been gone for days, and the rollup was
+// computed over all seven — so `applied_fresh` was **arithmetically unreachable** there. A
+// reading that can never be green is not a strict reading, it is a broken one.
+//
+// Why expired instances are dropped from the rollup but kept in `runtime_instances`: the row
+// is still evidence ("this instance reported this revision at this time"), and an operator
+// looking for a rollout that never landed needs to see that history. What must not happen is
+// a dead process voting on the current reading — hence the separate `ignored` count and the
+// sentence in `basis` naming how many were left out.
+const RuntimeInstanceRetentionFactor = 20
+
+// deploymentResult is what GetSystemSettings answers: one word for narrow clients and the
+// two facts for everyone else. Both are derived from the same reading, in one place.
+type deploymentResult struct {
+	Rollup string
+	View   DeploymentStateView
 }
 
+// deploymentState is the single evaluator behind both fields. It never upgrades a stale
+// heartbeat to a claim that the revision is in effect, and it never labels a quiet process as
+// a failed apply.
+func deploymentState(
+	desired *model.SettingRevision,
+	states []model.RuntimeSettingInstanceState,
+	heartbeatTimeoutSec int,
+	now time.Time,
+) deploymentResult {
+	if desired == nil {
+		return deploymentResult{
+			Rollup: DeploymentRollupNotInitialized,
+			View: DeploymentStateView{
+				Apply:      DeploymentApplyNone,
+				Heartbeat:  DeploymentHeartbeatNone,
+				TimeoutSec: heartbeatTimeoutSec,
+				Basis:      "no setting revision has been written yet",
+			},
+		}
+	}
+
+	live := make([]string, 0, len(states))
+	ignored := 0
+	for _, state := range states {
+		switch runtimeInstanceState(state, heartbeatTimeoutSec, now) {
+		case DeploymentHeartbeatExpired:
+			ignored++
+		default:
+			live = append(live, state.RuntimeInstanceID)
+		}
+	}
+	if len(live) == 0 {
+		// Still report the age of the newest row: "nobody is counting, and the last time
+		// anyone said anything was 99 hours ago" is a very different page from "never".
+		var newestAll time.Time
+		for _, state := range states {
+			if state.LastSeenAt.After(newestAll) {
+				newestAll = state.LastSeenAt
+			}
+		}
+		basis := fmt.Sprintf("no process has reported an applied revision yet (desired %s)", desired.ID)
+		if ignored > 0 {
+			basis = fmt.Sprintf("%s; %d reported instance(s) are silent beyond %d heartbeat timeouts and were not counted",
+				basis, ignored, RuntimeInstanceRetentionFactor)
+		}
+		view := DeploymentStateView{
+			Apply:      DeploymentApplyNone,
+			Heartbeat:  DeploymentHeartbeatNone,
+			Ignored:    ignored,
+			TimeoutSec: heartbeatTimeoutSec,
+			RevisionID: desired.ID,
+			Basis:      basis,
+		}
+		if !newestAll.IsZero() {
+			age := int(now.Sub(newestAll.UTC()).Round(time.Second) / time.Second)
+			if age < 0 {
+				age = 0
+			}
+			view.NewestAgeSec = &age
+			view.Basis += fmt.Sprintf("; newest heartbeat %s ago", time.Duration(age)*time.Second)
+		}
+		return deploymentResult{Rollup: DeploymentRollupNoInstances, View: view}
+	}
+
+	applied := 0
+	fresh := 0
+	newest := time.Time{}
+	revisions := map[string]int{}
+	for _, state := range states {
+		if runtimeInstanceState(state, heartbeatTimeoutSec, now) == DeploymentHeartbeatExpired {
+			continue
+		}
+		revisions[state.RuntimeRevisionID]++
+		if state.RuntimeRevisionID == desired.ID && state.ApplyStatus == model.RuntimeApplyApplied {
+			applied++
+		}
+		if runtimeInstanceState(state, heartbeatTimeoutSec, now) == DeploymentHeartbeatFresh {
+			fresh++
+		}
+		if state.LastSeenAt.After(newest) {
+			newest = state.LastSeenAt
+		}
+	}
+
+	apply := DeploymentApplyNotApplied
+	switch {
+	case applied == len(live):
+		apply = DeploymentApplyApplied
+	case applied > 0:
+		apply = DeploymentApplyPartial
+	}
+	// `heartbeat` answers one question: is anybody still confirming? Requiring *every*
+	// retained row to be fresh made the reading wrong in the most ordinary situation there
+	// is — right after a deployment. The replaced container stops reporting the moment the
+	// new one starts, but its row is retained as evidence for 20 minutes, so a healthy host
+	// read `stale` for 20 minutes after every single rollout. A reading that is yellow after
+	// every deploy is a reading people learn to ignore.
+	//
+	// The distribution is not lost: Fresh/Instances carry it as numbers and the instance list
+	// shows it per row, so "6 of 7 nodes are confirming" stays visible without pretending the
+	// whole fleet is either alive or dead.
+	heartbeat := DeploymentHeartbeatStale
+	if fresh > 0 {
+		heartbeat = DeploymentHeartbeatFresh
+	}
+
+	rollup := DeploymentRollupNotApplied
+	switch {
+	case apply == DeploymentApplyApplied && heartbeat == DeploymentHeartbeatFresh:
+		rollup = DeploymentRollupAppliedFresh
+	case apply == DeploymentApplyApplied:
+		rollup = DeploymentRollupAppliedStale
+	case apply == DeploymentApplyPartial:
+		rollup = DeploymentRollupPartial
+	}
+
+	newestAge := "never"
+	var newestAgeSec *int
+	if !newest.IsZero() {
+		age := int(now.Sub(newest.UTC()).Round(time.Second) / time.Second)
+		if age < 0 {
+			age = 0
+		}
+		newestAgeSec = &age
+		newestAge = (time.Duration(age) * time.Second).String() + " ago"
+	}
+	basis := fmt.Sprintf(
+		"%d/%d instance(s) report revision %s applied; %d/%d heartbeat(s) within %ds; newest heartbeat %s",
+		applied, len(live), desired.ID, fresh, len(live), heartbeatTimeoutSec, newestAge,
+	)
+	if ignored > 0 {
+		basis += fmt.Sprintf("; %d instance(s) silent beyond %d heartbeat timeouts omitted", ignored, RuntimeInstanceRetentionFactor)
+	}
+	if len(revisions) > 1 {
+		parts := make([]string, 0, len(revisions))
+		for revision, count := range revisions {
+			parts = append(parts, fmt.Sprintf("%s×%d", revision, count))
+		}
+		sort.Strings(parts)
+		basis += "; revisions reported: " + strings.Join(parts, ",")
+	}
+	return deploymentResult{Rollup: rollup, View: DeploymentStateView{
+		Apply:        apply,
+		Heartbeat:    heartbeat,
+		Basis:        basis,
+		Ignored:      ignored,
+		Instances:    len(live),
+		Applied:      applied,
+		Fresh:        fresh,
+		NewestAgeSec: newestAgeSec,
+		TimeoutSec:   heartbeatTimeoutSec,
+		RevisionID:   desired.ID,
+	}}
+}
+
+// runtimeHeartbeatState is fresh/stale: is this row recent enough to be believed at all.
 func runtimeHeartbeatState(state model.RuntimeSettingInstanceState, timeoutSec int, now time.Time) string {
 	if timeoutSec <= 0 {
 		return "live"
@@ -1023,6 +1259,26 @@ func runtimeHeartbeatState(state model.RuntimeSettingInstanceState, timeoutSec i
 		return "stale"
 	}
 	return "live"
+}
+
+// runtimeInstanceState adds the third word that stops a dead process from voting: `expired`.
+// It is deliberately a separate function so `HeartbeatState` on the wire and the rollup's
+// `ignored` count cannot drift — both call this.
+func runtimeInstanceState(state model.RuntimeSettingInstanceState, timeoutSec int, now time.Time) string {
+	if timeoutSec <= 0 {
+		return DeploymentHeartbeatFresh
+	}
+	if state.LastSeenAt.IsZero() {
+		return DeploymentHeartbeatExpired
+	}
+	age := now.Sub(state.LastSeenAt.UTC())
+	if age > time.Duration(timeoutSec*RuntimeInstanceRetentionFactor)*time.Second {
+		return DeploymentHeartbeatExpired
+	}
+	if age > time.Duration(timeoutSec)*time.Second {
+		return DeploymentHeartbeatStale
+	}
+	return DeploymentHeartbeatFresh
 }
 
 func (s *Service) SetRuntimeConfig(cfg config.Runtime) {
@@ -1306,12 +1562,45 @@ func (s *Service) runtimeInstanceID() (string, string) {
 func (s *Service) markRuntimeState(ctx context.Context, revision *model.SettingRevision, status, applyError string) error {
 	instanceID, identity := s.runtimeInstanceID()
 	now := time.Now().UTC()
-	return s.Store.UpsertRuntimeSettingInstanceState(ctx, &model.RuntimeSettingInstanceState{
+	if err := s.Store.UpsertRuntimeSettingInstanceState(ctx, &model.RuntimeSettingInstanceState{
 		RuntimeInstanceID: instanceID, InstanceIdentity: identity,
 		RuntimeRevisionID: revision.ID, ApplyStatus: status,
 		ApplyError: applyError, LastSeenAt: now,
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		return err
+	}
+	// Remember the claim in memory as well: the periodic heartbeat refreshes `last_seen_at`
+	// only, and it must never invent an apply status this process did not just assert.
+	s.localRuntimeMu.Lock()
+	s.localRuntime = &localRuntimeState{InstanceID: instanceID, RevisionID: revision.ID, ApplyStatus: status, ApplyError: applyError}
+	s.localRuntimeMu.Unlock()
+	return nil
+}
+
+// localRuntimeState is what this process last told the store about itself.
+type localRuntimeState struct {
+	InstanceID  string
+	RevisionID  string
+	ApplyStatus string
+	ApplyError  string
+}
+
+// RefreshRuntimeHeartbeat re-stamps this process's own instance row. Without it the
+// heartbeat timeout can never be satisfied by a long-running server: `last_seen_at` was
+// written only when settings changed, so 60 s after boot every instance was "stale" forever
+// and `applied_fresh` was unreachable by construction (the 151 host showed 99 h-old stamps
+// on a container that had been up for minutes, and the current container had no row at all).
+//
+// It only touches `last_seen_at`; apply status stays whatever the apply path last asserted.
+func (s *Service) RefreshRuntimeHeartbeat(ctx context.Context) error {
+	s.localRuntimeMu.Lock()
+	state := s.localRuntime
+	s.localRuntimeMu.Unlock()
+	if state == nil {
+		return nil
+	}
+	return s.Store.TouchRuntimeSettingInstanceState(ctx, state.InstanceID, time.Now().UTC())
 }
 
 func (s *Service) convergeLocalRuntime(ctx context.Context, revision *model.SettingRevision, snapshot map[string]interface{}) error {
@@ -1450,7 +1739,19 @@ func (s *Service) InitializeSystemSettingsFromConfig(ctx context.Context, cfg co
 		if err := s.ApplySystemSettingsSnapshot(snapshot); err != nil {
 			return err
 		}
-		return s.importConfigSecrets(ctx, cfg)
+		if err := s.importConfigSecrets(ctx, cfg); err != nil {
+			return err
+		}
+		// A restart onto an existing revision used to leave no row for the new process at
+		// all: the only writer of "I am here" was the settings-change path. That is how a
+		// container that came up healthy contributed nothing but silence to the reading.
+		// Record what this boot actually did — applied, or waiting for a restart it cannot
+		// take on its own.
+		status := model.RuntimeApplyApplied
+		if s.snapshotRequiresRestart(snapshot) {
+			status = model.RuntimeApplyPendingRestart
+		}
+		return s.markRuntimeState(ctx, current, status, "")
 	}
 	snapshot := systemSettingsSnapshotFromConfig(cfg)
 	snapshotJSON, err := json.Marshal(snapshot)

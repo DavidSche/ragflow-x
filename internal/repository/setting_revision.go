@@ -25,6 +25,9 @@ type SettingRevisionRepo interface {
 	CreateSettingSecretVersionWithPointer(ctx context.Context, secret *model.SettingSecretVersion, revision *model.SettingRevision, expectedRevisionID string) error
 	GetLatestSettingSecretVersion(ctx context.Context, secretKey string) (*model.SettingSecretVersion, error)
 	UpsertRuntimeSettingInstanceState(ctx context.Context, state *model.RuntimeSettingInstanceState) error
+	// TouchRuntimeSettingInstanceState refreshes last_seen_at only. A heartbeat must not
+	// rewrite created_at (which Save would do) nor silently re-assert an apply status.
+	TouchRuntimeSettingInstanceState(ctx context.Context, instanceID string, lastSeenAt time.Time) error
 	ReportRuntimeSettingInstanceState(ctx context.Context, state *model.RuntimeSettingInstanceState) error
 	ListRuntimeSettingInstanceStates(ctx context.Context) ([]model.RuntimeSettingInstanceState, error)
 }
@@ -196,6 +199,19 @@ func (s *store) CreateSettingSecretVersionWithPointer(ctx context.Context, secre
 
 func (s *store) UpsertRuntimeSettingInstanceState(ctx context.Context, state *model.RuntimeSettingInstanceState) error {
 	return s.WithContext(ctx).Save(state).Error
+}
+
+func (s *store) TouchRuntimeSettingInstanceState(ctx context.Context, instanceID string, lastSeenAt time.Time) error {
+	result := s.WithContext(ctx).Model(&model.RuntimeSettingInstanceState{}).
+		Where("runtime_instance_id = ?", instanceID).
+		Updates(map[string]interface{}{"last_seen_at": lastSeenAt, "updated_at": lastSeenAt})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
 
 func (s *store) ReportRuntimeSettingInstanceState(ctx context.Context, state *model.RuntimeSettingInstanceState) error {

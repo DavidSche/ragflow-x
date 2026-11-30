@@ -129,11 +129,15 @@ type Service struct {
 	connectorRegistry *connectorpkg.Registry
 	// connectorMu guards connectorConfig/connectorSem; the semaphore enforces the
 	// process-wide concurrent-run budget (doc/225 §6.2).
-	connectorMu            sync.Mutex
-	connectorConfig        config.Connector
-	connectorSem           chan struct{}
-	runtimeMu              sync.RWMutex
-	runtimeConfig          config.Runtime
+	connectorMu     sync.Mutex
+	connectorConfig config.Connector
+	connectorSem    chan struct{}
+	runtimeMu       sync.RWMutex
+	runtimeConfig   config.Runtime
+	// localRuntime is what this process last asserted about itself, so the periodic
+	// heartbeat can refresh last_seen_at without inventing an apply status.
+	localRuntimeMu         sync.Mutex
+	localRuntime           *localRuntimeState
 	wecomMu                sync.Mutex
 	wecomConfig            config.WeCom
 	feishuConfig           config.Feishu

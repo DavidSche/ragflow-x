@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -113,7 +114,11 @@ func TestRuntimeReportTokenImportAndHotReload(t *testing.T) {
 	}
 }
 
-func TestRuntimeHeartbeatStaleStateMarksDeploymentDegraded(t *testing.T) {
+// TestRuntimeHeartbeatStaleStateIsNotAnApplyFailure used to assert `degraded` — the very
+// collapse N-03 is about (doc/339 §4). A host that applied the desired revision and then went
+// quiet is `applied_stale`: the apply fact and the heartbeat fact have different owners, and
+// one word for both is what let a quiet host read as a broken deployment for five days.
+func TestRuntimeHeartbeatStaleStateIsNotAnApplyFailure(t *testing.T) {
 	svc := newAuthzSvc(t)
 	ctx := context.Background()
 	if err := svc.InitializeSystemSettingsFromConfig(ctx, config.Config{
@@ -126,6 +131,27 @@ func TestRuntimeHeartbeatStaleStateMarksDeploymentDegraded(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
+	// Initialization registers this process's own instance against the revision it booted
+	// with, so bring every pre-existing instance onto the current revision first: the case
+	// under test is "everything applied, one process went quiet", not "one process is behind".
+	//
+	// They are also parked outside the heartbeat window and beyond the retention window, so
+	// the quiet instance is the only one still voting. `heartbeat` answers "is anybody still
+	// confirming?" — with a healthy process in the set the answer is yes, and this case would
+	// not be exercised at all.
+	existing, err := svc.Store.ListRuntimeSettingInstanceStates(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range existing {
+		state.RuntimeRevisionID = current.ID
+		state.ApplyStatus = model.RuntimeApplyApplied
+		state.LastSeenAt = now.Add(-48 * time.Hour)
+		state.UpdatedAt = now
+		if err := svc.Store.UpsertRuntimeSettingInstanceState(ctx, &state); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := svc.Store.UpsertRuntimeSettingInstanceState(ctx, &model.RuntimeSettingInstanceState{
 		RuntimeInstanceID: "runtime-stale", InstanceIdentity: "node-stale",
 		RuntimeRevisionID: current.ID, ApplyStatus: model.RuntimeApplyApplied,
@@ -146,8 +172,20 @@ func TestRuntimeHeartbeatStaleStateMarksDeploymentDegraded(t *testing.T) {
 	if !stale {
 		t.Fatalf("stale heartbeat not exposed: %+v", view.RuntimeInstances)
 	}
-	if view.DeploymentEffectiveState != "degraded" {
-		t.Fatalf("stale heartbeat state: %s", view.DeploymentEffectiveState)
+	if view.DeploymentEffectiveState != DeploymentRollupAppliedStale {
+		t.Fatalf("stale heartbeat rollup = %s, want %s (apply=%s heartbeat=%s basis=%s)",
+			view.DeploymentEffectiveState, DeploymentRollupAppliedStale,
+			view.DeploymentState.Apply, view.DeploymentState.Heartbeat, view.DeploymentState.Basis)
+	}
+	// The two facts are reported apart, so "the code applied" survives the stale heartbeat.
+	if view.DeploymentState.Apply != DeploymentApplyApplied {
+		t.Fatalf("apply = %s, want %s", view.DeploymentState.Apply, DeploymentApplyApplied)
+	}
+	if view.DeploymentState.Heartbeat != DeploymentHeartbeatStale {
+		t.Fatalf("heartbeat = %s, want %s", view.DeploymentState.Heartbeat, DeploymentHeartbeatStale)
+	}
+	if !strings.Contains(view.DeploymentState.Basis, "heartbeat(s) within 10s") {
+		t.Fatalf("basis does not carry the timeout reading: %q", view.DeploymentState.Basis)
 	}
 }
 

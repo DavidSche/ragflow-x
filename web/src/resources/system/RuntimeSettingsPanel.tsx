@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocaleState, useNotify, useTranslate } from "ra-core";
+import { ageBucket } from "./deployment-age";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,10 +39,38 @@ type Revision = {
   note: string;
 };
 
+type DeploymentState = {
+  /** applied / partially_applied / not_applied / none */
+  apply: string;
+  /** fresh / stale / none */
+  heartbeat: string;
+  /** Reported instances left out of the reading: silent beyond 20 heartbeat timeouts. */
+  ignored?: number;
+  /** Retained instances that voted, and how many of them applied / confirmed in time. */
+  instances?: number;
+  applied?: number;
+  fresh?: number;
+  /** Seconds since the newest heartbeat; null/absent means "never" — never render it as 0. */
+  newest_age_sec?: number | null;
+  /** The heartbeat timeout this reading was judged against. */
+  timeout_sec?: number;
+  /** The revision this reading is about. */
+  revision_id?: string;
+  /** The reading itself: counts, revision id, newest heartbeat age, timeout. */
+  basis: string;
+};
+
 type SettingsView = {
   revision: number;
   desired_revision_id: string;
   deployment_effective_state: string;
+  /**
+   * N-03: `deployment_effective_state` used to merge "did not apply" with "went quiet" into
+   * one word, so a host whose app had been silent for a week read like a broken deployment.
+   * The two facts are shown apart, and the basis is printed so a reader does not have to
+   * infer the numbers.
+   */
+  deployment_state?: DeploymentState;
   groups: Record<string, Record<string, { effective: unknown } & SettingPolicy>>;
   runtime_instances: RuntimeInstance[];
   secret_references: Record<string, { id: string; version: number }>;
@@ -148,6 +177,11 @@ const settingImpactZh: Record<string, string> = {
 
 export const RuntimeSettingsPanel = () => {
   const t = useTranslate();
+  /** Seconds since a heartbeat → a duration word in the reader's language. */
+  const ageText = (sec: number): string => {
+    const bucket = ageBucket(sec);
+    return t(`system.deployment_age_${bucket.unit}`, { n: bucket.n });
+  };
   const notify = useNotify();
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const [revisions, setRevisions] = useState<Revision[]>([]);
@@ -324,9 +358,93 @@ export const RuntimeSettingsPanel = () => {
         />
         {t("system.settings_confirm_high_risk")}
       </label>
-      <p className="mb-3 text-sm text-muted-foreground">
-        {t("system.settings_revision")}: {settings?.revision ?? "-"} · {settings?.deployment_effective_state ?? "-"}
-      </p>
+      <div className="mb-3 text-sm text-muted-foreground" data-testid="settings-deployment">
+        <div>
+          {t("system.settings_revision")}: {settings?.revision ?? "-"} ·{" "}
+          {t(`system.deployment_${settings?.deployment_effective_state ?? "no_instances"}`)}
+        </div>
+        {settings?.deployment_state && (
+          <div
+            className="mt-1 text-xs"
+            data-testid="settings-deployment-state"
+            /* Machine-readable copies for the live probe: the rendered words are localized,
+               the attributes are the backend's own vocabulary, so a browser check can compare
+               them to the payload instead of matching Chinese strings. */
+            data-apply={settings.deployment_state.apply}
+            data-heartbeat={settings.deployment_state.heartbeat}
+            data-ignored={settings.deployment_state.ignored ?? 0}
+            data-instances={settings.deployment_state.instances ?? 0}
+            data-fresh={settings.deployment_state.fresh ?? 0}
+            data-newest-age-sec={
+              settings.deployment_state.newest_age_sec === null ||
+              settings.deployment_state.newest_age_sec === undefined
+                ? "never"
+                : String(settings.deployment_state.newest_age_sec)
+            }
+          >
+            {/* Two facts, side by side: an applied revision that nobody has confirmed
+                recently is not the same problem as a revision that never applied. */}
+            <span data-testid="settings-deployment-apply">
+              {t("system.deployment_apply")}: {t(`system.deployment_apply_${settings.deployment_state.apply}`)}
+              {/* The word answers "did it apply?", the number answers "on how many".
+                  Keeping both stops a wedged node from hiding behind a single "applied". */}
+              {settings.deployment_state.instances ? (
+                <span className="ml-1">
+                  ({t("system.deployment_apply_distribution", {
+                    applied: settings.deployment_state.applied ?? 0,
+                    instances: settings.deployment_state.instances,
+                  })})
+                </span>
+              ) : null}
+            </span>
+            {" · "}
+            <span data-testid="settings-deployment-heartbeat">
+              {t("system.deployment_heartbeat")}: {t(`system.deployment_heartbeat_${settings.deployment_state.heartbeat}`)}
+              {settings.deployment_state.instances ? (
+                <span className="ml-1">
+                  ({t("system.deployment_heartbeat_distribution", {
+                    fresh: settings.deployment_state.fresh ?? 0,
+                    instances: settings.deployment_state.instances,
+                  })})
+                </span>
+              ) : null}
+            </span>
+            {settings.deployment_state.ignored ? (
+              <span data-testid="settings-deployment-ignored" className="ml-2 text-muted-foreground">
+                {t("system.deployment_ignored")}: {settings.deployment_state.ignored}
+              </span>
+            ) : null}
+            {/* Built from the numbers, in the reader's language. The server's English
+                sentence is still there one level down: it is the audit trail, not the UI. */}
+            <div className="mt-0.5" data-testid="settings-deployment-age">
+              {settings.deployment_state.newest_age_sec === null ||
+              settings.deployment_state.newest_age_sec === undefined
+                ? t("system.deployment_newest_never")
+                : t("system.deployment_newest_heartbeat", {
+                    age: ageText(settings.deployment_state.newest_age_sec),
+                  })}
+              {settings.deployment_state.revision_id ? (
+                <>
+                  {" · "}
+                  {t("system.deployment_target_revision", {
+                    revision: String(settings.deployment_state.revision_id).slice(0, 8),
+                  })}
+                </>
+              ) : null}
+            </div>
+            {settings.deployment_state.basis && (
+              <details className="mt-0.5" data-testid="settings-deployment-basis">
+                <summary className="cursor-pointer text-muted-foreground">
+                  {t("system.deployment_raw_basis")}
+                </summary>
+                <div className="mt-0.5 font-mono text-[11px] leading-tight">
+                  {settings.deployment_state.basis}
+                </div>
+              </details>
+            )}
+          </div>
+        )}
+      </div>
       <div className="grid gap-3 md:grid-cols-3">
         {Object.entries(settings?.groups ?? {}).flatMap(([group, fields]) => Object.entries(fields).map(([field, item]) => {
           const key = `${group}.${field}`;
@@ -448,10 +566,15 @@ export const RuntimeSettingsPanel = () => {
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <div>
           <h4 className="mb-2 text-sm font-medium">{t("system.settings_runtime_instances")}</h4>
-          <ul className="space-y-1 text-sm">
+          <ul className="space-y-1 text-sm" data-testid="settings-runtime-instances">
             {(settings?.runtime_instances ?? []).map((instance) => (
-              <li key={instance.runtime_instance_id} className="rounded border px-2 py-1">
-                {instance.runtime_instance_id} · {instance.apply_status} · {t(`system.heartbeat_${instance.heartbeat_state || "live"}`)}
+              <li
+                key={instance.runtime_instance_id}
+                className="rounded border px-2 py-1"
+                data-heartbeat={instance.heartbeat_state || "none"}
+              >
+                {instance.runtime_instance_id} · {t(`system.deployment_apply_${instance.apply_status || "none"}`)} ·{" "}
+                {t(`system.heartbeat_${instance.heartbeat_state || "none"}`)}
                 {instance.apply_error ? <div className="text-xs text-red-600">{instance.apply_error}</div> : null}
               </li>
             ))}
@@ -468,7 +591,7 @@ export const RuntimeSettingsPanel = () => {
               onChange={(event) => setRollbackNote(event.target.value)}
             />
           </label>
-          <ul className="space-y-1 text-sm">
+          <ul className="space-y-1 text-sm" data-testid="settings-revisions">
             {revisions.map((revision) => (
               <li key={revision.id} className="flex items-center justify-between gap-2 rounded border px-2 py-1">
                 <span>
