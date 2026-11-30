@@ -1,7 +1,7 @@
 # ragflow-x Makefile — common development commands
 # Run `make help` to see available targets.
 
-.PHONY: help build build-server build-web dev dev-web tidy check \
+.PHONY: help build assert-build-tree build-server build-web dev dev-web tidy check \
         start start-local stop status restart \
         test test-v test-p0 test-contract test-race test-coverage test-frontend-coverage test-frontend-coverage-report \
         test-d1-freeze test-integration test-pg-contract test-pg-release-rollback test-operational-contracts test-warning-contracts test-e2e test-quality-report test-changed-coverage test-coverage-trend test-query-plan-trend test-flake-report test-governance-report check-nightly check-release lint vet check-gorm-builders typecheck clean \
@@ -31,7 +31,12 @@ help: ## Show this help
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
 # ─── Build ───────────────────────────────────────────────────────────
-build: ## Build all Go packages
+# `go build ./...` walks the tree and cannot see .gitignore; a stray extraction
+# under test-results/ is then reported as a compile error (doc/339 N-01).
+assert-build-tree: ## Refuse to build when an output dir hides Go source
+	@bash $(SCRIPTS)/assert-build-tree.sh
+
+build: assert-build-tree ## Build all Go packages
 	go build ./...
 
 build-server: ## Build server binary
@@ -229,7 +234,7 @@ release-drill: ## Rehearse release packaging locally (make release-drill VERSION
 lint: ## Run golangci-lint
 	golangci-lint run ./...
 
-vet: ## Run go vet
+vet: assert-build-tree ## Run go vet
 	go vet ./...
 
 # A count and a read that share one GORM builder must not carry Group/Select/Distinct/
