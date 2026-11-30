@@ -2928,7 +2928,7 @@ export type paths = {
         };
         /**
          * 分页列出数据集的来源及其三个新鲜度维度（只读）
-         * @description 每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。筛选参数各自只作用于同名维度：`sync_health` 不会筛出「发布失败」，因为它们是两个问题。`actions` 只列出真实存在的入口（`rescan_dataset`、`view_status`），不存在的能力不会出现在这里。
+         * @description 每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。筛选参数各自只作用于同名维度：`sync_health` 不会筛出「发布失败」，因为它们是两个问题。`actions` 只列出真实存在的入口（当前只有 `view_status`，打开逻辑文档三维状态页），不存在的能力不会出现在这里：按来源重扫要到 P0b 才有路由，因此现在不会出现在 `actions` 里，失败原因只以 `ledger_failure_reason` 原样透出（doc/339 §4 N-04）。
          */
         get: operations["listDatasetFreshnessSources"];
         put?: never;
@@ -13403,6 +13403,46 @@ export type components = {
             /** @description succeeded | failed | unknown (audit Result) */
             status?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.DeploymentStateView": {
+            applied?: number;
+            /** @description Apply is what the instance records say: applied / partially_applied / not_applied / none. */
+            apply?: string;
+            /**
+             * @description Basis is the server-side sentence (counts, revision id, ages, timeout). It exists for
+             *     logs and API consumers; the UI builds its own localized line from the numbers above
+             *     rather than pasting an English sentence into a Chinese page.
+             */
+            basis?: string;
+            fresh?: number;
+            /** @description Heartbeat is whether those records are recent: fresh / stale / none. */
+            heartbeat?: string;
+            /**
+             * @description Ignored is how many reported instances were left out of this reading because they had
+             *     been silent for more than RuntimeInstanceRetentionFactor heartbeat timeouts. They stay
+             *     in `runtime_instances` (the row is evidence); they just do not vote.
+             */
+            ignored?: number;
+            /**
+             * @description Instances, Applied and Fresh are the distribution behind the two words above: how many
+             *     retained instances voted, how many report the desired revision applied, how many
+             *     confirmed within the heartbeat timeout. They exist so the UI can print "2/3" next to a
+             *     word instead of hiding a wedged node behind a single "fresh".
+             */
+            instances?: number;
+            /**
+             * @description NewestAgeSec is how many seconds ago the most recent heartbeat was, or nil when nobody
+             *     has ever reported. Nil, not 0: "never" and "just now" are different facts, and drawing
+             *     a missing heartbeat as "0s ago" is the exact failure this field exists to avoid.
+             */
+            newest_age_sec?: number;
+            /** @description RevisionID is the revision the reading is about (the desired one). */
+            revision_id?: string;
+            /**
+             * @description TimeoutSec is the heartbeat timeout this reading was judged against, so `all`/`fresh`
+             *     has a number attached to it ("within 60s").
+             */
+            timeout_sec?: number;
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.DocumentGovernanceInput": {
             /** @description Authority is the 权威度 等级分 (0-100, default 50). */
             authority?: number;
@@ -15797,7 +15837,15 @@ export type components = {
             note?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.SystemSettingsView": {
+            /**
+             * @description DeploymentEffectiveState is a rollup for clients that only have room for one word:
+             *     not_initialized / no_instances / not_applied / partially_applied / applied_stale /
+             *     applied_fresh. It no longer says `degraded`, because that word merged "did not apply"
+             *     with "went quiet"; the rollup stays a faithful projection of `deployment_state` instead
+             *     of re-merging the two facts behind the client's back.
+             */
             deployment_effective_state?: string;
+            deployment_state?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DeploymentStateView"];
             desired_revision_id?: string;
             groups?: {
                 [key: string]: {

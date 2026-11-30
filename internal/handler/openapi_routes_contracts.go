@@ -159,7 +159,7 @@ func contractGetDatasetFreshness() {}
 // contractListDatasetFreshnessSources documents GET /api/v1/datasets/{id}/freshness/sources.
 //
 // @Summary 分页列出数据集的来源及其三个新鲜度维度（只读）
-// @Description 每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。筛选参数各自只作用于同名维度：`sync_health` 不会筛出「发布失败」，因为它们是两个问题。`actions` 只列出真实存在的入口（`rescan_dataset`、`view_status`），不存在的能力不会出现在这里。
+// @Description 每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。筛选参数各自只作用于同名维度：`sync_health` 不会筛出「发布失败」，因为它们是两个问题。`actions` 只列出真实存在的入口（当前只有 `view_status`，打开逻辑文档三维状态页），不存在的能力不会出现在这里：按来源重扫要到 P0b 才有路由，因此现在不会出现在 `actions` 里，失败原因只以 `ledger_failure_reason` 原样透出（doc/339 §4 N-04）。
 // @Tags dataset
 // @ID listDatasetFreshnessSources
 // @Produce json

@@ -9608,6 +9608,49 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.DeploymentStateView": {
+                "properties": {
+                    "applied": {
+                        "type": "integer"
+                    },
+                    "apply": {
+                        "description": "Apply is what the instance records say: applied / partially_applied / not_applied / none.",
+                        "type": "string"
+                    },
+                    "basis": {
+                        "description": "Basis is the server-side sentence (counts, revision id, ages, timeout). It exists for\nlogs and API consumers; the UI builds its own localized line from the numbers above\nrather than pasting an English sentence into a Chinese page.",
+                        "type": "string"
+                    },
+                    "fresh": {
+                        "type": "integer"
+                    },
+                    "heartbeat": {
+                        "description": "Heartbeat is whether those records are recent: fresh / stale / none.",
+                        "type": "string"
+                    },
+                    "ignored": {
+                        "description": "Ignored is how many reported instances were left out of this reading because they had\nbeen silent for more than RuntimeInstanceRetentionFactor heartbeat timeouts. They stay\nin ` + "`" + `runtime_instances` + "`" + ` (the row is evidence); they just do not vote.",
+                        "type": "integer"
+                    },
+                    "instances": {
+                        "description": "Instances, Applied and Fresh are the distribution behind the two words above: how many\nretained instances voted, how many report the desired revision applied, how many\nconfirmed within the heartbeat timeout. They exist so the UI can print \"2/3\" next to a\nword instead of hiding a wedged node behind a single \"fresh\".",
+                        "type": "integer"
+                    },
+                    "newest_age_sec": {
+                        "description": "NewestAgeSec is how many seconds ago the most recent heartbeat was, or nil when nobody\nhas ever reported. Nil, not 0: \"never\" and \"just now\" are different facts, and drawing\na missing heartbeat as \"0s ago\" is the exact failure this field exists to avoid.",
+                        "type": "integer"
+                    },
+                    "revision_id": {
+                        "description": "RevisionID is the revision the reading is about (the desired one).",
+                        "type": "string"
+                    },
+                    "timeout_sec": {
+                        "description": "TimeoutSec is the heartbeat timeout this reading was judged against, so ` + "`" + `all` + "`" + `/` + "`" + `fresh` + "`" + `\nhas a number attached to it (\"within 60s\").",
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.DocumentGovernanceInput": {
                 "properties": {
                     "authority": {
@@ -15256,7 +15299,11 @@ const docTemplate = `{
             "github_com_ragflow-x_ragflow-x_internal_service.SystemSettingsView": {
                 "properties": {
                     "deployment_effective_state": {
+                        "description": "DeploymentEffectiveState is a rollup for clients that only have room for one word:\nnot_initialized / no_instances / not_applied / partially_applied / applied_stale /\napplied_fresh. It no longer says ` + "`" + `degraded` + "`" + `, because that word merged \"did not apply\"\nwith \"went quiet\"; the rollup stays a faithful projection of ` + "`" + `deployment_state` + "`" + ` instead\nof re-merging the two facts behind the client's back.",
                         "type": "string"
+                    },
+                    "deployment_state": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DeploymentStateView"
                     },
                     "desired_revision_id": {
                         "type": "string"
@@ -47221,7 +47268,7 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/freshness/sources": {
             "get": {
-                "description": "每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。筛选参数各自只作用于同名维度：` + "`" + `sync_health` + "`" + ` 不会筛出「发布失败」，因为它们是两个问题。` + "`" + `actions` + "`" + ` 只列出真实存在的入口（` + "`" + `rescan_dataset` + "`" + `、` + "`" + `view_status` + "`" + `），不存在的能力不会出现在这里。",
+                "description": "每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。筛选参数各自只作用于同名维度：` + "`" + `sync_health` + "`" + ` 不会筛出「发布失败」，因为它们是两个问题。` + "`" + `actions` + "`" + ` 只列出真实存在的入口（当前只有 ` + "`" + `view_status` + "`" + `，打开逻辑文档三维状态页），不存在的能力不会出现在这里：按来源重扫要到 P0b 才有路由，因此现在不会出现在 ` + "`" + `actions` + "`" + ` 里，失败原因只以 ` + "`" + `ledger_failure_reason` + "`" + ` 原样透出（doc/339 §4 N-04）。",
                 "operationId": "listDatasetFreshnessSources",
                 "x-ragflow-permission": "read:dataset",
                 "x-error-codes": [],

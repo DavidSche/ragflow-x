@@ -131,6 +131,25 @@ type FreshnessSourceItem struct {
 	Actions             []string                `json:"actions"`
 }
 
+// Advertised freshness actions. An action exists only if a route serves it — see
+// FreshnessActionRoutes.
+const (
+	// FreshnessActionViewStatus opens the logical document's three-dimension status.
+	FreshnessActionViewStatus = "view_status"
+)
+
+// FreshnessActionRoutes maps every action this service may advertise to the route that
+// serves it. It is the single source of truth for `actions`: the item builder appends only
+// these constants, and TestFreshnessAdvertisedActionsResolveToRoutes (internal/router)
+// checks each Method+Path against the registered router table. Adding an action without its
+// route therefore turns the build red, instead of turning a click into a 404 — the N-04
+// defect in doc/339 (an advertised `rescan_dataset` that no route served).
+func FreshnessActionRoutes() map[string]string {
+	return map[string]string{
+		FreshnessActionViewStatus: "GET /api/v1/logical-documents/:id/status",
+	}
+}
+
 // DatasetFreshnessSummary is the three counters side by side, never merged.
 type DatasetFreshnessSummary struct {
 	TotalSources int               `json:"total_sources"`
@@ -569,14 +588,18 @@ func (s *Service) freshnessSourceItem(
 	item.Timeline.ContentAgeDays = daysSince(item.Timeline.VerifiedAt, item.Timeline.ObservedAt, now)
 	fillLags(&item.Timeline)
 
-	// Only entry points that exist may be advertised: a `resync` action that
-	// resolves to no route is the same defect as a documented endpoint that does
-	// not exist. Per-source resync is P0b; today the retry is a dataset rescan.
-	if ledger.State == model.IncrementalStateFailed {
-		item.Actions = append(item.Actions, "rescan_dataset")
-	}
+	// Only entry points that exist may be advertised: an action that resolves to no
+	// route is the same defect as a documented endpoint that does not exist. Every
+	// value appended here must be a key of FreshnessActionRoutes.
+	//
+	// `rescan_dataset` used to be advertised for a failed ledger and was exactly that
+	// defect (doc/339 §4 N-04): no route rescans a dataset, and the nearest one
+	// (POST /datasets/:id/incremental/scan) takes a source-event batch, which is the P0b
+	// adapter's write path. A failed source therefore offers no action at all; what it
+	// offers is the reason, already carried in ledger_failure_reason and in the
+	// sync_health reason of this row. A retry arrives with P0b, together with its route.
 	if item.LogicalDocumentID != "" {
-		item.Actions = append(item.Actions, "view_status")
+		item.Actions = append(item.Actions, FreshnessActionViewStatus)
 	}
 	return item
 }

@@ -328,27 +328,36 @@ func TestFreshnessSourceItemAdvertisesOnlyBuiltActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	allowed := map[string]bool{"rescan_dataset": true, "view_status": true}
+	allowed := FreshnessActionRoutes()
 	byKey := map[string]FreshnessSourceItem{}
 	for _, item := range items {
 		byKey[item.SourceKey] = item
 		for _, action := range item.Actions {
-			if !allowed[action] {
+			if _, ok := allowed[action]; !ok {
 				// doc/306 §9.2 lists resync/pause/view_diff/review; none of those
 				// routes exist yet, and an action that resolves to nothing is the
-				// API-shaped version of a dead link.
+				// API-shaped version of a dead link. The route table itself is
+				// checked against the router in internal/router.
 				t.Fatalf("source %q advertises unbuilt action %q", item.SourceKey, action)
 			}
 		}
 	}
-	if !containsAction(byKey["b-current"].Actions, "view_status") {
+	if !containsAction(byKey["b-current"].Actions, FreshnessActionViewStatus) {
 		t.Fatalf("a mapped document must point at its status route: %+v", byKey["b-current"].Actions)
 	}
-	if containsAction(byKey["b-current"].Actions, "rescan_dataset") {
-		t.Fatal("an active source must not offer a rescan")
+	if containsAction(byKey["b-current"].Actions, "view_ledger") {
+		t.Fatal("view_ledger is not served by any route; it must not be advertised")
 	}
-	if !containsAction(byKey["a-failed"].Actions, "rescan_dataset") {
-		t.Fatalf("a failed source must offer the existing dataset rescan: %+v", byKey["a-failed"].Actions)
+	// A failed source offers no action today: the reason is already in the row, and the
+	// retry that would be the action has no route until P0b (N-04).
+	if len(byKey["a-failed"].Actions) != 0 {
+		t.Fatalf("a failed source must not advertise an action without a route: %+v", byKey["a-failed"].Actions)
+	}
+	// N-04: this action was advertised for a whole release without a route behind it, so the
+	// absence is asserted by name rather than left to the whitelist above (a whitelist that
+	// still contains it would keep the bug invisible).
+	if containsAction(byKey["a-failed"].Actions, "rescan_dataset") {
+		t.Fatal("rescan_dataset has no route (doc/339 §4 N-04); per-source resync is P0b")
 	}
 }
 
