@@ -47,8 +47,11 @@ var modelTypeValues = []int{
 	ModelTypeOCR,
 }
 
-// ModelTypeMask ORs the named model types into a bitmask. Unknown names are
-// ignored so forward-compatible callers never corrupt stored data.
+// ModelTypeMask ORs the named model types into a bitmask. Names are resolved
+// through modelTypeNameValue, which accepts both the canonical bit names below
+// and the spellings RAGFlow uses elsewhere (`image2text` on the default-model
+// write side, `vision` in its model list). Unknown names still contribute
+// nothing — callers that must not guess use UnknownModelTypes and refuse.
 func ModelTypeMask(names []string) int {
 	mask := 0
 	for _, n := range names {
@@ -59,7 +62,35 @@ func ModelTypeMask(names []string) int {
 	return mask
 }
 
+// UnknownModelTypes returns the names that resolve to no bit, in the order they
+// were given. An empty result means every name was understood — including the
+// empty input, which is a caller's "unspecified", not a typo.
+func UnknownModelTypes(names []string) []string {
+	var unknown []string
+	for _, n := range names {
+		if _, ok := modelTypeNameValue(n); !ok {
+			unknown = append(unknown, n)
+		}
+	}
+	return unknown
+}
+
+// modelTypeAliases maps the other spellings of a capability onto its bit name.
+// The same capability has two names in RAGFlow's own API: a model registered as
+// `image2text` is listed back as `vision`, and `speech2text` likewise answers as
+// `asr`. Without this table a caller saying `image2text` was silently stored as
+// chat — observed live on 2026-11-30 (a vision model row with model_type=1).
+var modelTypeAliases = map[string]string{
+	"image2text":  "vision",
+	"img2txt":     "vision",
+	"speech2text": "asr",
+	"stt":         "asr",
+}
+
 func modelTypeNameValue(name string) (int, bool) {
+	if canonical, ok := modelTypeAliases[name]; ok {
+		name = canonical
+	}
 	for _, v := range modelTypeValues {
 		if ModelTypeNames[v] == name {
 			return v, true

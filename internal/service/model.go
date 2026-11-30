@@ -792,6 +792,9 @@ func (s *Service) AddProviderModel(ctx context.Context, tenantID, providerID, in
 		return nil, httperr.BadRequest(40041, "model_name is required")
 	}
 	input.ModelName = strings.TrimSpace(input.ModelName)
+	if err := checkModelTypes(input.ModelTypes); err != nil {
+		return nil, err
+	}
 	p, err := s.Store.GetModelProvider(ctx, tenantID, providerID)
 	if err != nil {
 		return nil, err
@@ -870,6 +873,9 @@ func (s *Service) UpdateProviderModel(ctx context.Context, tenantID, providerID,
 	}
 	if mod == nil {
 		return nil, httperr.NotFound("model not found")
+	}
+	if err := checkModelTypes(req.ModelType); err != nil {
+		return nil, err
 	}
 	update := ragflow.ModelUpdate{
 		Status:    req.Status,
@@ -1311,6 +1317,19 @@ func maskOrDefault(t []string) int {
 		return model.ModelTypeChat
 	}
 	return m
+}
+
+// checkModelTypes refuses a type name the model catalog does not know. It exists
+// because maskOrDefault turns *any* unresolvable input into chat: on 2026-11-30 a
+// caller asking for an `image2text` model got a stored row of type chat and no
+// error anywhere. An empty list is not a typo — it means "unspecified", and the
+// default (chat) still applies there.
+func checkModelTypes(t []string) error {
+	if unknown := model.UnknownModelTypes(t); len(unknown) > 0 {
+		return httperr.BadRequest(40000, "unknown model_type: "+strings.Join(unknown, ", ")+
+			" (accepted: chat, embedding, asr, vision, rerank, tts, ocr, and their RAGFlow spellings image2text/speech2text)")
+	}
+	return nil
 }
 
 func modelInfoExtra(isTools, thinking bool) map[string]interface{} {

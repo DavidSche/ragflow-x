@@ -75,6 +75,9 @@
 #   RGX_GATE_DEPLOY_CMD      optional command that (re)deploys the artifact
 #   RGX_GATE_LIVE_DIR        where the live suites live (default localenv/probes)
 #   RGX_GATE_TMP_DIR         where the ad-hoc probes live (default tmp)
+#   RGX_GATE_SUITE_DIR       where the repository's own live suites live
+#                            (default scripts/release-gate/live) — scripts tracked here,
+#                            unlike the probes above, must run on any deployment
 #   RGX_GATE_MAX_AGE_HOURS   how long a report stays valid for a tag (default 72)
 #   RGX_GATE_LOG_CMD         command whose stdout is the deployment log, read before and
 #                            after the suites (l03/l04). Without it a live run cannot say
@@ -154,7 +157,8 @@ mkdir -p "$OUT/checks" || { echo "release-gate: cannot create $OUT" >&2; exit 2;
 
 GATE_LIVE="${RGX_GATE_LIVE_DIR:-localenv/probes}"
 GATE_TMP="${RGX_GATE_TMP_DIR:-tmp}"
-export GATE_LIVE GATE_TMP
+GATE_SUITE="${RGX_GATE_SUITE_DIR:-scripts/release-gate/live}"
+export GATE_LIVE GATE_TMP GATE_SUITE
 
 # Rows run Python (contract auditors, drills, probes). A Windows console hands the
 # child a GBK stdout, and any row that prints `✓` or CJK then dies with
