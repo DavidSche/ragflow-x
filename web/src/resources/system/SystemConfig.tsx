@@ -10,6 +10,7 @@ import { getSetupErrorMessage } from "../../lib/errors";
 import { sealRSAOAEPSHA256 as seal } from "../../lib/seal";
 import { NumericRangeField } from "@/components/NumericRangeField";
 import { clampInteger } from "@/lib/numeric";
+import { dsnForForm, dsnForPayload } from "./database-dsn";
 import { RagflowCapabilityPanel } from "./RagflowCapabilityPanel";
 import { RagflowSyncPanel } from "./RagflowSyncPanel";
 import { RuntimeSettingsPanel } from "./RuntimeSettingsPanel";
@@ -82,7 +83,7 @@ export const SystemConfig = () => {
           driver: d.driver ?? "postgres",
           host: d.host ?? "", port: Number(d.port) || 5432, user: d.user ?? "",
           name: d.name ?? "", sslmode: d.sslmode || "disable",
-          dsn: d.dsn ?? "file:./ragflow-x.db?cache=shared",
+          dsn: dsnForForm(d.driver === "sqlite" ? "sqlite" : "postgres", d.dsn),
           has_password: d.has_password,
         });
       }
@@ -105,7 +106,10 @@ export const SystemConfig = () => {
       user: db.user,
       name: db.name,
       sslmode: db.sslmode,
-      dsn: db.dsn,
+      // Only SQLite's DSN is editable in this form; under postgres the connection
+      // string is a deployment knob (`RGX_DB_DSN`) and anything the form still holds
+      // is a leftover (doc/develop/346 §2.8).
+      dsn: dsnForPayload(db.driver === "sqlite" ? "sqlite" : "postgres", db.dsn),
       password_enc: await seal(publicKey, dbPassword ? dbPassword : KEEP),
     },
     ragflow: {
@@ -269,6 +273,7 @@ export const SystemConfig = () => {
                     <option value="verify-full">verify-full</option>
                   </select>
                 </Field>
+                <p className="text-xs text-muted-foreground">{t("system.postgres_dsn_note")}</p>
               </>
             )}
           </div>

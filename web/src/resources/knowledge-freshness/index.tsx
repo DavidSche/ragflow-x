@@ -1,10 +1,10 @@
 import type { ResourceProps } from "ra-core";
 import { TimerReset } from "lucide-react";
-import { KnowledgeFreshnessBoard } from "./KnowledgeFreshnessBoard";
+import { KnowledgeFreshnessPage } from "./KnowledgeFreshnessPage";
 
 export const knowledgeFreshness: ResourceProps = {
   name: "knowledge-freshness",
-  list: KnowledgeFreshnessBoard,
+  list: KnowledgeFreshnessPage,
   recordRepresentation: () => "知识更新",
   options: { label: "知识更新" },
   icon: TimerReset,

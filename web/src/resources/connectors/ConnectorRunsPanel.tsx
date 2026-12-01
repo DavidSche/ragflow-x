@@ -24,11 +24,21 @@ export type ConnectorRunRow = {
 };
 
 type SkippedItem = { key: string; reason: string; size?: number };
+/**
+ * pipeline is doc/306 §75's four-way split, written by the scan since doc/340 S4.
+ * It is optional because runs recorded before that split existed have no such key —
+ * and "this run has no per-object reading" is a different statement from "0 objects
+ * reached each stage", so the absent case gets its own line instead of four zeros.
+ */
+type RunPipeline = { uploaded?: number; parsing?: number; verified?: number; failed?: number };
 type RunDetail = {
   failures?: string[];
   skipped?: SkippedItem[];
   skipped_unchanged?: number;
+  pipeline?: RunPipeline;
 };
+
+const PIPELINE_STAGES = ["uploaded", "parsing", "verified", "failed"] as const;
 
 interface Envelope<T> {
   code: number;
@@ -195,6 +205,20 @@ export function ConnectorRunsPanel({ connectorId }: { connectorId: string }) {
                           <span className="text-muted-foreground">{t("connectors.runs.loading_details")}</span>
                         ) : (
                           <div className="space-y-2">
+                            <div>
+                              <p className="font-medium">{t("connectors.runs.pipeline_title")}</p>
+                              {detail.pipeline ? (
+                                <div className="flex flex-wrap gap-x-4 gap-y-1" data-pipeline-stages={PIPELINE_STAGES.length}>
+                                  {PIPELINE_STAGES.map((stage) => (
+                                    <span key={stage} data-pipeline-stage={stage} data-count={detail.pipeline?.[stage] ?? 0}>
+                                      {t(`connectors.runs.pipeline_${stage}`)}: {detail.pipeline?.[stage] ?? 0}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="text-muted-foreground">{t("connectors.runs.pipeline_absent")}</p>
+                              )}
+                            </div>
                             <p>
                               {t("connectors.runs.skipped_unchanged")}: {detail.skipped_unchanged ?? 0}
                             </p>

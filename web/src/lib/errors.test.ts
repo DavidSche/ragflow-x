@@ -35,6 +35,18 @@ describe("getErrorMessage", () => {
     expect(getErrorMessage(40933, 409, "only failed export jobs can be retried")).toBe("仅失败的导出任务可以重试");
   });
 
+  // doc/develop/342: the knowledge-freshness band opened with its first client-visible
+  // refusal. The same guard as 411xx — a code the console shows must have a Chinese
+  // sentence, not the backend's English — plus the control that the band does not leak:
+  // an undeclared 46xxx number must still fall through to the backend detail, otherwise
+  // the table would be answering for codes nobody minted.
+  test("maps the change-event requeue refusal and nothing else in its band", () => {
+    expect(getErrorMessage(46002, 409, "change event is published: only failed events can be requeued"))
+      .toBe("该变更事件不是失败态，不能重投，请刷新后查看当前状态");
+    expect(getErrorMessage(46001, 409, "not minted yet"))
+      .toBe("not minted yet");
+  });
+
   test("preserves detailed backend messages before HTTP fallback", () => {
     expect(getErrorMessage(12345, 403, "denied")).toBe("denied");
     expect(getErrorMessage(99999, 404, "missing resource")).toBe("missing resource");
