@@ -83,6 +83,17 @@ newest_spec_tag_in() { # newest_spec_tag_in <repo-root>
 ' "$tag points at HEAD — the release under verification, not a baseline" >&2
       continue
     fi
+    # A tag on a *descendant* of HEAD is the same mistake one step later: it is a release
+    # users will get, not one they have. Diffing 964e318 (v0.7.0) against v0.7.1 reported
+    # `R1 POST /api/v1/datasets/{id}/tombstones/purge removed` — a path the *newer* release
+    # added and this commit cannot contain. "Newest tag" only means "what users already
+    # have" among the ancestors of this commit; anything else turns a back-filled release
+    # into a permanently unverifiable one (doc/304 §4 E189).
+    if [ -n "$head" ] && ! git -C "$root" merge-base --is-ancestor "$tag^{commit}" "$head" 2>/dev/null; then
+      printf 'note  %s
+' "$tag is not an ancestor of HEAD — a later release, not what users already have" >&2
+      continue
+    fi
     if git -C "$root" cat-file -e "$tag:$SPEC" 2>/dev/null; then
       printf '%s\n' "$tag"
       return 0
@@ -523,8 +534,42 @@ R2 DELETE /api/v1/widgets  duplicate attempt two: removed in v0.7
     say "  FAIL   a tag on HEAD was taken as the baseline (ref='$ref' rc=$rc)"; return 1
   fi
 
-  if [ "$hits" -eq 16 ]; then say "selftest: OK (16 cases; 7 rules fire, growth passes, 4 exemption shapes, 1 empty side, 2 baseline-file shapes, 1 self-tag)"; return 0; fi
-  say "selftest: FAILED ($hits/16)"; return 1
+  # case 17: a tag on a *descendant* commit is a later release, not a baseline. `v9.9.9`
+  # sits on a child of HEAD, so the search must skip it and hand back `v9.9.8` — otherwise
+  # re-running the gate on an older release reports that release's absence of the newer
+  # release's new paths as a removal (the v0.7.0 / v0.7.1 shape).
+  local repo2="$WORK/repo-desc"
+  mkdir -p "$repo2/internal/docs" || return 1
+  git -C "$repo2" init -q >/dev/null 2>&1 || { say "  FAIL   could not make a fixture repo"; return 1; }
+  git -C "$repo2" config user.email selftest@example.invalid
+  git -C "$repo2" config user.name selftest
+  printf '{"paths":{}}
+' >"$repo2/internal/docs/swagger.json"
+  git -C "$repo2" add -A >/dev/null 2>&1
+  git -C "$repo2" commit -qm one >/dev/null 2>&1
+  git -C "$repo2" tag v9.9.7
+  printf '{"paths":{"/x":{}}}
+' >"$repo2/internal/docs/swagger.json"
+  git -C "$repo2" add -A >/dev/null 2>&1
+  git -C "$repo2" commit -qm two >/dev/null 2>&1
+  release_commit=$(git -C "$repo2" rev-parse HEAD)
+  printf '{"paths":{"/x":{},"/y":{}}}
+' >"$repo2/internal/docs/swagger.json"
+  git -C "$repo2" add -A >/dev/null 2>&1
+  git -C "$repo2" commit -qm three >/dev/null 2>&1
+  git -C "$repo2" tag v9.9.9
+  # HEAD back on the middle commit: the release under verification, with a newer tag ahead.
+  git -C "$repo2" checkout -q "$release_commit" >/dev/null 2>&1 || { say "  FAIL   could not check out the middle commit"; return 1; }
+  ref=$(newest_spec_tag_in "$repo2" 2>"$WORK/repo.note2")
+  rc=$?
+  if [ $rc -eq 0 ] && [ "$ref" = "v9.9.7" ] && grep -q "v9.9.9 is not an ancestor of HEAD" "$WORK/repo.note2"; then
+    say "  ok     a tag on a descendant is skipped, and the note says why (baseline v9.9.7)"; hits=$((hits + 1))
+  else
+    say "  FAIL   a tag on a descendant was taken as the baseline (ref='$ref' rc=$rc)"; return 1
+  fi
+
+  if [ "$hits" -eq 17 ]; then say "selftest: OK (17 cases; 7 rules fire, growth passes, 4 exemption shapes, 1 empty side, 2 baseline-file shapes, 1 self-tag, 1 descendant tag)"; return 0; fi
+  say "selftest: FAILED ($hits/17)"; return 1
 }
 
 # write_pair — the fabricated pair both the clean case and every mutation start from. A
