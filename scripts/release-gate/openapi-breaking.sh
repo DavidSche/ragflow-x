@@ -68,16 +68,30 @@ good() { printf 'ok    %s\n' "$*"; }
 # `git describe` is not enough: the tag has to *carry the artifact*, and tags before E140 do
 # not. Trying them newest-first is what makes "the last released contract" a fact rather than
 # a guess; the list is printed so a reader can see how far back the search went.
-newest_spec_tag() {
-  local tag
-  for tag in $(git -C "$ROOT" tag --list --sort=-v:refname 2>/dev/null); do
-    if git -C "$ROOT" cat-file -e "$tag:$SPEC" 2>/dev/null; then
+newest_spec_tag_in() { # newest_spec_tag_in <repo-root>
+  local root=$1 tag head
+  # A tag **on HEAD** is not a baseline: it is the release being verified. Diffing the
+  # index against its own tagged copy is empty, and an empty diff makes every entry in
+  # the exemption file "an exemption that exempts nothing" — so the row reds *because*
+  # the commit was tagged, turning the correct order (verify, then tag) into a trap for
+  # whoever re-runs the gate afterwards. The baseline is what users already have.
+  head=$(git -C "$root" rev-parse HEAD 2>/dev/null) || head=""
+  for tag in $(git -C "$root" tag --list --sort=-v:refname 2>/dev/null); do
+    if [ -n "$head" ] && [ "$(git -C "$root" rev-parse "$tag^{commit}" 2>/dev/null)" = "$head" ]; then
+      # stderr: this function is called in $(...), so a note on stdout would become the tag.
+      printf 'note  %s
+' "$tag points at HEAD — the release under verification, not a baseline" >&2
+      continue
+    fi
+    if git -C "$root" cat-file -e "$tag:$SPEC" 2>/dev/null; then
       printf '%s\n' "$tag"
       return 0
     fi
   done
   return 1
 }
+
+newest_spec_tag() { newest_spec_tag_in "$ROOT"; }
 
 # diff_specs <baseline.json> <current.json> — the seven rules. Prints one line per finding:
 #
@@ -483,8 +497,34 @@ R2 DELETE /api/v1/widgets  duplicate attempt two: removed in v0.7
     say "  FAIL   could not stage the baseline-asset case (no index copy of $SPEC)"
   fi
 
-  if [ "$hits" -eq 15 ]; then say "selftest: OK (15 cases; 7 rules fire, growth passes, 4 exemption shapes, 1 empty side, 2 baseline-file shapes)"; return 0; fi
-  say "selftest: FAILED ($hits/15)"; return 1
+  # case 16: a tag on HEAD is the release being verified, not a baseline. Two commits, each
+  # tagged and each carrying the spec; the newer tag sits on HEAD, so the search must walk
+  # past it and hand back the previous release instead of the commit's own copy.
+  local repo="$WORK/repo"
+  mkdir -p "$repo/internal/docs" || return 1
+  git -C "$repo" init -q >/dev/null 2>&1 || { say "  FAIL   could not make a fixture repo"; return 1; }
+  git -C "$repo" config user.email selftest@example.invalid
+  git -C "$repo" config user.name selftest
+  printf '{"paths":{}}
+' >"$repo/internal/docs/swagger.json"
+  git -C "$repo" add -A >/dev/null 2>&1
+  git -C "$repo" commit -qm one >/dev/null 2>&1
+  git -C "$repo" tag v9.9.8
+  printf '{"paths":{"/x":{}}}
+' >"$repo/internal/docs/swagger.json"
+  git -C "$repo" add -A >/dev/null 2>&1
+  git -C "$repo" commit -qm two >/dev/null 2>&1
+  git -C "$repo" tag v9.9.9
+  ref=$(newest_spec_tag_in "$repo" 2>"$WORK/repo.note")
+  rc=$?
+  if [ $rc -eq 0 ] && [ "$ref" = "v9.9.8" ] && grep -q "v9.9.9 points at HEAD" "$WORK/repo.note"; then
+    say "  ok     a tag on HEAD is skipped, and the note says why (baseline v9.9.8)"; hits=$((hits + 1))
+  else
+    say "  FAIL   a tag on HEAD was taken as the baseline (ref='$ref' rc=$rc)"; return 1
+  fi
+
+  if [ "$hits" -eq 16 ]; then say "selftest: OK (16 cases; 7 rules fire, growth passes, 4 exemption shapes, 1 empty side, 2 baseline-file shapes, 1 self-tag)"; return 0; fi
+  say "selftest: FAILED ($hits/16)"; return 1
 }
 
 # write_pair — the fabricated pair both the clean case and every mutation start from. A
