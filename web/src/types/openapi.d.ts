@@ -16092,8 +16092,10 @@ export type components = {
             datasets_truncated?: boolean;
             items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.TenantChangeEventItem"][];
             /**
-             * @description Status is the filter the server applied, echoed back. `""` is normalized to `failed`
-             *     before the read, so a caller who sent nothing can see what it actually asked for.
+             * @description Status is the request's filter, echoed verbatim — including `""`, which is *read* as
+             *     `failed`. Echoing the applied set instead would erase the difference between "I sent
+             *     nothing and got this surface's default" and "I asked for the dead letters", and the
+             *     two surfaces must answer the same word the same way (doc/344 §2.1).
              */
             status?: string;
             totals?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ChangeEventQueueTotals"];
