@@ -175,7 +175,17 @@ export function verdictIgnored(payload, screen, expiredBadges) {
  * sentence is demoted to a raw-reading detail. Pasting `3/3 instance(s) report revision …`
  * into a Chinese page is what this guards against — and a missing heartbeat must read as
  * "never", never as "0 seconds ago".
+ *
+ * The age comparison is a *window*, not an equality: the page composed its number when it
+ * loaded, this verdict's `payload` was fetched afterwards, and the quantity is `now - reported_at`
+ * — so the page's reading is legitimately a second or two behind its own API. Comparing them with
+ * `!==` made the row fail on a fast host for a reason that has nothing to do with composition
+ * (live run 2026-12-02: page 4, API 3). What the row is actually about is that the age is
+ * *recomposed from the payload* rather than pasted as text: a pasted server sentence still trips
+ * the English-sentence check below, and a frozen/stale string drifts out of the window.
  */
+export const AGE_DRIFT_SEC = 2;
+
 export function verdictLocalizedReading(payload, screen) {
   if (!payload || !payload.apply) {
     return { kind: "fail", detail: "the API answer has no deployment_state" };
@@ -184,9 +194,19 @@ export function verdictLocalizedReading(payload, screen) {
     return { kind: "fail", detail: "the settings page rendered no data-newest-age-sec" };
   }
   const never = payload.newest_age_sec === null || payload.newest_age_sec === undefined;
-  const want = never ? "never" : String(payload.newest_age_sec);
-  if (screen.age !== want) {
-    return { kind: "fail", detail: `page shows newest_age_sec=${screen.age}, API says ${never ? "null" : payload.newest_age_sec}` };
+  if (never) {
+    if (screen.age !== "never") {
+      return { kind: "fail", detail: `page shows newest_age_sec=${screen.age}, API says null` };
+    }
+  } else {
+    const pageAge = Number(screen.age);
+    const apiAge = Number(payload.newest_age_sec);
+    if (!Number.isFinite(pageAge)) {
+      return { kind: "fail", detail: `the page's data-newest-age-sec is not a number: ${screen.age}` };
+    }
+    if (Math.abs(apiAge - pageAge) > AGE_DRIFT_SEC) {
+      return { kind: "fail", detail: `page shows newest_age_sec=${pageAge}, API says ${apiAge} (more than ${AGE_DRIFT_SEC}s apart)` };
+    }
   }
   const text = screen.ageText || "";
   if (!text.trim()) {
@@ -250,6 +270,21 @@ function selftest() {
   expect("nothing ignored is unchecked, not a pass", verdictIgnored({ ...deployment, ignored: 0 }, { ignored: "0" }, 0), "unchecked");
   const localized = { age: "17", ageText: "最新心跳 17 秒前 · 目标版本 2e1afc32" };
   expect("a localized age line passes", verdictLocalizedReading({ ...deployment, newest_age_sec: 17 }, localized), "pass");
+  expect(
+    "a reading a second behind its own API passes",
+    verdictLocalizedReading({ ...deployment, newest_age_sec: 3 }, { ...localized, age: "4" }),
+    "pass",
+  );
+  expect(
+    "a frozen string well behind the API fails",
+    verdictLocalizedReading({ ...deployment, newest_age_sec: 30 }, { ...localized, age: "17" }),
+    "fail",
+  );
+  expect(
+    "an age ahead of the API is not a legitimate race",
+    verdictLocalizedReading({ ...deployment, newest_age_sec: 17 }, { ...localized, age: "34" }),
+    "fail",
+  );
   expect(
     "pasting the server sentence into the page fails",
     verdictLocalizedReading({ ...deployment, newest_age_sec: 17 }, { age: "17", ageText: deployment.basis }),
