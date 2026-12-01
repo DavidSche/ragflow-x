@@ -2366,6 +2366,27 @@ const enMessages = {
     doc_enabled_ok: "Document enabled",
     doc_disabled_ok: "Document disabled",
     doc_upload_ok: 'Document "%{name}" uploaded and parsing started',
+    doc_upload_too_large: '"%{name}" is %{size}, over the %{limit} upload limit. Compress or split it first',
+    doc_upload_progress: "Uploading %{percent}%",
+    doc_delete_pending_approval:
+      "%{count} document(s) have an expired source tombstone; deletion needs governance approval. Requested %{nos} and it will run once approved",
+    tombstone_purge_open: "Purge expired tombstones",
+    tombstone_purge_title: "Purge expired source tombstones",
+    tombstone_purge_hint:
+      "Only documents whose source was removed and whose observation window has passed are eligible. Tombstones still inside the window are refused with a reason. A reason is required and the action is audited.",
+    tombstone_purge_docs:
+      "Document IDs (comma or newline separated; empty means every eligible expired tombstone)",
+    tombstone_purge_delete_upstream: "Also delete the document in the engine (not recoverable)",
+    tombstone_purge_reason: "Reason (written to the audit log)",
+    tombstone_purge_reason_required:
+      "A reason is required: the audit log is where this decision is read",
+    tombstone_purge_submit: "Purge",
+    tombstone_purge_done:
+      "Purged %{purged} expired tombstone(s), deleted %{upstream} engine document(s), %{failed} failed",
+    tombstone_purge_failed: "Purge failed",
+    tombstone_purge_col_purged: "Marked as deletion complete",
+    tombstone_purge_col_upstream: "Engine documents deleted",
+    tombstone_purge_col_failed: "Left alone (with reason)",
     doc_parse: "Parse",
     doc_stop: "Stop",
     doc_enable: "Enable",

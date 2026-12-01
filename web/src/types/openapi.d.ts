@@ -2726,7 +2726,7 @@ export type paths = {
         put?: never;
         /**
          * UploadDocument uploads a document into a dataset via multipart form
-         * @description UploadDocument uploads a document into a dataset via multipart form.。需要权限 append:document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.DocumentSummary。声明了 11 个业务错误码：40000(400)、40298(409)、40299(409)、40305(403)、50201(502)、50202(502)、50211(502)、50212(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）
+         * @description UploadDocument uploads a document into a dataset via multipart form. Two field failures are fixed here (doc/350 §3). The file is spooled to disk instead of being read into the heap, so the ceiling can be 100 MiB rather than "whatever fits in a JSON body". And a body the server refused to read is reported as 413/41300 — it used to surface as 400/40000 "file is required", which told the caller to attach a file it had already attached.。需要权限 append:document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.DocumentSummary。声明了 13 个业务错误码：40000(400)、40298(409)、40299(409)、40305(403)、41300(413)、50000(500)、50201(502)、50202(502)、50211(502)、50212(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）
          */
         post: operations["uploadDocument"];
         /**
@@ -3217,6 +3217,27 @@ export type paths = {
          * @description TestDatasetRetrieval runs a one-shot interactive retrieval against one dataset (C2 retrieval-test panel, 221 §5.4). Read-path: read dataset + resolved tenant scope; every execution is recorded as a knowledge-ops event inside the service layer.。需要权限 read:dataset（由 accessRules 强制）。请求体类型 service.DatasetRetrievalTestInput。成功返回 *service.DatasetRetrievalTestResult。声明了 2 个业务错误码：40120(400)、40305(403)（括号内是 HTTP 状态）
          */
         post: operations["testDatasetRetrieval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{id}/tombstones/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 清理过期的源墓碑（管理员）
+         * @description 把已过期、但仍处于 tombstone 状态的文档登记为删除完成，可选同时删除引擎文档。仅限过期墓碑；观察期内的墓碑会被拒绝并给出原因。必须填写原因，操作会写入审计。
+         *     Purge expired source tombstones for a dataset. Only expired tombstones are eligible, a reason is required, and the action is audited. Optional document deletion is verified against the engine.
+         */
+        post: operations["purgeDatasetTombstones"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16188,6 +16209,15 @@ export type components = {
             token?: string;
             user?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.User"];
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.TombstonePurgeFailure": {
+            document_id?: string;
+            reason?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.TombstonePurgeResult": {
+            failed?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.TombstonePurgeFailure"][];
+            purged?: string[];
+            upstream_deleted?: string[];
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.ToolExecutionResult": {
             authorization_trace?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.AuthorizationTrace"];
             output?: number[];
@@ -17554,7 +17584,9 @@ export type components = {
             trace_id?: string;
         };
         "internal_handler.DeleteDocumentsResponse": {
+            approval_request_nos?: string[];
             deleted?: number;
+            pending_approval_document_ids?: string[];
         };
         "internal_handler.DeleteEvalSetEnvelope": {
             code?: number;
@@ -20119,6 +20151,11 @@ export type components = {
         "internal_handler.PublishScenarioTemplateBaselineResponse": {
             asset?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ScenarioTemplateAsset"];
             replayed?: boolean;
+        };
+        "internal_handler.purgeTombstonesRequest": {
+            delete_documents?: boolean;
+            document_ids?: string[];
+            reason: string;
         };
         "internal_handler.PutReportAccessEnvelope": {
             code?: number;
@@ -31083,6 +31120,24 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
+            /** @description 错误码 41300 */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50000 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
             /** @description 错误码 50201 / 50202 / 50211 / 50212 / 50296 / 50297 / 50298 */
             502: {
                 headers: {
@@ -33165,6 +33220,61 @@ export interface operations {
                 };
             };
             /** @description 错误码 40305 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 404 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    purgeDatasetTombstones: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 文档范围、是否同时删除引擎文档、原因 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.purgeTombstonesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.TombstonePurgeResult"];
+                };
+            };
+            /** @description 错误码 40000 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 403 */
             403: {
                 headers: {
                     [name: string]: unknown;

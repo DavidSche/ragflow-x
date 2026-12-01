@@ -21,9 +21,12 @@ import { isTextPreview } from "@/components/documents/document-preview";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Loader2,
   Info,
@@ -36,6 +39,7 @@ import {
   Tags,
   Trash2,
   Upload,
+  Wrench,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import {
@@ -51,6 +55,26 @@ import {
   loadDocuments,
 } from "./dataset-types";
 import { ParseQualityDialog } from "./ParseQualityDialog";
+
+/**
+ * The server accepts documents up to `security.max_upload_bytes` (100 MiB by
+ * default, range 1–100 MiB). Checking here first turns a round trip that uploads
+ * the whole file before answering 413 into an instant, specific message — the
+ * difference between "your file is too large" and "network failed" (doc/350 §3).
+ */
+const UPLOAD_LIMIT_BYTES = 100 * 1024 * 1024;
+
+type DeleteDocumentsResult = {
+  deleted: number;
+  pending_approval_document_ids?: string[];
+  approval_request_nos?: string[];
+};
+
+type TombstonePurgeResult = {
+  purged: string[];
+  upstream_deleted: string[];
+  failed: { document_id: string; reason: string }[];
+};
 
 export const DocumentsPanel = () => {
   const record = useRecordContext<{ id?: string; tenant_id?: string }>();
@@ -72,6 +96,13 @@ export const DocumentsPanel = () => {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
+  const [purgeOpen, setPurgeOpen] = useState(false);
+  const [purgeIDs, setPurgeIDs] = useState("");
+  const [purgeReason, setPurgeReason] = useState("");
+  const [purgeDeleteUpstream, setPurgeDeleteUpstream] = useState(true);
+  const [purgeResult, setPurgeResult] = useState<TombstonePurgeResult | null>(null);
+  const [purgeBusy, setPurgeBusy] = useState(false);
   const [metaDoc, setMetaDoc] = useState<{
     id: string;
     name: string;
@@ -111,6 +142,12 @@ export const DocumentsPanel = () => {
   const { canAccess: canDeleteOwnDocument } = useCanAccess({
     resource: "document",
     action: "delete:own",
+  });
+  // The tombstone purge is governance work: it decides whether a document may be
+  // deleted, so it asks for the same permission the backend enforces.
+  const { canAccess: canManageGovernance } = useCanAccess({
+    resource: "document-governance",
+    action: "manage",
   });
 
   const load = async () => {
@@ -159,10 +196,13 @@ export const DocumentsPanel = () => {
     void loadQualityReports();
   }, [datasetId, loadQualityReports]);
 
+  // A callback that resolves to `false` has already told the operator what
+  // happened (a delete that went to approval is 202, not 200); claiming success
+  // on top of that would contradict the message the API just produced.
   const run = async (fn: () => Promise<unknown>, success: string) => {
     setBusy(true);
     try {
-      await fn();
+      if ((await fn()) === false) return;
       notify(success, { type: "success" });
       await load();
       await loadQualityReports();
@@ -173,13 +213,106 @@ export const DocumentsPanel = () => {
     }
   };
 
-  const handleUpload = (file: File) => {
+  const handleUpload = async (file: File) => {
     if (!datasetId) return;
-    run(async () => {
-      const form = new FormData();
-      form.append("file", file);
-      await api.post(scopePath(`/datasets/${datasetId}/documents`), form);
-    }, t("datasets.doc_upload_ok", { name: file.name }));
+    if (file.size > UPLOAD_LIMIT_BYTES) {
+      notify(
+        t("datasets.doc_upload_too_large", {
+          name: file.name,
+          size: formatBytes(file.size),
+          limit: formatBytes(UPLOAD_LIMIT_BYTES),
+        }),
+        { type: "error" },
+      );
+      return;
+    }
+    const form = new FormData();
+    form.append("file", file);
+    setBusy(true);
+    setUploadPercent(0);
+    try {
+      await api.post(scopePath(`/datasets/${datasetId}/documents`), form, {
+        onUploadProgress: (event: { loaded: number; total?: number }) => {
+          if (!event.total) return;
+          setUploadPercent(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+        },
+      });
+      notify(t("datasets.doc_upload_ok", { name: file.name }), { type: "success" });
+      await load();
+      await loadQualityReports();
+    } catch (err) {
+      notify(errText(err, t("datasets.chunk_op_error")), { type: "error" });
+    } finally {
+      setBusy(false);
+      setUploadPercent(null);
+    }
+  };
+
+  /**
+   * A delete can come back as 202 with the documents waiting for approval. That
+   * is not a failure and not a deletion: reporting either would be a lie, so the
+   * caller reads the body and says which documents are now waiting on whom.
+   */
+  const deleteSelectedDocs = async (ids: string[]) => {
+    const res = await api.delete<Envelope<DeleteDocumentsResult>>(
+      scopePath(`/datasets/${datasetId}/documents`),
+      { data: { document_ids: ids } },
+    );
+    const pending = res.data.data?.pending_approval_document_ids ?? [];
+    if (pending.length > 0) {
+      notify(
+        t("datasets.doc_delete_pending_approval", {
+          count: pending.length,
+          nos: (res.data.data?.approval_request_nos ?? []).join("、"),
+        }),
+        { type: "info" },
+      );
+      return false;
+    }
+    return true;
+  };
+
+  const purgeTombstones = async () => {
+    if (!datasetId) return;
+    if (!purgeReason.trim()) {
+      notify(t("datasets.tombstone_purge_reason_required"), { type: "error" });
+      return;
+    }
+    const ids = purgeIDs
+      .split(/[,，\s]+/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    setPurgeBusy(true);
+    try {
+      const res = await api.post<Envelope<TombstonePurgeResult>>(
+        scopePath(`/datasets/${datasetId}/tombstones/purge`),
+        {
+          document_ids: ids,
+          delete_documents: purgeDeleteUpstream,
+          reason: purgeReason.trim(),
+        },
+      );
+      const data = res.data.data;
+      setPurgeResult({
+        purged: data?.purged ?? [],
+        upstream_deleted: data?.upstream_deleted ?? [],
+        failed: data?.failed ?? [],
+      });
+      notify(
+        t("datasets.tombstone_purge_done", {
+          purged: data?.purged?.length ?? 0,
+          upstream: data?.upstream_deleted?.length ?? 0,
+          failed: data?.failed?.length ?? 0,
+        }),
+        { type: (data?.failed?.length ?? 0) > 0 ? "warning" : "success" },
+      );
+      await load();
+      await loadQualityReports();
+    } catch (err) {
+      notify(errText(err, t("datasets.tombstone_purge_failed")), { type: "error" });
+    } finally {
+      setPurgeBusy(false);
+    }
   };
 
   const handleBatch = (act: "parse" | "stop" | "delete") => {
@@ -193,12 +326,12 @@ export const DocumentsPanel = () => {
         await api.post(scopePath(`/datasets/${datasetId}/documents/stop`), {
           document_ids: Array.from(selected),
         });
-      } else {
-        await api.delete(scopePath(`/datasets/${datasetId}/documents`), {
-          data: { document_ids: Array.from(selected) },
-        });
+      } else if (!(await deleteSelectedDocs(Array.from(selected)))) {
+        setSelected(new Set());
+        return false;
       }
       setSelected(new Set());
+      return true;
     }, act === "parse" ? t("datasets.doc_parsed") : act === "stop" ? t("datasets.doc_stopped") : t("datasets.doc_deleted_selected"));
   };
 
@@ -228,11 +361,10 @@ export const DocumentsPanel = () => {
         await api.post(scopePath(`/datasets/${datasetId}/documents/stop`), {
           document_ids: [doc.id],
         });
-      } else {
-        await api.delete(scopePath(`/datasets/${datasetId}/documents`), {
-          data: { document_ids: [doc.id] },
-        });
+      } else if (!(await deleteSelectedDocs([doc.id]))) {
+        return false;
       }
+      return true;
     }, act === "parse" ? t("datasets.doc_parsed") : act === "stop" ? t("datasets.doc_stopped") : t("datasets.doc_deleted"));
   };
 
@@ -514,11 +646,29 @@ export const DocumentsPanel = () => {
                 disabled={busy}
                 onChange={(e: ChangeEvent<HTMLInputElement>) => {
                   const file = e.target.files?.[0];
-                  if (file) handleUpload(file);
+                  if (file) void handleUpload(file);
                   e.target.value = "";
                 }}
               />
             </label>
+          ) : null}
+          {uploadPercent !== null ? (
+            <span className="text-xs text-muted-foreground" role="status">
+              {t("datasets.doc_upload_progress", { percent: uploadPercent })}
+            </span>
+          ) : null}
+          {canManageGovernance ? (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setPurgeResult(null);
+                setPurgeIDs(Array.from(selected).join(", "));
+                setPurgeOpen(true);
+              }}
+            >
+              <Wrench /> {t("datasets.tombstone_purge_open")}
+            </Button>
           ) : null}
           {canExecuteDocument ? (
             <>
@@ -806,6 +956,96 @@ export const DocumentsPanel = () => {
           </DialogContent>
         </Dialog>
       </div>
+
+      {/*
+        The repair hatch for `expired tombstones require governance approval`.
+        Without a UI the only fix for a document stuck behind an expired
+        tombstone is SQL — which is exactly how the incident was worked around
+        (doc/350 §4). Two readings are shown separately on purpose: clearing the
+        ledger row is a local repair, deleting the engine document is the
+        destructive half.
+      */}
+      <Dialog
+        open={purgeOpen}
+        onOpenChange={(o) => {
+          if (!o) {
+            setPurgeOpen(false);
+            setPurgeResult(null);
+          }
+        }}
+      >
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{t("datasets.tombstone_purge_title")}</DialogTitle>
+            <DialogDescription>{t("datasets.tombstone_purge_hint")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-sm">
+            <div className="space-y-1">
+              <Label htmlFor="purge-docs">{t("datasets.tombstone_purge_docs")}</Label>
+              <Textarea
+                id="purge-docs"
+                rows={3}
+                value={purgeIDs}
+                onChange={(e) => setPurgeIDs(e.target.value)}
+              />
+            </div>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={purgeDeleteUpstream}
+                onChange={(e) => setPurgeDeleteUpstream(e.target.checked)}
+              />
+              {t("datasets.tombstone_purge_delete_upstream")}
+            </label>
+            <div className="space-y-1">
+              <Label htmlFor="purge-reason">{t("datasets.tombstone_purge_reason")}</Label>
+              <Textarea
+                id="purge-reason"
+                rows={2}
+                value={purgeReason}
+                onChange={(e) => setPurgeReason(e.target.value)}
+              />
+            </div>
+            <div className="flex justify-end">
+              <Button onClick={() => void purgeTombstones()} disabled={purgeBusy}>
+                {purgeBusy ? <Loader2 className="animate-spin" /> : <Wrench />}
+                {t("datasets.tombstone_purge_submit")}
+              </Button>
+            </div>
+            {purgeResult ? (
+              <div className="space-y-2 rounded-md border p-2 text-xs">
+                {[
+                  ["datasets.tombstone_purge_col_purged", purgeResult.purged],
+                  ["datasets.tombstone_purge_col_upstream", purgeResult.upstream_deleted],
+                ].map(([labelKey, ids]) => (
+                  <div key={labelKey as string}>
+                    <div className="text-muted-foreground">{t(labelKey as string)}</div>
+                    <div className="font-mono break-all">
+                      {(ids as string[]).length > 0 ? (ids as string[]).join(", ") : "—"}
+                    </div>
+                  </div>
+                ))}
+                <div>
+                  <div className="text-muted-foreground">
+                    {t("datasets.tombstone_purge_col_failed")}
+                  </div>
+                  {purgeResult.failed.length === 0 ? (
+                    <div>—</div>
+                  ) : (
+                    <ul className="list-disc pl-4">
+                      {purgeResult.failed.map((f) => (
+                        <li key={f.document_id} className="break-all">
+                          <span className="font-mono">{f.document_id}</span> — {f.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <ParseQualityDialog
         open={!!qualityDoc}

@@ -158,7 +158,7 @@ async function toApiError(error: unknown): Promise<ApiError> {
   const message =
     body?.message ||
     (httpStatus === 0
-      ? "网络连接失败，请检查网络"
+      ? "无法连接服务器或请求超时：请检查网络后重试"
       : httpStatus === 401
         ? "认证信息异常，请重新登录"
         : `请求失败 (${httpStatus})`);

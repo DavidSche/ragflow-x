@@ -169,6 +169,11 @@ const ERROR_MESSAGES: Record<number, string> = {
   40933: "仅失败的导出任务可以重试",
   40912: "默认模型已被其他人修改，请刷新后重试",
   40913: "另一个默认模型设置操作正在进行，请稍后重试",
+  // 40294 is the expired-source-tombstone refusal: the document's source was
+  // removed and the observation window is over, so deletion is a governance
+  // decision. The old flow answered this with no way to act on it, which is why
+  // the message names the two real options instead of a code.
+  40294: "该文档的源文件已移除且观察期已过，删除需要文档治理审批；请发起删除审批，或联系治理负责人",
 
   // ── 429xx — 限流 ───────────────────────────────────
   429: "请求过于频繁，请稍后重试",
@@ -178,7 +183,10 @@ const ERROR_MESSAGES: Record<number, string> = {
   42974: "通知正在投递，请稍后重试",
 
   // ── 500xx/502xx — 服务端/上游错误 ─────────────────
+  413: "文件超过上传上限，请压缩或拆分后重试",
+  41300: "文件超过上传上限，请压缩或拆分后重试",
   500: "服务器内部错误，请联系管理员",
+  50206: "引擎接受了删除，但文档仍在列表中：请刷新确认，必要时使用「清理过期墓碑」",
   50256: "设置默认模型失败，请查看 RAGFlow 返回的原因后重试",
   50257: "无法确认默认模型是否已设置，请刷新查看当前状态后再决定",
   50258: "写锁连接不可用，请稍后重试",
@@ -291,7 +299,11 @@ export function translateErrorDetail(detail: string): string {
 
 /** Fallback messages keyed by HTTP status when no code-specific mapping exists. */
 const HTTP_STATUS_MESSAGES: Record<number, string> = {
-  0: "网络连接失败，请检查网络",
+  // status 0 means axios never saw a response: the connection was reset or the
+  // request deadline passed. Naming only "network" sent operators to check a link
+  // that was fine while a 30s absolute read timeout killed a large upload
+  // (doc/350 §3).
+  0: "无法连接服务器或请求超时：请检查网络后重试；上传大文件时请换用更稳定的网络",
   400: "请求参数无效",
   401: "登录已过期，请重新登录",
   403: "权限不足，无法执行此操作",

@@ -161,7 +161,7 @@ describe("getErrorMessage", () => {
   });
 
   test("falls back to the original backend message otherwise", () => {
-    expect(getErrorMessage(0, 0, "network down")).toBe("网络连接失败，请检查网络");
+    expect(getErrorMessage(0, 0, "network down")).toContain("请求超时");
     expect(getErrorMessage(70000, 200, "custom english")).toBe("custom english");
   });
 });
