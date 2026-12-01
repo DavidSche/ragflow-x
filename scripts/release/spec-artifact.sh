@@ -46,7 +46,25 @@ set -uo pipefail
 export PYTHONIOENCODING=utf-8
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# A relative path on the command line belongs to the *caller's* directory, not to the repo
+# root. This script cds to $ROOT to read the index, and release.yml calls `verify <ver> bundle
+# <name>` from inside `dist/` — so interpreting the binary name against $ROOT turned a binary
+# that was right there into `N/A no binary at ragflow-x-darwin-amd64` (exit 3, "could not
+# look"), which the workflow then printed as `does not carry the staged contract`. A missing
+# reader reported as a failing reading is the same class of mistake as a path read as a claim
+# (E126); v0.7.1's build job died on it on 2026-12-02 (doc/304 §4 E189).
+CALLER_PWD="$(pwd)"
 cd "$ROOT" || exit 1
+
+# abs_path <path> — pass absolute paths and `-` through, resolve the rest against the caller.
+abs_path() {
+  case "$1" in
+    ""|-) printf '%s\n' "$1" ;;
+    /*) printf '%s\n' "$1" ;;
+    [A-Za-z]:*) printf '%s\n' "$1" ;;
+    *) printf '%s\n' "$CALLER_PWD/$1" ;;
+  esac
+}
 
 INDEX_PATH="internal/docs/swagger.json"
 INDEX_YAML="internal/docs/swagger.yaml"
@@ -68,7 +86,7 @@ normalize_version() { # v0.6.5 -> 0.6.5 ; 0.6.5 -> 0.6.5
 # still equals the index, so "stage from the worktree" cannot silently ship an uncommitted edit.
 cmd_stage() {
   local version dir
-  version="$(normalize_version "$1")"; dir="$2"
+  version="$(normalize_version "$1")"; dir="$(abs_path "$2")"
   [ -f "$INDEX_PATH" ] || unread "no $INDEX_PATH to stage (run openapi.sh gen)"
   [ -f "$INDEX_YAML" ] || unread "no $INDEX_YAML to stage (run openapi.sh gen)"
   mkdir -p "$dir/api" || unread "cannot create $dir/api"
@@ -187,6 +205,7 @@ cmd_verify() {
   # `--no-binary` is documented, so it must not be read as a path named "--no-binary"
   # (that would exit 3, i.e. "could not look" — a silent downgrade of the claim).
   case "$binary" in --no-binary) binary="-" ;; esac
+  dir="$(abs_path "$dir")"; binary="$(abs_path "$binary")"
   version="$(normalize_version "$raw")"
   [ -n "$PY" ] || unread "no python on PATH: byte equality and an embed substring need a reader"
   [ -d "$dir" ] || unread "no bundle dir $dir"
@@ -323,9 +342,25 @@ PYPAGE
     bad "M6 doctored doc page was accepted (rc=$rc)"
   fi
 
+  # M7 a relative path is read against the caller's directory. That is the shape release.yml
+  # uses (`cd dist` then `verify … bundle ragflow-x-darwin-amd64`): without the rule this script
+  # cds to $ROOT, misses a binary that is right there, and exits 3 — "could not look" — which
+  # the workflow printed as "does not carry the staged contract". M0 is the control (the same
+  # call from the repo root passes), so only the base differs here.
+  d="$work/bundle-rel"; rm -rf "$d"; cmd_stage "$version" "$d" >/dev/null
+  ln "$bin" "$work/rel-binary" 2>/dev/null || cp "$bin" "$work/rel-binary" 2>/dev/null \
+    || unread "cannot place a binary next to the bundle"
+  out="$( cd "$work" && bash "$ROOT/scripts/release/spec-artifact.sh" verify "$version" "$(basename "$d")" rel-binary 2>&1 )"
+  rc=$?
+  if [ $rc -eq 0 ] && printf '%s' "$out" | grep -q "② == ③"; then
+    good "M7 a relative path is read against the caller's directory (the release.yml shape)"
+  else
+    bad "M7 a relative path was read against the repo root (rc=$rc): $(printf '%s' "$out" | tail -2)"
+  fi
+
   say ""
   if [ "$fail" -ne 0 ]; then printf 'SELFTEST FAILED\n' >&2; exit 1; fi
-  good "7/7 mutations handled (1 control + 5 refusals + 1 flag form)"
+  good "8/8 mutations handled (1 control + 5 refusals + 1 flag form + 1 path base)"
 }
 
 # ---------------------------------------------------------------- gate

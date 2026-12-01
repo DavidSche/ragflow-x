@@ -219,8 +219,18 @@ jobs:
           bash ../scripts/release/spec-artifact.sh stage "$TAG" bundle
           for b in ragflow-x-*; do
             case "$b" in *.tar.gz|*.zip|bundle) continue ;; esac
-            bash ../scripts/release/spec-artifact.sh verify "$TAG" bundle "$b" \
-              || { echo "::error::$b does not carry the staged contract"; exit 1; }
+            # Exit 3 means "nothing to read" (a path this step could not open); exit 1 means
+            # "read, and it did not hold". Printing the second for the first is how a missing
+            # reader became `does not carry the staged contract` on 2026-12-02.
+            rc=0
+            bash ../scripts/release/spec-artifact.sh verify "$TAG" bundle "$b" || rc=$?
+            if [ "$rc" -eq 3 ]; then
+              echo "::error::$b: the spec check could not read its input (N/A above) - this is not a verdict on the artifact"
+              exit 1
+            elif [ "$rc" -ne 0 ]; then
+              echo "::error::$b does not carry the staged contract"
+              exit 1
+            fi
           done
           SPECV="${TAG#v}"
           cp "bundle/api/openapi-${SPECV}.json" "bundle/api/openapi-${SPECV}.yaml" .
