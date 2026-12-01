@@ -107,6 +107,19 @@ gen() {
   local out="$1"
   local stage="$WORK/stage"
   rm -rf "$stage"; mkdir -p "$stage" || return 2
+  # Warm the *project's* dependency set before the generator runs. Not for speed: swag shells
+  # out to `go list -json -e -deps ./cmd/server` and treats **any** bytes on that command's
+  # stderr as a failure, even when it exited 0 — `golist.go` ends with
+  # `if stderrBuf.Len() > 0 { finalErr = fmt.Errorf("%v\n%s", finalErr, …) }`, so on a runner
+  # whose module cache is not warm the progress line `go: downloading …` becomes
+  # `pkg …/cmd/server cannot find all dependencies, <nil>`. That is exactly the red the API
+  # contract job has carried since 2026-11-29 (doc/304 §4 E189). One `go list` here means the
+  # generator's own `go list` finds everything already in place and writes nothing.
+  if ! go list -deps ./cmd/server >"$WORK/deps.log" 2>&1; then
+    bad "cannot enumerate ./cmd/server dependencies — the generator would fail for this reason and not for a spec reason"
+    tail -5 "$WORK/deps.log" | while IFS= read -r l; do printf '      %s\n' "$l"; done
+    return 2
+  fi
   # shellcheck disable=SC2086
   go run "github.com/swaggo/swag/v2/cmd/swag@${SWAG_VERSION}" init \
     -g cmd/server/main.go -o "$stage" --packageName docs \
@@ -115,21 +128,15 @@ gen() {
   local rc=$?
   if [ $rc -ne 0 ]; then
     bad "the generator itself failed (exit $rc) — this is not a drift reading; $out was left alone"
-    # A cold module cache makes `go run` print a dozen `go: downloading …` lines, and on a CI
-    # runner those are exactly the *last* lines — so `tail -3` reported three downloads and no
-    # error at all (2026-12-02: the API-contract job has been red since 2026-11-29 and its log
-    # said `go: downloading …` / `exit status 1`, i.e. the red had no name). Downloads are not
-    # the reading: drop them, keep the tail that can carry the reason, and if nothing is left
-    # say so instead of printing noise.
-    local shown=0
-    while IFS= read -r l; do
-      case "$l" in "go: downloading "*) continue ;; esac
-      shown=$((shown + 1))
-    done < <(grep -v '^go: downloading ' "$WORK/gen.log" | tail -20)
-    if [ "$shown" -eq 0 ]; then
-      printf '      (the log holds nothing but module downloads — run again with a warm cache, or set GOMODCACHE)\n'
-    else
-      grep -v '^go: downloading ' "$WORK/gen.log" | tail -20 | while IFS= read -r l; do printf '      %s\n' "$l"; done
+    # The reason can be *anywhere* in the tail, and the tail is crowded: `go run` prints a
+    # download line per module on a cold cache and `go run`'s own `exit status 1` comes last.
+    # So print the last 25 lines as they are (a filtered tail once hid the very lines that
+    # explained the failure), and say out loud how many of them were downloads.
+    tail -25 "$WORK/gen.log" | while IFS= read -r l; do printf '      %s\n' "$l"; done
+    local dl
+    dl="$(grep -c '^go: downloading ' "$WORK/gen.log" 2>/dev/null || true)"
+    if [ -n "$dl" ] && [ "$dl" -gt 0 ]; then
+      printf '      (%s of these are module downloads — swag counts any stderr from `go list` as failure, see the comment above gen())\n' "$dl"
     fi
     return 2
   fi
