@@ -115,7 +115,22 @@ gen() {
   local rc=$?
   if [ $rc -ne 0 ]; then
     bad "the generator itself failed (exit $rc) — this is not a drift reading; $out was left alone"
-    tail -3 "$WORK/gen.log" | while IFS= read -r l; do printf '      %s\n' "$l"; done
+    # A cold module cache makes `go run` print a dozen `go: downloading …` lines, and on a CI
+    # runner those are exactly the *last* lines — so `tail -3` reported three downloads and no
+    # error at all (2026-12-02: the API-contract job has been red since 2026-11-29 and its log
+    # said `go: downloading …` / `exit status 1`, i.e. the red had no name). Downloads are not
+    # the reading: drop them, keep the tail that can carry the reason, and if nothing is left
+    # say so instead of printing noise.
+    local shown=0
+    while IFS= read -r l; do
+      case "$l" in "go: downloading "*) continue ;; esac
+      shown=$((shown + 1))
+    done < <(grep -v '^go: downloading ' "$WORK/gen.log" | tail -20)
+    if [ "$shown" -eq 0 ]; then
+      printf '      (the log holds nothing but module downloads — run again with a warm cache, or set GOMODCACHE)\n'
+    else
+      grep -v '^go: downloading ' "$WORK/gen.log" | tail -20 | while IFS= read -r l; do printf '      %s\n' "$l"; done
+    fi
     return 2
   fi
   local f
