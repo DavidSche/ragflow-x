@@ -215,6 +215,7 @@ func TestSystemSettingsCoversSecurityObservabilityApprovalAndAlerting(t *testing
 	}
 	expectedKeys := []string{
 		"security.allowed_origins", "security.allow_credentials", "security.max_request_bytes",
+		"security.max_upload_bytes",
 		"security.allow_private_provider_base_url", "observability.metrics_enabled",
 		"observability.metrics_allow_cidrs", "observability.tracing_enabled", "observability.sample_ratio",
 		"approval.enabled", "approval.notify_webhook", "approval.expire_scan_interval_sec",

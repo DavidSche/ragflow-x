@@ -578,18 +578,33 @@ func (s *Service) StopDocuments(ctx context.Context, tenantID, datasetID string,
 	return nil
 }
 
-// DeleteDocuments removes the given documents from a tenant's dataset. Due
-// tombstones stay protected because the public API path is not the governance
-// approval executor.
+// DeleteDocuments removes the given documents from a tenant's dataset. A source
+// whose tombstone has expired is reported as *DueTombstoneError instead: the
+// handler offers the governance approval path (or allows it when the tenant has
+// no delete policy at all).
 func (s *Service) DeleteDocuments(ctx context.Context, tenantID, datasetID string, docIDs []string) error {
 	return s.deleteDocuments(ctx, tenantID, datasetID, docIDs, false)
 }
 
-// DeleteApprovedDocuments is the only delete entry point that may remove an
-// expired tombstone. The approval executor invokes it after the approval
-// workflow has recorded requester, approver and snapshot evidence.
+// DeleteApprovedDocuments is the delete entry point of the approval executor:
+// expired tombstones become deletable once the workflow has recorded requester,
+// approver and snapshot evidence. A source still inside its observation window
+// stays protected even here.
 func (s *Service) DeleteApprovedDocuments(ctx context.Context, tenantID, datasetID string, docIDs []string) error {
 	return s.deleteDocuments(ctx, tenantID, datasetID, docIDs, true)
+}
+
+// DeleteExpiredTombstonesWithoutPolicy is the allow-and-audit branch of the
+// v0.8 expired-tombstone decision: when the workspace has *no* delete approval
+// policy, there is nobody to ask, so refusing forever would make the document
+// undeletable. The deletion is recorded as an explicit audit event naming the
+// reason, so "we allowed it" is visible afterwards and can be governed later.
+func (s *Service) DeleteExpiredTombstonesWithoutPolicy(ctx context.Context, tenantID, datasetID, actorID string, docIDs []string) error {
+	if err := s.deleteDocuments(ctx, tenantID, datasetID, docIDs, true); err != nil {
+		return err
+	}
+	s.recordIncrementalAudit(ctx, tenantID, actorID, "dataset.document.delete.expired_tombstone.no_policy", datasetID, strings.Join(docIDs, ","), 0)
+	return nil
 }
 
 func (s *Service) deleteDocuments(ctx context.Context, tenantID, datasetID string, docIDs []string, allowDueTombstone bool) error {
@@ -597,16 +612,63 @@ func (s *Service) deleteDocuments(ctx context.Context, tenantID, datasetID strin
 	if err != nil {
 		return err
 	}
-	if reason := s.tombstoneDeleteBlock(ctx, tenantID, d.ID, docIDs, allowDueTombstone); reason != "" {
-		return httperr.New(409, 40294, reason)
+	gate := s.incrementalDeleteGate(ctx, tenantID, d.ID, docIDs)
+	if len(gate.ObservationBlocked) > 0 {
+		return httperr.New(409, 40294, "removed source is still in its observation period")
 	}
+	if len(gate.DueBlocked) > 0 && !allowDueTombstone {
+		return &DueTombstoneError{DatasetID: d.ID, DocumentIDs: gate.DueBlocked}
+	}
+	return s.deleteDocumentsConfirmed(ctx, tenantID, d, docIDs)
+}
+
+// deleteDocumentsConfirmed performs the upstream delete and then asks the engine
+// whether the documents are really gone. An engine that answers 200 while the
+// documents are still listed is a failure of the delete, not a success to be
+// written into the ledger: the previous code recorded that 200 as "deletion
+// completed", which is how a document could be deleted, still listed, and
+// permanently blocked from a retry by its own tombstone.
+func (s *Service) deleteDocumentsConfirmed(ctx context.Context, tenantID string, d *model.DatasetLink, docIDs []string) error {
 	if err := s.RAGFlow.DeleteDocuments(ctx, d.RAGFlowDatasetID, docIDs); err != nil {
 		return httperr.New(502, 50206, "ragflow delete documents failed")
 	}
-	s.markIncrementalLedgerDeleted(ctx, tenantID, d.ID, docIDs)
-	_ = s.CreateTask(ctx, &model.Task{TenantID: tenantID, DatasetID: d.ID, TaskType: model.TaskTypeDelete, Status: model.TaskStatusDone, Detail: fmt.Sprintf("%d documents", len(docIDs))})
+	gone, still, err := s.verifyDocumentsGone(ctx, d, docIDs)
+	if err != nil {
+		return httperr.New(502, 50206, "ragflow accepted the delete but the result could not be verified")
+	}
+	if len(gone) > 0 {
+		s.markIncrementalLedgerDeleted(ctx, tenantID, d.ID, gone)
+	}
+	_ = s.CreateTask(ctx, &model.Task{TenantID: tenantID, DatasetID: d.ID, TaskType: model.TaskTypeDelete, Status: model.TaskStatusDone, Detail: fmt.Sprintf("%d documents", len(gone))})
 	s.invalidateDatasets()
+	if len(still) > 0 {
+		return httperr.New(502, 50206, fmt.Sprintf(
+			"engine accepted the delete but %d of %d document(s) are still listed; they keep their ledger and ownership rows",
+			len(still), len(docIDs)))
+	}
 	return nil
+}
+
+// verifyDocumentsGone partitions the requested ids into the ones the engine no
+// longer lists and the ones it still does. A listing failure is returned as an
+// error so the caller can refuse to claim success.
+func (s *Service) verifyDocumentsGone(ctx context.Context, d *model.DatasetLink, docIDs []string) (gone, still []string, err error) {
+	docs, err := s.RAGFlow.ListDocuments(ctx, d.RAGFlowDatasetID)
+	if err != nil {
+		return nil, nil, err
+	}
+	present := make(map[string]struct{}, len(docs))
+	for _, doc := range docs {
+		present[doc.ID] = struct{}{}
+	}
+	for _, docID := range docIDs {
+		if _, exists := present[docID]; exists {
+			still = append(still, docID)
+			continue
+		}
+		gone = append(gone, docID)
+	}
+	return gone, still, nil
 }
 
 // DeleteOwnedDocuments removes only documents uploaded by the caller. It is
@@ -627,18 +689,33 @@ func (s *Service) DeleteOwnedDocuments(ctx context.Context, tenantID, datasetID,
 	if ownedCount != int64(len(documentIDs)) {
 		return httperr.Forbidden("users can only delete documents they uploaded")
 	}
-	if reason := s.tombstoneDeleteBlock(ctx, tenantID, d.ID, documentIDs, false); reason != "" {
-		return httperr.New(409, 40294, reason)
+	gate := s.incrementalDeleteGate(ctx, tenantID, d.ID, documentIDs)
+	if len(gate.ObservationBlocked) > 0 {
+		return httperr.New(409, 40294, "removed source is still in its observation period")
+	}
+	if len(gate.DueBlocked) > 0 {
+		return &DueTombstoneError{DatasetID: d.ID, DocumentIDs: gate.DueBlocked}
 	}
 	if err := s.RAGFlow.DeleteDocuments(ctx, d.RAGFlowDatasetID, documentIDs); err != nil {
 		return httperr.New(502, 50206, "ragflow delete documents failed")
 	}
-	if err := s.Store.DeleteDocumentOwnership(ctx, tenantID, d.ID, documentIDs); err != nil {
-		return httperr.Internal("delete document ownership failed")
+	gone, still, err := s.verifyDocumentsGone(ctx, d, documentIDs)
+	if err != nil {
+		return httperr.New(502, 50206, "ragflow accepted the delete but the result could not be verified")
 	}
-	s.markIncrementalLedgerDeleted(ctx, tenantID, d.ID, documentIDs)
-	_ = s.CreateTask(ctx, &model.Task{TenantID: tenantID, DatasetID: d.ID, TaskType: model.TaskTypeDelete, Status: model.TaskStatusDone, Detail: fmt.Sprintf("%d documents", len(documentIDs))})
+	if len(gone) > 0 {
+		if err := s.Store.DeleteDocumentOwnership(ctx, tenantID, d.ID, gone); err != nil {
+			return httperr.Internal("delete document ownership failed")
+		}
+		s.markIncrementalLedgerDeleted(ctx, tenantID, d.ID, gone)
+	}
+	_ = s.CreateTask(ctx, &model.Task{TenantID: tenantID, DatasetID: d.ID, TaskType: model.TaskTypeDelete, Status: model.TaskStatusDone, Detail: fmt.Sprintf("%d documents", len(gone))})
 	s.invalidateDatasets()
+	if len(still) > 0 {
+		return httperr.New(502, 50206, fmt.Sprintf(
+			"engine accepted the delete but %d of %d document(s) are still listed; they keep their ledger and ownership rows",
+			len(still), len(documentIDs)))
+	}
 	return nil
 }
 

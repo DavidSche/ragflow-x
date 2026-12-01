@@ -7,11 +7,23 @@ const (
 	IncrementalStateParsing     = "parsing"
 	IncrementalStateReplaced    = "replaced"
 	IncrementalStateTombstone   = "tombstone"
+	IncrementalStateDeleted     = "deleted"
 	IncrementalStateFailed      = "failed"
 	IncrementalStateNeedsReview = "needs_review"
 
 	IncrementalTombstoneObservation = 7 * 24 * time.Hour
 )
+
+// IncrementalStateDeleted is the terminal state of a source whose RAGFlow
+// document is confirmed gone because a human deleted it.
+//
+// It is deliberately *not* `tombstone`: a tombstone means "the source vanished
+// from a scan and the observation window is protecting the document", which is
+// a governance question. Recording a completed deletion as a tombstone with
+// `purge_after_at = now` (the pre-v0.8 behaviour) turned every retried delete
+// into "expired tombstones require governance approval" forever, because an
+// expired tombstone is exactly what the approval executor is asked to remove.
+// A deleted row blocks nothing and answers a repeat delete with the same result.
 
 // IncrementalLedger is the workspace-scoped logical revision projection for a
 // stable source document. RAGFlow remains the parser/index owner; this ledger

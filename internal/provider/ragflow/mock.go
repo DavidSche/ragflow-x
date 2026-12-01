@@ -3,6 +3,7 @@ package ragflow
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"path"
 	"strings"
@@ -425,7 +426,19 @@ func (m *Mock) CreateDocument(ctx context.Context, datasetID string, doc *Docume
 		return nil, fmt.Errorf("dataset not found: %s", datasetID)
 	}
 	now := time.Now().UTC().Unix()
-	d := &mockDocument{id: id.New(), name: doc.Name, status: "pending", createTime: now, updateTime: now, size: int64(len(doc.Content))}
+	// The mock is a stand-in for the engine, and the engine accepts both forms of
+	// DocumentUpload. Tests that stream must be able to reach the same assertions,
+	// so the streamed bytes are materialised here — the point of streaming is the
+	// server's heap and socket, not the mock's.
+	size := doc.Size
+	if doc.Reader != nil {
+		body, err := io.ReadAll(doc.Reader)
+		if err != nil {
+			return nil, err
+		}
+		size = int64(len(body))
+	}
+	d := &mockDocument{id: id.New(), name: doc.Name, status: "pending", createTime: now, updateTime: now, size: size}
 	ds.docs = append(ds.docs, d)
 	m.documents[datasetID] = ds.docs
 	return &Document{ID: d.id, Name: d.name, Status: d.status, Enabled: "1"}, nil

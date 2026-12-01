@@ -176,6 +176,10 @@ var settingKeyPolicies = map[string]SettingSourcePolicy{
 		Source: "yaml_env_db", Editable: true, DatabaseOverride: true,
 		RestartRequired: false, RiskLevel: "medium", Impact: "changes request body limit", EffectiveMode: "hot_reload",
 	},
+	"security.max_upload_bytes": {
+		Source: "yaml_env_db", Editable: true, DatabaseOverride: true,
+		RestartRequired: false, RiskLevel: "medium", Impact: "changes the document upload limit", EffectiveMode: "hot_reload",
+	},
 	"security.allow_private_provider_base_url": {
 		Source: "yaml_env", Editable: false, DatabaseOverride: false,
 		RestartRequired: false, RiskLevel: "high", Impact: "allows provider requests to private networks", EffectiveMode: "deployment_controlled",
@@ -362,6 +366,7 @@ var settingKeyValidators = map[string]SettingKeyMetadata{
 	"security.content_security_policy":         {Group: "security", Field: "content_security_policy", Type: "string"},
 	"security.frame_options":                   {Group: "security", Field: "frame_options", Type: "enum", Allowed: []string{"DENY", "SAMEORIGIN"}},
 	"security.max_request_bytes":               {Group: "security", Field: "max_request_bytes", Type: "number", Min: 1024, Max: 104857600},
+	"security.max_upload_bytes":                {Group: "security", Field: "max_upload_bytes", Type: "number", Min: 1048576, Max: 104857600},
 	"observability.metrics_enabled":            {Group: "observability", Field: "metrics_enabled", Type: "bool"},
 	"observability.metrics_path":               {Group: "observability", Field: "metrics_path", Type: "metrics_path"},
 	"observability.metrics_namespace":          {Group: "observability", Field: "metrics_namespace", Type: "string"},
@@ -437,6 +442,7 @@ func defaultSystemSettingsSnapshot() map[string]interface{} {
 				"content_security_policy":         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 				"frame_options":                   "DENY",
 				"max_request_bytes":               26214400,
+				"max_upload_bytes":                104857600,
 				"allow_private_provider_base_url": false,
 			},
 			"observability": map[string]interface{}{
@@ -539,6 +545,7 @@ func systemSettingsSnapshotFromConfig(cfg config.Config) map[string]interface{} 
 		"content_security_policy":         cfg.Security.ContentSecurityPolicy,
 		"frame_options":                   cfg.Security.FrameOptions,
 		"max_request_bytes":               cfg.Security.MaxRequestBytes,
+		"max_upload_bytes":                cfg.Security.MaxUploadBytes,
 		"allow_private_provider_base_url": cfg.Security.AllowPrivateProviderBaseURL,
 	}
 	groups["observability"] = map[string]interface{}{
@@ -725,6 +732,7 @@ func (s *Service) ApplySystemSettingsSnapshot(snapshot map[string]interface{}) e
 	security.ContentSecurityPolicy = settingString(snapshot, "security", "content_security_policy", security.ContentSecurityPolicy)
 	security.FrameOptions = settingString(snapshot, "security", "frame_options", security.FrameOptions)
 	security.MaxRequestBytes = int64(settingNumber(snapshot, "security", "max_request_bytes", int(security.MaxRequestBytes)))
+	security.MaxUploadBytes = int64(settingNumber(snapshot, "security", "max_upload_bytes", int(security.MaxUploadBytes)))
 	s.SetSecurityConfig(security)
 
 	observability := s.CurrentObservabilityConfig()
@@ -1669,6 +1677,7 @@ func (s *Service) EffectiveSystemSettingsConfig(ctx context.Context, cfg config.
 	security.ContentSecurityPolicy = settingString(snapshot, "security", "content_security_policy", security.ContentSecurityPolicy)
 	security.FrameOptions = settingString(snapshot, "security", "frame_options", security.FrameOptions)
 	security.MaxRequestBytes = int64(settingNumber(snapshot, "security", "max_request_bytes", int(security.MaxRequestBytes)))
+	security.MaxUploadBytes = int64(settingNumber(snapshot, "security", "max_upload_bytes", int(security.MaxUploadBytes)))
 	security.AllowPrivateProviderBaseURL = settingBool(snapshot, "security", "allow_private_provider_base_url", security.AllowPrivateProviderBaseURL)
 	cfg.Security = security
 

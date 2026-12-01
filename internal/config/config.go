@@ -208,13 +208,20 @@ type Security struct {
 	AllowCredentials bool     `yaml:"allow_credentials"`
 	MaxAgeSec        int      `yaml:"max_age_sec"`
 	// Security headers.
-	HSTSEnabled                 bool   `yaml:"hsts_enabled"`
-	HSTSMaxAgeSec               int    `yaml:"hsts_max_age_sec"`
-	HSTSIncludeSubdomains       bool   `yaml:"hsts_include_subdomains"`
-	ContentSecurityPolicy       string `yaml:"content_security_policy"`
-	FrameOptions                string `yaml:"frame_options"`
-	MaxRequestBytes             int64  `yaml:"max_request_bytes"`
-	AllowPrivateProviderBaseURL bool   `yaml:"allow_private_provider_base_url"`
+	HSTSEnabled           bool   `yaml:"hsts_enabled"`
+	HSTSMaxAgeSec         int    `yaml:"hsts_max_age_sec"`
+	HSTSIncludeSubdomains bool   `yaml:"hsts_include_subdomains"`
+	ContentSecurityPolicy string `yaml:"content_security_policy"`
+	FrameOptions          string `yaml:"frame_options"`
+	MaxRequestBytes       int64  `yaml:"max_request_bytes"`
+	// MaxUploadBytes is the document upload ceiling. It is deliberately separate
+	// from MaxRequestBytes: the request-body cap exists to keep JSON endpoints
+	// cheap, and reusing it for uploads is what made a 30 MiB file answer
+	// "file is required" (doc/350 §3). The body limit for the upload route is
+	// this value plus multipart overhead; every other route keeps
+	// MaxRequestBytes.
+	MaxUploadBytes              int64 `yaml:"max_upload_bytes"`
+	AllowPrivateProviderBaseURL bool  `yaml:"allow_private_provider_base_url"`
 }
 
 // Observability controls Prometheus metrics and OpenTelemetry tracing. Metrics
@@ -583,7 +590,13 @@ func Load(path string) (*Config, error) {
 
 func defaults() *Config {
 	return &Config{
-		Server: Server{Port: 9191, Mode: "debug", ReadTimeout: 30, WriteTimeout: 60},
+		// read_timeout is an absolute deadline for the whole request, body
+		// included (doc/350 §3): at 30s it killed a 30 MiB upload over a normal
+		// link, and the browser only saw a reset connection — the field log shows
+		// the user being told to check the network. It is now long enough for a
+		// 100 MiB upload on a slow link, and the header phase stays tight
+		// (ReadHeaderTimeout in cmd/server) so raising it does not invite slowloris.
+		Server: Server{Port: 9191, Mode: "debug", ReadTimeout: 600, WriteTimeout: 600},
 		// No hardcoded encryption key: it must come from RGX_ENCRYPTION_KEY or
 		// the first-run wizard, otherwise service.New falls back to an
 		// ephemeral random key (stored API keys won't survive restart).
@@ -630,6 +643,7 @@ func defaults() *Config {
 			ContentSecurityPolicy:       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 			FrameOptions:                "DENY",
 			MaxRequestBytes:             25 << 20,
+			MaxUploadBytes:              100 << 20,
 			AllowPrivateProviderBaseURL: false,
 		},
 		Observability: Observability{
@@ -803,6 +817,7 @@ func applyEnv(cfg *Config) {
 	setStrSlice(&cfg.Security.AllowedOrigins, "RGX_CORS_ALLOWED_ORIGINS")
 	setBool(&cfg.Security.AllowCredentials, "RGX_SECURITY_ALLOW_CREDENTIALS")
 	setInt64(&cfg.Security.MaxRequestBytes, "RGX_SECURITY_MAX_REQUEST_BYTES")
+	setInt64(&cfg.Security.MaxUploadBytes, "RGX_SECURITY_MAX_UPLOAD_BYTES")
 	setBool(&cfg.Security.AllowPrivateProviderBaseURL, "RGX_SECURITY_ALLOW_PRIVATE_PROVIDER_BASE_URL")
 	setInt(&cfg.Security.MaxAgeSec, "RGX_SECURITY_CORS_MAX_AGE")
 	setBool(&cfg.Security.HSTSEnabled, "RGX_SECURITY_HSTS_ENABLED")

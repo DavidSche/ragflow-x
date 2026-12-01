@@ -169,6 +169,12 @@ func checkConfig(cfg config.Config) func(context.Context) (map[string]any, error
 		if cfg.Security.MaxRequestBytes <= 0 {
 			problems = append(problems, "security.max_request_bytes must be positive")
 		}
+		// Zero means "not configured": the loader fills in the documented 100 MiB
+		// default, and `Service.DocumentUploadLimit` falls back the same way. A
+		// negative number is the only value that is meaningless.
+		if cfg.Security.MaxUploadBytes < 0 {
+			problems = append(problems, "security.max_upload_bytes must not be negative")
+		}
 		if len(problems) > 0 {
 			return nil, fmt.Errorf("%s", strings.Join(problems, "; "))
 		}
@@ -302,6 +308,12 @@ func checkSecurityBaseline(ctx context.Context, cfg config.Config, client *http.
 		}
 		if cfg.Security.MaxRequestBytes <= 0 || cfg.Security.MaxRequestBytes > 25<<20 {
 			problems = append(problems, "security.max_request_bytes must be between 1 byte and 25 MiB")
+		}
+		// The upload ceiling is a product decision, not a hardening knob: doc/350
+		// §3 sizes it at 100 MiB, and a deployment that sets it beyond that has
+		// chosen a limit the spool directory was not sized for.
+		if v := cfg.Security.MaxUploadBytes; v != 0 && (v < 1<<20 || v > 100<<20) {
+			problems = append(problems, "security.max_upload_bytes must be between 1 MiB and 100 MiB")
 		}
 		if !strings.EqualFold(cfg.Security.FrameOptions, "DENY") {
 			problems = append(problems, "security.frame_options must be DENY")

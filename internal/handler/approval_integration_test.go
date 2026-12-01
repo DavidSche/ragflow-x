@@ -125,6 +125,7 @@ func approvalAccessRules() []middleware.Rule {
 		{Method: "PUT", Path: "/api/v1/datasets/:id", Action: "manage", Resource: "dataset"},
 		{Method: "PUT", Path: "/api/v1/datasets/:id/config", Action: "manage", Resource: "dataset"},
 		{Method: "PUT", Path: "/api/v1/datasets/:id/project", Action: "manage", Resource: "dataset"},
+		{Method: "POST", Path: "/api/v1/datasets/:id/tombstones/purge", Action: "manage", Resource: "document-governance"},
 		{Method: "DELETE", Path: "/api/v1/datasets/:id", Action: "manage", Resource: "dataset"},
 		{Method: "DELETE", Path: "/api/v1/datasets", Action: "manage", Resource: "dataset"},
 	}
@@ -226,6 +227,7 @@ func setupTestEnv(t *testing.T) *testEnv {
 		protected.POST("/datasets/:id/documents/stop", h.StopDocuments)
 		protected.DELETE("/datasets/:id/documents", h.DeleteDocuments)
 		protected.POST("/datasets/:id/documents/status", h.SetDocumentsStatus)
+		protected.POST("/datasets/:id/tombstones/purge", h.PurgeDatasetTombstones)
 		protected.PUT("/datasets/:id/documents/:docId/metadata", h.UpdateDocumentMetadata)
 		protected.GET("/datasets/:id/documents/:docId/chunks", h.ListDocumentChunks)
 		protected.POST("/datasets/:id/retrieval-test", h.TestDatasetRetrieval)

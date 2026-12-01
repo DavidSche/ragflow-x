@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -21,9 +23,67 @@ import (
 )
 
 const (
-	incrementalBatchLimit  = 100
-	maxDocumentUploadBytes = 25 << 20
+	incrementalBatchLimit = 100
+	// defaultDocumentUploadBytes is the floor used when the deployment has
+	// configured no upload ceiling. The real limit is a setting
+	// (security.max_upload_bytes, doc/350 §3): a hard-coded 25 MiB both refused
+	// files the engine handles and disagreed with the body limit in front of it.
+	defaultDocumentUploadBytes = 25 << 20
+	// multipartOverheadBytes is the framing allowance added to the upload ceiling
+	// when computing the request-body limit: boundary lines, part headers and the
+	// small form fields are not part of the file, but they are part of the body.
+	multipartOverheadBytes = 8 << 20
 )
+
+// documentUpload is a document's bytes as the upload path receives them. It has
+// two shapes because the two callers are genuinely different: a connector
+// snapshot item is already in memory, and an HTTP upload is a 100 MiB file that
+// must be hashed and forwarded without ever being copied into the heap whole.
+type documentUpload struct {
+	content []byte
+	path    string
+	size    int64
+}
+
+func uploadFromBytes(content []byte) documentUpload {
+	return documentUpload{content: content, size: int64(len(content))}
+}
+
+func uploadFromFile(path string, size int64) documentUpload {
+	return documentUpload{path: path, size: size}
+}
+
+// sha256Hex is the revision identity, so it must be computed over exactly the
+// bytes that will be sent. For the file form that means reading the file once,
+// not trusting the size the client claimed.
+func (u documentUpload) sha256Hex() (string, error) {
+	if u.path == "" {
+		return incrementalSHA256Hex(u.content), nil
+	}
+	file, err := os.Open(u.path)
+	if err != nil {
+		return "", httperr.Internal("read uploaded document failed")
+	}
+	defer func() { _ = file.Close() }()
+	sum := sha256.New()
+	if _, err := io.Copy(sum, file); err != nil {
+		return "", httperr.Internal("read uploaded document failed")
+	}
+	return hex.EncodeToString(sum.Sum(nil)), nil
+}
+
+// enginePayload hands the provider a reader plus an exact size, and returns the
+// closer the caller must release. The bytes form keeps the old in-memory path.
+func (u documentUpload) enginePayload(name string) (*ragflow.DocumentUpload, func(), error) {
+	if u.path == "" {
+		return &ragflow.DocumentUpload{Name: name, Content: u.content, Size: int64(len(u.content))}, func() {}, nil
+	}
+	file, err := os.Open(u.path)
+	if err != nil {
+		return nil, nil, httperr.Internal("read uploaded document failed")
+	}
+	return &ragflow.DocumentUpload{Name: name, Reader: file, Size: u.size}, func() { _ = file.Close() }, nil
+}
 
 // IncrementalSourceEvent is a normalized connector batch item. An empty
 // batch is a valid snapshot and therefore marks all active rows removed.
@@ -68,6 +128,16 @@ type IncrementalBatchFailure struct {
 	Error     string `json:"error"`
 }
 
+// uploadDocumentPrelude resolves the dataset and its parse policy. It is
+// deliberately *not* a helper function: the OpenAPI contract generator collects
+// the error codes a handler can produce by following calls two levels down, and
+// a service entry point → helper → upload is three. That third level is where
+// 40298/40299/50201/50211/50212/50297/50298 live, so hiding the prelude inside a
+// helper silently removed them from the published contract for
+// POST /api/v1/datasets/{id}/documents (observed: the 11 declared codes fell to
+// 5). Two short callers are cheaper than a document that stops describing its
+// own endpoint.
+//
 // UploadDocumentWithSourceKey applies the incremental identity first, then uses
 // the normal preflight/parse path. An explicit source_key is preferred for
 // connectors; uploads without one retain a workspace/uploader/name identity.
@@ -83,19 +153,42 @@ func (s *Service) UploadDocumentWithSourceKey(ctx context.Context, tenantID, dat
 	if err != nil {
 		return nil, httperr.New(502, 50296, "read dataset parse policy failed")
 	}
-	return s.uploadDocumentWithDatasetConfig(ctx, tenantID, uploaderID, name, sourceKey, content, d, config)
+	return s.uploadDocumentWithDatasetConfig(ctx, tenantID, uploaderID, name, sourceKey, uploadFromBytes(content), d, config)
+}
+
+// UploadDocumentFromFile is the same incremental identity applied to a document
+// that is already on disk, which is how the HTTP endpoint sends a large file
+// without materialising it. The ledger, the parse task and the rollback rules
+// live in uploadDocumentWithDatasetConfig, so the two entry points cannot drift —
+// only the prelude is repeated, and for the reason stated above.
+func (s *Service) UploadDocumentFromFile(ctx context.Context, tenantID, datasetID, uploaderID, name, sourceKey, path string, size int64) (*DocumentSummary, error) {
+	d, err := s.resolveDataset(ctx, tenantID, datasetID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.prepareDatasetParseReadiness(ctx, d); err != nil {
+		return nil, err
+	}
+	config, err := s.RAGFlow.GetDatasetConfig(ctx, d.RAGFlowDatasetID)
+	if err != nil {
+		return nil, httperr.New(502, 50296, "read dataset parse policy failed")
+	}
+	return s.uploadDocumentWithDatasetConfig(ctx, tenantID, uploaderID, name, sourceKey, uploadFromFile(path, size), d, config)
 }
 
 func (s *Service) uploadDocumentWithDatasetConfig(
-	ctx context.Context, tenantID, uploaderID, name, sourceKey string, content []byte,
+	ctx context.Context, tenantID, uploaderID, name, sourceKey string, upload documentUpload,
 	d *model.DatasetLink, config *ragflow.DatasetConfig,
 ) (*DocumentSummary, error) {
-	if err := validateDocumentUpload(name, content); err != nil {
+	if err := s.validateDocumentUpload(name, upload.size); err != nil {
 		return nil, err
 	}
-	contentHash := incrementalSHA256Hex(content)
+	contentHash, err := upload.sha256Hex()
+	if err != nil {
+		return nil, err
+	}
 	policyHash := parsePolicyHash(config)
-	sourceKey, err := normalizeIncrementalSourceKey(sourceKey, uploaderID, name)
+	sourceKey, err = normalizeIncrementalSourceKey(sourceKey, uploaderID, name)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +229,12 @@ func (s *Service) uploadDocumentWithDatasetConfig(
 		revision = ledger.Revision + 1
 		previousDocumentID = ledger.RAGFlowDocumentID
 	}
-	doc, err := s.RAGFlow.CreateDocument(ctx, d.RAGFlowDatasetID, &ragflow.DocumentUpload{Name: name, Content: content})
+	payload, release, err := upload.enginePayload(name)
+	if err != nil {
+		return nil, err
+	}
+	doc, err := s.RAGFlow.CreateDocument(ctx, d.RAGFlowDatasetID, payload)
+	release()
 	if err != nil {
 		return nil, httperr.New(502, 50201, "ragflow upload document failed")
 	}
@@ -275,7 +373,7 @@ func (s *Service) ApplyIncrementalSourceBatch(
 					continue
 				}
 			}
-			if _, err := s.uploadDocumentWithDatasetConfig(ctx, tenantID, userID, event.Name, sourceKey, event.Content, d, config); err != nil {
+			if _, err := s.uploadDocumentWithDatasetConfig(ctx, tenantID, userID, event.Name, sourceKey, uploadFromBytes(event.Content), d, config); err != nil {
 				result.Failures = append(result.Failures, IncrementalBatchFailure{SourceKey: sourceKey, Error: err.Error()})
 				continue
 			}
@@ -315,7 +413,7 @@ func (s *Service) ApplyIncrementalSourceBatch(
 				result.Failures = append(result.Failures, IncrementalBatchFailure{SourceKey: previousKey, Error: err.Error()})
 				continue
 			}
-			if _, err := s.uploadDocumentWithDatasetConfig(ctx, tenantID, userID, event.Name, sourceKey, event.Content, d, config); err != nil {
+			if _, err := s.uploadDocumentWithDatasetConfig(ctx, tenantID, userID, event.Name, sourceKey, uploadFromBytes(event.Content), d, config); err != nil {
 				// The old key is already tombstoned; reporting the destination failure is
 				// the truth an operator needs, and re-sending the same move is safe
 				// (tombstoning a tombstone is a no-op).
@@ -585,42 +683,80 @@ func (s *Service) markIncrementalLedgerDeleted(ctx context.Context, tenantID, da
 		if _, exists := deleted[row.RAGFlowDocumentID]; !exists {
 			continue
 		}
-		row.State = model.IncrementalStateTombstone
+		// `deleted` means "this document is gone because a human said so". It carries
+		// no purge deadline, so the tombstone gate below cannot read it as a source
+		// that is still waiting for governance, and a retried delete is idempotent.
+		row.State = model.IncrementalStateDeleted
 		row.TombstonedAt = &now
-		row.PurgeAfterAt = &now
-		row.FailureReason = "approved document deletion completed"
+		row.PurgeAfterAt = nil
+		row.FailureReason = "document deletion completed"
 		if err := s.Store.UpdateIncrementalLedger(ctx, &row); err != nil {
 			logger.Warn("failed to mark incremental ledger deleted", "source_key", row.SourceKey, "error", err)
 		}
 	}
 }
 
-// tombstoneDeleteBlock returns a user-facing reason when a source is still in
-// its mandatory observation window. Only the approval executor may delete due
-// tombstones; contribution-scoped deletes are rejected even after expiry.
-func (s *Service) tombstoneDeleteBlock(ctx context.Context, tenantID, datasetID string, documentIDs []string, allowDue bool) string {
+// DueTombstoneError reports the documents a plain delete may not remove: their
+// source left the connector feed more than an observation window ago, and the
+// only entry point allowed to delete those is the governance approval executor.
+//
+// It is a typed error rather than a bare 409 because the handler has a second
+// move available: submit the approval on the caller's behalf, exactly as it
+// already does for cross-tenant writes. When the tenant has no delete policy at
+// all, `ApprovalGate` reports "no hold" and the handler allows the deletion and
+// audits it — a document with no approver to ask must not be undeletable.
+type DueTombstoneError struct {
+	DatasetID   string   `json:"dataset_id"`
+	DocumentIDs []string `json:"document_ids"`
+}
+
+func (e *DueTombstoneError) Error() string {
+	return "expired tombstones require governance approval"
+}
+
+// incrementalDeleteGate splits the requested documents into the ones still
+// inside their observation window (never deletable outside the approval
+// executor) and the ones whose window has passed (deletable by the executor, and
+// by a plain caller only after an approval was recorded).
+type incrementalDeleteGate struct {
+	ObservationBlocked []string
+	DueBlocked         []string
+}
+
+func (g incrementalDeleteGate) empty() bool {
+	return len(g.ObservationBlocked) == 0 && len(g.DueBlocked) == 0
+}
+
+func (s *Service) incrementalDeleteGate(ctx context.Context, tenantID, datasetID string, documentIDs []string) incrementalDeleteGate {
+	gate := incrementalDeleteGate{}
+	if len(documentIDs) == 0 {
+		return gate
+	}
 	rows, err := s.Store.ListIncrementalLedger(ctx, tenantID, datasetID)
 	if err != nil {
-		return "incremental ledger lookup failed"
+		// A ledger we cannot read is not a ledger that permits the delete.
+		gate.ObservationBlocked = append(gate.ObservationBlocked, documentIDs...)
+		return gate
 	}
+	requested := make(map[string]struct{}, len(documentIDs))
+	for _, documentID := range documentIDs {
+		requested[documentID] = struct{}{}
+	}
+	now := time.Now().UTC()
 	for _, row := range rows {
 		if row.State != model.IncrementalStateTombstone {
 			continue
 		}
-		for _, documentID := range documentIDs {
-			if row.RAGFlowDocumentID != documentID {
-				continue
-			}
-			if row.PurgeAfterAt == nil || row.PurgeAfterAt.After(time.Now().UTC()) {
-				return "removed source is still in its observation period"
-			}
-			if !allowDue {
-				return "expired tombstones require governance approval"
-			}
-			return ""
+		if _, exists := requested[row.RAGFlowDocumentID]; !exists {
+			continue
 		}
+		if row.PurgeAfterAt == nil || row.PurgeAfterAt.After(now) {
+			gate.ObservationBlocked = append(gate.ObservationBlocked, row.RAGFlowDocumentID)
+			continue
+		}
+		gate.DueBlocked = append(gate.DueBlocked, row.RAGFlowDocumentID)
 	}
-	return ""
+	return gate
 }
 
 func (s *Service) recordIncrementalEvaluationImpact(ctx context.Context, tenantID string, dataset *model.DatasetLink, sourceKey string, revision int64) {
@@ -755,16 +891,39 @@ func normalizeIncrementalSourceKey(sourceKey, uploaderID, name string) (string, 
 	return sourceKey, nil
 }
 
-func validateDocumentUpload(name string, content []byte) error {
+// EffectiveBodyLimit is the largest request body this deployment will read. It
+// is the larger of the JSON cap and the upload ceiling plus multipart framing,
+// so one limit can serve both without making every JSON route accept 100 MiB.
+func (s *Service) EffectiveBodyLimit() int64 {
+	security := s.CurrentSecurityConfig()
+	limit := security.MaxRequestBytes
+	if upload := s.DocumentUploadLimit() + multipartOverheadBytes; upload > limit {
+		limit = upload
+	}
+	return limit
+}
+
+// DocumentUploadLimit is the configured ceiling, with a floor for deployments
+// whose config predates the setting. The HTTP layer needs it too: it spools the
+// body under the same number the service validates, so the two cannot disagree.
+func (s *Service) DocumentUploadLimit() int64 {
+	security := s.CurrentSecurityConfig()
+	if security.MaxUploadBytes > 0 {
+		return security.MaxUploadBytes
+	}
+	return defaultDocumentUploadBytes
+}
+
+func (s *Service) validateDocumentUpload(name string, size int64) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return httperr.BadRequest(40000, "document name is required")
 	}
-	if len(content) == 0 {
+	if size == 0 {
 		return httperr.BadRequest(40000, "document content is required")
 	}
-	if int64(len(content)) > maxDocumentUploadBytes {
-		return httperr.New(413, 41300, "document exceeds the 25 MiB upload limit")
+	if limit := s.DocumentUploadLimit(); size > limit {
+		return httperr.New(413, 41300, fmt.Sprintf("document exceeds the %d MiB upload limit", limit>>20))
 	}
 	extension := strings.ToLower(filepath.Ext(name))
 	switch extension {
@@ -840,4 +999,129 @@ func (s *Service) recordIncrementalAuditWithDetail(ctx context.Context, tenantID
 	}); err != nil {
 		logger.Warn("incremental audit write failed", "action", action, "error", err)
 	}
+}
+
+// TombstonePurgeFailure is one document the repair refused to touch, with the
+// sentence the operator needs: "still inside its observation window" and "the
+// engine still lists it" are different problems and must not collapse into one
+// count.
+type TombstonePurgeFailure struct {
+	DocumentID string `json:"document_id"`
+	Reason     string `json:"reason"`
+}
+
+// TombstonePurgeResult reports the escape hatch's outcome. `purged` and
+// `upstream_deleted` overlap by design: purging the ledger row is the local
+// repair, deleting the engine document is the destructive half, and an operator
+// who asked for the second must be able to see which of them happened.
+type TombstonePurgeResult struct {
+	Purged          []string                `json:"purged"`
+	UpstreamDeleted []string                `json:"upstream_deleted"`
+	Failed          []TombstonePurgeFailure `json:"failed"`
+}
+
+// PurgeExpiredTombstones is the maintenance escape hatch for documents whose
+// source tombstone has expired and whose delete path is stuck.
+//
+// It exists because the alternative to it is a DBA writing SQL: an operator who
+// can see the deadlock must be able to resolve it from the product, with a
+// reason recorded, instead of asking for a database console. Three rules keep it
+// from becoming a second delete path:
+//
+//   - only expired tombstones are eligible; a source inside its observation
+//     window is refused with the reason that says so, because that window is the
+//     protection itself;
+//   - the reason is required (doc/342's rule for requeue, applied here);
+//   - nothing is claimed. When `deleteUpstream` is set the engine is asked and
+//     the result verified, and a document the engine still lists is reported as
+//     a failure rather than purged.
+func (s *Service) PurgeExpiredTombstones(
+	ctx context.Context, tenantID, datasetID, actorID string,
+	documentIDs []string, deleteUpstream bool, reason string,
+) (*TombstonePurgeResult, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return nil, httperr.BadRequest(40000, "reason is required")
+	}
+	d, err := s.resolveDataset(ctx, tenantID, datasetID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.Store.ListIncrementalLedger(ctx, tenantID, d.ID)
+	if err != nil {
+		return nil, httperr.Internal("incremental ledger lookup failed")
+	}
+	requested := make(map[string]struct{}, len(documentIDs))
+	for _, documentID := range documentIDs {
+		requested[documentID] = struct{}{}
+	}
+	now := time.Now().UTC()
+	result := &TombstonePurgeResult{Purged: []string{}, UpstreamDeleted: []string{}, Failed: []TombstonePurgeFailure{}}
+	matched := make(map[string]struct{}, len(documentIDs))
+	for _, row := range rows {
+		if len(requested) > 0 {
+			if _, selected := requested[row.RAGFlowDocumentID]; !selected {
+				continue
+			}
+			matched[row.RAGFlowDocumentID] = struct{}{}
+		}
+		if row.State != model.IncrementalStateTombstone {
+			if len(requested) > 0 {
+				result.Failed = append(result.Failed, TombstonePurgeFailure{
+					DocumentID: row.RAGFlowDocumentID, Reason: "not an expired tombstone (state " + row.State + ")",
+				})
+			}
+			continue
+		}
+		if row.PurgeAfterAt == nil || row.PurgeAfterAt.After(now) {
+			result.Failed = append(result.Failed, TombstonePurgeFailure{
+				DocumentID: row.RAGFlowDocumentID, Reason: "removed source is still in its observation period",
+			})
+			continue
+		}
+		if deleteUpstream {
+			if err := s.RAGFlow.DeleteDocuments(ctx, d.RAGFlowDatasetID, []string{row.RAGFlowDocumentID}); err != nil {
+				result.Failed = append(result.Failed, TombstonePurgeFailure{
+					DocumentID: row.RAGFlowDocumentID, Reason: "engine delete failed",
+				})
+				continue
+			}
+			gone, still, verifyErr := s.verifyDocumentsGone(ctx, d, []string{row.RAGFlowDocumentID})
+			if verifyErr != nil {
+				result.Failed = append(result.Failed, TombstonePurgeFailure{
+					DocumentID: row.RAGFlowDocumentID, Reason: "delete could not be verified",
+				})
+				continue
+			}
+			if len(still) > 0 || len(gone) == 0 {
+				result.Failed = append(result.Failed, TombstonePurgeFailure{
+					DocumentID: row.RAGFlowDocumentID, Reason: "engine still lists the document",
+				})
+				continue
+			}
+			result.UpstreamDeleted = append(result.UpstreamDeleted, row.RAGFlowDocumentID)
+		}
+		s.markIncrementalLedgerDeleted(ctx, tenantID, d.ID, []string{row.RAGFlowDocumentID})
+		result.Purged = append(result.Purged, row.RAGFlowDocumentID)
+	}
+	if len(requested) > 0 {
+		for documentID := range requested {
+			if _, ok := matched[documentID]; ok {
+				continue
+			}
+			result.Failed = append(result.Failed, TombstonePurgeFailure{
+				DocumentID: documentID, Reason: "no ledger row for this document",
+			})
+		}
+	}
+	s.recordIncrementalAuditWithDetail(ctx, tenantID, actorID, "dataset.document.tombstone.purge", d.ID, "",
+		0, map[string]interface{}{
+			"reason":           reason,
+			"delete_upstream":  deleteUpstream,
+			"purged":           len(result.Purged),
+			"upstream_deleted": len(result.UpstreamDeleted),
+			"failed":           len(result.Failed),
+		})
+	s.invalidateDatasets()
+	return result, nil
 }

@@ -655,9 +655,16 @@ type UpdateChunkInput struct {
 	ImportantKeywords []string `json:"important_keywords,omitempty"`
 	Questions         []string `json:"questions,omitempty"`
 }
+
+// DocumentUpload is one document's bytes. Content is the in-memory form used by
+// the connector path (a snapshot item is already a []byte); Reader+Size is the
+// streamed form used by the upload endpoint, where a 100 MiB file must never be
+// copied into the heap twice. When Reader is set it wins and Content is ignored.
 type DocumentUpload struct {
 	Name    string
 	Content []byte
+	Reader  io.Reader
+	Size    int64
 }
 
 // Health reflects engine and its dependencies' status.

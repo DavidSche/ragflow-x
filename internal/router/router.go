@@ -30,7 +30,11 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		middleware.Recovery(),
 		middleware.RequestID(cfg.App.RequestIDHeader),
 		middleware.RequestLogger(),
-		middleware.DynamicBodyLimit(func() int64 { return h.Service.CurrentSecurityConfig().MaxRequestBytes }),
+		// One body limit cannot serve both: a JSON endpoint is cheap to reject and
+		// an upload is not. doc/350 §3: a 30 MiB file used to hit the 25 MiB JSON
+		// cap and surface as "file is required". The service owns the arithmetic so
+		// the transport limit and the validation limit cannot drift apart.
+		middleware.DynamicBodyLimit(func() int64 { return h.Service.EffectiveBodyLimit() }),
 	)
 	// Only expose the logos subdirectory publicly; the rest of DataDir stays private.
 	r.Static("/api/v1/static/logos", filepath.Join(cfg.App.DataDir, "logos"))
@@ -193,6 +197,7 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		protected.POST("/datasets/:id/documents/stop", h.StopDocuments)
 		protected.DELETE("/datasets/:id/documents", h.DeleteDocuments)
 		protected.POST("/datasets/:id/documents/status", h.SetDocumentsStatus)
+		protected.POST("/datasets/:id/tombstones/purge", h.PurgeDatasetTombstones)
 		protected.PUT("/datasets/:id/documents/:docId/metadata", h.UpdateDocumentMetadata)
 		protected.GET("/datasets/:id/documents/:docId/governance", h.GetDocumentGovernance)
 		protected.PUT("/datasets/:id/documents/:docId/governance", h.SetDocumentGovernance)

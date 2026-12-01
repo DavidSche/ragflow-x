@@ -109,10 +109,16 @@ func main() {
 	}
 
 	server = &http.Server{
-		Addr:         fmt.Sprintf(":%d", cfg.Server.Port),
-		Handler:      engine,
-		ReadTimeout:  time.Duration(cfg.Server.ReadTimeout) * time.Second,
-		WriteTimeout: time.Duration(cfg.Server.WriteTimeout) * time.Second,
+		Addr:    fmt.Sprintf(":%d", cfg.Server.Port),
+		Handler: engine,
+		// ReadHeaderTimeout is what keeps slowloris expensive for the client
+		// rather than for us: ReadTimeout below is an absolute deadline covering
+		// the body too, so it must be generous enough for a 100 MiB upload
+		// (doc/350 §3). The header phase does not need that generosity.
+		ReadHeaderTimeout: 20 * time.Second,
+		ReadTimeout:       time.Duration(cfg.Server.ReadTimeout) * time.Second,
+		WriteTimeout:      time.Duration(cfg.Server.WriteTimeout) * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	go func() {

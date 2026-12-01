@@ -210,6 +210,57 @@ func (c *HTTPClient) buildRequest(ctx context.Context, method, path string,
 	return req, nil
 }
 
+// doStreaming posts a body whose length is already known but which must not be
+// buffered: buildRequest reads the whole body into memory to set ContentLength,
+// and the upload endpoint's job is precisely to avoid that copy.
+func (c *HTTPClient) doStreaming(ctx context.Context, method, path string,
+	body io.Reader, contentType string, length int64, out interface{}) error {
+
+	u, err := url.Parse(c.baseURL + "/api/v1" + path)
+	if err != nil {
+		return wrapError("parse ragflow url", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), body)
+	if err != nil {
+		return err
+	}
+	req.ContentLength = length
+	req.Header.Set("Authorization", c.apiKey)
+	req.Header.Set("Content-Type", contentType)
+	if requestID := requestid.FromContext(ctx); requestID != "" {
+		req.Header.Set("X-Request-Id", requestID)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		var ragErr *Error
+		if errors.As(err, &ragErr) {
+			return ragErr
+		}
+		return transportError(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return wrapError("read ragflow response", err)
+	}
+	if resp.StatusCode >= 300 {
+		return NewErrorFromHTTPResponse(resp, raw)
+	}
+	var env envelope
+	if err := json.Unmarshal(raw, &env); err != nil {
+		return wrapError("decode ragflow response", err)
+	}
+	if env.Code != 0 {
+		return NewErrorFromResponse(resp.StatusCode, raw)
+	}
+	if out != nil && len(env.Data) > 0 && string(env.Data) != "null" {
+		if err := json.Unmarshal(env.Data, out); err != nil {
+			return &Error{Type: ErrorTypeProtocol, Message: "failed to decode response data", Cause: err}
+		}
+	}
+	return nil
+}
+
 // doAndParse executes a request and parses the RAGFlow envelope into out.
 func (c *HTTPClient) doAndParse(ctx context.Context, method, path string,
 	body io.Reader, contentType string, out interface{}) error {
@@ -334,16 +385,8 @@ func (c *HTTPClient) DeleteDataset(ctx context.Context, id string) error {
 }
 
 func (c *HTTPClient) CreateDocument(ctx context.Context, datasetID string, doc *DocumentUpload) (*Document, error) {
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
-	fw, err := writer.CreateFormFile("file", doc.Name)
+	body, contentType, length, err := multipartDocumentBody(doc)
 	if err != nil {
-		return nil, err
-	}
-	if _, err := fw.Write(doc.Content); err != nil {
-		return nil, err
-	}
-	if err := writer.Close(); err != nil {
 		return nil, err
 	}
 
@@ -351,13 +394,49 @@ func (c *HTTPClient) CreateDocument(ctx context.Context, datasetID string, doc *
 	// RAGFlow returns an array of the uploaded document on success; the first
 	// entry is the created document with its real id and processing status.
 	var out []Document
-	if err := c.do(ctx, http.MethodPost, path, &buf, writer.FormDataContentType(), &out); err != nil {
+	if err := c.doStreaming(ctx, http.MethodPost, path, body, contentType, length, &out); err != nil {
 		return nil, err
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("ragflow returned no document after upload")
 	}
 	return &out[0], nil
+}
+
+// multipartDocumentBody builds the multipart payload without holding the file in
+// memory. The boundary, the part header and the closing delimiter are small, so
+// they are captured exactly, which lets the caller keep a real Content-Length:
+// chunked uploads are what some engine deployments reject, not large ones.
+func multipartDocumentBody(doc *DocumentUpload) (io.Reader, string, int64, error) {
+	if doc.Reader == nil {
+		var buf bytes.Buffer
+		writer := multipart.NewWriter(&buf)
+		fw, err := writer.CreateFormFile("file", doc.Name)
+		if err != nil {
+			return nil, "", 0, err
+		}
+		if _, err := fw.Write(doc.Content); err != nil {
+			return nil, "", 0, err
+		}
+		if err := writer.Close(); err != nil {
+			return nil, "", 0, err
+		}
+		return &buf, writer.FormDataContentType(), int64(buf.Len()), nil
+	}
+
+	var head bytes.Buffer
+	writer := multipart.NewWriter(&head)
+	if _, err := writer.CreateFormFile("file", doc.Name); err != nil {
+		return nil, "", 0, err
+	}
+	prelude := head.Bytes()
+
+	// mime/multipart always terminates the body with CRLF + "--" + boundary +
+	// "--", so the tail is known without a second writer.
+	closing := []byte("\r\n--" + writer.Boundary() + "--\r\n")
+	length := int64(len(prelude)) + doc.Size + int64(len(closing))
+	return io.MultiReader(bytes.NewReader(prelude), io.LimitReader(doc.Reader, doc.Size), bytes.NewReader(closing)),
+		writer.FormDataContentType(), length, nil
 }
 
 // UploadChatFile uploads a temporary chat attachment blob and returns its

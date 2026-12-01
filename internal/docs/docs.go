@@ -15864,6 +15864,43 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.TombstonePurgeFailure": {
+                "properties": {
+                    "document_id": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.TombstonePurgeResult": {
+                "properties": {
+                    "failed": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.TombstonePurgeFailure"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "purged": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "upstream_deleted": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.ToolExecutionResult": {
                 "properties": {
                     "authorization_trace": {
@@ -19425,8 +19462,22 @@ const docTemplate = `{
             },
             "internal_handler.DeleteDocumentsResponse": {
                 "properties": {
+                    "approval_request_nos": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "deleted": {
                         "type": "integer"
+                    },
+                    "pending_approval_document_ids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     }
                 },
                 "type": "object"
@@ -31217,6 +31268,27 @@ const docTemplate = `{
                 },
                 "required": [
                     "name"
+                ],
+                "type": "object"
+            },
+            "internal_handler.purgeTombstonesRequest": {
+                "properties": {
+                    "delete_documents": {
+                        "type": "boolean"
+                    },
+                    "document_ids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "reason"
                 ],
                 "type": "object"
             },
@@ -46044,10 +46116,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "UploadDocument uploads a document into a dataset via multipart form.。需要权限 append:document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.DocumentSummary。声明了 11 个业务错误码：40000(400)、40298(409)、40299(409)、40305(403)、50201(502)、50202(502)、50211(502)、50212(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）",
+                "description": "UploadDocument uploads a document into a dataset via multipart form. Two field failures are fixed here (doc/350 §3). The file is spooled to disk instead of being read into the heap, so the ceiling can be 100 MiB rather than \"whatever fits in a JSON body\". And a body the server refused to read is reported as 413/41300 — it used to surface as 400/40000 \"file is required\", which told the caller to attach a file it had already attached.。需要权限 append:document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.DocumentSummary。声明了 13 个业务错误码：40000(400)、40298(409)、40299(409)、40305(403)、41300(413)、50000(500)、50201(502)、50202(502)、50211(502)、50212(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）",
                 "operationId": "uploadDocument",
                 "x-ragflow-permission": "append:document",
-                "x-error-codes": ["40000", "40298", "40299", "40305", "50201", "50202", "50211", "50212", "50296", "50297", "50298"],
+                "x-error-codes": ["40000", "40298", "40299", "40305", "41300", "50000", "50201", "50202", "50211", "50212", "50296", "50297", "50298"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -46151,6 +46223,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40298 / 40299"
+                    },
+                    "413": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 41300"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     },
                     "502": {
                         "content": {
@@ -49263,6 +49355,89 @@ const docTemplate = `{
                 "summary": "TestDatasetRetrieval runs a one-shot interactive retrieval against one dataset (C2 retrieval-test panel, 221 §5.4)",
                 "tags": [
                     "dataset"
+                ]
+            }
+        },
+        "/api/v1/datasets/{id}/tombstones/purge": {
+            "post": {
+                "description": "把已过期、但仍处于 tombstone 状态的文档登记为删除完成，可选同时删除引擎文档。仅限过期墓碑；观察期内的墓碑会被拒绝并给出原因。必须填写原因，操作会写入审计。\nPurge expired source tombstones for a dataset. Only expired tombstones are eligible, a reason is required, and the action is audited. Optional document deletion is verified against the engine.",
+                "operationId": "purgeDatasetTombstones",
+                "x-ragflow-permission": "manage:document-governance",
+                "x-error-codes": ["40000"],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.purgeTombstonesRequest",
+                                "summary": "request",
+                                "description": "文档范围、是否同时删除引擎文档、原因"
+                            }
+                        }
+                    },
+                    "description": "文档范围、是否同时删除引擎文档、原因",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.TombstonePurgeResult"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 403"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "清理过期的源墓碑（管理员）",
+                "tags": [
+                    "数据集"
                 ]
             }
         },

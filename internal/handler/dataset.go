@@ -2,8 +2,12 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -373,22 +377,22 @@ func (h *Handler) ListDocuments(c *gin.Context) {
 }
 
 // UploadDocument uploads a document into a dataset via multipart form.
+//
+// Two field failures are fixed here (doc/350 §3). The file is spooled to disk
+// instead of being read into the heap, so the ceiling can be 100 MiB rather than
+// "whatever fits in a JSON body". And a body the server refused to read is
+// reported as 413/41300 — it used to surface as 400/40000 "file is required",
+// which told the caller to attach a file it had already attached.
 func (h *Handler) UploadDocument(c *gin.Context) {
 	tenantID := c.GetString(middleware.ContextTenantID)
 	datasetID := c.Param("id")
-
-	file, header, err := c.Request.FormFile("file")
 	ctx := c.Request.Context()
 	userID := c.GetString(middleware.ContextUserID)
+
 	if err := h.Service.Authorize(ctx, userID, "append", "document"); err != nil {
 		response.Err(c, err)
 		return
 	}
-	if err != nil {
-		response.Err(c, httperr.BadRequest(40000, "file is required"))
-		return
-	}
-	defer func() { _ = file.Close() }()
 	scope, ok := h.resolveGovernanceWriteScope(c, "document")
 	if !ok {
 		return
@@ -398,19 +402,134 @@ func (h *Handler) UploadDocument(c *gin.Context) {
 		return
 	}
 
-	buf, err := io.ReadAll(file)
+	file, header, err := c.Request.FormFile("file")
+	if err != nil {
+		response.Err(c, uploadFormError(c, err))
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	limit := h.Service.DocumentUploadLimit()
+	path, size, err := spoolUpload(file, limit)
 	if err != nil {
 		response.Err(c, err)
 		return
 	}
+	defer func() { _ = os.Remove(path) }()
+
 	sourceKey := strings.TrimSpace(c.PostForm("source_key"))
-	doc, err := h.Service.UploadDocumentWithSourceKey(c.Request.Context(), tenantID, datasetID, userID, header.Filename, sourceKey, buf)
+	doc, err := h.Service.UploadDocumentFromFile(ctx, tenantID, datasetID, userID, header.Filename, sourceKey, path, size)
 	if err != nil {
 		response.Err(c, err)
 		return
 	}
 	response.OK(c, doc)
 	h.RecordAudit(ctx, &model.AuditLog{TenantID: tenantID, UserID: userID, Action: "document.upload", Resource: "document", ResourceID: datasetID, DetailJSON: header.Filename, IP: c.ClientIP(), TraceID: c.GetString("request_id")})
+}
+
+// uploadFormError classifies the two ways reading the multipart form fails. The
+// difference matters to the caller: "the body was too large" is actionable by
+// uploading a smaller file, "file is required" is not actionable at all when the
+// file was sent and the server dropped it.
+func uploadFormError(c *gin.Context, err error) error {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return httperr.New(413, 41300, "upload exceeds the request body limit")
+	}
+	if strings.Contains(err.Error(), "message too large") {
+		return httperr.New(413, 41300, "upload exceeds the request body limit")
+	}
+	if strings.Contains(err.Error(), "multipart:") {
+		return httperr.BadRequest(40000, "upload must be a multipart form with a file field")
+	}
+	return httperr.BadRequest(40000, "file is required")
+}
+
+// spoolUpload copies the uploaded file to a temporary file under the upload
+// ceiling, and reports the ceiling as 413 rather than letting the copy run until
+// the disk fills. Reading one byte past the limit is deliberate: it is how
+// "exactly at the limit" and "one byte over" stay distinguishable.
+func spoolUpload(src io.Reader, limit int64) (string, int64, error) {
+	dir := filepath.Join(os.TempDir(), "ragflow-x-uploads")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", 0, httperr.Internal("upload staging directory unavailable")
+	}
+	tmp, err := os.CreateTemp(dir, "upload-*")
+	if err != nil {
+		return "", 0, httperr.Internal("upload staging directory unavailable")
+	}
+	path := tmp.Name()
+	written, copyErr := io.Copy(tmp, io.LimitReader(src, limit+1))
+	closeErr := tmp.Close()
+	if copyErr != nil {
+		_ = os.Remove(path)
+		return "", 0, httperr.BadRequest(40000, "upload could not be read")
+	}
+	if closeErr != nil {
+		_ = os.Remove(path)
+		return "", 0, httperr.Internal("upload staging failed")
+	}
+	if written > limit {
+		_ = os.Remove(path)
+		return "", 0, httperr.New(413, 41300,
+			fmt.Sprintf("document exceeds the %d MiB upload limit", limit>>20))
+	}
+	return path, written, nil
+}
+
+// purgeTombstonesRequest is the maintenance escape hatch's input. `reason` is
+// required for the same reason a requeue needs one (doc/342): an action that
+// changes the state machine without saying why is indistinguishable from a bug
+// when someone reads the audit log a month later.
+type purgeTombstonesRequest struct {
+	DocumentIDs     []string `json:"document_ids"`
+	DeleteDocuments bool     `json:"delete_documents"`
+	Reason          string   `json:"reason" binding:"required"`
+}
+
+// PurgeDatasetTombstones is the administrative repair path for documents whose
+// expired source tombstone blocks deletion (doc/350 §2/§4).
+//
+// It is deliberately not an approval path. The approval executor is what needs
+// this repair: requiring an approval to clear the rows that approvals cannot
+// clear would be the same deadlock one level up. The guards are a required
+// reason, an audit row, an expired-tombstone-only selection, and a governance
+// manage permission — the same permission that decides document deletion.
+//
+// @ID purgeDatasetTombstones
+// @Summary 清理过期的源墓碑（管理员）
+// @Description 把已过期、但仍处于 tombstone 状态的文档登记为删除完成，可选同时删除引擎文档。仅限过期墓碑；观察期内的墓碑会被拒绝并给出原因。必须填写原因，操作会写入审计。
+// @Description Purge expired source tombstones for a dataset. Only expired tombstones are eligible, a reason is required, and the action is audited. Optional document deletion is verified against the engine.
+// @Tags 数据集
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "数据集 ID"
+// @Param request body purgeTombstonesRequest true "文档范围、是否同时删除引擎文档、原因"
+// @Success 200 {object} service.TombstonePurgeResult
+// @Failure 400 {object} docs.Envelope "错误码 40000"
+// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Failure 404 {object} docs.Envelope "错误码 404"
+// @Router /api/v1/datasets/{id}/tombstones/purge [post]
+func (h *Handler) PurgeDatasetTombstones(c *gin.Context) {
+	var req purgeTombstonesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, 40000, "reason is required")
+		return
+	}
+	scope, ok := h.resolveGovernanceWriteScope(c, "document-governance")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
+	datasetID := c.Param("id")
+	userID := c.GetString(middleware.ContextUserID)
+	result, err := h.Service.PurgeExpiredTombstones(c.Request.Context(), tenantID, datasetID, userID, req.DocumentIDs, req.DeleteDocuments, req.Reason)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, result)
 }
 
 // ListIncrementalLedger exposes the tenant's logical revision projection.
@@ -591,6 +710,11 @@ func (h *Handler) DeleteDocuments(c *gin.Context) {
 			return
 		}
 		if err := h.Service.DeleteOwnedDocuments(ctx, tenantID, datasetID, userID, req.DocumentIDs); err != nil {
+			var due *service.DueTombstoneError
+			if errors.As(err, &due) {
+				response.Fail(c, 409, 40294, "expired tombstones require governance approval; ask a document governance owner to delete it")
+				return
+			}
 			response.Err(c, err)
 			return
 		}
@@ -612,12 +736,99 @@ func (h *Handler) DeleteDocuments(c *gin.Context) {
 			return
 		}
 	}
-	if err := h.Service.DeleteDocuments(ctx, tenantID, datasetID, req.DocumentIDs); err != nil {
+	err := h.Service.DeleteDocuments(ctx, tenantID, datasetID, req.DocumentIDs)
+	var due *service.DueTombstoneError
+	if errors.As(err, &due) {
+		h.deleteWithExpiredTombstoneApprovals(c, tenantID, datasetID, userID, req.DocumentIDs, due)
+		return
+	}
+	if err != nil {
 		response.Err(c, err)
 		return
 	}
 	h.RecordAudit(ctx, &model.AuditLog{TenantID: tenantID, UserID: c.GetString(middleware.ContextUserID), Action: "document.delete", Resource: "document", ResourceID: datasetID, IP: c.ClientIP(), TraceID: c.GetString("request_id")})
 	response.OK(c, DeleteDocumentsResponse{Deleted: len(req.DocumentIDs)})
+}
+
+// deleteWithExpiredTombstoneApprovals handles a batch delete in which some
+// documents are expired source tombstones. It deletes what may be deleted and
+// asks the approval gate for the rest, one object per request, because an
+// approval names a single object.
+//
+// When the gate reports "no policy" for a same-tenant document, the deletion is
+// allowed and audited (v0.8 decision A+C): a workspace that has not configured a
+// delete policy has nobody to ask, and a permanent 409 would make the document
+// undeletable rather than governed. The allow-and-audit branch is deliberately
+// absent for cross-tenant writes, where `approvalRequest` refuses instead.
+func (h *Handler) deleteWithExpiredTombstoneApprovals(
+	c *gin.Context, tenantID, datasetID, userID string, requestedIDs []string, due *service.DueTombstoneError,
+) {
+	ctx := c.Request.Context()
+	blocked := make(map[string]struct{}, len(due.DocumentIDs))
+	for _, documentID := range due.DocumentIDs {
+		blocked[documentID] = struct{}{}
+	}
+	deletable := make([]string, 0, len(requestedIDs))
+	for _, documentID := range requestedIDs {
+		if _, exists := blocked[documentID]; !exists {
+			deletable = append(deletable, documentID)
+		}
+	}
+	deleted := 0
+	if len(deletable) > 0 {
+		if err := h.Service.DeleteDocuments(ctx, tenantID, datasetID, deletable); err != nil {
+			response.Err(c, err)
+			return
+		}
+		deleted = len(deletable)
+	}
+	pending := make([]string, 0, len(due.DocumentIDs))
+	requests := make([]string, 0, len(due.DocumentIDs))
+	baseKey := c.GetHeader("Idempotency-Key")
+	for _, documentID := range due.DocumentIDs {
+		payload, payloadErr := payloadFromRequest(map[string]any{
+			"dataset_id": datasetID, "document_id": documentID,
+			"reason": "expired source tombstone",
+		})
+		if payloadErr != nil {
+			response.Err(c, payloadErr)
+			return
+		}
+		idempotencyKey := ""
+		if baseKey != "" {
+			idempotencyKey = baseKey + "/" + documentID
+		}
+		// Only a same-tenant request reaches this loop: a cross-tenant delete is
+		// already one document and was answered above, so `ApprovalGate` (not the
+		// cross-tenant variant) is the gate that applies here. The cross-tenant
+		// "a policy must exist" rule stays in `approvalHoldForTenant` alone.
+		approval, hold, err := h.Service.ApprovalGate(
+			ctx, c.GetString(middleware.ContextUserID), model.ApprovalObjectDocument, model.ApprovalActionDelete,
+			documentID, payload, idempotencyKey,
+		)
+		if err != nil {
+			response.Err(c, err)
+			return
+		}
+		if hold {
+			pending = append(pending, documentID)
+			requests = append(requests, approval.RequestNo)
+			continue
+		}
+		if err := h.Service.DeleteExpiredTombstonesWithoutPolicy(ctx, tenantID, datasetID, userID, []string{documentID}); err != nil {
+			response.Err(c, err)
+			return
+		}
+		deleted++
+	}
+	h.RecordAudit(ctx, &model.AuditLog{TenantID: tenantID, UserID: userID, Action: "document.delete", Resource: "document", ResourceID: datasetID, DetailJSON: strings.Join(requestedIDs, ","), IP: c.ClientIP(), TraceID: c.GetString("request_id")})
+	result := DeleteDocumentsResponse{Deleted: deleted, PendingApprovalDocumentIDs: pending, ApprovalRequestNos: requests}
+	if len(pending) > 0 {
+		c.Header("X-Approval-Request-Id", requests[0])
+		response.Accepted(c, result)
+		return
+	}
+	response.OK(c, result)
 }
 
 // UpdateDataset renames a dataset.

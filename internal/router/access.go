@@ -258,6 +258,10 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "POST", Path: "/api/v1/datasets/:id/documents/stop", Action: "execute", Resource: "document"},
 		{Method: "DELETE", Path: "/api/v1/datasets/:id/documents", Action: "delete:own", Resource: "document"},
 		{Method: "POST", Path: "/api/v1/datasets/:id/documents/status", Action: "execute", Resource: "document"},
+		// The tombstone repair hatch is governance work, not a document append:
+		// it changes whether a document may be deleted at all, so it needs the
+		// permission that already owns that question.
+		{Method: "POST", Path: "/api/v1/datasets/:id/tombstones/purge", Action: "manage", Resource: "document-governance", Resolve: resolveDatasetScope(svc)},
 		{Method: "PUT", Path: "/api/v1/datasets/:id/documents/:docId/metadata", Action: "execute", Resource: "document"},
 		{Method: "GET", Path: "/api/v1/datasets/:id/documents/:docId/governance", Action: "read", Resource: "document-governance", Resolve: resolveDatasetScope(svc)},
 		{Method: "PUT", Path: "/api/v1/datasets/:id/documents/:docId/governance", Action: "manage", Resource: "document-governance", Resolve: resolveDatasetScope(svc)},

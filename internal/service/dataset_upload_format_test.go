@@ -8,19 +8,21 @@ import "testing"
 // spreadsheet formats that our own table-scoring evaluation depends on were
 // refused with a bare 400 (doc/286 §2).
 func TestValidateDocumentUploadAcceptsSpreadsheets(t *testing.T) {
-	body := []byte("col1,col2\n1,2\n")
+	svc := &Service{}
+	body := int64(14)
 	for _, name := range []string{
 		"notes.txt", "guide.md", "manual.pdf", "report.docx",
 		"ledger.csv", "legacy.xls", "隐患台账.xlsx",
 	} {
-		if err := validateDocumentUpload(name, body); err != nil {
+		if err := svc.validateDocumentUpload(name, body); err != nil {
 			t.Fatalf("%s must be accepted, got %v", name, err)
 		}
 	}
 }
 
 func TestValidateDocumentUploadStillRefusesUnknownFormats(t *testing.T) {
-	err := validateDocumentUpload("payload.exe", []byte("MZ"))
+	svc := &Service{}
+	err := svc.validateDocumentUpload("payload.exe", 2)
 	if err == nil {
 		t.Fatal("an unknown extension must be refused")
 	}

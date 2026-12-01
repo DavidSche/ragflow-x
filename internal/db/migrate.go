@@ -3958,6 +3958,39 @@ var migrations = []Migration{
 			return tx.AutoMigrate(&model.ChangeEvent{})
 		},
 	},
+	{
+		Version: 197,
+		Name:    "incremental_ledger_deleted_state",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/350 §2: a completed document deletion was written as
+			// `state=tombstone, purge_after_at=now`. An expired tombstone is exactly
+			// what the governance approval executor is asked to remove, so every
+			// retried delete hit its own tombstone and answered
+			// "expired tombstones require governance approval" forever (field log
+			// 2026-12-01: eight 409s of 123 bytes, none of which reached the engine).
+			//
+			// The write path now uses the terminal `deleted` state. This step repairs
+			// the rows already written that way: the marker sentence is the only
+			// writer's, so the selection is deterministic and re-running is a no-op.
+			// A genuine observation-window tombstone has no such marker and is left
+			// alone — it is still a governance question.
+			// Replay safety: some callers migrate a schema that was built from
+			// older steps (the authorization migration tests assemble their own
+			// tables). Asking GORM to UPDATE a table that is not there is an
+			// error, not an empty no-op, so the repair is skipped instead.
+			if !tx.Migrator().HasTable(&model.IncrementalLedger{}) {
+				return nil
+			}
+			return tx.Model(&model.IncrementalLedger{}).
+				Where("state = ?", model.IncrementalStateTombstone).
+				Where("failure_reason = ?", "approved document deletion completed").
+				Updates(map[string]any{
+					"state":          model.IncrementalStateDeleted,
+					"purge_after_at": nil,
+					"failure_reason": "document deletion completed",
+				}).Error
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`

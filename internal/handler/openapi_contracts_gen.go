@@ -2120,7 +2120,9 @@ type UpdateDatasetConfigEnvelope struct {
 
 // DeleteDocumentsResponse is the payload of DELETE /api/v1/datasets/{id}/documents, derived from the literal map the handler emits.
 type DeleteDocumentsResponse struct {
-	Deleted int `json:"deleted"`
+	Deleted                    int      `json:"deleted"`
+	PendingApprovalDocumentIDs []string `json:"pending_approval_document_ids"`
+	ApprovalRequestNos         []string `json:"approval_request_nos"`
 }
 
 // DeleteDocumentsEnvelope is the success envelope of DELETE /api/v1/datasets/{id}/documents.
@@ -8332,7 +8334,7 @@ func contractListDocumentsEnvelope() {}
 // contractUploadDocumentEnvelope documents POST /api/v1/datasets/{id}/documents.
 //
 // @Summary UploadDocument uploads a document into a dataset via multipart form
-// @Description UploadDocument uploads a document into a dataset via multipart form.。需要权限 append:document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.DocumentSummary。声明了 11 个业务错误码：40000(400)、40298(409)、40299(409)、40305(403)、50201(502)、50202(502)、50211(502)、50212(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）
+// @Description UploadDocument uploads a document into a dataset via multipart form. Two field failures are fixed here (doc/350 §3). The file is spooled to disk instead of being read into the heap, so the ceiling can be 100 MiB rather than "whatever fits in a JSON body". And a body the server refused to read is reported as 413/41300 — it used to surface as 400/40000 "file is required", which told the caller to attach a file it had already attached.。需要权限 append:document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.DocumentSummary。声明了 13 个业务错误码：40000(400)、40298(409)、40299(409)、40305(403)、41300(413)、50000(500)、50201(502)、50202(502)、50211(502)、50212(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）
 // @Tags document
 // @ID uploadDocument
 // @Security BearerAuth
@@ -8347,6 +8349,8 @@ func contractListDocumentsEnvelope() {}
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40298 / 40299"
+// @Failure 413 {object} docs.Envelope "错误码 41300"
+// @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 50201 / 50202 / 50211 / 50212 / 50296 / 50297 / 50298"
 // @Router /api/v1/datasets/{id}/documents [post]
 func contractUploadDocumentEnvelope() {}
