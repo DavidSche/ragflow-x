@@ -210,6 +210,81 @@ without an evidence source report as unavailable, never as zero.
 4. Contract-drill evidence stays mandatory when the engine version is outside
    the verified band.
 
+## Change-event queue and freshness signals (v0.7.0)
+
+These six alerts are the operator surface for the incremental-sync pipeline
+(doc/306 P0a/P0b). They are grouped here rather than beside the other alerts in
+the engineering docs because the procedures are operator-facing and this file is
+the one that ships with the product.
+
+Series and their meaning:
+
+| Series | Question it answers |
+| --- | --- |
+| `ragflow_x_change_event_queue_depth{tenant_id,status}` | how many events sit in each status; `failed` is the dead letter |
+| `ragflow_x_change_event_oldest_waiting_seconds{tenant_id}` | how long the oldest `pending`/`staged`/`failed` event has waited |
+| `ragflow_x_change_event_worker_passes_total{result}` | did the settle pass run, and did it finish |
+| `ragflow_x_change_event_settled_total{result}` | how many events ended as published / superseded / retried / dead_lettered |
+| `ragflow_x_change_event_reconcile_orphans_total{kind}` | what the read-only sweep found, by orphan class |
+| `ragflow_x_freshness_sources{tenant_id,dimension,state}` | sources per freshness dimension and state |
+| `ragflow_x_freshness_coverage_ratio{tenant_id,dimension}` | fraction of sources with a known state on that dimension |
+| `ragflow_x_freshness_overview_truncated{scope}` | 1 when the overview hit its dataset cap, so counts are a floor |
+
+All of them are republished from the database every `metrics_refresh_sec`
+(default 300s, `RGX_METRICS_REFRESH_SEC`). If `RGX_METRICS_ENABLED=false` or the
+interval is 0, the gauges are absent and only the `absent()` arms of the two
+liveness alerts fire — an instance that does not measure cannot report a clean
+queue.
+
+**A dead letter (`ChangeEventDeadLettersWaiting`).** The Worker retried five
+times and stopped on purpose. Read the row (its `last_error`, its
+`ledger_revision`), fix the cause, then requeue **with a reason** naming what
+changed. Requeueing without a fix reproduces the same dead letter in about ten
+seconds, and the reason is what tells the next reader why the sixth attempt was
+worth making.
+
+1. `GET /api/v1/datasets/{dataset_id}/change-events?status=failed` (or the
+   workspace view `GET /api/v1/change-events?status=failed`) — the row carries
+   `last_error`; `ledger_revision: null` means the event is not associated with
+   any revision, not that it points at revision 0.
+2. Fix the cause. An `acl_update` dead letter is expected before the ACL
+   projection exists (P1a): it is routed, not projectable, so requeueing it
+   without the projection only re-dead-letters it.
+3. `POST /api/v1/change-events/{id}/requeue` with `{"reason": "..."}`. `409/46002`
+   means the row is no longer `failed` (someone else moved it) — re-read, do not
+   retry blindly.
+
+**A waiting age over an hour (`ChangeEventOldestWaiting`).** Compare with
+`ChangeEventWorkerStalled` before doing anything: a fresh worker plus an ageing
+queue means the events are genuinely blocked (a lease repeatedly lost, an engine
+that will not verify), not that the loop died. Per-dataset detail is
+`GET /api/v1/change-events`.
+
+**The worker has not completed a pass (`ChangeEventWorkerStalled`, critical).**
+The interval is 60s by default, so fifteen minutes is fifteen missed passes.
+Check the log for `change event worker pass failed`, confirm the instance can
+write `rgx_change_event`, and remember that a restart alone settles whatever the
+previous process left leased — the worker's first action is a pass, not a tick.
+
+**The orphan sweep has not completed (`ChangeEventReconcileStalled`).** The sweep
+runs hourly and **never repairs** (a repair needs the P1b intent path).
+`GET /api/v1/change-events/orphans` returns both classes with their own counts;
+`kind` narrows the rows and never the `totals`. `reconcile_orphans_total == 0`
+from a sweep that never ran is the ambiguous zero this alert removes.
+
+**Coverage below half (`FreshnessCoverageLow`).** The three dimensions are
+separate on purpose and are never averaged. `unknown` is the absence of a
+reading: it is not a failure rate, and a dashboard that paints it green is the
+defect the coverage ratio exists to prevent. Start with
+`GET /api/v1/knowledge-freshness/overview` (per-dimension `coverage_pct` and the
+`basis` it judged by), then
+`GET /api/v1/datasets/{id}/freshness/sources` for the sources that are unknown.
+
+**Truncated overview (`FreshnessOverviewTruncated`).** The overview walks at most
+200 datasets per tenant per refresh. Above that cap every count is a lower
+bound, so coverage reads low rather than high; per-tenant pages are unaffected
+because they read their whole set and report their own truncation flags.
+
 ## Failure-drill evidence
 
 Record each drill with:

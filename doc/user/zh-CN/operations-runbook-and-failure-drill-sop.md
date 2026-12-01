@@ -495,3 +495,58 @@ cd web && npx tsc -p tsconfig.app.json --noEmit && npx vitest run   # 仓库 tsc
    基线血缘列与实例幂等列被旧版本忽略，不会破坏已有数据。
 3. 回滚后必须复核：默认模型读回、场景模板目录与已发布版本、审计链校验。
 
+## 18. 变更事件队列与新鲜度信号（v0.7.0 新增）
+
+这六条告警是增量同步管线的运维面（doc/306 P0a/P0b）。规程写在这里而不是工程文档里，
+因为这个文件是随产品一起交付的那一份。
+
+指标与问题：
+
+| 指标 | 回答什么 |
+| --- | --- |
+| `ragflow_x_change_event_queue_depth{tenant_id,status}` | 各状态有多少事件；`failed` 即死信 |
+| `ragflow_x_change_event_oldest_waiting_seconds{tenant_id}` | 最老的 `pending`/`staged`/`failed` 等了多久 |
+| `ragflow_x_change_event_worker_passes_total{result}` | 结算轮是否跑了、是否跑完 |
+| `ragflow_x_change_event_settled_total{result}` | 事件终态分布：published / superseded / retried / dead_lettered |
+| `ragflow_x_change_event_reconcile_orphans_total{kind}` | 只读对账扫到的孤儿，按类别 |
+| `ragflow_x_freshness_sources{tenant_id,dimension,state}` | 各新鲜度维度、各状态的数据源数 |
+| `ragflow_x_freshness_coverage_ratio{tenant_id,dimension}` | 该维度「已测量」占比 |
+| `ragflow_x_freshness_overview_truncated{scope}` | 总览撞到数据集上限时为 1，此时计数只是下界 |
+
+所有指标都由服务每 `metrics_refresh_sec`（默认 300 秒，`RGX_METRICS_REFRESH_SEC`）
+从数据库重新发布。若 `RGX_METRICS_ENABLED=false` 或间隔为 0，这些 gauge 直接缺席，
+只有两条存活告警的 `absent()` 分支会响——**不测量的实例没有资格报告队列干净**。
+
+**死信（`ChangeEventDeadLettersWaiting`）**：Worker 已自行重试满五次并停下。读行上的
+`last_error` 与 `ledger_revision`，修好原因后**带 `reason`** 重投。
+
+1. `GET /api/v1/datasets/{dataset_id}/change-events?status=failed`（工作区读是
+   `GET /api/v1/change-events?status=failed`）；`ledger_revision: null` 表示未关联任何
+   版本，不是版本 0。
+2. 修原因。`acl_update` 在 P1a 之前进死信是**预期**的：它只被路由、还不可投影，不补投影
+   就重投只会再死一次。
+3. `POST /api/v1/change-events/{id}/requeue`，body 带 `{"reason": "..."}`。返回
+   `409/46002` 说明这行已经不是 `failed`（别人动过它），**重读，不要盲重试**。
+
+**等待超过一小时（`ChangeEventOldestWaiting`）**：先对照
+`ChangeEventWorkerStalled`。Worker 活着但队列在变老，说明事件是真卡住（租约反复丢失、
+引擎验不过），不是循环死了。分数据集读数看 `GET /api/v1/change-events`。
+
+**Worker 没跑完（`ChangeEventWorkerStalled`，critical）**：默认间隔 60 秒，十五分钟等于
+连续漏掉十五轮。查 `change event worker pass failed`，确认实例能写 `rgx_change_event`；
+并记住**重启本身就会接管上一个进程留下的租约**，因为它的第一个动作是跑一轮而不是等 tick。
+
+**对账没跑完（`ChangeEventReconcileStalled`）**：默认每小时一轮，且**只报告不自动修**
+（自动修需要 P1b Intent）。`GET /api/v1/change-events/orphans` 返回两类孤儿各自计数；
+`kind` 只筛 `items`、不筛 `totals`。「没跑过的扫」给出的 `reconcile_orphans_total == 0`
+正是这条告警要消掉的那种可疑的零。
+
+**覆盖率低于一半（`FreshnessCoverageLow`）**：三个维度分开算、**永不合成一个分数**。
+`unknown` 是「没有读数」，不是失败率；把它画成绿色正是覆盖率指标存在的理由。先看
+`GET /api/v1/knowledge-freshness/overview`（每个维度的 `coverage_pct` 与判定 `basis`），
+再看 `GET /api/v1/datasets/{id}/freshness/sources` 找出哪些源是 unknown。
+
+**总览被截断（`FreshnessOverviewTruncated`）**：总览每租户每轮最多走 200 个数据集。超过
+这个上限后所有计数都是下界，覆盖率偏低而不是偏高；数据集页不受影响，因为它读全集并各自
+带 truncation 标志。
+

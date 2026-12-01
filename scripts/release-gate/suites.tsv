@@ -3,6 +3,8 @@ live.api.dataflow-validate	always	scripts/release-gate/live/dataflow_validate.py
 live.ui.dataflow	always	scripts/release-gate/live/ui_dataflow_probe.mjs	数据管道面板：模型/模板选择器与回退手填（A27，浏览器侧）	node "$GATE_SUITE/ui_dataflow_probe.mjs" "$EVIDENCE_DIR"
 live.api.freshness-contract	always	scripts/release-gate/live/freshness_contract.py	新鲜度 P0a 契约：四端点存在/三维分开/unknown 不当健康/权限与错误路径（唯一不变量契约）	python "$GATE_SUITE/freshness_contract.py"
 live.ui.freshness-panel	always	scripts/release-gate/live/ui_freshness_probe.mjs	新鲜度面板与更新中心：三维不合并/unknown 不着成功色/入口取自后端/渲染条数对得上/部署读数两事实、心跳在跳、读数用界面语言拼而非贴服务端英文句（浏览器侧）	node "$GATE_SUITE/ui_freshness_probe.mjs" "$EVIDENCE_DIR"
+live.api.change-events-contract	always	scripts/release-gate/live/change_events_contract.py	变更事件队列契约：数据集/工作区两个读、重投的三条拒绝、孤儿两类两计数与分母、权限与错误码（唯一不变量契约）	python "$GATE_SUITE/change_events_contract.py"
+live.ui.change-events	always	scripts/release-gate/live/ui_change_events_probe.mjs	队列面板与工作区/孤儿读数：默认视图含死信、按钮只读 can_requeue、理由框不是确认框、截断照实印、孤儿两类两计数且无修复按钮（浏览器侧）	node "$GATE_SUITE/ui_change_events_probe.mjs" "$EVIDENCE_DIR"
 live.api.agent-validate	release	tmp/verify_agent_validate.py	智能体画布：校验接口/存量校验/发布门禁（A17-A19，接口侧）	python "$GATE_TMP/verify_agent_validate.py"
 live.ui.agent-validate	release	tmp/ui_validate_probe.mjs	智能体编辑器：findings 面板与发布拦截（A20，浏览器侧）	node "$GATE_TMP/ui_validate_probe.mjs" "$EVIDENCE_DIR"
 live.api.agent-chain	release	localenv/probes/agent_live_verify.py	智能体主链路：创建/会话/补全/流式/版本/审计/计量（A01-A15，接口侧）	python "$GATE_LIVE/agent_live_verify.py"
