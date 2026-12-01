@@ -38,12 +38,16 @@ const alertRunbookBaseline = "internal/engdocs/alert_runbook_baseline.json"
 // alertRunbookTargetFloor is how many distinct `runbook:` targets the shipped alert file must
 // name before the gate may call itself clean.
 //
+// 8 on 2026-12-01: the seven above, plus the shipped operations SOP that the queue and
+// freshness alerts point at (doc/develop/347) — the first target in this family that is
+// actually in the index. A new target is the one moment the floor can rise.
+//
 // 7 on 2026-11-29: one architecture document (four alerts) and six operator runbooks. The floor
 // is the answer to the second blindness this gate had: the first version only matched the
 // double-quoted YAML scalar, so an annotation retyped unquoted or single-quoted simply
 // vanished from the scan — a document that is no longer read reports the same green as a
 // document that is tracked. Raise it when you add targets; never lower it.
-const alertRunbookTargetFloor = 7
+const alertRunbookTargetFloor = 8
 
 // alertRunbookTarget matches the value of a `runbook:` annotation in YAML.
 //

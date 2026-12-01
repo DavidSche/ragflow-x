@@ -3938,6 +3938,26 @@ var migrations = []Migration{
 			return nil
 		},
 	},
+	{
+		Version: 196,
+		Name:    "knowledge_change_event_ledger_revision",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/306 §5.3 rule 2 says a `published` event is *associated with* an active
+			// revision. Until this column existed the Worker could only prove the weaker
+			// sentence "some revision of this source key is active", which is also true
+			// after an interleaved upload the event never described — a lie with no reader
+			// able to tell it from the truth, because the reconciler asked the same
+			// key-level question.
+			//
+			// Nullable, no backfill: the association is only knowable at append time (the
+			// producer still holds the ledger row it created), so a historical row is
+			// genuinely unassociated and the Worker must say so rather than guess. No index
+			// either: the Worker reads the ledger by (tenant, dataset, source_key) — an
+			// existing unique key — and compares the revision in memory, so an index on this
+			// column would have no query to serve.
+			return tx.AutoMigrate(&model.ChangeEvent{})
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`

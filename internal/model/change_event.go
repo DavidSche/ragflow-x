@@ -65,6 +65,29 @@ func ChangeEventStatusIsOpen(status string) bool {
 	return status == ChangeEventPending || status == ChangeEventStaged || status == ChangeEventFailed
 }
 
+// ChangeEventOpenStatuses returns the open set, for the predicates that ask "is this
+// event still in flight".
+func ChangeEventOpenStatuses() []string {
+	return []string{ChangeEventPending, ChangeEventStaged, ChangeEventFailed}
+}
+
+// ChangeEventStatusIsClaimable reports whether a queue may take a lease on a status.
+//
+// This is a *strict subset* of the open set, and the distinction is the whole point of
+// having two questions instead of one: `failed` keeps its stream slot (so the next scan
+// of the same source coalesces into the dead letter instead of queueing a second event
+// for one edit) but must never be leased again (so "the budget ran out" is a fact and
+// not a word). Collapsing the two would produce either a source that enqueues one event
+// per scan or a dead letter that is retried forever.
+func ChangeEventStatusIsClaimable(status string) bool {
+	return status == ChangeEventPending || status == ChangeEventStaged
+}
+
+// ChangeEventClaimableStatuses returns the claimable set.
+func ChangeEventClaimableStatuses() []string {
+	return []string{ChangeEventPending, ChangeEventStaged}
+}
+
 // Change operations. New writes use the normalized set; the two legacy names the
 // incremental API already accepts (`added`, `changed`, `removed`) are normalized at
 // the service boundary, not stored.
@@ -78,6 +101,11 @@ const (
 	ChangeOpMove = "move"
 	// ChangeOpACLUpdate: only the permission projection changed. Never creates a
 	// content revision, and never competes with a content event for the open slot.
+	//
+	// Its `source_fingerprint` is a hash of the *normalized principal snapshot*
+	// (trimmed, de-duplicated, sorted), never a content hash: the two streams are
+	// separate, so the same bytes under new permissions and a redelivery of the old
+	// permission set have to be distinguishable, and a content hash would conflate them.
 	ChangeOpACLUpdate = "acl_update"
 )
 
@@ -129,6 +157,19 @@ func ChangeEventIgnoredReasons() []string {
 	return []string{ChangeIgnoredSuperseded, ChangeIgnoredReverted, ChangeIgnoredExpired, ChangeIgnoredDismissed}
 }
 
+// ChangeEventIgnoredReasonIsKnown reports whether a reason belongs to the closed set
+// above. The repository refuses an unknown reason rather than writing a word nobody
+// declared: `ignored` is terminal, so a typo there is a fact that cannot be corrected
+// by a later write, only by another full transition.
+func ChangeEventIgnoredReasonIsKnown(reason string) bool {
+	for _, known := range ChangeEventIgnoredReasons() {
+		if known == reason {
+			return true
+		}
+	}
+	return false
+}
+
 // ChangeEvent is one observed source change, and its progress as a work item.
 //
 // `idempotency_key` identifies one delivery/retry of the same observation;
@@ -156,6 +197,22 @@ type ChangeEvent struct {
 	ScanID            string  `gorm:"column:scan_id;size:32;not null" json:"scan_id"`
 	SourceEventSeq    int64   `gorm:"column:source_event_seq;not null;default:0" json:"source_event_seq"`
 
+	// LedgerRevision names the `rgx_incremental_ledger` row this event announces, so
+	// `published` can mean "the revision *this event* carried is the one readers get"
+	// and not merely "some revision of this source key is active" (doc/306 §5.3 rule 2:
+	// a published event is associated with an active revision).
+	//
+	// It is nullable because the association exists only where a producer knew it: an
+	// event whose upload happened outside the row it could name (a `delete` for a key
+	// that was never uploaded, a row recorded before this column existed) has no
+	// revision to point at, and inventing one — the newest at settle time — would make
+	// the column agree with the answer instead of carrying it. Readers must treat nil as
+	// "unassociated", never as "revision 0".
+	//
+	// The identity is (source key, revision) because that pair is the ledger's unique key
+	// (`uk_incremental_revision`); the tenant and dataset are already on this row.
+	LedgerRevision *int64 `gorm:"column:ledger_revision" json:"ledger_revision"`
+
 	Status              string  `gorm:"column:status;size:16;not null" json:"status"`
 	SupersededByEventID *string `gorm:"column:superseded_by_event_id;size:32" json:"superseded_by_event_id"`
 	IgnoredReason       *string `gorm:"column:ignored_reason;size:32" json:"ignored_reason"`
@@ -179,6 +236,16 @@ func (ChangeEvent) TableName() string { return "rgx_change_event" }
 
 // Stream reports which stream this event occupies, from its operation.
 func (e ChangeEvent) Stream() string { return ChangeStreamOf(e.Op) }
+
+// CanBeRequeued reports whether an operator may hand this event back to a Worker.
+//
+// The closed set is one status wide on purpose. `pending`/`staged` are already queued
+// (a requeue would be a no-op dressed as an action), `published`/`ignored` are terminal
+// facts that a second attempt cannot improve, and only `failed` means "the queue gave up
+// on a change that is still real". This function is the single definition of that
+// eligibility: the repository's CAS predicate and the API's `can_requeue` both read it,
+// so an operator can never be offered an action the write path refuses.
+func (e ChangeEvent) CanBeRequeued() bool { return e.Status == ChangeEventFailed }
 
 // SourceEventHead is the per-(tenant, dataset, source key) sequence anchor and the
 // per-stream pointer to the one open event.

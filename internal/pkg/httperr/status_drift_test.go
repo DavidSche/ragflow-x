@@ -89,17 +89,34 @@ func parseCodeConstants(codesGo string) map[string]int {
 	return out
 }
 
-// loadCodeConstants reads the declared numbers out of codes.go. A construction site that
-// uses a name this parser cannot resolve is an error, not a silent skip: an unreadable site
-// is how a drift gate stops being a gate.
+// codeRegistryFiles are the files a code number may be written in. Two bands, two files:
+// codes.go holds 411xx (request-precondition) and knowledge.go holds 46xxx
+// (knowledge-freshness, opened by doc/develop/342). Keeping the list here rather than
+// globbing `*.go` is deliberate — a new band must be added to the list, so opening a band
+// makes a reader look at this gate instead of silently widening it.
+var codeRegistryFiles = []string{"codes.go", "knowledge.go"}
+
+// loadCodeConstants reads the declared numbers out of the registry files. A construction
+// site that uses a name this parser cannot resolve is an error, not a silent skip: an
+// unreadable site is how a drift gate stops being a gate.
 func loadCodeConstants(path string) (map[string]int, error) {
-	body, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
+	dir := filepath.Dir(path)
+	constants := map[string]int{}
+	for _, name := range codeRegistryFiles {
+		full := filepath.Join(dir, name)
+		body, err := os.ReadFile(full)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", full, err)
+		}
+		for ident, value := range parseCodeConstants(string(body)) {
+			if prev, ok := constants[ident]; ok && prev != value {
+				return nil, fmt.Errorf("%s is declared twice: %d and %d", ident, prev, value)
+			}
+			constants[ident] = value
+		}
 	}
-	constants := parseCodeConstants(string(body))
 	if len(constants) == 0 {
-		return nil, fmt.Errorf("no CodeXxx = NNNNN constants found in %s: the parser went blind", path)
+		return nil, fmt.Errorf("no CodeXxx = NNNNN constants found next to %s: the parser went blind", path)
 	}
 	return constants, nil
 }
@@ -132,14 +149,14 @@ func codesInText(text string, constants map[string]int) ([]codeRaisedAt, error) 
 		}
 		code, ok := constants[m[2]]
 		if !ok {
-			return nil, fmt.Errorf("%s is raised with httperr.New but is not declared in codes.go", m[2])
+			return nil, fmt.Errorf("%s is raised with httperr.New but is not declared in a registry file", m[2])
 		}
 		out = append(out, codeRaisedAt{code: code, status: status, form: "constant"})
 	}
 	for _, m := range codeNamedBadRequest.FindAllStringSubmatch(text, -1) {
 		code, ok := constants[m[1]]
 		if !ok {
-			return nil, fmt.Errorf("%s is raised with httperr.BadRequest but is not declared in codes.go", m[1])
+			return nil, fmt.Errorf("%s is raised with httperr.BadRequest but is not declared in a registry file", m[1])
 		}
 		out = append(out, codeRaisedAt{code: code, status: 400, form: "constant"})
 	}

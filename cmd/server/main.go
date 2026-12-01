@@ -147,7 +147,9 @@ func main() {
 			os.Exit(1)
 		}
 		go startApprovalMaintenance(workStop, mgr.Service, effectiveCfg.Approval.ExpireScanIntervalSec)
+		go startChangeEventWorker(workStop, mgr.Service, effectiveCfg.Connector)
 		go startRuntimeHeartbeat(workStop, mgr.Service, effectiveCfg.Runtime.HeartbeatTimeoutSec)
+		go startMetricsRefresh(workStop, mgr.Service, effectiveCfg.Observability)
 	}
 
 	stop := make(chan os.Signal, 1)
@@ -253,6 +255,163 @@ func startRuntimeHeartbeat(stop <-chan struct{}, getSvc func() *service.Service,
 				}
 			}
 		}
+	}
+}
+
+// startChangeEventWorker settles the change-event queue (doc/306 P0b, doc/340 S6), and
+// runs the read-only orphan sweep on a slower clock.
+//
+// Two goroutines rather than two cadences in one select: the worker's pass is bounded by
+// its claim lease, and the sweep's cost is unrelated to it (it pages every tenant's queue).
+// Braiding them would let one slow sweep delay settling — the queue's whole job is that
+// the interval means something.
+//
+// The interval and the lease are configuration (RGX_CONNECTOR_CHANGE_EVENT_*): a lease
+// shorter than the interval is refused down to equality by the worker's own defaults, and
+// the sweep's cadence defaults to an hour because drift is not an emergency.
+func startChangeEventWorker(stop <-chan struct{}, getSvc func() *service.Service, cfg config.Connector) {
+	interval := time.Duration(cfg.ChangeEventIntervalSec) * time.Second
+	if interval <= 0 {
+		interval = service.ChangeEventWorkerDefaultIntervalSec * time.Second
+	}
+	lease := time.Duration(cfg.ChangeEventLeaseSec) * time.Second
+	if lease <= 0 {
+		lease = service.ChangeEventWorkerDefaultLeaseSec * time.Second
+	}
+	reconcileEvery := time.Duration(cfg.ChangeEventReconcileSec) * time.Second
+	if reconcileEvery <= 0 {
+		reconcileEvery = time.Hour
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	// The cancel is owned by the stop watcher, NOT deferred by this function. A defer here
+	// would run the moment this function returned — which is right after the two loops below
+	// are spawned — and both loops would inherit an already-cancelled context: the settle pass
+	// would fail with "claim change events: context canceled", publish no liveness timestamp,
+	// and the reconcile ticker would return without ever running. That was the live state of
+	// this function from doc/340 S5 until 2026-12-01: on 151 the queue worker had never settled
+	// a single event, and nothing said so until doc/347's
+	// change_event_worker_last_success_timestamp_seconds read 0. A spawner must never own the
+	// lifetime of the context it hands to a loop.
+	go func() {
+		<-stop
+		cancel()
+	}()
+
+	s := getSvc()
+	if s == nil {
+		// Setup-wizard mode: the database is not initialised, so a worker would only
+		// produce log lines nobody can act on.
+		return
+	}
+	go func() {
+		// RunChangeEventWorker settles once before its first tick, so a restart is also
+		// the first chance to take over what the previous process left leased.
+		if err := s.RunChangeEventWorker(ctx, service.ChangeEventWorkerOptions{
+			Interval: interval,
+			Lease:    lease,
+		}); err != nil {
+			logger.Warn("change event worker stopped with an error", "err", err)
+		}
+	}()
+	go func() {
+		ticker := time.NewTicker(reconcileEvery)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				logChangeEventReconcile(ctx, s)
+			}
+		}
+	}()
+}
+
+// startMetricsRefresh republishes the DB-derived gauges on a timer (doc/develop/347).
+//
+// A third goroutine, not a line inside the worker's pass: these gauges describe state the
+// worker does not own (freshness is derived from the ledger, queue depth from rows other
+// writers append), and coupling the two would mean a stalled worker stops publishing a
+// reading that would have said so. It also means an instance with metrics off, or a refresh
+// interval of 0, simply does not run it.
+//
+// The first pass runs immediately: waiting one interval would leave every alert written
+// against these series in a pending state for five minutes after each deploy, which is a
+// false signal at the least useful moment.
+func startMetricsRefresh(stop <-chan struct{}, getSvc func() *service.Service, cfg config.Observability) {
+	if !cfg.MetricsEnabled || cfg.MetricsRefreshSec <= 0 {
+		return
+	}
+	interval := time.Duration(cfg.MetricsRefreshSec) * time.Second
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		<-stop
+		cancel()
+	}()
+	s := getSvc()
+	if s == nil {
+		// Setup-wizard mode: no database to read, so nothing to publish.
+		return
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		refreshOperationalMetrics(ctx, s, cfg.MetricsRefreshSec)
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// refreshOperationalMetrics runs one refresh and logs only when something changed shape.
+//
+// "Nothing to report" is not the same as "nothing happened": a refresh that fails is a
+// warning (the gauges keep their previous values, and their age is what the liveness alert
+// watches), while a successful refresh over an unchanged picture is debug-level noise. The
+// truncation flag is called out because it is the one reading that changes what the others
+// mean.
+func refreshOperationalMetrics(ctx context.Context, s *service.Service, intervalSec int) {
+	report, err := s.RefreshOperationalMetrics(ctx, time.Now().UTC())
+	if err != nil {
+		logger.Warn("metrics refresh failed", "err", err, "interval_sec", intervalSec)
+		return
+	}
+	logger.Debug("metrics refresh", "tenants", report.Tenants, "queue_series", report.QueueSeries,
+		"freshness_series", report.FreshnessSeries, "truncated", report.Truncated)
+	if report.Truncated {
+		logger.Warn("freshness metrics are a lower bound: the dataset cap was hit",
+			"tenants", report.Tenants)
+	}
+}
+
+// logChangeEventReconcile runs one sweep and logs the reading.
+//
+// It logs even when nothing was found: a sweep that only speaks when it finds a problem is
+// indistinguishable from one that never ran, and "0 orphans, 0 dead letters" is exactly the
+// reading an operator needs before saying the queue is healthy. The sweep is read-only by
+// construction (change_event_reconcile.go), so this function has no repair to get wrong.
+func logChangeEventReconcile(ctx context.Context, s *service.Service) {
+	report, err := s.ReconcileChangeEvents(ctx, 0)
+	if err != nil {
+		logger.Warn("change event reconcile failed", "err", err)
+		return
+	}
+	logger.Info("change event reconcile",
+		"tenants", report.Tenants,
+		"scanned_published", report.ScannedPublished,
+		"scanned_open", report.ScannedOpen,
+		"orphans", len(report.Orphans),
+		"dead_letters", report.DeadLetters,
+		"truncated", report.Truncated,
+	)
+	for _, orphan := range report.Orphans {
+		logger.Warn("change event orphan",
+			"kind", orphan.Kind, "event_id", orphan.EventID, "source_key", orphan.SourceKey,
+			"status", orphan.Status, "op", orphan.Op, "detail", orphan.Detail)
 	}
 }
 

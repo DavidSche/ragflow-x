@@ -525,3 +525,94 @@ groups:
           summary: "API-key gateway route p95 latency is above the 2s budget"
           description: "A `/v1/*` route has kept a p95 above 2s for 15 minutes (doc/301 section 5.10 GW-2, baseline in tmp/perf). Two things must be separated before touching anything: if `ragflow_x_ragflow_request_duration_seconds` for the same path rose too, the time is upstream (engine or model provider) and the gateway is innocent; if only the gateway histogram rose, look at quota/idempotency writes and the rate limiter. `search-apps` cells at concurrency 1 measured p95 59ms on the 151 stack, so a 2s p95 is roughly 34 times the baseline, not a slow afternoon."
           runbook: "doc/operations/runbooks/GatewayPerformanceRunbook.md"
+
+      # doc/306 P0b + P0a observation closure (doc/develop/347). Six alerts, and the
+      # split is the design:
+      #
+      #   - `dead_letters_waiting` and `oldest_waiting` are the two halves of "is
+      #     anyone going to act". Depth alone says a burst is draining; age alone says a
+      #     quiet queue is moving. A dead letter needs a *person*, so it is the one
+      #     status with its own alert instead of being folded into depth.
+      #   - `worker_stalled` and `reconcile_stalled` are the liveness of the two loops
+      #     that produce the other numbers. Each is written with an `absent()` arm: a
+      #     series that never appeared means the refresher is off (or never booted), and
+      #     `time() - <missing>` in Prometheus is an empty result, i.e. silence, i.e. the
+      #     greenest possible reading for the worst possible cause.
+      #   - `coverage_ratio_low` carries a `> 0` clause on the source count. Without it, a
+      #     tenant with no datasets scores 0% observed and pages someone about a tenant
+      #     that has never synced anything. The ratio is a fraction of *what was scanned*,
+      #     so a guard on the denominator is part of the alert.
+      #   - `overview_truncated` exists because truncation silently redefines every other
+      #     freshness number as a floor. It is a warning, not a page: the numbers are
+      #     still useful, they are just smaller than the truth.
+      #
+      # All six read series the metrics refresher republishes from the database, so they
+      # require `RGX_METRICS_ENABLED=true` and `metrics_refresh_sec > 0`. With the
+      # refresher off, the gauges are absent and only the `absent()` arms fire — which is
+      # the intended reading: an instance that does not measure cannot claim a clean queue.
+
+      - alert: ChangeEventDeadLettersWaiting
+        expr: "max by (tenant_id) (ragflow_x_change_event_queue_depth{status=\"failed\"}) > 0"
+        for: 30m
+        labels:
+          severity: warning
+          service: ragflow-x
+        annotations:
+          summary: "A change-event dead letter has been waiting for half an hour"
+          description: "A `failed` change event has stayed in the queue for 30 minutes (doc/306 P0b, doc/342). The Worker retried it five times and stopped on purpose: the sixth attempt is a person's, and it must say what the Worker could not. Read it with `GET /api/v1/datasets/{dataset_id}/change-events?status=failed` (the row carries `last_error` and `ledger_revision`), fix the cause, then `POST /api/v1/change-events/{id}/requeue` with a `reason` naming what changed. Requeueing without a fix produces the same dead letter 10 seconds later. The workspace reading is `GET /api/v1/change-events?status=failed`."
+          runbook: "doc/user/en/operations-runbook-and-failure-drill-sop.md"
+
+      - alert: ChangeEventOldestWaiting
+        expr: "max by (tenant_id) (ragflow_x_change_event_oldest_waiting_seconds) > 3600"
+        for: 10m
+        labels:
+          severity: warning
+          service: ragflow-x
+        annotations:
+          summary: "The oldest waiting change event is more than an hour old"
+          description: "An open event (pending/staged/failed) for this tenant has waited over an hour (doc/344 computes this reading server-side from `observed_at`, so it is the same number the console shows). Depth alone cannot distinguish a burst that is draining from a queue that stopped: this can. Compare with `ChangeEventWorkerStalled` — if the worker's liveness series is fresh, the worker is running and the events are genuinely blocked (a lease repeatedly lost, an engine that will not verify); if it is stale, this alert is a symptom and that one is the cause. Per-dataset detail: `GET /api/v1/change-events`."
+          runbook: "doc/user/en/operations-runbook-and-failure-drill-sop.md"
+
+      - alert: ChangeEventWorkerStalled
+        expr: "time() - max(ragflow_x_change_event_worker_last_success_timestamp_seconds) > 900 or absent(ragflow_x_change_event_worker_last_success_timestamp_seconds)"
+        for: 10m
+        labels:
+          severity: critical
+          service: ragflow-x
+        annotations:
+          summary: "The change-event worker has not completed a pass in 15 minutes"
+          description: "No settling pass has completed for 15 minutes, or the series has never appeared (doc/306 S28). The worker runs once per `change_event_interval_sec` (default 60s), so 15 minutes is fifteen missed passes, not a slow one. While it is down every event stays leased until its lease expires, and `queue_depth` becomes a stale number rather than a current one. Check the process log for `change event worker pass failed` (the pass logs its own error), confirm the instance can write to `rgx_change_event`, and remember that a restart alone settles whatever the previous process left leased — the worker's first action is a pass, not a tick."
+          runbook: "doc/user/en/operations-runbook-and-failure-drill-sop.md"
+
+      - alert: ChangeEventReconcileStalled
+        expr: "time() - max(ragflow_x_change_event_reconcile_last_success_timestamp_seconds) > 93600 or absent(ragflow_x_change_event_reconcile_last_success_timestamp_seconds)"
+        for: 30m
+        labels:
+          severity: warning
+          service: ragflow-x
+        annotations:
+          summary: "The change-event orphan sweep has not completed in 26 hours"
+          description: "The read-only sweep runs hourly by default (doc/306 section 1473, doc/345); 26 hours allows one missed night and no more. `reconcile_orphans_total == 0` from a sweep that never ran is the ambiguous zero this alert removes: the sweep is the only thing that knows an event claims a state nothing corroborates, and it never repairs (a repair needs P1b Intent). Read the current orphans with `GET /api/v1/change-events/orphans` (`kind` selects one class, `totals` always describes both). If the sweep is failing, the log line is `change event reconcile failed`."
+          runbook: "doc/user/en/operations-runbook-and-failure-drill-sop.md"
+
+      - alert: FreshnessCoverageLow
+        expr: "max by (tenant_id, dimension) (ragflow_x_freshness_coverage_ratio) < 0.5 and on (tenant_id, dimension) sum by (tenant_id, dimension) (ragflow_x_freshness_sources) > 0"
+        for: 6h
+        labels:
+          severity: warning
+          service: ragflow-x
+        annotations:
+          summary: "Less than half of a tenant's sources can be measured on one freshness dimension"
+          description: "For 6 hours, fewer than half of this tenant's sources have a known state on `sync_health`, `publication` or `validity` (doc/306 P0a). The three dimensions are reported separately and never averaged, so this fires per dimension on purpose: `unknown` publication with healthy sync means the pipeline works and nothing is being published, which is a different job than a broken connector. A low ratio is not a low failure rate — `unknown` is the absence of a reading, and a dashboard that draws it green is the defect this gauge exists to prevent. Start with `GET /api/v1/knowledge-freshness/overview` (it returns `coverage_pct` per dimension plus the `basis` it judged by), then `GET /api/v1/datasets/{id}/freshness/sources` to see which sources are unknown."
+          runbook: "doc/user/en/operations-runbook-and-failure-drill-sop.md"
+
+      - alert: FreshnessOverviewTruncated
+        expr: "max(ragflow_x_freshness_overview_truncated{scope=\"datasets\"}) > 0"
+        for: 30m
+        labels:
+          severity: warning
+          service: ragflow-x
+        annotations:
+          summary: "The freshness overview hit its dataset cap, so its counts are a floor"
+          description: "The overview walks at most 200 datasets per tenant per refresh (doc/306 P0a), and at least one tenant is over that cap, so every `ragflow_x_freshness_sources` count and every coverage ratio below it is a lower bound (doc/344's truncation lesson, at the metric layer). Sources are under-counted, which means coverage reads low rather than high — the alert is loud because a number that silently means 'at least' is how a backlog gets declared clean. Per-tenant pages are unaffected: `GET /api/v1/knowledge-freshness/overview` and the dataset panels read their whole set. Raise the cap or narrow the refresh if a tenant genuinely has more than 200 datasets."
+          runbook: "doc/user/en/operations-runbook-and-failure-drill-sop.md"

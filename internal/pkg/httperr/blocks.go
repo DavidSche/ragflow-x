@@ -72,10 +72,15 @@ var Blocks = []Block{
 	},
 	{
 		Min: 46000, Max: 46999,
-		Owner:    "knowledge-freshness",
-		Purpose:  "knowledge update and freshness (doc/306 P0a/P0b: source head, change event, freshness policy, evaluation gate)",
-		Doc:      "doc/develop/306_知识更新与外部数据源同步闭环方案（三系统对比与RAGFlow-X升级设计）.md",
-		Reserved: true,
+		Owner:   "knowledge-freshness",
+		Purpose: "knowledge update and freshness (doc/306 P0a/P0b: source head, change event, freshness policy, evaluation gate)",
+		Doc:     "doc/develop/306_知识更新与外部数据源同步闭环方案（三系统对比与RAGFlow-X升级设计）.md",
+		// Opened by doc/develop/342: the change-event queue's operator surface is the
+		// first refusal in this band that a client can actually reach (46002, the
+		// requeue). Before that every candidate refusal was answered inside the Worker as
+		// an event status, which is why the band stayed reserved through P0a and P0b's
+		// first six slices.
+		Reserved: false,
 	},
 	{
 		Min: 50000, Max: 50999,

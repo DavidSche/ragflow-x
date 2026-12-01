@@ -61,7 +61,13 @@ database:
   max_idle_conns: 5               # (RGX_DB_MAX_IDLE_CONNS)
   conn_max_lifetime_sec: 1800     # 0 disables; (RGX_DB_CONN_MAX_LIFETIME_SEC)
   conn_max_idle_time_sec: 300     # 0 disables; (RGX_DB_CONN_MAX_IDLE_TIME_SEC)
-  # when driver == sqlite, use dsn below
+  # Connection string. Two forms are accepted, and the rules differ per driver
+  # (internal/db/dsn.go; doc/develop/346):
+  #   postgres — a `postgres://user:pass@host:port/db?sslmode=…` URL or a libpq
+  #              `host=… port=… user=…` string REPLACES every field above. A
+  #              sqlite-form value here (like the default below) is ignored, so an
+  #              old config file keeps working. Prefer `RGX_DB_DSN` for secrets.
+  #   sqlite   — the file path / DSN.
   dsn: "file:./ragflow-x.db?cache=shared"
 
 # select the ragflow provider implementation: http | mock
@@ -161,6 +167,10 @@ observability:
   metrics_path: /metrics       # (RGX_METRICS_PATH)
   metrics_namespace: ragflow_x # (RGX_METRICS_NAMESPACE)
   metrics_token: ""            # required to expose /metrics; empty disables it
+  # How often the service re-reads the DB to republish the gauges it cannot know from
+  # memory (change-event queue depth, oldest waiting, three freshness dimensions). 0
+  # disables the refresher; the alerts treat a missing series as a problem.
+  metrics_refresh_sec: 300     # (RGX_METRICS_REFRESH_SEC)
   tracing_enabled: false       # (RGX_TRACING_ENABLED)
   otel_endpoint: ""            # e.g. http://otel-collector:4318 (RGX_OTEL_ENDPOINT)
   service_name: ragflow-x      # (RGX_OTEL_SERVICE_NAME)

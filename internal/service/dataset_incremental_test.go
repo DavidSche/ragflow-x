@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -434,5 +435,187 @@ func TestIncrementalNeedsReviewRecoversAfterVerificationPasses(t *testing.T) {
 	}
 	if rows[0].State != model.IncrementalStateActive || rows[0].FailureReason != "" || rows[0].VerifiedAt == nil {
 		t.Fatalf("transient needs_review should recover: %+v", rows[0])
+	}
+}
+
+// TestIncrementalBatchAppliesMoveAsDeleteAndUpsert is doc/306 §5.2's default move
+// semantics: delete(old)+upsert(new). Our ledger identity *is* the source key, so a
+// source that cannot prove the stable identity behind both keys is unchanged gets the
+// default — and the default has to be applied as two ledger transitions, not as one
+// optimistic re-key of an existing row (which would leave the old key's engine document
+// enabled and its knowledge retrievable under an identity nobody observes any more).
+func TestIncrementalBatchAppliesMoveAsDeleteAndUpsert(t *testing.T) {
+	svc, ctx, tenant, dataset := createIncrementalFixture(t)
+	oldKey, newKey := "connector:policy:old", "connector:policy:new"
+	original, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "policy.md", oldKey, []byte("same bytes"))
+	if err != nil {
+		t.Fatalf("seed old key: %v", err)
+	}
+	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", []IncrementalSourceEvent{{
+		Operation: "move", SourceKey: newKey, PreviousSourceKey: oldKey,
+		Name: "policy.md", Content: []byte("same bytes"),
+	}}, false)
+	if err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	if result.Moved != 1 || result.Added != 0 || result.Changed != 0 || result.Removed != 0 || len(result.Failures) != 0 {
+		t.Fatalf("move result = %+v, want exactly one move", result)
+	}
+	old, err := svc.Store.GetIncrementalLedger(ctx, tenant.ID, dataset.ID, oldKey)
+	if err != nil {
+		t.Fatalf("read old key: %v", err)
+	}
+	if old == nil || old.State != model.IncrementalStateTombstone || old.RAGFlowDocumentID != original.ID {
+		t.Fatalf("old key = %+v, want the original revision tombstoned", old)
+	}
+	destination, err := svc.Store.GetIncrementalLedger(ctx, tenant.ID, dataset.ID, newKey)
+	if err != nil {
+		t.Fatalf("read new key: %v", err)
+	}
+	if destination == nil || destination.State != model.IncrementalStateParsing {
+		t.Fatalf("new key = %+v, want a fresh revision", destination)
+	}
+	if destination.RAGFlowDocumentID == original.ID {
+		t.Fatal("a move must not reuse the deleted key's engine document: the old one is disabled")
+	}
+
+	// A snapshot that lists the destination must not tombstone it, and must not try to
+	// tombstone the source a second time. The destination's parse has to come back first,
+	// otherwise the snapshot upsert is refused by the in-flight guard (40298) instead of
+	// being the no-op this test is about.
+	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+		t.Fatalf("publish destination: %v", err)
+	}
+	result, err = svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", []IncrementalSourceEvent{{
+		Operation: "upsert", SourceKey: newKey, Name: "policy.md", Content: []byte("same bytes"),
+	}}, true)
+	if err != nil {
+		t.Fatalf("snapshot after move: %v", err)
+	}
+	if len(result.Failures) != 0 {
+		t.Fatalf("snapshot after move failed: %+v", result.Failures)
+	}
+	old, err = svc.Store.GetIncrementalLedger(ctx, tenant.ID, dataset.ID, oldKey)
+	if err != nil || old == nil || old.State != model.IncrementalStateTombstone {
+		t.Fatalf("old key after snapshot = %+v err=%v", old, err)
+	}
+}
+
+// TestIncrementalBatchRefusesMoveWithoutBothKeys keeps the default semantics honest: a
+// `move` that names one key is a payload bug, and applying it as an upsert would tell the
+// caller a rename happened while the ledger still holds the old identity.
+func TestIncrementalBatchRefusesMoveWithoutBothKeys(t *testing.T) {
+	svc, ctx, tenant, dataset := createIncrementalFixture(t)
+	for _, event := range []IncrementalSourceEvent{
+		{Operation: "move", SourceKey: "connector:policy:new", Name: "policy.md"},
+		{Operation: "move", SourceKey: "connector:policy:same", PreviousSourceKey: "connector:policy:same", Name: "policy.md"},
+	} {
+		result, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", []IncrementalSourceEvent{event}, false)
+		if err != nil {
+			t.Fatalf("move %+v: %v", event, err)
+		}
+		if result.Moved != 0 || len(result.Failures) != 1 {
+			t.Fatalf("move %+v result = %+v, want one refusal and no move", event, result)
+		}
+	}
+	rows, err := svc.Store.ListIncrementalLedger(ctx, tenant.ID, dataset.ID)
+	if err != nil {
+		t.Fatalf("ledger: %v", err)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("a refused move wrote %d ledger rows: %+v", len(rows), rows)
+	}
+}
+
+// TestIncrementalBatchRefusesACLUpdateWithoutAProjection records S5's boundary for the
+// ACL stream. doc/306 §524 says an ACL change updates the permission projection and never
+// creates a content revision; the projection is P1a's work, so in this release the
+// operation is routed to a named refusal rather than to a written event.
+//
+// The alternative — recording the event now — would leave a row in the ACL stream that no
+// component consumes: invisible to freshness, unclaimable until a Worker exists, and read
+// by every later investigation as pending work. A refusal that says "not projectable in
+// this release" is the honest state of the system; a stored event would not be.
+func TestIncrementalBatchRefusesACLUpdateWithoutAProjection(t *testing.T) {
+	svc, ctx, tenant, dataset := createIncrementalFixture(t)
+	result, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", []IncrementalSourceEvent{{
+		Operation: "acl_update", SourceKey: "connector:policy:1", ACL: []string{"group:legal", "user:alice"},
+	}}, false)
+	if err != nil {
+		t.Fatalf("acl_update: %v", err)
+	}
+	if len(result.Failures) != 1 || result.Added+result.Changed+result.Moved+result.Removed != 0 {
+		t.Fatalf("result = %+v, want one refusal and no ledger change", result)
+	}
+	if !strings.Contains(result.Failures[0].Error, "not projectable") {
+		t.Fatalf("refusal = %q, want it to say the projection is not here yet", result.Failures[0].Error)
+	}
+	rows, err := svc.Store.ListIncrementalLedger(ctx, tenant.ID, dataset.ID)
+	if err != nil {
+		t.Fatalf("ledger: %v", err)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("an ACL observation created %d content revisions: %+v", len(rows), rows)
+	}
+	// A payload without principals is a different mistake and says so.
+	result, err = svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", []IncrementalSourceEvent{{
+		Operation: "acl_update", SourceKey: "connector:policy:1",
+	}}, false)
+	if err != nil {
+		t.Fatalf("acl_update without principals: %v", err)
+	}
+	if len(result.Failures) != 1 || !strings.Contains(result.Failures[0].Error, "acl principals") {
+		t.Fatalf("refusal for a missing payload = %+v", result.Failures)
+	}
+}
+
+// TestIncrementalBatchDoesNotReuploadOnRollback is doc/306 §0.5 applied to the HTTP entry
+// point: B was handed over and failed, the source went back to A, and A is still the
+// active revision — so the batch reports `unchanged` and creates no third revision.
+//
+// Without this the same observation that the connector scan now recognizes as "nothing to
+// do" would still mint a revision here, which is how the two entry points would drift.
+func TestIncrementalBatchDoesNotReuploadOnRollback(t *testing.T) {
+	svc, ctx, tenant, dataset := createIncrementalFixture(t)
+	sourceKey := "connector:policy:1"
+	if _, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "policy.md", sourceKey, []byte("alpha")); err != nil {
+		t.Fatalf("upload A: %v", err)
+	}
+	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "policy.md", sourceKey, []byte("beta")); err != nil {
+		t.Fatalf("upload B: %v", err)
+	}
+	rows, err := svc.Store.ListIncrementalLedger(ctx, tenant.ID, dataset.ID)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("ledger after B: rows=%d err=%v", len(rows), err)
+	}
+	newest, err := svc.Store.GetIncrementalLedger(ctx, tenant.ID, dataset.ID, sourceKey)
+	if err != nil {
+		t.Fatalf("newest: %v", err)
+	}
+	newest.State = model.IncrementalStateFailed
+	newest.FailureReason = "injected parse failure"
+	if err := svc.Store.UpdateIncrementalLedger(ctx, newest); err != nil {
+		t.Fatalf("fail B: %v", err)
+	}
+
+	result, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", []IncrementalSourceEvent{{
+		Operation: "upsert", SourceKey: sourceKey, Name: "policy.md", Content: []byte("alpha"),
+	}}, false)
+	if err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+	if result.Unchanged != 1 || result.Changed != 0 || result.Added != 0 || len(result.Failures) != 0 {
+		t.Fatalf("rollback result = %+v, want one unchanged observation", result)
+	}
+	rows, err = svc.Store.ListIncrementalLedger(ctx, tenant.ID, dataset.ID)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("rollback created a revision: rows=%d err=%v %+v", len(rows), err, rows)
 	}
 }

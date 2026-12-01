@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"path"
 	"strings"
 	"time"
 
@@ -991,6 +990,10 @@ type connectorRunStats struct {
 	Failures []string
 	// SkippedItems carries bounded skip reasons (currently oversize objects).
 	SkippedItems []connectorSkippedItem
+	// Pipeline is doc/306 §75's four-way split of what happened to each object the
+	// run attempted (see connectorPipelineStats). It is reported, not enforced: the
+	// run's own status still answers "did the scan do its job".
+	Pipeline connectorPipelineStats
 }
 
 const (
@@ -1040,10 +1043,14 @@ func (s *Service) connectorRuntime(ctx context.Context, c *model.Connector) (con
 	return p, spec, cred, nil
 }
 
-// syncConnectorOnce runs the scan -> diff -> apply -> cursor pipeline
-// (doc/225 §8). It is context-bounded by the caller's hard deadline and
-// persists the cursor after every page so an interrupted run keeps progress
-// (F5); deletions are only tombstoned after a complete scan.
+// syncConnectorOnce runs the scan -> diff -> apply -> commit pipeline
+// (doc/225 §8). It is context-bounded by the caller's hard deadline and commits
+// the cursor after every page so an interrupted run keeps progress (F5);
+// deletions are only tombstoned after a complete scan.
+//
+// Since doc/340 S4 the per-page commit is CommitScanBatch: the page's change
+// events and the cursor it advances past them land in one transaction, so a
+// failed append costs a re-scan instead of a silently skipped change.
 func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*connectorRunStats, error) {
 	p, spec, cred, err := s.connectorRuntime(ctx, c)
 	if err != nil {
@@ -1056,6 +1063,10 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 		prevKeys = append(prevKeys, k)
 	}
 	seen := make(map[string]struct{}, len(cursor))
+	// scanID names this scan, so two scans that observed the same revision are
+	// tellable apart and one scan's retried delivery is not mistaken for another's.
+	scanID := id.New()
+	var pending []repository.AppendChangeEventRequest
 	token := ""
 	lastCheck := time.Now()
 	completed := false
@@ -1085,18 +1096,113 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 			if entry.Size > maxObjectBytes {
 				// doc/225 §6.2: oversize objects are skipped(large), not failed;
 				// remember the revision so the next run does not re-download it.
+				// No event: nothing about the source changed from our point of view
+				// that the ledger would be right to publish.
 				stats.addSkip(entry.Key, "large", entry.Size)
+				cursor[entry.Key] = entry.Revision
+				continue
+			}
+			sourceKey := connectorSourceKey(c, entry.Key)
+			// Read the ledger before uploading: it is the only place that knows a
+			// revision is already in flight. Re-uploading it would be refused with
+			// 409/40298 anyway, and counting that refusal as a failure is how a page
+			// whose documents are still parsing would never advance its cursor.
+			ledger, lerr := s.Store.GetIncrementalLedger(ctx, c.TenantID, c.TargetDatasetID, sourceKey)
+			if lerr != nil {
+				stats.addFailure(entry.Key + ": ledger: " + lerr.Error())
+				stats.Pipeline.Failed++
+				continue
+			}
+			if ledger != nil && ledger.State == model.IncrementalStateParsing {
+				// In flight from an earlier attempt. The observation is recorded and
+				// the cursor moves, but the bucket says plainly that this run did not
+				// touch the engine: only the parse verdict is missing.
+				//
+				// No event is queued: whatever put this revision in flight already
+				// owns the delivery, and a second delivery for a revision that is
+				// already being parsed is how a document gets parsed twice. The
+				// bucket, not an event, is where this run's contribution is recorded.
+				stats.Pipeline.Parsing++
 				cursor[entry.Key] = entry.Revision
 				continue
 			}
 			content, derr := p.Download(ctx, spec, cred, entry.Key)
 			if derr != nil {
 				stats.addFailure(entry.Key + ": download: " + derr.Error())
+				stats.Pipeline.Failed++
 				continue
 			}
-			_, uerr := s.UploadDocumentWithSourceKey(ctx, c.TenantID, c.TargetDatasetID, connectorUploader, path.Base(entry.Key), connectorSourceKey(c, entry.Key), content)
-			if uerr != nil {
+			objectName := connectorObjectName(entry.Key)
+			// doc/306 §0.5, the revert half of A→B→A: after a failed attempt the newest
+			// ledger row is the failure, but the engine still serves the revision before
+			// it. When the source comes back to exactly that revision there is nothing to
+			// publish, and uploading anyway would mint a revision for content that is
+			// already live. The question is asked *before* the upload for that reason,
+			// and only when a failed attempt is what stands in the way: in the ordinary
+			// changed case the upload itself leaves a `parsing` row behind and answers it
+			// for free.
+			if ledger != nil && (ledger.State == model.IncrementalStateFailed || ledger.State == model.IncrementalStateNeedsReview) {
+				reverted, rerr := s.observationRevertsToActiveRevision(ctx, c, sourceKey, objectName, content)
+				if rerr != nil {
+					stats.addFailure(entry.Key + ": ledger: " + rerr.Error())
+					stats.Pipeline.Failed++
+					continue
+				}
+				if reverted {
+					// The failed revision's event described a revision the source has
+					// left; close it instead of letting it keep this source key's only
+					// slot until its retry budget runs out.
+					if cerr := s.closeOpenChangeEvent(ctx, c, sourceKey, model.ChangeStreamContent, model.ChangeIgnoredReverted); cerr != nil {
+						stats.addFailure(entry.Key + ": event: " + cerr.Error())
+						stats.Pipeline.Failed++
+						continue
+					}
+					stats.Unchanged++
+					stats.Pipeline.Verified++
+					cursor[entry.Key] = entry.Revision
+					continue
+				}
+			}
+			if _, uerr := s.UploadDocumentWithSourceKey(ctx, c.TenantID, c.TargetDatasetID, connectorUploader, objectName, sourceKey, content); uerr != nil {
 				stats.addFailure(entry.Key + ": upload: " + uerr.Error())
+				stats.Pipeline.Failed++
+				continue
+			}
+			// The event decision is made from the row the upload left behind, because
+			// that row is the only thing that knows whether this run published anything:
+			// still `active` means UploadDocumentWithSourceKey took its unchanged branch
+			// (nothing to publish), `parsing` means a new revision was created. Asking
+			// the content fingerprint instead would answer "have I seen these bytes", not
+			// "does the source differ from what readers get" — the A→B→A mistake.
+			accepted, lerr := s.Store.GetIncrementalLedger(ctx, c.TenantID, c.TargetDatasetID, sourceKey)
+			if lerr != nil {
+				stats.addFailure(entry.Key + ": ledger: " + lerr.Error())
+				stats.Pipeline.Failed++
+				continue
+			}
+			if accepted != nil && accepted.State == model.IncrementalStateActive {
+				// Nothing was handed to the engine, so there is no change for a publisher
+				// to hear about. What to do with an open event depends on what it says:
+				// an event for *this* revision is the delivery that is already running
+				// (S43's reuse — leave it, queue nothing), while an event for another
+				// revision describes an attempt the source has since abandoned and is
+				// closed as reverted.
+				openEvent, oerr := s.openChangeEvent(ctx, c, sourceKey, model.ChangeStreamContent)
+				if oerr != nil {
+					stats.addFailure(entry.Key + ": event: " + oerr.Error())
+					stats.Pipeline.Failed++
+					continue
+				}
+				if openEvent != nil && !shouldSkipAsDuplicate(openEvent, model.ChangeOpUpsert, entry.Revision) {
+					if _, ierr := s.Store.IgnoreOpenChangeEvent(ctx, c.TenantID, openEvent.ID, model.ChangeIgnoredReverted, time.Now().UTC()); ierr != nil {
+						stats.addFailure(entry.Key + ": event: " + ierr.Error())
+						stats.Pipeline.Failed++
+						continue
+					}
+				}
+				stats.Unchanged++
+				stats.Pipeline.Verified++
+				cursor[entry.Key] = entry.Revision
 				continue
 			}
 			if exists {
@@ -1104,12 +1210,28 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 			} else {
 				stats.Added++
 			}
+			s.recordConnectorPipelineStage(ctx, c, sourceKey, stats)
+			// The upload left exactly one row behind, and that row is the revision this
+			// event announces: naming it is what lets the Worker later check "is *this*
+			// revision the live one" instead of "is some revision live" (doc/306 §5.3
+			// rule 2). `accepted` was read back above for the publish/no-publish decision,
+			// so the association costs nothing.
+			ledgerRevision := accepted.Revision
+			event, eerr := s.connectorChangeEventForSource(ctx, c, scanID, sourceKey, model.ChangeOpUpsert, entry.Revision, &ledgerRevision, time.Now().UTC())
+			if eerr != nil {
+				stats.addFailure(entry.Key + ": event: " + eerr.Error())
+				stats.Pipeline.Failed++
+				continue
+			}
+			pending = append(pending, event)
 			cursor[entry.Key] = entry.Revision
 		}
-		// F5: checkpoint after each page; brand-new keys stay "added" for the
-		// page that delivered them, and later pages see them as unchanged.
-		if _, serr := s.Store.SaveConnectorCursor(ctx, c.TenantID, c.ID, mustCursorJSON(cursor)); serr != nil {
-			return stats, serr
+		// F5 + S4: the events this page observed and the checkpoint that moves past
+		// them commit together. If the append fails, `cursor` stays at its old value
+		// on disk and the next run re-scans this page: the deliveries are recognised
+		// by their idempotency keys, so a re-scan queues the same events, not more.
+		if cerr := s.commitScanPage(ctx, c, cursor, &pending); cerr != nil {
+			return stats, cerr
 		}
 		// doc/225 F8: re-check cancellation at least every batch and every 5s.
 		if nowCheck := time.Now(); nowCheck.Sub(lastCheck) >= 5*time.Second {
@@ -1135,18 +1257,76 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 		if _, ok := seen[k]; ok {
 			continue
 		}
-		if terr := s.TombstoneIncrementalSource(ctx, c.TenantID, c.TargetDatasetID, connectorSourceKey(c, k), "connector source deleted"); terr != nil {
+		sourceKey := connectorSourceKey(c, k)
+		tombstoned, terr := s.TombstoneIncrementalSource(ctx, c.TenantID, c.TargetDatasetID, sourceKey, "connector source deleted")
+		if terr != nil {
 			stats.addFailure(k + ": tombstone: " + terr.Error())
 			continue
 		}
+		// The removal is an event like any other: whoever publishes must learn that
+		// the source is gone, not infer it from a cursor that stopped mentioning it.
+		// Same reuse rule as the upserts: a delete that never finished keeps its slot
+		// and this run attaches to it (S43) instead of queueing a second one.
+		// A delete that had nothing to tombstone (the key was never uploaded) names no
+		// revision, and the Worker reads nil as "unassociated" rather than guessing.
+		var ledgerRevision *int64
+		if tombstoned != nil {
+			revision := tombstoned.Revision
+			ledgerRevision = &revision
+		}
+		event, eerr := s.connectorChangeEventForSource(ctx, c, scanID, sourceKey, model.ChangeOpDelete, cursor[k], ledgerRevision, time.Now().UTC())
+		if eerr != nil {
+			stats.addFailure(k + ": event: " + eerr.Error())
+			continue
+		}
+		pending = append(pending, event)
 		delete(cursor, k)
 		stats.Deleted++
 	}
 
-	if _, serr := s.Store.SaveConnectorCursor(ctx, c.TenantID, c.ID, mustCursorJSON(cursor)); serr != nil {
+	if serr := s.commitScanPage(ctx, c, cursor, &pending); serr != nil {
 		return stats, serr
 	}
 	return stats, nil
+}
+
+// commitScanPage commits one page's events together with the checkpoint they
+// justify, then empties the pending list. A failed commit leaves both writes
+// uncommitted, which is the point: the caller returns the error and the next run
+// starts again from the cursor that is still on disk.
+func (s *Service) commitScanPage(ctx context.Context, c *model.Connector, cursor map[string]string, pending *[]repository.AppendChangeEventRequest) error {
+	_, cerr := s.Store.CommitScanBatch(ctx, repository.ScanBatch{
+		TenantID:    c.TenantID,
+		ConnectorID: c.ID,
+		CursorJSON:  mustCursorJSON(cursor),
+		Events:      *pending,
+	})
+	if cerr != nil {
+		return fmt.Errorf("connector checkpoint commit failed: %w", cerr)
+	}
+	*pending = (*pending)[:0]
+	return nil
+}
+
+// recordConnectorPipelineStage buckets one accepted revision by what the ledger
+// says about it now. Parse outcomes are the ledger's business, not the run's, so a
+// document that was accepted and then failed to parse is counted in the pipeline
+// (that is what an operator asked for) without turning the scan itself red: the
+// scan did hand the bytes over, and freshness already carries the failure.
+func (s *Service) recordConnectorPipelineStage(ctx context.Context, c *model.Connector, sourceKey string, stats *connectorRunStats) {
+	ledger, err := s.Store.GetIncrementalLedger(ctx, c.TenantID, c.TargetDatasetID, sourceKey)
+	if err != nil || ledger == nil {
+		stats.Pipeline.Uploaded++
+		return
+	}
+	switch ledger.State {
+	case model.IncrementalStateActive:
+		stats.Pipeline.Verified++
+	case model.IncrementalStateFailed:
+		stats.Pipeline.Failed++
+	default:
+		stats.Pipeline.Uploaded++
+	}
 }
 
 func mustCursorJSON(cursor map[string]string) string {
@@ -1275,19 +1455,14 @@ func (s *Service) runConnectorSync(ctx context.Context, c *model.Connector, trig
 	if len(errSummary) > 500 {
 		errSummary = strutil.Truncate(errSummary, 500)
 	}
-	detail := map[string]any{
-		"failures":          stats.Failures,
-		"skipped":           stats.SkippedItems,
-		"skipped_unchanged": stats.Unchanged,
-	}
-	detailJSON, _ := json.Marshal(detail)
+	detailJSON := connectorRunDetail(stats)
 
 	outcome := repository.ConnectorRunOutcome{
 		Status: runStatus, StartedAt: &started, FinishedAt: &finished,
 		Added: stats.Added, Changed: stats.Changed, Deleted: stats.Deleted,
 		Skipped: stats.Skipped, Failed: stats.Failed,
 		DurationMS: finished.Sub(started).Milliseconds(), ErrorSummary: errSummary,
-		DetailJSON: string(detailJSON),
+		DetailJSON: detailJSON,
 	}
 	// The parent context may already be canceled (user stopped the run). Terminal
 	// bookkeeping must still land, otherwise the run stays "running" forever and

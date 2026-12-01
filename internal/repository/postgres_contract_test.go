@@ -3,31 +3,25 @@ package repository
 import (
 	"context"
 	"errors"
-	"fmt"
-	"net/url"
-	"os"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/db"
+	"github.com/ragflow-x/ragflow-x/internal/db/dbtest"
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
+// newPostgresContractStore hands every contract its own database. The isolation itself
+// lives in dbtest so the service-level contracts (which go through db.Open and therefore
+// need config.Database rather than a DSN) get the same one — including the cleanup
+// ordering that keeps the database from being left behind.
 func newPostgresContractStore(t *testing.T) Store {
 	t.Helper()
-	baseDSN := os.Getenv("RGX_TEST_POSTGRES_DSN")
-	if baseDSN == "" {
-		t.Skip("set RGX_TEST_POSTGRES_DSN to run the PostgreSQL repository contract")
-	}
-
-	databaseName := strings.ToLower("rgx_repo_contract_" + strings.ReplaceAll(id.New(), "-", ""))
-	createDatabase(t, baseDSN, databaseName)
-	contractDSN := replacePostgresDatabase(baseDSN, databaseName)
+	contractDSN := dbtest.PostgresDSN(t, "repo_contract")
 	gdb, err := gorm.Open(postgres.Open(contractDSN), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open isolated postgres database: %v", err)
@@ -36,11 +30,12 @@ func newPostgresContractStore(t *testing.T) Store {
 		t.Fatalf("migrate isolated postgres database: %v", err)
 	}
 	store := NewStore(gdb)
+	// Registered after dbtest's drop, so LIFO closes our pool first; the drop still uses
+	// WITH (FORCE) for anything this handle could not close.
 	t.Cleanup(func() {
 		if err := store.Close(); err != nil {
 			t.Errorf("close isolated postgres store: %v", err)
 		}
-		dropDatabase(t, baseDSN, databaseName)
 	})
 	return store
 }
@@ -86,71 +81,6 @@ func TestPostgresMemoryPolicyActiveScopeIndex(t *testing.T) {
 	if err := store.CreateMemoryPolicy(ctx, &duplicateProject); err == nil {
 		t.Fatal("duplicate active project scope must be rejected")
 	}
-}
-
-func createDatabase(t *testing.T, adminDSN, databaseName string) {
-	t.Helper()
-	admin, err := gorm.Open(postgres.Open(adminDSN), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open postgres admin database: %v", err)
-	}
-	sqlDB, err := admin.DB()
-	if err != nil {
-		t.Fatalf("get postgres admin pool: %v", err)
-	}
-	if err := admin.Exec(fmt.Sprintf("CREATE DATABASE %s", databaseName)).Error; err != nil {
-		_ = sqlDB.Close()
-		t.Fatalf("create isolated postgres database: %v", err)
-	}
-	if err := sqlDB.Close(); err != nil {
-		t.Fatalf("close postgres admin pool: %v", err)
-	}
-}
-
-func dropDatabase(t *testing.T, adminDSN, databaseName string) {
-	t.Helper()
-	admin, err := gorm.Open(postgres.Open(adminDSN), &gorm.Config{})
-	if err != nil {
-		t.Errorf("open postgres admin database for cleanup: %v", err)
-		return
-	}
-	sqlDB, err := admin.DB()
-	if err != nil {
-		t.Errorf("get postgres admin pool for cleanup: %v", err)
-		return
-	}
-	if err := admin.Exec(`
-		SELECT pg_terminate_backend(pid)
-		FROM pg_stat_activity
-		WHERE datname = ? AND pid <> pg_backend_pid()
-	`, databaseName).Error; err != nil {
-		t.Errorf("terminate postgres test connections: %v", err)
-	}
-	if err := admin.Exec(fmt.Sprintf("DROP DATABASE IF EXISTS %s", databaseName)).Error; err != nil {
-		t.Errorf("drop isolated postgres database: %v", err)
-	}
-	if err := sqlDB.Close(); err != nil {
-		t.Errorf("close postgres admin cleanup pool: %v", err)
-	}
-}
-
-func replacePostgresDatabase(dsn, databaseName string) string {
-	if parsed, err := url.Parse(dsn); err == nil && parsed.Scheme != "" && parsed.Host != "" {
-		parsed.Path = "/" + databaseName
-		return parsed.String()
-	}
-	fields := strings.Fields(dsn)
-	replaced := false
-	for index, field := range fields {
-		if strings.HasPrefix(strings.ToLower(field), "dbname=") {
-			fields[index] = "dbname=" + databaseName
-			replaced = true
-		}
-	}
-	if !replaced {
-		fields = append(fields, "dbname="+databaseName)
-	}
-	return strings.Join(fields, " ")
 }
 
 func mustCreatePostgresTenant(t *testing.T, store Store, name string) *model.Tenant {

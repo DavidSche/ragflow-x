@@ -99,6 +99,11 @@ type Store interface {
 	// repository that could read the head without allocating from it would be a way
 	// around the sequence discipline.
 	ChangeEventRepo
+	// IncrementalScanRepo is doc/340 S4's transaction boundary: a scan's events
+	// and its checkpoint commit together or not at all. It is its own interface
+	// because a commit path that could move the checkpoint without the events
+	// (or the reverse) would be a way around the one invariant it enforces.
+	IncrementalScanRepo
 	FactGuardRepo
 	ConnectorRepo
 	TrialRunRepo
@@ -142,6 +147,11 @@ type UserRepo interface {
 type DatasetRepo interface {
 	CreateDatasetLink(ctx context.Context, d *model.DatasetLink) error
 	GetDatasetLink(ctx context.Context, tenantID, id string) (*model.DatasetLink, error)
+	// ListDatasetLinksByIDs resolves a known set of ids in one read. It exists because a
+	// surface that has to name N datasets (the queue feed, doc/develop/344) must not turn
+	// naming them into N queries; ids with no row are simply absent from the result, which
+	// is how the caller learns a dataset is gone.
+	ListDatasetLinksByIDs(ctx context.Context, tenantID string, ids []string) ([]model.DatasetLink, error)
 	GetDatasetLinkByName(ctx context.Context, tenantID, name, excludeID string) (*model.DatasetLink, error)
 	GetDatasetLinkForScope(ctx context.Context, scopeAll bool, tenantIDs []string, id string) (*model.DatasetLink, error)
 	GetRAGFlowDatasetLinkForScope(ctx context.Context, scopeAll bool, tenantIDs []string, ragflowID string) (*model.DatasetLink, error)
@@ -166,6 +176,9 @@ type DatasetRepo interface {
 	DeleteDocumentOwnership(ctx context.Context, tenantID, datasetID string, documentIDs []string) error
 	DeleteDocumentOwnershipByDataset(ctx context.Context, tenantID, datasetID string) error
 	GetIncrementalLedger(ctx context.Context, tenantID, datasetID, sourceKey string) (*model.IncrementalLedger, error)
+	// FindActiveIncrementalLedger is "what do readers currently get for this source",
+	// which is not the newest row once an attempt has failed (doc/306 §0.5's revert).
+	FindActiveIncrementalLedger(ctx context.Context, tenantID, datasetID, sourceKey string) (*model.IncrementalLedger, error)
 	ListIncrementalLedger(ctx context.Context, tenantID, datasetID string) ([]model.IncrementalLedger, error)
 	CreateIncrementalLedger(ctx context.Context, ledger *model.IncrementalLedger) error
 	UpdateIncrementalLedger(ctx context.Context, ledger *model.IncrementalLedger) error
@@ -438,6 +451,23 @@ func (s *store) GetDatasetLink(ctx context.Context, tenantID, id string) (*model
 		return nil, nil
 	}
 	return &d, err
+}
+
+// ListDatasetLinksByIDs is GetDatasetLink for a set, in one query. An empty id list returns
+// an empty slice rather than every link in the tenant: "nothing to resolve" and "everything"
+// must never be the same request.
+func (s *store) ListDatasetLinksByIDs(ctx context.Context, tenantID string, ids []string) ([]model.DatasetLink, error) {
+	links := make([]model.DatasetLink, 0, len(ids))
+	if len(ids) == 0 {
+		return links, nil
+	}
+	err := s.WithContext(ctx).
+		Where("tenant_id = ? AND id IN ?", tenantID, ids).
+		Find(&links).Error
+	if err != nil {
+		return nil, err
+	}
+	return links, nil
 }
 
 func (s *store) GetDatasetLinkForScope(ctx context.Context, scopeAll bool, tenantIDs []string, id string) (*model.DatasetLink, error) {

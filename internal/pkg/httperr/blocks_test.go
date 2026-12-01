@@ -92,7 +92,15 @@ func TestEveryDeclaredCodeResolvesToItsOwnBlock(t *testing.T) {
 func TestReservedBlocksStayEmpty(t *testing.T) {
 	reserved := ReservedBlocks()
 	if len(reserved) == 0 {
-		t.Fatal("no reserved band: doc/306's block should be registered before P0a, not during it")
+		// The set is empty for the first time because doc/306's band opened (46002 became
+		// the first reachable refusal in it). "No reserved band" is only acceptable while
+		// that is *why*: an empty set after the last band was used silently would mean the
+		// next module to want numbers has to fight the registry instead of finding a
+		// reservation. So the exception is checked, not granted.
+		if len(KnowledgeDeclared) == 0 {
+			t.Fatal("no reserved band and no declared knowledge code: either register the next band before it is needed, or open this one with a code")
+		}
+		return
 	}
 	for _, b := range reserved {
 		for _, d := range Declared {
@@ -119,8 +127,14 @@ func TestKnowledgeBlockIsGrantedBeforeP0a(t *testing.T) {
 	if block.Min != 46000 || block.Max != 46999 {
 		t.Fatalf("knowledge band is %d-%d, expected 46000-46999", block.Min, block.Max)
 	}
-	if !block.Reserved {
-		t.Fatal("knowledge band must stay Reserved until P0a declares its first code")
+	// The band opened in doc/develop/342, when the change-event queue grew a refusal a
+	// client can reach. An open band must declare something (blocks_test.go's other half
+	// checks the reverse), so the pair of assertions replaces the old "stays Reserved".
+	if block.Reserved {
+		t.Fatal("knowledge band is still Reserved after doc/develop/342 declared 46002")
+	}
+	if len(KnowledgeDeclared) == 0 {
+		t.Fatal("knowledge band is open but declares nothing")
 	}
 	// The report band must be visible as *not* the place for new knowledge codes.
 	report, ok := BlockOf(44101)

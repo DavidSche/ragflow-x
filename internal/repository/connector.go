@@ -26,14 +26,11 @@ type ConnectorRepo interface {
 	ListEnabledConnectorsForTenant(ctx context.Context, tenantIDs []string) ([]model.Connector, error)
 	UpdateConnector(ctx context.Context, c *model.Connector) (bool, error)
 	SetConnectorEnabled(ctx context.Context, tenantID, id string, disabled bool) (bool, error)
-	// SaveConnectorCursor durably advances the incremental cursor mid-run so a
-	// cancelled/timed-out run keeps the pages it already applied (doc/225 §6.2).
-	SaveConnectorCursor(ctx context.Context, tenantID, id string, cursorJSON string) (bool, error)
 	SetConnectorCursor(ctx context.Context, tenantID, id string, cursorJSON string, lastRunAt *time.Time, lastRunStatus, status string) (bool, error)
 	// SetConnectorRunState updates only run bookkeeping (status + last run),
-	// leaving the incremental cursor untouched: the cursor is advanced by
-	// SaveConnectorCursor during the run and must not be rolled back by the
-	// terminal status write (doc/225 F5).
+	// leaving the incremental cursor untouched: the cursor is advanced per page by
+	// CommitScanBatch, in the same transaction as the events that page produced, so
+	// a run's outcome must never move it (doc/340 S4, doc/225 F5).
 	SetConnectorRunState(ctx context.Context, tenantID, id string, lastRunAt *time.Time, lastRunStatus, status string) (bool, error)
 	DeleteConnector(ctx context.Context, tenantID, id string) (bool, error)
 	// ListSchedulableConnectors returns enabled connectors whose next scheduled
@@ -159,13 +156,6 @@ func (s *store) SetConnectorEnabled(ctx context.Context, tenantID, id string, di
 	result := s.WithContext(ctx).Model(&model.Connector{}).
 		Where("tenant_id = ? AND id = ?", tenantID, id).
 		Updates(map[string]any{"enabled": !disabled, "status": status})
-	return result.RowsAffected > 0, result.Error
-}
-
-func (s *store) SaveConnectorCursor(ctx context.Context, tenantID, id string, cursorJSON string) (bool, error) {
-	result := s.WithContext(ctx).Model(&model.Connector{}).
-		Where("tenant_id = ? AND id = ?", tenantID, id).
-		Update("cursor_json", cursorJSON)
 	return result.RowsAffected > 0, result.Error
 }
 

@@ -189,7 +189,77 @@ func contractListDatasetFreshnessSources() {}
 // @Router /api/v1/knowledge-freshness/overview [get]
 func contractGetKnowledgeFreshnessOverview() {}
 
-// contractListTenants documents GET /api/v1/tenants.
+// contractListDatasetChangeEvents documents GET /api/v1/datasets/{id}/change-events.
+//
+// @Summary 列出数据集的变更事件队列（只读）
+// @Description doc/306 P0b 的运维读：一个来源键一次变更一条事件，按观测时间倒序。`status` 缺省或 `open` 给出未走完的队列（pending/staged/failed——死信仍持有 open 槽，默认视图必须包含它，否则「有东西在等人」正好被藏起来），点名一个状态就是那个状态的视图。`truncated` 如实报告本次被截断，表在读者翻页时仍在增删，因此这里不给 `total`，也不承诺稳定分页。`can_requeue` 由模型唯一定义（只有 `failed` 为真），前端据此决定是否显示重投按钮，而不是自己再写一遍状态判断。
+// @Tags dataset
+// @ID listDatasetChangeEvents
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param status query string false "按状态过滤：pending / staged / published / failed / ignored；缺省或 open 表示未走完的队列（pending+staged+failed）"
+// @Param limit query int false "条数（缺省 50，上限 200，超出按上限裁剪）"
+// @Success 200 {object} ChangeEventListingEnvelope
+// @Failure 400 {object} docs.Envelope "status 不是已知状态"
+// @Failure 404 {object} docs.Envelope "数据集不存在或不可见"
+// @Failure 500 {object} docs.Envelope "读取队列失败"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/change-events [get]
+func contractListDatasetChangeEvents() {}
+
+// contractRequeueDatasetChangeEvent documents POST /api/v1/datasets/{id}/change-events/{event_id}/requeue.
+//
+// @Summary 把一条死信变更事件重新放回队列
+// @Description doc/306 P0b 唯一的队列写操作：`failed → pending`，把重试预算清零、清掉租约与 claim 时间，但保留 `last_error`。`reason` 是必填的：Worker 自己已经重试满 5 次，所以由人下令的第 6 次必须说出人知道而 Worker 不知道的事，否则审计行里它与无人值守的重试循环无法区分——预算约束的是无人值守的重试，人看一眼正是预算在等的输入，而失败原因就是操作员读完才决定重投的那句话，此刻擦掉等于删证据。该操作不读写 source head（槽已由事件持有），也不带 Worker 的租约围栏：它不是 Worker 完成自己 claim 的工作，而是人覆盖队列裁决。返回 200 与事件的新样子，而不是 204，避免客户端必须二次读取才能显示正确状态。只有失败态可以重投，其余状态是 409 + 46002；不追加审计以外的事实，也不清 `open_dedupe_key`。
+// @Tags dataset
+// @ID requeueDatasetChangeEvent
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param event_id path string true "变更事件 ID"
+// @Param body body requeueChangeEventRequest true "重投原因（写进审计行）"
+// @Accept json
+// @Success 200 {object} ChangeEventEnvelope
+// @Failure 400 {object} docs.Envelope "缺少 reason"
+// @Failure 404 {object} docs.Envelope "数据集或事件不存在（含事件属于别的工作区/数据集）"
+// @Failure 409 {object} docs.Envelope "事件不是失败态，不能重投（业务码 46002）"
+// @Failure 500 {object} docs.Envelope "重投失败"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/change-events/{event_id}/requeue [post]
+func contractRequeueDatasetChangeEvent() {}
+
+// contractListTenantChangeEvents documents GET /api/v1/change-events.
+//
+// @Summary 列出整个工作区在等的变更事件（只读）
+// @Description doc/306 P0b 的工作区读，回答「该先打开哪个数据集」。`status` 缺省是 `failed`——与数据集页的默认（`open`）有意不同：在单个数据集里「未走完」是个可读完的小集合，而在工作区尺度 `pending`/`staged` 是 Worker 正在做的工作、天然短暂、谁也不能重投，把它们当默认会让屏幕在读者眼前自己变；只有 `failed` 是「缺一个人」的状态，而这就是这个界面的用途。点名 `open` 可拿到未走完的全集，点名其余状态即该状态。返回值同时包含精确计数（`totals`、`datasets`）与一页行（`items`）：页可以截断，计数不行，所以 `truncated` 只说 `items`、`datasets_truncated` 只说 `datasets`，而 `totals` 永远描述未走完的队列而不是当前过滤器。`oldest_waiting_seconds` 服务端算好（浏览器时钟不可信）。`dataset_deleted` 表示事件所属数据集已不存在（删数据集不级联删事件），此时事件无处可施。本端点只读：重投仍在数据集路由上，那里有数据集范围解析与事件归属校验。
+// @Tags dataset
+// @ID listTenantChangeEvents
+// @Produce json
+// @Param status query string false "按状态过滤：pending / staged / published / failed / ignored / open；缺省为 failed（不是 open）"
+// @Param limit query int false "行数（缺省 20，上限 200，超出按上限裁剪）"
+// @Success 200 {object} TenantChangeEventFeedEnvelope
+// @Failure 400 {object} docs.Envelope "status 不是已知状态"
+// @Failure 500 {object} docs.Envelope "读取队列失败"
+// @Security BearerAuth
+// @Router /api/v1/change-events [get]
+func contractListTenantChangeEvents() {}
+
+// contractListTenantChangeEventOrphans documents GET /api/v1/change-events/orphans.
+//
+// @Summary 列出对账发现的两类孤儿事件（只读）
+// @Description doc/306 §1473 的对账规则是「只报告不自动修」，doc/340 S6 实现的扫描此前只打日志——一份没有读者的报告等于一行日志。本端点是那个读者：它**调用同一个对账推导**（不是另写一份查询），所以屏幕与日志永远不会各说各话。两类形状各自成句、**从不合并成一个数字**：`published_without_active_revision`（一条已发布的内容事件，而账本里没有任何活跃 revision 能佐证它，读者正在被端上一份队列说从未发布过的内容）与 `open_without_head`（一条持有本流唯一槽的未完成事件，而 head 已不再指向它——没有任何东西会把它收尾，且该源键无法接受下一次变更）。`checked` 是分母，必须与 `totals` 一起读：0 个孤儿扫了 0 条事件不是健康，是什么都没看；`truncated` 分两类上报（`published_truncated` / `open_truncated`），因为分页扫描对用尽的那一类只能给出**下界**，所以那类计数要读成「至少 N 条」。`kind` 过滤只筛 `items`、**不改变 `totals`**（与 `/change-events` 同口径：标题句描述整个工作区，不是描述下拉框）。`reason` 是闭集，`reason_state` / `holder_event_id` 是它的参数，界面据此本地化成句子，不解析英文 `detail`；`age_seconds` 服务端算好（浏览器时钟不可信）。`dataset_deleted` 表示该事件所属数据集已不存在。**本端点没有写、也没有 `can_...` 字段**：孤儿不等于可重投（重投只接受 `failed`），自动修需要 P1b 的 Intent，此处一个按钮都会是在承诺一件会与 Worker 抢同一批行的事。
+// @Tags dataset
+// @ID listTenantChangeEventOrphans
+// @Produce json
+// @Param kind query string false "按类型过滤：published_without_active_revision / open_without_head；缺省为两类都要"
+// @Param limit query int false "每一类的页大小（缺省 200，上限 200，与对账扫描同义；不点 kind 时最多返回 2×limit 行）"
+// @Success 200 {object} TenantChangeEventOrphanListingEnvelope
+// @Failure 400 {object} docs.Envelope "kind 不是已知类型（业务码 40025）"
+// @Failure 500 {object} docs.Envelope "对账读取失败"
+// @Security BearerAuth
+// @Router /api/v1/change-events/orphans [get]
+func contractListTenantChangeEventOrphans() {}
+
+// contractListTenants documents GET /api/v1/tenants.// contractListTenants documents GET /api/v1/tenants.
 //
 // @Summary 分页查询工作区（租户）
 // @Description 平台管理员可看到全部工作区并按 name/status/创建时间过滤；租户管理员只看得到自己那一个——服务端按调用者的治理范围裁剪，不依赖前端隐藏。

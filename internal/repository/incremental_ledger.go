@@ -29,6 +29,36 @@ func (s *store) GetIncrementalLedger(ctx context.Context, tenantID, datasetID, s
 	return &ledger, nil
 }
 
+// FindActiveIncrementalLedger returns the newest *active* revision for one source key.
+//
+// GetIncrementalLedger answers "which row is newest", and after a failed attempt that
+// row is the failure — not what readers are being served. doc/306 §0.5's revert rule
+// ("the source went back to what is already published") is a question about the active
+// revision, so it needs a different read: the newest row whose `state` is `active`.
+//
+// The two are not interchangeable and the difference is the A→B→A defect: B failed, B
+// is the newest row, and A — the row before it — is still the document the engine
+// serves. Asking "newest" would answer B; asking "newest active" answers A.
+//
+// Tombstones and replaced revisions are excluded by the `active` predicate, which is
+// what keeps a deleted source from being resurrected by a matching fingerprint: a
+// tombstoned key has no active row, so the caller uploads again (the engine document
+// was disabled; "the bytes are the same" is not the question).
+func (s *store) FindActiveIncrementalLedger(ctx context.Context, tenantID, datasetID, sourceKey string) (*model.IncrementalLedger, error) {
+	var ledger model.IncrementalLedger
+	err := s.WithContext(ctx).Where(
+		"tenant_id = ? AND dataset_id = ? AND source_key = ? AND state = ?",
+		tenantID, datasetID, sourceKey, model.IncrementalStateActive,
+	).Order("revision DESC").First(&ledger).Error
+	if err == gorm.ErrRecordNotFound {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &ledger, nil
+}
+
 func (s *store) ListIncrementalLedger(ctx context.Context, tenantID, datasetID string) ([]model.IncrementalLedger, error) {
 	rows := make([]model.IncrementalLedger, 0)
 	err := s.WithContext(ctx).Where(

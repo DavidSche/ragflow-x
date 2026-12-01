@@ -102,6 +102,15 @@ type AppendChangeEventRequest struct {
 	// without re-reading the source.
 	SourceFingerprint string
 
+	// LedgerRevision is the `rgx_incremental_ledger` revision this observation
+	// produced, when the producer still holds that row (the connector scan does: it
+	// reads the ledger back to decide whether the upload published anything). Nil is
+	// the honest value for an observation with no revision of its own — a delete of a
+	// key that was never uploaded, or an ACL envelope that creates no revision at all —
+	// and the Worker treats nil as "unassociated" rather than filling it in at settle
+	// time (model.ChangeEvent.LedgerRevision).
+	LedgerRevision *int64
+
 	// ObservedAt is when the source said the change happened; Now is when we recorded
 	// it. Both are kept because they differ, and the sequence — not either clock — is
 	// the order (see the file comment).
@@ -118,6 +127,43 @@ type ChangeEventRepo interface {
 	GetChangeEvent(ctx context.Context, tenantID, eventID string) (*model.ChangeEvent, error)
 	GetSourceEventHead(ctx context.Context, tenantID, datasetID, sourceKeyHash string) (*model.SourceEventHead, error)
 	ListOpenChangeEvents(ctx context.Context, tenantID, datasetID, sourceKeyHash string) ([]model.ChangeEvent, error)
+
+	// The queue side (change_event_queue.go): lease, publish, retry, dead letter. Every
+	// terminal transition is fenced on the `ClaimedAt` value the claim returned; a
+	// transition without that fence is the S28 "old Worker comes back" defect.
+	ClaimChangeEvents(ctx context.Context, limit int, now time.Time, leaseDuration time.Duration) ([]model.ChangeEvent, error)
+	AckChangeEvent(ctx context.Context, tenantID, eventID string, claimAt, now time.Time) (*model.ChangeEvent, error)
+	RetryChangeEvent(ctx context.Context, tenantID, eventID string, claimAt, now time.Time, delay time.Duration, cause string) (*model.ChangeEvent, bool, error)
+	DeadLetterChangeEvent(ctx context.Context, tenantID, eventID string, claimAt, now time.Time, cause string) (*model.ChangeEvent, error)
+	// IgnoreOpenChangeEvent closes a change that became moot (the source reverted to
+	// what is already published) and releases its stream slot. No lease fence: the
+	// scan, not a Worker, is the one saying the work item is no longer a change.
+	IgnoreOpenChangeEvent(ctx context.Context, tenantID, eventID, reason string, now time.Time) (*model.ChangeEvent, error)
+	// ListChangeEventsByStatus and ListOpenChangeEventsByTenant are the reconciler's two
+	// paged reads (S6): both questions ("a settled event claims a state nothing
+	// corroborates", "a slot is held by an event the head no longer names") are about the
+	// tenant as a whole, so neither can be asked per source key.
+	ListChangeEventsByStatus(ctx context.Context, tenantID, status string, limit int) ([]model.ChangeEvent, error)
+	ListOpenChangeEventsByTenant(ctx context.Context, tenantID string, limit int) ([]model.ChangeEvent, error)
+	// ListChangeEvents is the operator's dataset-scoped read (newest first), and
+	// RequeueChangeEvent is the one transition no Worker may make: a person handing a
+	// dead letter back to the queue (`failed → pending`). Both exist because a dead
+	// letter is otherwise a state whose only exit is a database console.
+	ListChangeEvents(ctx context.Context, tenantID, datasetID string, statuses []string, limit int) ([]model.ChangeEvent, error)
+	RequeueChangeEvent(ctx context.Context, tenantID, eventID string, now time.Time) (*model.ChangeEvent, error)
+
+	// ListTenantChangeEvents and CountChangeEventsByDataset are the same operator read
+	// without the dataset predicate (doc/develop/344): the workspace surface asks "who is
+	// waiting", which is a question about the tenant, and it has to answer it with two
+	// different things at once — one page of rows to look at, and exact counts per dataset
+	// so a truncated page cannot be mistaken for the whole backlog.
+	ListTenantChangeEvents(ctx context.Context, tenantID string, statuses []string, limit int) ([]model.ChangeEvent, error)
+	CountChangeEventsByDataset(ctx context.Context, tenantID string, statuses []string) ([]ChangeEventDatasetCount, error)
+
+	// ChangeEventQueueSnapshot is the same aggregate without the dataset predicate or the
+	// tenant predicate: the metrics refresher asks the whole instance "how deep, and how
+	// old", which no per-tenant call can answer without N round trips (doc/develop/347).
+	ChangeEventQueueSnapshot(ctx context.Context, statuses []string) ([]ChangeEventTenantCount, error)
 }
 
 // AppendChangeEvent is the only writer of rgx_change_event and rgx_source_event_head.
@@ -180,91 +226,8 @@ func normalizeAppendRequest(request AppendChangeEventRequest) (AppendChangeEvent
 func (s *store) appendChangeEventOnce(ctx context.Context, req AppendChangeEventRequest) (*model.ChangeEvent, error) {
 	var result model.ChangeEvent
 	err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		head, err := ensureSourceEventHead(tx, req)
+		event, err := appendChangeEventTx(tx, req)
 		if err != nil {
-			return err
-		}
-		if err := lockSourceEventHead(tx, head, req.Now); err != nil {
-			return err
-		}
-		// Re-read under the lock: the row we locked is the row we must allocate from.
-		if err := tx.Where("id = ?", head.ID).First(head).Error; err != nil {
-			return err
-		}
-
-		// 1. A replayed delivery is the same event. It allocates nothing, supersedes
-		// nothing, and does not even refresh `last_seen_at`: a retry is not a new
-		// observation of the source.
-		existing, err := findChangeEventByIdempotencyKey(tx, req)
-		if err != nil {
-			return err
-		}
-		if existing != nil {
-			result = *existing
-			return nil
-		}
-
-		stream := model.ChangeStreamOf(req.Op)
-
-		// 2. The same unfinished change, seen again. Coalesce instead of queueing a
-		// second publication for one edit; the count is how an operator sees that the
-		// source kept moving while the event waited.
-		openID := head.OpenEventID(stream)
-		if openID != nil && *openID != "" {
-			open, err := findOpenChangeEvent(tx, req.TenantID, *openID)
-			if err != nil {
-				return err
-			}
-			if open != nil && open.OpenDedupeKey != nil && *open.OpenDedupeKey == req.OpenDedupeKey {
-				if err := touchChangeEvent(tx, open, req); err != nil {
-					return err
-				}
-				result = *open
-				return nil
-			}
-		}
-
-		// 3. A new intent. It gets the next sequence and takes the stream's open slot,
-		// which means the previous occupant must go terminal in the same transaction —
-		// the partial unique index leaves no other option, and "superseded" is the
-		// honest reason.
-		seq := head.LatestEventSeq + 1
-		event := &model.ChangeEvent{
-			ID:                id.New(),
-			TenantID:          req.TenantID,
-			DatasetID:         req.DatasetID,
-			BindingID:         req.BindingID,
-			SourceKey:         req.SourceKey,
-			Op:                req.Op,
-			SourceKeyHash:     req.SourceKeyHash,
-			SourceChangeID:    req.SourceChangeID,
-			IdempotencyKey:    req.IdempotencyKey,
-			OpenDedupeKey:     nil,
-			SourceFingerprint: req.SourceFingerprint,
-			ScanID:            req.ScanID,
-			SourceEventSeq:    seq,
-			Status:            model.ChangeEventPending,
-			ObservedAt:        req.ObservedAt,
-			LastSeenAt:        req.Now,
-			ObservationCount:  1,
-			CreatedAt:         req.Now,
-			UpdatedAt:         req.Now,
-		}
-		openKey := req.OpenDedupeKey
-		event.OpenDedupeKey = &openKey
-
-		previousID := head.OpenEventID(stream)
-		if previousID != nil && *previousID != "" {
-			if err := supersedeChangeEvent(tx, req.TenantID, *previousID, event.ID, req.Now); err != nil {
-				return err
-			}
-		}
-
-		if err := tx.Create(event).Error; err != nil {
-			return err
-		}
-
-		if err := advanceSourceEventHead(tx, head, event, req); err != nil {
 			return err
 		}
 		result = *event
@@ -273,6 +236,104 @@ func (s *store) appendChangeEventOnce(ctx context.Context, req AppendChangeEvent
 	if err != nil {
 		return nil, err
 	}
+	return &result, nil
+}
+
+// appendChangeEventTx is the transaction-scoped body of AppendChangeEvent, shared
+// with CommitScanBatch (incremental_scan_txn.go) so a scan can append its events
+// in the same transaction that moves its checkpoint. It never opens a
+// transaction of its own and it never retries: the caller owns both.
+func appendChangeEventTx(tx *gorm.DB, req AppendChangeEventRequest) (*model.ChangeEvent, error) {
+	var result model.ChangeEvent
+	head, err := ensureSourceEventHead(tx, req)
+	if err != nil {
+		return nil, err
+	}
+	if err := lockSourceEventHead(tx, head, req.Now); err != nil {
+		return nil, err
+	}
+	// Re-read under the lock: the row we locked is the row we must allocate from.
+	if err := tx.Where("id = ?", head.ID).First(head).Error; err != nil {
+		return nil, err
+	}
+
+	// 1. A replayed delivery is the same event. It allocates nothing, supersedes
+	// nothing, and does not even refresh `last_seen_at`: a retry is not a new
+	// observation of the source.
+	existing, err := findChangeEventByIdempotencyKey(tx, req)
+	if err != nil {
+		return nil, err
+	}
+	if existing != nil {
+		result = *existing
+		return &result, nil
+	}
+
+	stream := model.ChangeStreamOf(req.Op)
+
+	// 2. The same unfinished change, seen again. Coalesce instead of queueing a
+	// second publication for one edit; the count is how an operator sees that the
+	// source kept moving while the event waited.
+	openID := head.OpenEventID(stream)
+	if openID != nil && *openID != "" {
+		open, err := findOpenChangeEvent(tx, req.TenantID, *openID)
+		if err != nil {
+			return nil, err
+		}
+		if open != nil && open.OpenDedupeKey != nil && *open.OpenDedupeKey == req.OpenDedupeKey {
+			if err := touchChangeEvent(tx, open, req); err != nil {
+				return nil, err
+			}
+			result = *open
+			return &result, nil
+		}
+	}
+
+	// 3. A new intent. It gets the next sequence and takes the stream's open slot,
+	// which means the previous occupant must go terminal in the same transaction —
+	// the partial unique index leaves no other option, and "superseded" is the
+	// honest reason.
+	seq := head.LatestEventSeq + 1
+	event := &model.ChangeEvent{
+		ID:                id.New(),
+		TenantID:          req.TenantID,
+		DatasetID:         req.DatasetID,
+		BindingID:         req.BindingID,
+		SourceKey:         req.SourceKey,
+		Op:                req.Op,
+		SourceKeyHash:     req.SourceKeyHash,
+		SourceChangeID:    req.SourceChangeID,
+		IdempotencyKey:    req.IdempotencyKey,
+		OpenDedupeKey:     nil,
+		SourceFingerprint: req.SourceFingerprint,
+		ScanID:            req.ScanID,
+		SourceEventSeq:    seq,
+		LedgerRevision:    req.LedgerRevision,
+		Status:            model.ChangeEventPending,
+		ObservedAt:        req.ObservedAt,
+		LastSeenAt:        req.Now,
+		ObservationCount:  1,
+		CreatedAt:         req.Now,
+		UpdatedAt:         req.Now,
+	}
+	openKey := req.OpenDedupeKey
+	event.OpenDedupeKey = &openKey
+
+	previousID := head.OpenEventID(stream)
+	if previousID != nil && *previousID != "" {
+		if err := supersedeChangeEvent(tx, req.TenantID, *previousID, event.ID, req.Now); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := tx.Create(event).Error; err != nil {
+		return nil, err
+	}
+
+	if err := advanceSourceEventHead(tx, head, event, req); err != nil {
+		return nil, err
+	}
+	result = *event
 	return &result, nil
 }
 
@@ -369,13 +430,25 @@ func findOpenChangeEvent(tx *gorm.DB, tenantID, eventID string) (*model.ChangeEv
 
 // touchChangeEvent records that an already-open change was observed again.
 func touchChangeEvent(tx *gorm.DB, eventChange *model.ChangeEvent, req AppendChangeEventRequest) error {
+	updates := map[string]interface{}{
+		"observation_count": gorm.Expr("observation_count + 1"),
+		"last_seen_at":      req.Now,
+		"updated_at":        req.Now,
+	}
+	// A coalesced observation may have produced a *newer* revision for the same logical
+	// change (the earlier attempt's parse failed, so the same content was handed over
+	// again and the ledger minted revision+1). The event still publishes once — it is
+	// one change — but it must publish when the revision it now describes is active, not
+	// the abandoned one: without this the association would point at a row that will
+	// never be live again and the change would dead-letter against a false "not yet".
+	// COALESCE keeps an association that this observation cannot improve (a delete of a
+	// key that was never uploaded has no revision to name).
+	if req.LedgerRevision != nil {
+		updates["ledger_revision"] = *req.LedgerRevision
+	}
 	touched := tx.Model(&model.ChangeEvent{}).
 		Where("tenant_id = ? AND id = ? AND open_dedupe_key IS NOT NULL", req.TenantID, eventChange.ID).
-		Updates(map[string]interface{}{
-			"observation_count": gorm.Expr("observation_count + 1"),
-			"last_seen_at":      req.Now,
-			"updated_at":        req.Now,
-		})
+		Updates(updates)
 	if touched.Error != nil {
 		return touched.Error
 	}
@@ -385,6 +458,10 @@ func touchChangeEvent(tx *gorm.DB, eventChange *model.ChangeEvent, req AppendCha
 	eventChange.ObservationCount++
 	eventChange.LastSeenAt = req.Now
 	eventChange.UpdatedAt = req.Now
+	if req.LedgerRevision != nil {
+		revision := *req.LedgerRevision
+		eventChange.LedgerRevision = &revision
+	}
 	return nil
 }
 
@@ -475,6 +552,217 @@ func (s *store) GetSourceEventHead(ctx context.Context, tenantID, datasetID, sou
 		return nil, err
 	}
 	return &head, nil
+}
+
+// ListChangeEventsByStatus returns one page of a tenant's events in a status, oldest
+// first. It exists for the reconciler (S6), which asks "which settled events claim a
+// state the rest of the schema does not corroborate" — a question that has to cross
+// source keys, so the per-key reads above cannot answer it.
+//
+// The limit is the caller's, and so is the meaning of a full page: the reconciler reports
+// a truncated sweep rather than pretending the first page is the population.
+func (s *store) ListChangeEventsByStatus(ctx context.Context, tenantID, status string, limit int) ([]model.ChangeEvent, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	events := make([]model.ChangeEvent, 0, limit)
+	err := s.DB.WithContext(ctx).
+		Where("tenant_id = ? AND status = ?", tenantID, status).
+		Order("observed_at ASC, id ASC").
+		Limit(limit).
+		Find(&events).Error
+	if err != nil {
+		return nil, err
+	}
+	return events, nil
+}
+
+// ListOpenChangeEventsByTenant returns one page of a tenant's unfinished events, oldest
+// first. Same reason as ListChangeEventsByStatus: the master slot is the per-stream
+// unique index, and a leaked slot is only visible across source keys.
+func (s *store) ListOpenChangeEventsByTenant(ctx context.Context, tenantID string, limit int) ([]model.ChangeEvent, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	events := make([]model.ChangeEvent, 0, limit)
+	err := s.DB.WithContext(ctx).
+		Where("tenant_id = ? AND open_dedupe_key IS NOT NULL", tenantID).
+		Order("observed_at ASC, id ASC").
+		Limit(limit).
+		Find(&events).Error
+	if err != nil {
+		return nil, err
+	}
+	return events, nil
+}
+
+// ListChangeEvents returns one page of a dataset's events filtered by status, newest
+// first.
+//
+// It is the operator's read (doc/306 P0b: "what is stuck in this dataset right now"),
+// so it is dataset-scoped and ordered the opposite way from the reconciler's two reads:
+// a person looking at a queue wants what just happened at the top, while a sweep wants
+// to walk history forwards without skipping a row.
+//
+// An empty status list means "every status", which is the honest default for a reader:
+// filtering to the open set silently would hide the dead letters, and the dead letters
+// are the reason this read exists. `limit` is the caller's page size; the caller asks
+// for one extra row to learn whether it truncated.
+func (s *store) ListChangeEvents(ctx context.Context, tenantID, datasetID string, statuses []string, limit int) ([]model.ChangeEvent, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	events := make([]model.ChangeEvent, 0, limit)
+	query := s.DB.WithContext(ctx).Where("tenant_id = ? AND dataset_id = ?", tenantID, datasetID)
+	if len(statuses) > 0 {
+		query = query.Where("status IN ?", statuses)
+	}
+	err := query.
+		Order("observed_at DESC, id DESC").
+		Limit(limit).
+		Find(&events).Error
+	if err != nil {
+		return nil, err
+	}
+	return events, nil
+}
+
+// ListTenantChangeEvents is ListChangeEvents without the dataset predicate: one page of a
+// tenant's events in the given statuses, newest first.
+//
+// It exists because the workspace surface (doc/develop/344) asks a different question from
+// the dataset panel: not "what is stuck here" but "where is somebody waiting". Answering it
+// by looping over datasets would be N+1 reads and would also have to decide what to do about
+// a dataset whose link is gone — this read simply returns its rows, and the service reports
+// them as belonging to a dataset that no longer exists.
+//
+// `tenant_id` is indexed but `(tenant_id, observed_at)` is not, so a tenant with a long
+// history sorts a tenant-sized slice. That is the right trade for P0b: the alternative is a
+// covering index on a table whose insert path is a scan, and the counts below already cap how
+// much of this table any surface may look at.
+func (s *store) ListTenantChangeEvents(ctx context.Context, tenantID string, statuses []string, limit int) ([]model.ChangeEvent, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	events := make([]model.ChangeEvent, 0, limit)
+	query := s.DB.WithContext(ctx).Where("tenant_id = ?", tenantID)
+	if len(statuses) > 0 {
+		query = query.Where("status IN ?", statuses)
+	}
+	err := query.
+		Order("observed_at DESC, id DESC").
+		Limit(limit).
+		Find(&events).Error
+	if err != nil {
+		return nil, err
+	}
+	return events, nil
+}
+
+// ChangeEventDatasetCount is one cell of "how much is waiting, per dataset and status".
+//
+// It is a count, not a page: the reason this read is separate from the listing is exactly
+// that a listing can truncate and a count cannot. A surface that showed "1 row" because its
+// page was cut, while three dead letters were waiting, would be lying by truncation.
+type ChangeEventDatasetCount struct {
+	DatasetID        string
+	Status           string
+	Count            int
+	OldestObservedAt *time.Time
+}
+
+// CountChangeEventsByDataset groups a tenant's events by (dataset, status).
+//
+// MIN(observed_at) travels with the count because "how many" and "for how long" are the two
+// halves of "is this urgent": ten events that arrived a second ago are a burst, one event
+// from last week is a forgotten dead letter, and only the pair distinguishes them.
+//
+// The timestamp is read as `any` through a plain `*sql.Rows` and parsed by
+// parseAggregateTime: an aggregate has no declared type, so Postgres hands back a
+// time.Time and SQLite a string, and the obvious `*time.Time` target would work on exactly
+// one of the two. It goes through `Rows()` rather than GORM's `Scan` into a struct because
+// GORM hands an `interface{}` field its own pointer instead of the driver's value.
+func (s *store) CountChangeEventsByDataset(ctx context.Context, tenantID string, statuses []string) ([]ChangeEventDatasetCount, error) {
+	query := s.DB.WithContext(ctx).Model(&model.ChangeEvent{}).
+		Select("dataset_id, status, COUNT(*) AS count, MIN(observed_at) AS oldest_observed_at").
+		Where("tenant_id = ?", tenantID)
+	if len(statuses) > 0 {
+		query = query.Where("status IN ?", statuses)
+	}
+	rows, err := query.Group("dataset_id, status").Rows()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	counts := make([]ChangeEventDatasetCount, 0, 16)
+	for rows.Next() {
+		var (
+			count  ChangeEventDatasetCount
+			oldest any
+		)
+		if err := rows.Scan(&count.DatasetID, &count.Status, &count.Count, &oldest); err != nil {
+			return nil, err
+		}
+		if parsed, ok := parseAggregateTime(oldest); ok {
+			count.OldestObservedAt = &parsed
+		}
+		counts = append(counts, count)
+	}
+	return counts, rows.Err()
+}
+
+// ChangeEventTenantCount is one cell of the instance-wide queue picture: how many events
+// one tenant has in one status, and (for open statuses) how old the oldest of them is.
+//
+// `OldestObservedAt` is a pointer because `MIN(observed_at)` over zero rows is NULL, and a
+// zero time would claim "waiting since the epoch". It is parsed through `parseAggregateTime`
+// for the reason doc/344 records: the aggregate's type is the dialect's choice (Postgres
+// hands back `time.Time`, SQLite a string), and scanning it straight into `*time.Time` works
+// on exactly one of them.
+type ChangeEventTenantCount struct {
+	TenantID         string
+	Status           string
+	Count            int
+	OldestObservedAt *time.Time
+}
+
+// ChangeEventQueueSnapshot groups every tenant's events by (tenant, status).
+//
+// One query, two gauges: `queue_depth{tenant,status}` is this count, and
+// `oldest_waiting_seconds{tenant}` is the earliest `oldest` across the open statuses. Doing
+// it in one read is deliberate — two reads could disagree with each other, and a depth that
+// says "3 waiting" next to an age that says "nothing waiting" is worse than either alone.
+//
+// `statuses` empty means every status (the dashboard wants the settled ones too); the
+// refresher passes the open set when it derives the age. No tenant filter: this is the
+// process-wide scrape, not a request, and it is bounded by the number of tenants rather than
+// by the number of events because the grouping columns are indexed.
+func (s *store) ChangeEventQueueSnapshot(ctx context.Context, statuses []string) ([]ChangeEventTenantCount, error) {
+	query := s.DB.WithContext(ctx).Model(&model.ChangeEvent{}).
+		Select("tenant_id, status, COUNT(*) AS count, MIN(observed_at) AS oldest_observed_at")
+	if len(statuses) > 0 {
+		query = query.Where("status IN ?", statuses)
+	}
+	rows, err := query.Group("tenant_id, status").Rows()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	counts := make([]ChangeEventTenantCount, 0, 16)
+	for rows.Next() {
+		var (
+			count  ChangeEventTenantCount
+			oldest any
+		)
+		if err := rows.Scan(&count.TenantID, &count.Status, &count.Count, &oldest); err != nil {
+			return nil, err
+		}
+		if parsed, ok := parseAggregateTime(oldest); ok {
+			count.OldestObservedAt = &parsed
+		}
+		counts = append(counts, count)
+	}
+	return counts, rows.Err()
 }
 
 // ListOpenChangeEvents returns the unfinished events of one source key, oldest first.

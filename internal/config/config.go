@@ -225,10 +225,16 @@ type Observability struct {
 	MetricsNamespace  string   `yaml:"metrics_namespace"`
 	MetricsToken      string   `yaml:"metrics_token"`
 	MetricsAllowCIDRs []string `yaml:"metrics_allow_cidrs"`
-	TracingEnabled    bool     `yaml:"tracing_enabled"`
-	OTLPEndpoint      string   `yaml:"otel_endpoint"`
-	ServiceName       string   `yaml:"service_name"`
-	SampleRatio       float64  `yaml:"sample_ratio"`
+	// MetricsRefreshSec is how often the service re-reads the database to republish the
+	// gauges it cannot know from memory: change-event queue depth, oldest waiting event,
+	// and the three freshness dimensions (doc/306 P0a/P0b, doc/develop/347). Zero or
+	// negative disables the refresher, and the gauges then simply never appear — which is
+	// why the runbook's alerts are written against `absent()` as well as a threshold.
+	MetricsRefreshSec int     `yaml:"metrics_refresh_sec"`
+	TracingEnabled    bool    `yaml:"tracing_enabled"`
+	OTLPEndpoint      string  `yaml:"otel_endpoint"`
+	ServiceName       string  `yaml:"service_name"`
+	SampleRatio       float64 `yaml:"sample_ratio"`
 	// TraceUIURLTemplate is the deep-link template into the tracing UI
 	// (Grafana Tempo / Jaeger, doc/104 §15). Placeholders {trace_id} and
 	// {span_id} are substituted before the pointer is persisted; empty
@@ -360,6 +366,21 @@ type Connector struct {
 	RetentionDays int `yaml:"retention_days"`
 	PreviewLimit  int `yaml:"preview_limit"`
 	MaxObjectMB   int `yaml:"max_object_mb"`
+
+	// Change-event queue (doc/306 P0b, doc/340 S6). It lives here because the connector
+	// scan is the only writer of change events today: the knobs tune how fast a scan's
+	// outcome becomes a settled event, so an operator changing one is already in this
+	// block. When P1a adds publishers that are not connectors, the block moves; splitting
+	// it now would give every deployment two places to look for one pipeline.
+	//
+	// ChangeEventIntervalSec is the worker's cadence. ChangeEventLeaseSec is how long a
+	// claim excludes other Workers — it must exceed the interval, or each pass would take
+	// the event back from itself and burn the retry budget on a Worker that is fine.
+	// ChangeEventReconcileSec is the read-only sweep's cadence; hours, not seconds,
+	// because it answers a question about drift and drift is not an emergency.
+	ChangeEventIntervalSec  int `yaml:"change_event_interval_sec"`
+	ChangeEventLeaseSec     int `yaml:"change_event_lease_sec"`
+	ChangeEventReconcileSec int `yaml:"change_event_reconcile_sec"`
 }
 
 type Approval struct {
@@ -570,7 +591,11 @@ func defaults() *Config {
 		Database: Database{
 			Driver: "postgres", Host: "localhost", Port: 5432,
 			User: "ragflow_x", Password: "change-me", Name: "ragflow_x", SSLMode: "disable",
-			DSN: "file:./ragflow-x.db?cache=shared",
+			// No DSN by default. There used to be a sqlite file here, next to
+			// driver: postgres — which is *why* the postgres branch never read the field:
+			// a default that is wrong for the default driver can only be ignored. dsn.go
+			// keeps accepting the old value, because config files on disk still carry it.
+			DSN: "",
 		},
 		// The RAGFlow engine address is deployment-specific and must be provided
 		// explicitly (config file or RGX_RAGFLOW_BASE_URL); defaulting to the
@@ -608,11 +633,12 @@ func defaults() *Config {
 			AllowPrivateProviderBaseURL: false,
 		},
 		Observability: Observability{
-			MetricsEnabled:   true,
-			MetricsPath:      "/metrics",
-			MetricsNamespace: "ragflow_x",
-			ServiceName:      "ragflow-x",
-			SampleRatio:      1.0,
+			MetricsEnabled:    true,
+			MetricsPath:       "/metrics",
+			MetricsNamespace:  "ragflow_x",
+			MetricsRefreshSec: 300,
+			ServiceName:       "ragflow-x",
+			SampleRatio:       1.0,
 		},
 		Usage: Usage{
 			CostPer1KTokens: 0.0002,
@@ -633,7 +659,10 @@ func defaults() *Config {
 			Enabled: false, AuditDays: 365, UsageDays: 180, FeedbackDays: 180, JobDays: 90, IntervalSec: 86400,
 			ReportDays: 90, ReportEvidenceDays: 90, ReportArtifactDays: 30, ReportEventDays: 7, ReportCleanupHoldDays: 7,
 		},
-		Connector:    Connector{MaxConcurrent: 3, RunTimeoutSec: 1800, RetentionDays: 90, PreviewLimit: 20, MaxObjectMB: 25},
+		Connector: Connector{
+			MaxConcurrent: 3, RunTimeoutSec: 1800, RetentionDays: 90, PreviewLimit: 20, MaxObjectMB: 25,
+			ChangeEventIntervalSec: 15, ChangeEventLeaseSec: 90, ChangeEventReconcileSec: 3600,
+		},
 		Approval:     Approval{DefaultExpireHours: 72, ExecutionMaxRetries: 3, ExpireScanIntervalSec: 3600, RetentionDays: 365, PolicyCacheTTLSec: 30},
 		Runtime:      Runtime{ReportToken: "", HeartbeatTimeoutSec: 60},
 		FactGuard:    FactGuard{Mode: "warn"},
@@ -785,6 +814,7 @@ func applyEnv(cfg *Config) {
 	setStr(&cfg.Observability.MetricsNamespace, "RGX_METRICS_NAMESPACE")
 	setStr(&cfg.Observability.MetricsToken, "RGX_METRICS_TOKEN")
 	setStrSlice(&cfg.Observability.MetricsAllowCIDRs, "RGX_METRICS_ALLOW_CIDRS")
+	setInt(&cfg.Observability.MetricsRefreshSec, "RGX_METRICS_REFRESH_SEC")
 	setBool(&cfg.Observability.TracingEnabled, "RGX_TRACING_ENABLED")
 	setStr(&cfg.Observability.OTLPEndpoint, "RGX_OTEL_ENDPOINT")
 	setStr(&cfg.Observability.ServiceName, "RGX_OTEL_SERVICE_NAME")
@@ -819,6 +849,9 @@ func applyEnv(cfg *Config) {
 	setInt(&cfg.Connector.RetentionDays, "RGX_CONNECTOR_RETENTION_DAYS")
 	setInt(&cfg.Connector.PreviewLimit, "RGX_CONNECTOR_PREVIEW_LIMIT")
 	setInt(&cfg.Connector.MaxObjectMB, "RGX_CONNECTOR_MAX_OBJECT_MB")
+	setInt(&cfg.Connector.ChangeEventIntervalSec, "RGX_CONNECTOR_CHANGE_EVENT_INTERVAL_SEC")
+	setInt(&cfg.Connector.ChangeEventLeaseSec, "RGX_CONNECTOR_CHANGE_EVENT_LEASE_SEC")
+	setInt(&cfg.Connector.ChangeEventReconcileSec, "RGX_CONNECTOR_CHANGE_EVENT_RECONCILE_SEC")
 	setBool(&cfg.Approval.Enabled, "RGX_APPROVAL_ENABLED")
 	setInt(&cfg.Approval.DefaultExpireHours, "RGX_APPROVAL_DEFAULT_EXPIRE_HOURS")
 	setInt(&cfg.Approval.ExecutionMaxRetries, "RGX_APPROVAL_EXECUTION_MAX_RETRIES")

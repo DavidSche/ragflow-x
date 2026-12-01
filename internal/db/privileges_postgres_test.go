@@ -3,7 +3,6 @@ package db
 import (
 	"fmt"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 
@@ -15,26 +14,30 @@ import (
 
 // ScenarioID: SC-PG-001
 func TestP0_PG_001_PostgresRuntimePrivilegeBaseline(t *testing.T) {
-	adminDSN := os.Getenv("RGX_TEST_POSTGRES_DSN")
-	if adminDSN == "" {
-		t.Skip("set RGX_TEST_POSTGRES_DSN to run the PostgreSQL baseline")
-	}
-
-	admin, err := gorm.Open(postgres.Open(adminDSN), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open postgres admin: %v", err)
-	}
-	adminSQL, err := admin.DB()
-	if err != nil {
-		t.Fatalf("get postgres admin db: %v", err)
-	}
-	defer func() { _ = adminSQL.Close() }()
-
+	// An isolated database, not the DSN's own. This baseline migrates as the "admin"
+	// role and then checks that a runtime role is refused; against the shared base
+	// database it left ~130 rgx_* tables in the maintenance database and depended on
+	// the connecting role being allowed to create them there. On the drill box the
+	// test role is neither superuser nor owner of `postgres`, so the suite went red
+	// with "permission denied for schema public" — the fixture was wrong, not the
+	// privilege check (doc/develop/346 §6).
+	adminDSN, admin := isolatedPostgresDSN(t)
 	if err := Migrate(admin); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	if err := VerifyPostgresRuntimePrivileges(admin); err == nil {
 		t.Fatal("migration/bootstrap role must fail the runtime privilege baseline")
+	}
+
+	// The rest of the scenario mints a throwaway role and grants it privileges, which
+	// needs CREATEROLE. CI's DSN is the cluster superuser; a least-privilege test role
+	// (CREATEDB only, as on the drill box) cannot, and what that produces is
+	// `permission denied to drop role` — a message that reads like a defect in the
+	// privilege check rather than a missing grant on the fixture. Name the missing
+	// grant instead of sending the next reader to debug PostgreSQL.
+	if !postgresRoleCanCreateRoles(t, admin) {
+		t.Skip("the runtime-role half needs CREATEROLE on the test DSN's role " +
+			"(the baseline half above did run and passed)")
 	}
 
 	var staleRoles []string
@@ -200,4 +203,14 @@ func cleanupRuntimeRole(t *testing.T, admin *gorm.DB, role string) {
 	if err := admin.Exec(fmt.Sprintf("DROP ROLE %s", role)).Error; err != nil {
 		t.Errorf("drop runtime role: %v", err)
 	}
+}
+
+func postgresRoleCanCreateRoles(t *testing.T, admin *gorm.DB) bool {
+	t.Helper()
+	var can bool
+	if err := admin.Raw(`SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname = current_user`).
+		Scan(&can).Error; err != nil {
+		t.Fatalf("read role attributes: %v", err)
+	}
+	return can
 }

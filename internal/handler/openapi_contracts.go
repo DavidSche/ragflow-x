@@ -259,6 +259,43 @@ type KnowledgeFreshnessOverviewEnvelope struct {
 	Data service.KnowledgeFreshnessOverview `json:"data"`
 }
 
+// ChangeEventListingEnvelope is the success envelope for
+// GET /api/v1/datasets/{id}/change-events. It wraps a newest-first window rather than a
+// `response.Page`, because the queue has no stable ordering to page through: rows enter
+// and leave it while the reader looks, so `truncated` says "there is more" without a total
+// that would be false by the time it rendered.
+type ChangeEventListingEnvelope struct {
+	EnvelopeMeta
+	Data service.ChangeEventListing `json:"data"`
+}
+
+// ChangeEventEnvelope is the success envelope for
+// POST /api/v1/datasets/{id}/change-events/{event_id}/requeue: the event as it stands
+// after the transition (`status: pending`, `attempts: 0`, `can_requeue: false`).
+type ChangeEventEnvelope struct {
+	EnvelopeMeta
+	Data service.ChangeEventSummary `json:"data"`
+}
+
+// TenantChangeEventFeedEnvelope is the success envelope for GET /api/v1/change-events:
+// the workspace queue. It carries exact per-status and per-dataset counts *and* one page of
+// rows, because the two can truncate independently — `truncated` is about `items`,
+// `datasets_truncated` is about `datasets`.
+type TenantChangeEventFeedEnvelope struct {
+	EnvelopeMeta
+	Data service.TenantChangeEventFeed `json:"data"`
+}
+
+// TenantChangeEventOrphanListingEnvelope is the success envelope for
+// GET /api/v1/change-events/orphans: the reconciler's findings as a read (doc/develop/345).
+// It carries the denominator (`checked`) next to the two per-kind counts, because "0
+// findings" over an empty sweep is not health, and the two per-class truncation flags,
+// because a paged sweep can only report a floor for the class that ran out.
+type TenantChangeEventOrphanListingEnvelope struct {
+	EnvelopeMeta
+	Data service.TenantChangeEventOrphanListing `json:"data"`
+}
+
 // LoginEnvelope is the success envelope carrying the token pair returned by POST /api/v1/auth/login.
 type LoginEnvelope struct {
 	EnvelopeMeta

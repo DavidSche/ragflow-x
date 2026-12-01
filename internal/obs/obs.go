@@ -151,6 +151,10 @@ type Observability struct {
 	connectorActive           prometheus.Gauge
 	connectorRunsPruned       *prometheus.CounterVec
 
+	// freshness bundles the DB-derived gauges and the change-event counters
+	// (doc/306 P0a 指标 + P0b queue readings); nil when metrics are disabled.
+	freshness *freshnessMetrics
+
 	metricsEnabled bool
 
 	tracer    trace.Tracer
@@ -598,6 +602,7 @@ func New(cfg config.Observability) *Observability {
 			o.gatewayBillingReconcileRunsTotal, o.gatewayBillingReconcileCheckedTotal,
 			o.gatewayBillingReconcileFindingsTotal, o.gatewayBillingReconcileTokensTotal,
 			o.meteringWriteFailure, o.meteringUnsettled, o.meteringRecovered, o.meteringSweepLastSuccess)
+		o.freshness = newFreshnessMetrics(registry, namespace)
 	}
 
 	o.setupTracer(cfg)

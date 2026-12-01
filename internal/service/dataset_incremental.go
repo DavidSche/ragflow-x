@@ -28,19 +28,36 @@ const (
 // IncrementalSourceEvent is a normalized connector batch item. An empty
 // batch is a valid snapshot and therefore marks all active rows removed.
 type IncrementalSourceEvent struct {
+	// Operation is one of upsert (aliases added/changed), removed, move, acl_update.
 	Operation string `json:"operation"`
+	// SourceKey is this event's identity for the document it is about: the new key for
+	// upsert and for a move's destination side.
 	SourceKey string `json:"source_key"`
-	Name      string `json:"name"`
-	Content   []byte `json:"content"`
+	// PreviousSourceKey is the key the document had before a `move`. A move without it
+	// cannot be applied: our ledger identity *is* the source key, so "it moved" is only
+	// meaningful with both ends named (doc/306 §5.2: delete(old)+upsert(new) is the
+	// default, and the only semantics available when identity is the key).
+	PreviousSourceKey string `json:"previous_source_key,omitempty"`
+	// ACL is the normalized principal snapshot an `acl_update` carries. It is not a
+	// document: an ACL change never creates a content revision (doc/306 §5.2, and
+	// model.ChangeStreamOf keeps the two streams apart).
+	ACL     []string `json:"acl,omitempty"`
+	Name    string   `json:"name"`
+	Content []byte   `json:"content"`
 }
 
 // IncrementalSourceBatch reports connector scan outcomes without second-guessing
 // RAGFlow's parser. Removals never delete immediately: they enter the ledger's
 // observation period and require the existing document approval path.
 type IncrementalSourceBatch struct {
-	Added            int                       `json:"added"`
-	Unchanged        int                       `json:"unchanged"`
-	Changed          int                       `json:"changed"`
+	Added     int `json:"added"`
+	Unchanged int `json:"unchanged"`
+	Changed   int `json:"changed"`
+	// Moved counts applied moves. A move is one observed change even though it is
+	// applied as two ledger transitions (delete(old)+upsert(new)), so it is counted
+	// here and *not* as one Removed plus one Added: the operator's question is "how many
+	// objects moved", and double-counting would answer 2 for one object.
+	Moved            int                       `json:"moved"`
 	Removed          int                       `json:"removed"`
 	ReadyForApproval int                       `json:"ready_for_approval"`
 	Failures         []IncrementalBatchFailure `json:"failures"`
@@ -241,6 +258,23 @@ func (s *Service) ApplyIncrementalSourceBatch(
 				result.Failures = append(result.Failures, IncrementalBatchFailure{SourceKey: sourceKey, Error: err.Error()})
 				continue
 			}
+			if action == "changed" {
+				// doc/306 §0.5's revert rule, applied here as well as in the connector
+				// scan: when the newest ledger row is a failed attempt, the newest
+				// *active* revision is still what readers get, so an observation equal to
+				// it changes nothing. Without this the batch API would re-upload A and
+				// report `changed` for A, which is how a failed B keeps costing uploads
+				// long after the source went back to A.
+				active, aerr := s.Store.FindActiveIncrementalLedger(ctx, tenantID, datasetID, sourceKey)
+				if aerr != nil {
+					result.Failures = append(result.Failures, IncrementalBatchFailure{SourceKey: sourceKey, Error: aerr.Error()})
+					continue
+				}
+				if observationMatchesActiveRevision(active, event.Name, event.Content, config) {
+					result.Unchanged++
+					continue
+				}
+			}
 			if _, err := s.uploadDocumentWithDatasetConfig(ctx, tenantID, userID, event.Name, sourceKey, event.Content, d, config); err != nil {
 				result.Failures = append(result.Failures, IncrementalBatchFailure{SourceKey: sourceKey, Error: err.Error()})
 				continue
@@ -253,13 +287,68 @@ func (s *Service) ApplyIncrementalSourceBatch(
 			default:
 				result.Changed++
 			}
+		case "move":
+			// doc/306 §5.2: a move is delete(old)+upsert(new). Both keys count as seen
+			// so a snapshot pass does not tombstone the destination it just received
+			// (and does not tombstone the source twice).
+			previousKey := strings.TrimSpace(event.PreviousSourceKey)
+			seen[sourceKey] = struct{}{}
+			if previousKey != "" {
+				seen[previousKey] = struct{}{}
+			}
+			switch {
+			case sourceKey == "" || previousKey == "" || strings.TrimSpace(event.Name) == "":
+				result.Failures = append(result.Failures, IncrementalBatchFailure{
+					SourceKey: sourceKey, Error: "move requires source_key (new), previous_source_key (old) and name",
+				})
+				continue
+			case previousKey == sourceKey:
+				// The source said "moved" but named one key twice. That is a payload bug,
+				// not an upsert: refusing it keeps the caller from believing a rename
+				// happened while the ledger holds a single key.
+				result.Failures = append(result.Failures, IncrementalBatchFailure{
+					SourceKey: sourceKey, Error: "move needs two different source keys",
+				})
+				continue
+			}
+			if _, err := s.TombstoneIncrementalSource(ctx, tenantID, datasetID, previousKey, "connector move event to "+sourceKey); err != nil {
+				result.Failures = append(result.Failures, IncrementalBatchFailure{SourceKey: previousKey, Error: err.Error()})
+				continue
+			}
+			if _, err := s.uploadDocumentWithDatasetConfig(ctx, tenantID, userID, event.Name, sourceKey, event.Content, d, config); err != nil {
+				// The old key is already tombstoned; reporting the destination failure is
+				// the truth an operator needs, and re-sending the same move is safe
+				// (tombstoning a tombstone is a no-op).
+				result.Failures = append(result.Failures, IncrementalBatchFailure{SourceKey: sourceKey, Error: err.Error()})
+				continue
+			}
+			result.Moved++
+		case "acl_update":
+			// Routed, not projected. doc/306 §524: an ACL change updates the permission
+			// projection and never creates a content revision; the projection itself is
+			// P1a's work. Recording the observation now would open an event in the ACL
+			// stream that nothing consumes — an inert row that outlives its usefulness
+			// and reads like pending work in every later investigation — so the refusal
+			// names the reason instead (same shape as "unsupported operation", but the
+			// operation *is* supported, it is the projector that is not here yet).
+			seen[sourceKey] = struct{}{}
+			if sourceKey == "" || len(event.ACL) == 0 {
+				result.Failures = append(result.Failures, IncrementalBatchFailure{
+					SourceKey: sourceKey, Error: "acl_update requires source_key and acl principals",
+				})
+				continue
+			}
+			result.Failures = append(result.Failures, IncrementalBatchFailure{
+				SourceKey: sourceKey,
+				Error:     "acl_update is not projectable in this release: the ACL projection (P1a) has no consumer yet, so nothing was recorded",
+			})
 		case "removed":
 			seen[sourceKey] = struct{}{}
 			if sourceKey == "" {
 				result.Failures = append(result.Failures, IncrementalBatchFailure{Error: "source_key is required"})
 				continue
 			}
-			if err := s.TombstoneIncrementalSource(ctx, tenantID, datasetID, sourceKey, "connector removed event"); err != nil {
+			if _, err := s.TombstoneIncrementalSource(ctx, tenantID, datasetID, sourceKey, "connector removed event"); err != nil {
 				result.Failures = append(result.Failures, IncrementalBatchFailure{SourceKey: sourceKey, Error: err.Error()})
 				continue
 			}
@@ -284,7 +373,7 @@ func (s *Service) ApplyIncrementalSourceBatch(
 			if row.State != model.IncrementalStateActive && row.State != model.IncrementalStateNeedsReview {
 				continue
 			}
-			if err := s.TombstoneIncrementalSource(ctx, tenantID, datasetID, row.SourceKey, "source absent from scan snapshot"); err != nil {
+			if _, err := s.TombstoneIncrementalSource(ctx, tenantID, datasetID, row.SourceKey, "source absent from scan snapshot"); err != nil {
 				result.Failures = append(result.Failures, IncrementalBatchFailure{SourceKey: row.SourceKey, Error: err.Error()})
 				continue
 			}
@@ -307,21 +396,27 @@ func (s *Service) ApplyIncrementalSourceBatch(
 // TombstoneIncrementalSource never removes knowledge immediately. It disables
 // the engine document so removed knowledge stops participating in retrieval,
 // records the observation deadline, and leaves physical deletion to approval.
-func (s *Service) TombstoneIncrementalSource(ctx context.Context, tenantID, datasetID, sourceKey, reason string) error {
+//
+// It returns the row it tombstoned (nil when there was nothing to do) because the
+// caller that queues a `delete` change event needs the revision that row keeps: the
+// event must be able to name the revision whose retirement it announces, or its
+// publication can only be checked against "this source key is tombstoned somehow"
+// (model.ChangeEvent.LedgerRevision).
+func (s *Service) TombstoneIncrementalSource(ctx context.Context, tenantID, datasetID, sourceKey, reason string) (*model.IncrementalLedger, error) {
 	ledger, err := s.Store.GetIncrementalLedger(ctx, tenantID, datasetID, sourceKey)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if ledger == nil || ledger.State == model.IncrementalStateTombstone {
-		return nil
+		return nil, nil
 	}
 	if s.RAGFlow.Name() != "mock" {
 		dataset, err := s.resolveDataset(ctx, tenantID, datasetID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := s.RAGFlow.SetDocumentsStatus(ctx, dataset.RAGFlowDatasetID, []string{ledger.RAGFlowDocumentID}, false); err != nil {
-			return httperr.New(502, 50206, "disable removed document failed")
+			return nil, httperr.New(502, 50206, "disable removed document failed")
 		}
 	}
 	now := time.Now().UTC()
@@ -331,10 +426,10 @@ func (s *Service) TombstoneIncrementalSource(ctx context.Context, tenantID, data
 	ledger.PurgeAfterAt = &purgeAfter
 	ledger.FailureReason = reason
 	if err := s.Store.UpdateIncrementalLedger(ctx, ledger); err != nil {
-		return err
+		return nil, err
 	}
 	s.recordIncrementalAudit(ctx, tenantID, "system", "dataset.document.incremental.removed", datasetID, sourceKey, ledger.Revision)
-	return nil
+	return ledger, nil
 }
 
 func (s *Service) syncIncrementalLedgerForDataset(ctx context.Context, tenantID string, dataset *model.DatasetLink, documents []ragflow.Document) error {
@@ -717,12 +812,26 @@ func (s *Service) rollbackExternalDocument(ctx context.Context, ragflowDatasetID
 }
 
 func (s *Service) recordIncrementalAudit(ctx context.Context, tenantID, userID, action, datasetID, sourceKey string, revision int64) {
+	s.recordIncrementalAuditWithDetail(ctx, tenantID, userID, action, datasetID, sourceKey, revision, nil)
+}
+
+// recordIncrementalAuditWithDetail is the same row plus the details only one caller can
+// know. It exists so that the requeue path can record *why* a person restarted a change
+// without every other caller having to pass an empty map: the shared fields stay shared,
+// and the extra map is written last so it can add a key but never silently replace one of
+// the audit row's identity fields.
+func (s *Service) recordIncrementalAuditWithDetail(ctx context.Context, tenantID, userID, action, datasetID, sourceKey string, revision int64, extra map[string]interface{}) {
 	detail := map[string]interface{}{"dataset_id": datasetID}
 	if sourceKey != "" {
 		detail["source_key"] = sourceKey
 	}
 	if revision > 0 {
 		detail["revision"] = revision
+	}
+	for key, value := range extra {
+		if _, taken := detail[key]; !taken {
+			detail[key] = value
+		}
 	}
 	raw, _ := json.Marshal(detail)
 	if err := s.RecordAudit(ctx, &model.AuditLog{

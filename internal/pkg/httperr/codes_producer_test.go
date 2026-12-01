@@ -80,7 +80,10 @@ func TestEveryDeclaredCodeHasAProducer(t *testing.T) {
 	}
 
 	var orphans []string
-	for _, d := range Declared {
+	// Both registries: the precondition block and the knowledge band answer different
+	// questions but the same rule applies, and a second closed set that no guard read
+	// would be a place codes could hide.
+	for _, d := range append(append([]Declaration{}, Declared...), KnowledgeDeclared...) {
 		ident, ok := constants[d.Code]
 		if !ok {
 			orphans = append(orphans, "code "+itoa(d.Code)+" ("+d.Name+") has no Go constant")
@@ -103,17 +106,22 @@ func TestEveryDeclaredCodeHasAProducer(t *testing.T) {
 		t.Fatalf("declared codes with no producer outside %s:\n  %s\n"+
 			"a code with no return point is a tombstone: the client translates it, the reader believes it,\n"+
 			"and nothing can ever send it (doc/319 §8.7). Mint the code in the slice that adds its return\n"+
-			"point, not before — the knowledge band 46000-46999 stays Reserved until then.",
+			"point, not before — a reserved band stays Reserved until its first producer exists.",
 			registryPackage, strings.Join(orphans, "\n  "))
 	}
 }
 
-// TestKnowledgeBandStaysReservedUntilItHasAProducer is the paired guard for the band
-// doc/306 P0b will fill. S1 of doc/develop/340 adds the two tables and no producer, so
-// the honest state of the band is *reserved*: unreserving it while declaring nothing
-// would quietly move the band from "granted" to "available", and the next module to
-// want a 5-digit number would help itself.
-func TestKnowledgeBandStaysReservedUntilItHasAProducer(t *testing.T) {
+// TestKnowledgeBandOpensOnlyWithAProducerAndACode is the paired guard for the band
+// doc/306 owns: "reserved" and "declared" must agree, in both directions.
+//
+// The band spent S1-S6 of doc/develop/340 reserved with zero codes, because every refusal
+// those slices produce is answered inside the Worker as an event status rather than to a
+// client. doc/develop/342 adds the requeue surface, which is a real return point, so the
+// band opens and declares 46002 — and this test flips with it instead of being deleted:
+// reserved-with-codes is still a defect (a granted band that was used), and
+// unreserved-with-nothing is still a defect (an empty promise that invites the next
+// module to take a number from it).
+func TestKnowledgeBandOpensOnlyWithAProducerAndACode(t *testing.T) {
 	t.Parallel()
 	const lo, hi = 46000, 46999
 	band, ok := BlockOf(lo)
@@ -128,7 +136,7 @@ func TestKnowledgeBandStaysReservedUntilItHasAProducer(t *testing.T) {
 	}
 
 	declared := []string{}
-	for _, d := range Declared {
+	for _, d := range KnowledgeDeclared {
 		if d.Code >= lo && d.Code <= hi {
 			declared = append(declared, d.Name)
 		}
@@ -140,8 +148,9 @@ func TestKnowledgeBandStaysReservedUntilItHasAProducer(t *testing.T) {
 		t.Fatalf("band is unreserved but declares nothing: unreserving is a promise that codes may appear here, "+
 			"and an empty promise invites the next module to take a number from it (owner %s)", band.Owner)
 	}
-	// When the band *does* open (P0b S2/S3), the producer guard above already forces
-	// every code in it to have a call site, so this switch needs no third branch.
+	// Reaching here means a code in the band has a call site (the producer guard above
+	// runs over KnowledgeDeclared too) and a registered meaning. The pairing is what makes
+	// "the band opened because a producer exists" a checked fact rather than a comment.
 }
 
 // constantsByCode maps a numeric code to the Go constant declared for it in codes.go.
@@ -149,10 +158,18 @@ func TestKnowledgeBandStaysReservedUntilItHasAProducer(t *testing.T) {
 // directions, so this reader cannot silently skip a declaration.
 func constantsByCode(t *testing.T) map[int]string {
 	t.Helper()
+	// Two files, one map: "one code, one number" holds across the bands, and a duplicate
+	// number between codes.go and knowledge.go must fail here rather than let the producer
+	// guard credit one band with the other band's call site.
 	src, err := os.ReadFile("codes.go")
 	if err != nil {
 		t.Fatalf("read codes.go: %v", err)
 	}
+	knowledge, err := os.ReadFile("knowledge.go")
+	if err != nil {
+		t.Fatalf("read knowledge.go: %v", err)
+	}
+	src = append(src, knowledge...)
 	constRe := regexp.MustCompile(`(?m)^\s*(Code[A-Za-z]+)\s*=\s*(\d+)\s*(?://.*)?$`)
 	constants := map[int]string{}
 	for _, m := range constRe.FindAllStringSubmatch(string(src), -1) {

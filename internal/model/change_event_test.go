@@ -38,6 +38,38 @@ func TestChangeEventStatusesPartitionIntoTerminalAndOpen(t *testing.T) {
 	}
 }
 
+func TestEveryOpenStatusIsDecidedOnItsClaimability(t *testing.T) {
+	claimable := map[string]bool{}
+	for _, status := range ChangeEventClaimableStatuses() {
+		claimable[status] = true
+	}
+
+	for _, status := range ChangeEventStatuses() {
+		isClaimable := ChangeEventStatusIsClaimable(status)
+		if isClaimable != claimable[status] {
+			t.Fatalf("%q claimable = %v by predicate but %v by list", status, isClaimable, claimable[status])
+		}
+		// Claimable must imply open: a lease on a terminal event would let a Worker
+		// publish over a fact that is already settled.
+		if isClaimable && !ChangeEventStatusIsOpen(status) {
+			t.Fatalf("%q is claimable but not open", status)
+		}
+	}
+
+	// The one asymmetry, spelled out: `failed` keeps its slot but is never leased
+	// again. Collapsing the two sets produces either one event per scan (if failed
+	// releases the slot) or a dead letter that retries forever (if it stays claimable).
+	if !ChangeEventStatusIsOpen(ChangeEventFailed) {
+		t.Fatalf("failed must stay open: it holds the dedupe key its source coalesces into")
+	}
+	if ChangeEventStatusIsClaimable(ChangeEventFailed) {
+		t.Fatalf("failed must not be claimable: the retry budget has to mean something")
+	}
+	if ChangeEventStatusIsClaimable(ChangeEventPublished) || ChangeEventStatusIsClaimable(ChangeEventIgnored) {
+		t.Fatalf("terminal statuses must not be claimable")
+	}
+}
+
 func TestEveryChangeOpBelongsToExactlyOneStream(t *testing.T) {
 	streams := map[string]bool{}
 	for _, s := range ChangeStreams() {

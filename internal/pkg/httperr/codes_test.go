@@ -65,6 +65,63 @@ func TestEveryBlockConstantIsRegistered(t *testing.T) {
 	}
 }
 
+// TestKnowledgeDeclaredCodesAreUniqueAndInsideBand is the same registry invariant for the
+// knowledge band. It exists as a second test rather than as a loop inside the first because
+// the two bands are pinned to different bounds: `Declared` must stay inside 41100-41199
+// (doc/develop/332), while `KnowledgeDeclared` must stay inside 46000-46999. Merging them
+// would force one of the two bounds out of the assertion.
+func TestKnowledgeDeclaredCodesAreUniqueAndInsideBand(t *testing.T) {
+	t.Parallel()
+	seenCode := map[int]string{}
+	seenName := map[string]int{}
+	for _, d := range KnowledgeDeclared {
+		if d.Code < KnowledgeBlockMin || d.Code > KnowledgeBlockMax {
+			t.Errorf("code %d (%s) is outside the %d-%d band", d.Code, d.Name, KnowledgeBlockMin, KnowledgeBlockMax)
+		}
+		if prev, ok := seenCode[d.Code]; ok {
+			t.Errorf("code %d declared twice: %s and %s", d.Code, prev, d.Name)
+		}
+		seenCode[d.Code] = d.Name
+		if prev, ok := seenName[d.Name]; ok {
+			t.Errorf("name %s declared twice (codes %d and %d)", d.Name, prev, d.Code)
+		}
+		seenName[d.Name] = d.Code
+		if strings.TrimSpace(d.Meaning) == "" {
+			t.Errorf("code %d (%s) has no meaning", d.Code, d.Name)
+		}
+	}
+}
+
+// TestEveryKnowledgeConstantIsRegistered is the knowledge half of
+// TestEveryBlockConstantIsRegistered: a constant in knowledge.go with no row would never
+// reach the client table, and the web client would receive a code it has no sentence for.
+func TestEveryKnowledgeConstantIsRegistered(t *testing.T) {
+	t.Parallel()
+	src, err := os.ReadFile("knowledge.go")
+	if err != nil {
+		t.Fatalf("read knowledge.go: %v", err)
+	}
+	declared := map[int]bool{}
+	for _, d := range KnowledgeDeclared {
+		declared[d.Code] = true
+	}
+	constRe := regexp.MustCompile(`(?m)^\s*(Code[A-Za-z]+)\s*=\s*(\d+)\s*(?://.*)?$`)
+	found := 0
+	for _, m := range constRe.FindAllStringSubmatch(string(src), -1) {
+		value, err := strconv.Atoi(m[2])
+		if err != nil {
+			t.Fatalf("parse %s: %v", m[1], err)
+		}
+		found++
+		if !declared[value] {
+			t.Errorf("constant %s = %d is not registered in KnowledgeDeclared", m[1], value)
+		}
+	}
+	if found != len(KnowledgeDeclared) {
+		t.Errorf("knowledge.go declares %d constants but KnowledgeDeclared has %d rows", found, len(KnowledgeDeclared))
+	}
+}
+
 // Test40085HasASingleOwner guards the regression that started this split: the
 // web client maps 40085 to one sentence, so exactly one call site may emit it.
 // If a future feature wants 40085, it is adding a semantic — allocate a code in

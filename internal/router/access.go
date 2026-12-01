@@ -228,6 +228,23 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "GET", Path: "/api/v1/datasets/:id/freshness", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "GET", Path: "/api/v1/datasets/:id/freshness/sources", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "GET", Path: "/api/v1/knowledge-freshness/overview", Action: "read", Resource: "dataset"},
+		// The workspace queue read is `read/dataset` like the freshness overview and for the
+		// same reason: seeing that work is piling up is a reader's right, restarting it is not
+		// (that is `execute/document`, on the dataset route below). No dataset resolver — the
+		// tenant is the scope, so there is nothing to resolve.
+		{Method: "GET", Path: "/api/v1/change-events", Action: "read", Resource: "dataset"},
+		// The reconciler's first reader (doc/develop/345): the same `read/dataset` and the same
+		// no-resolver scope as the queue read above. A finding is a contradiction an operator
+		// has to understand before anybody writes anything, so reading it must not require the
+		// permission to repair it — not least because no such permission exists: the repair is
+		// P1b's Intent, and there is no endpoint that would take one.
+		{Method: "GET", Path: "/api/v1/change-events/orphans", Action: "read", Resource: "dataset"},
+		// doc/306 P0b change-event queue (doc/develop/342). The listing is a read of the
+		// dataset's own queue; the requeue is an execute, matching the incremental scan it
+		// restarts — a dead letter is a publish that stopped, and restarting it is the same
+		// permission as running it the first time.
+		{Method: "GET", Path: "/api/v1/datasets/:id/change-events", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		{Method: "POST", Path: "/api/v1/datasets/:id/change-events/:event_id/requeue", Action: "execute", Resource: "document", Resolve: resolveDatasetScope(svc)},
 		{Method: "DELETE", Path: "/api/v1/datasets/:id", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "PUT", Path: "/api/v1/datasets/:id", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "GET", Path: "/api/v1/datasets/:id/parse-profile", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},

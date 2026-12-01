@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
 )
@@ -164,5 +165,58 @@ func TestAppendChangeEventReplayUnderConcurrencyPostgreSQL(t *testing.T) {
 	}
 	if head.LatestEventSeq != 1 {
 		t.Fatalf("head latest = %d, want 1: replays must not allocate", head.LatestEventSeq)
+	}
+}
+
+func TestClaimChangeEventsHandsOneEventToOneWorkerPostgreSQL(t *testing.T) {
+	store := newPostgresContractStore(t)
+	ctx := context.Background()
+	scope := newChangeEventScope()
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+	event, err := store.AppendChangeEvent(ctx, scope.request(model.ChangeOpUpsert, "sha-a", "logical-1"))
+	if err != nil {
+		t.Fatalf("append: %v", err)
+	}
+
+	// SQLite serialises writers, so "one event, one owner" is unreadable there: a claim
+	// without a repeatable predicate would still look correct. Here eight Workers race
+	// for one row, and the number of winners is the fact.
+	const workers = 8
+	var (
+		wait    sync.WaitGroup
+		mu      sync.Mutex
+		winners []model.ChangeEvent
+		errsCh  []error
+	)
+	for i := 0; i < workers; i++ {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			claimed, err := store.ClaimChangeEvents(ctx, 1, now, time.Minute)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				errsCh = append(errsCh, err)
+				return
+			}
+			winners = append(winners, claimed...)
+		}()
+	}
+	wait.Wait()
+	for _, err := range errsCh {
+		t.Fatalf("concurrent claim: %v", err)
+	}
+	if len(winners) != 1 {
+		t.Fatalf("%d Workers claimed the event, want exactly 1: %+v", len(winners), winners)
+	}
+	if winners[0].ID != event.ID {
+		t.Fatalf("claimed %s, want %s", winners[0].ID, event.ID)
+	}
+	if winners[0].Attempts != 1 {
+		t.Fatalf("attempts after one claim = %d, want 1: a losing claim must not count an attempt", winners[0].Attempts)
+	}
+	if winners[0].ClaimedAt == nil || winners[0].ClaimExpiresAt == nil {
+		t.Fatalf("winner carries no lease")
 	}
 }

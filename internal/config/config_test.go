@@ -88,6 +88,30 @@ func TestDefaults_Observability(t *testing.T) {
 	if cfg.Observability.TracingEnabled {
 		t.Fatal("tracing should be opt-in")
 	}
+	// doc/develop/347: the DB-derived gauges are republished on this cadence. The default is
+	// 300s because the readings are states (queue depth, source freshness), not events: five
+	// minutes late is still true, and a tighter loop would put a GROUP BY on the event table
+	// in the same minute as the settle pass it is meant to watch.
+	if cfg.Observability.MetricsRefreshSec != 300 {
+		t.Fatalf("unexpected metrics refresh interval: %d", cfg.Observability.MetricsRefreshSec)
+	}
+}
+
+func TestEnv_MetricsRefreshInterval(t *testing.T) {
+	cfg := defaults()
+	// 0 is meaningful: it disables the refresher, and the alerts then see absent series
+	// rather than stale ones. The knob has to be settable to it, not just to a positive
+	// number.
+	t.Setenv("RGX_METRICS_REFRESH_SEC", "0")
+	applyEnv(cfg)
+	if cfg.Observability.MetricsRefreshSec != 0 {
+		t.Fatalf("RGX_METRICS_REFRESH_SEC=0 must be honoured, got %d", cfg.Observability.MetricsRefreshSec)
+	}
+	t.Setenv("RGX_METRICS_REFRESH_SEC", "45")
+	applyEnv(cfg)
+	if cfg.Observability.MetricsRefreshSec != 45 {
+		t.Fatalf("RGX_METRICS_REFRESH_SEC=45 must be honoured, got %d", cfg.Observability.MetricsRefreshSec)
+	}
 }
 
 func TestDefaults_Usage(t *testing.T) {
@@ -107,6 +131,24 @@ func TestDefaults_RAGFlowRetry(t *testing.T) {
 	}
 	if cfg.RAGFlow.RetryBackoffMs != 100 {
 		t.Fatalf("expected default retry_backoff_ms 100, got %d", cfg.RAGFlow.RetryBackoffMs)
+	}
+}
+
+// The change-event worker's three clocks are part of the release's safety, not taste:
+// a lease shorter than the interval lets a second Worker start the same event before the
+// first pass could possibly have finished it, and a sweep faster than an hour would page
+// people about an orphan they cannot clear any faster. Pinned here because the numbers are
+// only ever read from config, so a zero would silently disable the whole consumer.
+func TestDefaults_ChangeEventWorker(t *testing.T) {
+	cfg := defaults()
+	c := cfg.Connector
+	if c.ChangeEventIntervalSec != 15 || c.ChangeEventLeaseSec != 90 || c.ChangeEventReconcileSec != 3600 {
+		t.Fatalf("unexpected change-event defaults: %+v", c)
+	}
+	// The invariant, not the two numbers: the lease must outlive a whole pass.
+	if c.ChangeEventLeaseSec < c.ChangeEventIntervalSec*2 {
+		t.Fatalf("lease %ds is not comfortably longer than the %ds cadence",
+			c.ChangeEventLeaseSec, c.ChangeEventIntervalSec)
 	}
 }
 

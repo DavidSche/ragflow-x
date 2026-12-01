@@ -239,7 +239,7 @@ func TestIntegration_ConnectorLifecycle(t *testing.T) {
 		ID: runID, ConnectorID: connID, TenantID: e.tenantID,
 		Trigger: model.ConnectorRunTriggerManual, TriggeredBy: e.adminID,
 		Status:     model.ConnectorRunStatusSucceeded,
-		DetailJSON: `{"skipped":[{"key":"huge.bin","reason":"large","size":27262976}],"skipped_unchanged":2}`,
+		DetailJSON: `{"skipped":[{"key":"huge.bin","reason":"large","size":27262976}],"skipped_unchanged":2,"pipeline":{"uploaded":1,"parsing":2,"verified":3,"failed":4}}`,
 	}); err != nil {
 		t.Fatalf("seed run: %v", err)
 	}
@@ -255,6 +255,14 @@ func TestIntegration_ConnectorLifecycle(t *testing.T) {
 	skips, _ := detail["skipped"].([]any)
 	if len(skips) != 1 || skips[0].(map[string]any)["reason"] != "large" {
 		t.Fatalf("run detail skipped = %s", runDetail.Body.String())
+	}
+	// doc/306 §75's four-way split has to survive the handler: a detail view that
+	// whitelists keys would turn "how far each object got" back into one number.
+	pipeline, _ := detail["pipeline"].(map[string]any)
+	for stage, want := range map[string]float64{"uploaded": 1, "parsing": 2, "verified": 3, "failed": 4} {
+		if pipeline[stage] != want {
+			t.Fatalf("run detail pipeline.%s = %v, want %v (detail = %s)", stage, pipeline[stage], want, runDetail.Body.String())
+		}
 	}
 
 	// sync enqueue (durable queue), then disable/enable

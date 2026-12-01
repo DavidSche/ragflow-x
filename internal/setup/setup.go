@@ -267,13 +267,16 @@ func (m *Manager) ConfigView() (map[string]interface{}, error) {
 	return map[string]interface{}{
 		"configured": true,
 		"database": map[string]interface{}{
-			"driver":       dbc.Driver,
-			"host":         dbc.Host,
-			"port":         dbc.Port,
-			"user":         dbc.User,
-			"name":         dbc.Name,
-			"sslmode":      dbc.SSLMode,
-			"dsn":          dbc.DSN,
+			"driver":  dbc.Driver,
+			"host":    dbc.Host,
+			"port":    dbc.Port,
+			"user":    dbc.User,
+			"name":    dbc.Name,
+			"sslmode": dbc.SSLMode,
+			// Not the DSN itself when it is a postgres URL: that string carries the
+			// password, and every other credential here is reported as `has_password`.
+			// A sqlite path is not a secret, so it stays visible (the form edits it).
+			"dsn":          configViewDSN(dbc),
 			"has_password": dbc.Password != "",
 		},
 		"ragflow": map[string]interface{}{
@@ -292,6 +295,35 @@ func (m *Manager) ConfigView() (map[string]interface{}, error) {
 			"has_password": m.secrets.Redis.Password != "",
 		},
 	}, nil
+}
+
+// persistedDSN decides which connection string survives an Apply. Two inputs exist
+// because two pages submit: the wizard (sqlite only, and it edits the DSN in a text
+// field) and the system-configuration page, which posts its sqlite placeholder for
+// *every* driver. Under a postgres driver that placeholder must not overwrite a real
+// postgres DSN the operator set in the environment — persisting it is harmless
+// (db.IsSQLiteDSNForm is ignored by the postgres resolver) but overwriting is not: the
+// process would silently fall back to the discrete fields, which is exactly the class
+// of bug this slice is about. `existing` is already resolved (secret, then config).
+func persistedDSN(driver, requested, existing string) string {
+	if driver == "postgres" && db.IsSQLiteDSNForm(requested) {
+		return existing
+	}
+	if requested != "" {
+		return requested
+	}
+	return existing
+}
+
+// configViewDSN is the DSN as the configuration page may see it: a sqlite path (which
+// the page edits in a text field) verbatim, a postgres connection string never — that
+// one carries the password, and a page that reports `has_password` for every other
+// credential must not hand back the one place where a password is spelled out.
+func configViewDSN(dbc config.Database) string {
+	if dbc.Driver == "sqlite" {
+		return dbc.DSN
+	}
+	return ""
 }
 
 // PreflightRaw is the JSON-friendly preflight for the System Configuration
@@ -347,8 +379,16 @@ func validateBootstrapAdmin(req ApplyRequest) error {
 func validateConnectionConfig(dbc config.Database, rg config.RAGFlow) error {
 	switch dbc.Driver {
 	case "postgres":
-		if dbc.Host == "" || dbc.User == "" || dbc.Name == "" || dbc.Password == "" {
-			return errors.New("postgres host, user, database name and password are required")
+		if strings.TrimSpace(dbc.DSN) == "" {
+			// The wizard's own form collects the discrete fields, so this is the message
+			// it can act on. A configuration that names a DSN instead is validated by
+			// the driver's own parser below, not by a second set of rules here.
+			if dbc.Host == "" || dbc.User == "" || dbc.Name == "" || dbc.Password == "" {
+				return errors.New("postgres host, user, database name and password are required")
+			}
+		}
+		if err := db.CheckPostgresConfig(dbc); err != nil {
+			return err
 		}
 	case "sqlite":
 		if dbc.DSN == "" {
@@ -563,11 +603,7 @@ func (m *Manager) decrypt(req ApplyRequest) (*decrypted, error) {
 	dbc.Password = m.resolveSecret(existingDBPassword(m.secrets), pass)
 	dbc.Name = first(req.Database.Name, dbc.Name)
 	dbc.SSLMode = first(req.Database.SSLMode, dbc.SSLMode)
-	if dbc.Driver == "sqlite" {
-		dbc.DSN = first(req.Database.DSN, first(existingDBDSN(m.secrets), dbc.DSN))
-	} else {
-		dbc.DSN = ""
-	}
+	dbc.DSN = persistedDSN(dbc.Driver, req.Database.DSN, first(existingDBDSN(m.secrets), dbc.DSN))
 
 	rg := m.cfg.RAGFlow
 	rg.Provider = first(req.RAGFlow.Provider, rg.Provider)
@@ -910,13 +946,18 @@ func migrateDatabase(dbc config.Database) error {
 		if dbc.MigrationUser == "" || dbc.MigrationPassword == "" {
 			return fmt.Errorf("postgres migration user and password must be configured together")
 		}
-		if dbc.EnforcePrivileges && dbc.MigrationUser == dbc.User {
+		// Compare roles, not fields: with a DSN the runtime role lives inside the
+		// connection string, so `dbc.MigrationUser == dbc.User` would approve a
+		// migration role that is exactly the runtime one while the fields happen to
+		// differ (or reject a legitimate pair the other way round).
+		if dbc.EnforcePrivileges && dbc.MigrationUser == db.PostgresRole(dbc) {
 			return fmt.Errorf("postgres migration user must differ from runtime database user")
 		}
-		migrationDBC := dbc
-		migrationDBC.User = dbc.MigrationUser
-		migrationDBC.Password = dbc.MigrationPassword
-		gdb, err := db.Open(migrationDBC)
+		// OpenAs, not a copied config: credentials inside a DSN cannot be replaced by
+		// assigning a struct field, and a "migration" connection that silently dials as
+		// the runtime role would migrate with the wrong privileges — the one thing
+		// this split exists to prevent.
+		gdb, err := db.OpenAs(dbc, dbc.MigrationUser, dbc.MigrationPassword)
 		if err != nil {
 			return fmt.Errorf("open migration database: %w", err)
 		}

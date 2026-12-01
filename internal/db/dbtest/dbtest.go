@@ -1,4 +1,6 @@
-// Package dbtest provides migrated sqlite databases for tests.
+// Package dbtest provides migrated sqlite databases for tests, and isolated PostgreSQL
+// databases for the contracts that can only fail on the production dialect (postgres.go
+// explains why those are a separate question from speed).
 //
 // Every test used to replay the 162-step migration against a brand new file. That
 // is tolerable without instrumentation and fatal with it: the pure-Go sqlite

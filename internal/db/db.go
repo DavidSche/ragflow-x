@@ -67,8 +67,19 @@ func sqliteMemoryDSN(base string, values url.Values) bool {
 
 // Open creates a GORM connection based on configuration. Supported drivers:
 // "postgres" and "sqlite" (sqlite is for local development and tests).
+//
+// For postgres, a DSN that is a postgres URL or pgx keyword/value string is the
+// connection and the discrete fields are not consulted (dsn.go states the rules).
 func Open(cfg config.Database) (*gorm.DB, error) {
-	return open(cfg, gormlogger.Warn)
+	return open(cfg, credentials{}, gormlogger.Warn)
+}
+
+// OpenAs behaves like Open but connects as an explicitly named role. It exists for
+// the migration/runtime privilege split: with a DSN the credentials live inside the
+// connection string, so replacing `cfg.User` and calling Open would migrate as the
+// runtime role and then verify privileges for a role the process never used.
+func OpenAs(cfg config.Database, user, password string) (*gorm.DB, error) {
+	return open(cfg, credentials{user: user, password: password}, gormlogger.Warn)
 }
 
 // OpenQuiet behaves like Open but never writes the driver's own error into the
@@ -78,17 +89,17 @@ func Open(cfg config.Database) (*gorm.DB, error) {
 // ANSI-red "failed to initialize database" block on the console before the
 // wizard has even opened.
 func OpenQuiet(cfg config.Database) (*gorm.DB, error) {
-	return open(cfg, gormlogger.Silent)
+	return open(cfg, credentials{}, gormlogger.Silent)
 }
 
-func open(cfg config.Database, logLevel gormlogger.LogLevel) (*gorm.DB, error) {
+func open(cfg config.Database, cred credentials, logLevel gormlogger.LogLevel) (*gorm.DB, error) {
 	var dialector gorm.Dialector
 	switch cfg.Driver {
 	case "postgres":
-		dsn := fmt.Sprintf(
-			"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
-			cfg.Host, cfg.Port, cfg.User, cfg.Password, cfg.Name, cfg.SSLMode,
-		)
+		dsn, err := postgresDSN(cfg, cred)
+		if err != nil {
+			return nil, err
+		}
 		dialector = postgres.Open(dsn)
 	case "sqlite":
 		dsn := cfg.DSN

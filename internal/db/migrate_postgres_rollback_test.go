@@ -27,7 +27,17 @@ func TestPostgresMigrationSnapshotRollbackContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open postgres admin: %v", err)
 	}
-	defer func() { _ = admin.Close() }()
+	// Registered as a cleanup and *before* the drops below, not as a `defer`: cleanups
+	// run LIFO after the test body returns, so a `defer admin.Close()` here shut the pool
+	// before the drops could use it — they returned `sql: database is closed`, the `_ =`
+	// threw that away, and every run left two `rgx_migration_rollback_*` databases on the
+	// drill box. This test reported PASS throughout, which is precisely what a cleanup
+	// that cannot run looks like (doc/develop/346 §6).
+	t.Cleanup(func() {
+		if err := admin.Close(); err != nil {
+			t.Logf("close postgres admin: %v", err)
+		}
+	})
 	if err := admin.Ping(); err != nil {
 		t.Fatalf("ping postgres admin: %v", err)
 	}
@@ -37,8 +47,11 @@ func TestPostgresMigrationSnapshotRollbackContract(t *testing.T) {
 	backupName := targetName + "_backup"
 	targetDSN := swapPostgresDatabase(baseDSN, targetName)
 	t.Cleanup(func() {
-		_ = dropPostgresDatabase(admin, targetName)
-		_ = dropPostgresDatabase(admin, backupName)
+		for _, name := range []string{targetName, backupName} {
+			if err := dropPostgresDatabase(admin, name); err != nil {
+				t.Logf("drop %s: %v (residue left behind)", name, err)
+			}
+		}
 	})
 	_ = dropPostgresDatabase(admin, targetName)
 	_ = dropPostgresDatabase(admin, backupName)

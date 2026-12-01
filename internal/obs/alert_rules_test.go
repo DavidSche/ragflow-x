@@ -285,6 +285,40 @@ func TestOBS_003_PrometheusAlertRulesMatchOperationalThresholds(t *testing.T) {
 			expression: `histogram_quantile(0.95, sum by (le, route) (increase(ragflow_x_http_request_duration_seconds_bucket{route=~"/v1/.*"}[15m]))) > 2`,
 			pendingFor: "15m", severity: "warning",
 		},
+		// doc/306 P0a/P0b observation closure (doc/develop/347). Six, pinned
+		// individually because each is a different question and three of them would
+		// still parse after losing the clause that makes them true:
+		//
+		//   - dropping `status="failed"` from the first turns "a person owes an action"
+		//     into "the queue is not empty", which is the normal state of a working queue;
+		//   - dropping `or absent(...)` from the two liveness alerts makes a series that
+		//     never appeared silent, i.e. the missing-refresher case reads green;
+		//   - dropping the `> 0` denominator guard from coverage pages every tenant that
+		//     has nothing to scan.
+		"ChangeEventDeadLettersWaiting": {
+			expression: `max by (tenant_id) (ragflow_x_change_event_queue_depth{status="failed"}) > 0`,
+			pendingFor: "30m", severity: "warning",
+		},
+		"ChangeEventOldestWaiting": {
+			expression: `max by (tenant_id) (ragflow_x_change_event_oldest_waiting_seconds) > 3600`,
+			pendingFor: "10m", severity: "warning",
+		},
+		"ChangeEventWorkerStalled": {
+			expression: `time() - max(ragflow_x_change_event_worker_last_success_timestamp_seconds) > 900 or absent(ragflow_x_change_event_worker_last_success_timestamp_seconds)`,
+			pendingFor: "10m", severity: "critical",
+		},
+		"ChangeEventReconcileStalled": {
+			expression: `time() - max(ragflow_x_change_event_reconcile_last_success_timestamp_seconds) > 93600 or absent(ragflow_x_change_event_reconcile_last_success_timestamp_seconds)`,
+			pendingFor: "30m", severity: "warning",
+		},
+		"FreshnessCoverageLow": {
+			expression: `max by (tenant_id, dimension) (ragflow_x_freshness_coverage_ratio) < 0.5 and on (tenant_id, dimension) sum by (tenant_id, dimension) (ragflow_x_freshness_sources) > 0`,
+			pendingFor: "6h", severity: "warning",
+		},
+		"FreshnessOverviewTruncated": {
+			expression: `max(ragflow_x_freshness_overview_truncated{scope="datasets"}) > 0`,
+			pendingFor: "30m", severity: "warning",
+		},
 	}
 	expectedRunbook := map[string]string{
 		"CompilationUpstreamStalled":      "doc/operations/runbooks/CompilationUpstreamRecoveryRunbook.md",
@@ -303,6 +337,18 @@ func TestOBS_003_PrometheusAlertRulesMatchOperationalThresholds(t *testing.T) {
 		"GatewayMeteringWriteFailed":      "doc/operations/runbooks/GatewayBillingReconcileRunbook.md",
 		"GatewayMeteringUnsettled":        "doc/operations/runbooks/GatewayBillingReconcileRunbook.md",
 		"GatewayMeteringRecoveryStalled":  "doc/operations/runbooks/GatewayBillingReconcileRunbook.md",
+		// The one runbook in this family that is actually in the index: the queue and
+		// freshness procedures are operator-facing, so they went into the shipped
+		// operations SOP rather than into `doc/operations/runbooks/` (which is below
+		// `.gitignore`'s `/doc/*` and frozen debt in `alert_runbook_baseline.json`).
+		// Adding a *new* dangling target would have had to be frozen, and a baseline
+		// that grows with each slice stops being a baseline (SC-DOC-003).
+		"ChangeEventDeadLettersWaiting": "doc/user/en/operations-runbook-and-failure-drill-sop.md",
+		"ChangeEventOldestWaiting":      "doc/user/en/operations-runbook-and-failure-drill-sop.md",
+		"ChangeEventWorkerStalled":      "doc/user/en/operations-runbook-and-failure-drill-sop.md",
+		"ChangeEventReconcileStalled":   "doc/user/en/operations-runbook-and-failure-drill-sop.md",
+		"FreshnessCoverageLow":          "doc/user/en/operations-runbook-and-failure-drill-sop.md",
+		"FreshnessOverviewTruncated":    "doc/user/en/operations-runbook-and-failure-drill-sop.md",
 	}
 	for alert, wantRunbook := range expectedRunbook {
 		rule, exists := rules[alert]
@@ -348,6 +394,37 @@ func TestOBS_003_PrometheusAlertRulesMatchOperationalThresholds(t *testing.T) {
 			}
 			if !strings.Contains(rule.Expr, "tenant_id") {
 				t.Fatalf("alert %q must retain the tenant dimension: %s", alert, rule.Expr)
+			}
+			continue
+		case strings.HasPrefix(alert, "ChangeEvent"):
+			// The queue readings are per tenant because the operator's first question is
+			// "whose pipeline is stuck" — one tenant's draining burst must not dilute
+			// another's dead letter. The two liveness alerts are instance-wide by
+			// definition: a stopped worker is not a tenant's problem, and their series
+			// carry no tenant label.
+			if strings.Contains(alert, "Stalled") {
+				if !strings.Contains(rule.Expr, "absent(") {
+					t.Fatalf("alert %q must treat a missing series as a problem: %s", alert, rule.Expr)
+				}
+				continue
+			}
+			if !strings.Contains(rule.Expr, "tenant_id") {
+				t.Fatalf("alert %q must retain the tenant dimension: %s", alert, rule.Expr)
+			}
+			continue
+		case strings.HasPrefix(alert, "Freshness"):
+			// Freshness is per (tenant, dimension) and has no `kind`: the three
+			// dimensions are the taxonomy, and averaging them is the defect doc/306
+			// section 5.4 forbids. The truncation alert is instance-wide on purpose —
+			// the cap is one shared limit, not a per-tenant story.
+			if alert == "FreshnessOverviewTruncated" {
+				if !strings.Contains(rule.Expr, "scope=") {
+					t.Fatalf("alert %q must read the flagged scope: %s", alert, rule.Expr)
+				}
+				continue
+			}
+			if !strings.Contains(rule.Expr, "tenant_id") || !strings.Contains(rule.Expr, "dimension") {
+				t.Fatalf("alert %q must retain tenant and dimension: %s", alert, rule.Expr)
 			}
 			continue
 		case strings.HasPrefix(alert, "GatewayRoute"):
