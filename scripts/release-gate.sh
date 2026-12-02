@@ -225,9 +225,17 @@ should_run() { # id
 #      refuses to print PASS (the guard after the verdict closes that hole).
 SELF="$(cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)/$(basename -- "$0")"
 known_ids() {
-  grep -oE '^[[:space:]]*run_(check|suite)[[:space:]]+"[^"]+"' "$SELF" \
-    | sed -E 's/.*"([^"]+)"$/\1/' \
-    | grep -v '\$' | sort -u   # `run_suite "$sid"` in the manifest loop is not an id
+  {
+    grep -oE '^[[:space:]]*run_(check|suite)[[:space:]]+"[^"]+"' "$SELF" \
+      | sed -E 's/.*"([^"]+)"$/\1/' \
+      | grep -v '\$'   # `run_suite "$sid"` in the manifest loop is not an id
+    # Live suites are declared in a manifest, not in this file. Rule ① says the id set is
+    # derived, not typed twice — and the manifest is where those ids are declared. Without
+    # this line `--only live.api.report` is exit 2, so the only way to re-run one live row
+    # is to run every live row (2026-12-02, while moving E192's probes into the repository).
+    awk -F'\t' '$1 ~ /^[a-z]/ && NF >= 5 { print $1 }' \
+      "$ROOT/scripts/release-gate/suites.tsv" 2>/dev/null
+  } | sort -u
 }
 split_ids() {
   printf '%s' "$1" | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | sed '/^$/d'
