@@ -290,7 +290,7 @@ for _, rel := range []string{"doc/develop", "doc/operations/runbooks"} { … }
 反例进了测试：造一棵只有 `doc/develop` 的树，`Present` 必须 false——这就是 CI 的形状。
 **一个洞如果在 CI 上红过，它的反例就该住进单元测试，而不是住在「记住别再这么写」里。**
 
-### 10.4 顺手暴露的两笔债
+### 10.4 顺手暴露的三笔债
 
 修完 `Present`，同一批测试里另外两条红露出来，都是真的：
 
@@ -298,7 +298,13 @@ for _, rel := range []string{"doc/develop", "doc/operations/runbooks"} { … }
    它的守卫（`TestLiveSuiteScriptsAreEitherTrackedOrDeclaredDebt`）从两个方向咬：未跟踪且未申报 → 红；
    **已跟踪却还在表里 → 也红**（「一张会说谎的债表和没有债表没区别」）。清空 `untracked`，
    把「为什么空」写进 `why`，顺带把清单行数地板从 7 提到 12。
-2. **353 自己带了一个行号锚点。** `testing.go` 加冒号再跟行号 `1464` 被 `TestDocAnchorsDoNotGrow` 读成 `file:line`，
+2. **第三处口令。** 本轮说「两处写死的口令删掉了」，`s16.probes-selfcheck` 的凭证走查
+   （58 个 tracked 脚本）在搬进来的 `agent_live_verify.py` 里抓到第 40 行
+   `VERIFY_PASSWORD = "Verify#2026a"`——搬之前它住在 `localenv/probes/`，不在走查范围里，
+   所以没人看得见；**搬进仓库的那一刻它就成了产品的一部分**，也就成了 s16 的真命中。
+   改成只从 `RGX_VERIFY_PASSWORD` / `RGX_PASSWORD` / `--password` 取值（`main` 把后者写回模块常量），
+   缺失时 `exit 2`。这一条正好证明「搬移不是 `cp`」不是一句口号：走查的覆盖面变了，读数也变了。
+3. **353 自己带了一个行号锚点。** `testing.go` 加冒号再跟行号 `1464` 被 `TestDocAnchorsDoNotGrow` 读成 `file:line`，
    而新锚点必须是符号锚点。改成描述同一件事的文字。这不是本机漏跑——本机当时也红，
    只是它排在 `go test ./...` 的输出末尾，被「测试全绿」这句话盖过去了。
 
@@ -313,6 +319,8 @@ for _, rel := range []string{"doc/develop", "doc/operations/runbooks"} { … }
 | 本机重跑（作者树） | `internal/engdocs`、`internal/obs` 均 ok |
 | 干净树重跑（`git worktree add` + 只含 tracked 文件） | 两包均 ok（正是 CI 的形状） |
 | 该阴影下带 `doc/` 引用的包 | 8 个包逐个跑过，全绿 |
+| 搬移之后 `s16.probes-selfcheck` 抓到的新命中 | 1（`agent_live_verify.py` 的第三处写死口令） |
+| `--tier static` 复跑 | 35/36（唯一红是 `s07.go-test-all` 的 `link.exe: paging file is too small`，机器资源；单包复跑 ok） |
 | `git archive` 验证的坑 | 无 `.git` ⇒ `git ls-files` 全 false ⇒ 假红；**worktree 才是干净克隆的形状** |
 
 ### 10.6 一句话

@@ -37,7 +37,11 @@ except ImportError:  # pragma: no cover - environment guard
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 DEFAULT_BASE = os.environ.get("RGX_VERIFY_BASE", "")
-VERIFY_PASSWORD = "Verify#2026a"
+# 口令只从环境来。这支脚本原来把 `Verify#2026a` 写死在源码里：搬进仓库之后它
+# 既是 secret 扫描的真命中（s16 的「tracked script stores a credential」），也是
+# 「一条门禁的读数依赖口令从没换过」——和 ui_validate_probe.mjs 同一个形状（doc/304 E192）。
+# 这里不做任何回落：`--password` / `RGX_VERIFY_PASSWORD` / `RGX_PASSWORD` 之外没有来源。
+VERIFY_PASSWORD = (os.environ.get("RGX_VERIFY_PASSWORD") or os.environ.get("RGX_PASSWORD") or "").strip()
 
 # 回显智能体：Begin → Message(content = {sys.query})。
 # 走它而不是 Generate：用例要验的是**平台到引擎的链路**（会话、SSE、计量、审计），
@@ -694,17 +698,25 @@ def case_a15(c: Ctx):
 # --------------------------------------------------------------------------- #
 # 辅助账号
 # --------------------------------------------------------------------------- #
+def require_verify_password() -> str:
+    """A temporary account needs a password; the operator supplies it, the file does not."""
+    if not VERIFY_PASSWORD:
+        raise SystemExit("RGX_PASSWORD / RGX_VERIFY_PASSWORD is required to create the verify accounts")
+    return VERIFY_PASSWORD
+
+
 def ensure_viewer(c: Ctx):
     if c.viewer:
         return c.viewer
+    password = require_verify_password()
     username = f"rgx-verify-agent-viewer-{c.stamp}-{c.run_id}"
     tenant_id = (c.admin.user or {}).get("tenant_id") or ""
     c.admin.ok("POST", "/api/v1/users", json_body={
-        "username": username, "password": VERIFY_PASSWORD, "role": "viewer",
+        "username": username, "password": password, "role": "viewer",
         "tenant_id": tenant_id, "email": f"{username}@example.invalid"})
     c.state.setdefault("verify_usernames", []).append(username)
     client = Client(c.base)
-    client.login(username, VERIFY_PASSWORD)
+    client.login(username, password)
     c.viewer = client
     return client
 
@@ -719,13 +731,14 @@ def ensure_foreign_admin(c: Ctx):
     if not other:
         raise CaseSkip("环境里只有一个工作区，无法验证跨工作区隔离")
     tenant_id = other[0]["id"]
+    password = require_verify_password()
     username = f"rgx-verify-agent-foreign-{c.stamp}-{c.run_id}"
     c.admin.ok("POST", "/api/v1/users", json_body={
-        "username": username, "password": VERIFY_PASSWORD, "role": "tenant_admin",
+        "username": username, "password": password, "role": "tenant_admin",
         "tenant_id": tenant_id, "email": f"{username}@example.invalid"})
     c.state.setdefault("verify_usernames", []).append(username)
     client = Client(c.base)
-    client.login(username, VERIFY_PASSWORD)
+    client.login(username, password)
     c.foreign = client
     c.state["foreign_tenant"] = tenant_id
     return client
@@ -809,6 +822,11 @@ def main(argv=None):
     args.password = read_admin_password(args)
     if not args.password:
         raise SystemExit("RGX_PASSWORD / RGX_VERIFY_PASSWORD is required")
+    # --password is the one-by-hand path; the module constant is what the account
+    # helpers read, so the two must be the same value or a hand run creates accounts
+    # with an empty password.
+    global VERIFY_PASSWORD
+    VERIFY_PASSWORD = args.password
     selected = [cid.strip() for cid in args.only.split(",") if cid.strip()]
     skipped = {cid.strip() for cid in args.skip.split(",") if cid.strip()}
     plan = [item for item in CASES
