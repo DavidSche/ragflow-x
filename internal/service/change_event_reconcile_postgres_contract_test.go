@@ -38,12 +38,25 @@ import (
 // walks, including whatever pool settings and dialector options it applies.
 func newPostgresDedupeFixture(t *testing.T, objects map[string]string) *dedupeFixture {
 	t.Helper()
-	gdb, err := db.Open(dbtest.PostgresDatabase(t, "svc_contract"))
+	// A clone of a migrated template, not a fresh migration: a full db.Migrate is 18.9 s
+	// against the drill box (doc/develop/352). The build callback walks db.Open — the same
+	// path cmd/server takes — so the template carries that dialector setup too.
+	target := dbtest.PostgresTemplate(t, "svc_contract", dbtest.TemplateFingerprint(db.LatestMigrationVersion()),
+		func(tb testing.TB, template dbtest.Target) {
+			gdb, err := db.Open(template.Database())
+			if err != nil {
+				tb.Fatalf("open postgres template database: %v", err)
+			}
+			if err := db.Migrate(gdb); err != nil {
+				tb.Fatalf("migrate postgres template database: %v", err)
+			}
+			if sqlDB, err := gdb.DB(); err == nil {
+				_ = sqlDB.Close()
+			}
+		})
+	gdb, err := db.Open(target.Database())
 	if err != nil {
 		t.Fatalf("open isolated postgres database: %v", err)
-	}
-	if err := db.Migrate(gdb); err != nil {
-		t.Fatalf("migrate isolated postgres database: %v", err)
 	}
 	return newDedupeFixtureOn(t, gdb, objects)
 }

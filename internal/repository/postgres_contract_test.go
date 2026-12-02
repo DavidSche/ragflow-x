@@ -19,15 +19,32 @@ import (
 // lives in dbtest so the service-level contracts (which go through db.Open and therefore
 // need config.Database rather than a DSN) get the same one — including the cleanup
 // ordering that keeps the database from being left behind.
+//
+// It clones a migrated template instead of replaying the migration: a fresh db.Migrate is
+// 18.9 s against the drill box and this helper is called by 34 contracts, which was 707 s
+// of the 732 s `s07` row (2026-12-02). The clone is 185 ms. The migration contracts keep
+// using PostgresDSN — they assert what a migration does *from nothing*, and a clone would
+// let them pass while doing nothing.
 func newPostgresContractStore(t *testing.T) Store {
 	t.Helper()
-	contractDSN := dbtest.PostgresDSN(t, "repo_contract")
-	gdb, err := gorm.Open(postgres.Open(contractDSN), &gorm.Config{})
+	target := dbtest.PostgresTemplate(t, "repo_contract", dbtest.TemplateFingerprint(db.LatestMigrationVersion()),
+		func(tb testing.TB, template dbtest.Target) {
+			gdb, err := gorm.Open(postgres.Open(template.DSN()), &gorm.Config{})
+			if err != nil {
+				tb.Fatalf("open postgres template database: %v", err)
+			}
+			if err := db.Migrate(gdb); err != nil {
+				tb.Fatalf("migrate postgres template database: %v", err)
+			}
+			// Close the template's pool: CREATE DATABASE ... TEMPLATE refuses while a session
+			// is attached, and the error would surface as a clone failure.
+			if sqlDB, err := gdb.DB(); err == nil {
+				_ = sqlDB.Close()
+			}
+		})
+	gdb, err := gorm.Open(postgres.Open(target.DSN()), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open isolated postgres database: %v", err)
-	}
-	if err := db.Migrate(gdb); err != nil {
-		t.Fatalf("migrate isolated postgres database: %v", err)
 	}
 	store := NewStore(gdb)
 	// Registered after dbtest's drop, so LIFO closes our pool first; the drop still uses

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -44,8 +45,17 @@ func isolatedPostgresDB(t *testing.T) *gorm.DB {
 // isolatedPostgresDSN is isolatedPostgresDB plus the connection string, for the one
 // contract that must dial the isolated database a second time as a different role
 // (SC-PG-001, the runtime privilege baseline): it needs the address, not only a handle.
+// isolatedPostgresSeq disambiguates database names between parallel contracts.
+var isolatedPostgresSeq int64
+
 func isolatedPostgresDSN(t *testing.T) (string, *gorm.DB) {
 	t.Helper()
+	// Parallel on purpose: every caller gets its own database and the package shares no
+	// mutable state with them (no t.Setenv anywhere in internal/db), so the sixteen
+	// contracts can replay their migrations at the same time instead of queueing behind
+	// each other. `internal/db` was the last long pole of `s07` at 350 s wall, ~19 s per
+	// contract spent in DDL round trips (doc/develop/352).
+	t.Parallel()
 	baseDSN := os.Getenv("RGX_TEST_POSTGRES_DSN")
 	if strings.TrimSpace(baseDSN) == "" {
 		t.Skip("set RGX_TEST_POSTGRES_DSN to run the PostgreSQL contract")
@@ -62,7 +72,12 @@ func isolatedPostgresDSN(t *testing.T) (string, *gorm.DB) {
 	if err := admin.Ping(); err != nil {
 		t.Fatalf("ping postgres admin: %v", err)
 	}
-	name := strings.ToLower(fmt.Sprintf("rgx_db_contract_%x", time.Now().UnixNano()))
+	// The clock alone is not unique here: Windows' wall clock granularity is coarser than
+	// the gap between two parallel tests, and two contracts then ask for the same database
+	// name and one of them loses with a 23505 on pg_database_datname_index. The counter is
+	// what makes the name unique; the timestamp is only there to stay readable.
+	name := strings.ToLower(fmt.Sprintf("rgx_db_contract_%x_%d",
+		time.Now().UnixNano(), atomic.AddInt64(&isolatedPostgresSeq, 1)))
 	if err := createPostgresDatabase(admin, name, ""); err != nil {
 		t.Fatalf("create isolated postgres database %s: %v", name, err)
 	}
