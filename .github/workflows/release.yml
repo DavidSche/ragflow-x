@@ -393,7 +393,15 @@ jobs:
           # The manifest-list digest of what this step pushed. Everything after this
           # point verifies *that* digest, not the tag: a tag can be repointed, and then
           # "we verified the image" would be a claim about a name.
-          metadata-file: /tmp/push-meta.json
+          #
+          # The path must be inside the workspace, not `/tmp`. `docker/build-push-action`
+          # runs as a container action, so `/tmp/push-meta.json` was written inside that
+          # container and thrown away with it — the very next step then read a missing file
+          # and reported `FileNotFoundError` for 46808250357 (v0.7.2's docker leg), after a
+          # perfectly good image had already been pushed. A path belongs to whoever executes
+          # it: doc/304 §4 E191 taught the caller-vs-script half of this, this is the
+          # action-container half (E195).
+          metadata-file: ${{ github.workspace }}/push-meta.json
 
       # The fourth equation (doc/304 §4 E164, doc/310 §22.4 T310-12): the tarballs carry
       # the committed contract, and so must the image — `docker/Dockerfile` compiles Go a
@@ -407,14 +415,22 @@ jobs:
           VERSION: ${{ needs.build.outputs.tag }}
         run: |
           IMAGE="${IMAGE,,}"
-          LIST=$(python3 -c 'import json;print(json.load(open("/tmp/push-meta.json"))["containerimage.digest"])')
+          META="${GITHUB_WORKSPACE}/push-meta.json"
+          if [ ! -f "$META" ]; then
+            # Say which step was supposed to write it and what that means, because the
+            # previous wording ("No such file") read like a verdict on the image.
+            echo "::error::the build step did not leave metadata at $META — nothing is known about what was pushed, so this is not a verdict on the image"
+            echo "          (docker/build-push-action writes metadata-file inside its own container: the path must be under the workspace)"
+            exit 1
+          fi
+          LIST=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["containerimage.digest"])' "$META")
           case "$LIST" in
             sha256:*) ;;
             *) echo "::error::no manifest-list digest from the build step ('$LIST')"; exit 1 ;;
           esac
           echo "pushed manifest list: $LIST"
           docker buildx imagetools inspect "${IMAGE}:${VERSION}" || true
-          MSYS_NO_PATHCONV=1 bash scripts/release/image-spec.sh verify "${IMAGE}@${LIST}"             --platform linux/amd64 --platform linux/arm64
+          MSYS_NO_PATHCONV=1 bash scripts/release/image-spec.sh verify "${IMAGE}@${LIST}" --platform linux/amd64 --platform linux/arm64
 
       # Record the outcome before the refusal step can end the job, so the notes
       # job reads a fact ("is the image pullable?") instead of an intention.
