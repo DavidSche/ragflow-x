@@ -220,3 +220,105 @@ live.api.report-surface              scripts/release-gate/live/report_p2_surface
 退出码为 0」。文件在 `tmp/`（被忽略）还是在 `scripts/`（入库），对这一次运行毫无区别——
 区别出现在「别人跑同一份 `suites.tsv`」的那一刻，而那一刻的读数是 `MISSING ≥ 1 ⇒ INCOMPLETE`，
 它比 `FAIL` 更难解释，因为它看起来像环境问题。
+
+---
+
+## 10. 第二天早上：干净克隆把六条「文档守卫」掀翻了
+
+搬完、`--only` 修好、五条 release 行逐条 PASS、`s12.gate-selftest` 也绿，本机看起来齐了。
+但门禁的另一半是 CI，而 CI 的地形与本机不同：**它是干净克隆，`doc/` 里只有被 admit 的那几个文件。**
+push 之后 CI 立刻给了三个红（`go-build` 的 ubuntu 单测、`changed-coverage-gate`、Integration），
+三个红由同一个原因造成，而且它在日志里表现为完全不同的样子。
+
+### 10.1 五个测试名
+
+```
+--- FAIL: TestSpecTestNamesResolve                    doc/specification 里 0 个测试名，floor 40
+--- FAIL: TestDocumentSymbolAnchorsResolve            只有 2 个符号锚点，floor 34
+--- FAIL: TestDocAnchorsDoNotGrow                     baseline says N, found 0（29 个文件）
+--- FAIL: TestOBS_003_PrometheusAlertRulesMatch…      runbook stat 失败
+--- FAIL: TestCompilationRecoveryRunbookLocks…        open ../../doc/operations/runbooks/… no such file
+```
+
+前三个在 `internal/engdocs`，后两个在 `internal/obs`，但它们的入口是同一句话：
+
+```go
+if !engdocs.PresentFromWorkingDirectory() {
+    t.Skip(engdocs.SkipReason)   // 「工程文档不在 checkout 里」
+}
+```
+
+也就是说：这五个测试**本来就有**干净克隆上的退路，`SkipReason` 的注释甚至已经写明了
+「不能让发布仓库变成没人能修的红」。为什么没走退路？
+
+### 10.2 判据是目录，而目录先到了
+
+```go
+func Present(root string) bool {
+    info, err := os.Stat(filepath.Join(root, "doc", "develop"))
+    return err == nil && info.IsDir()
+}
+```
+
+2026-11-28 的政策是「文档逐个 admit」：`doc/specification/**` 与 `doc/user/**` 长期入仓，
+实现档案（`doc/develop/**`）默认不入仓、要单独决定某一份要不要进。这一轮我们 admit 了 353 与 354，
+于是 CI 的检出里有 `doc/develop/353-…md` 和 `doc/develop/README.md`——**目录存在了**。
+
+`Present()` 说的是「`doc/develop` 这个目录在不在」，它被读成了「作者那棵树在不在」。
+两者在 2026-11-28 之前是同一件事，之后不是了。于是五个守卫全部以为自己在一台作者的机器上，
+去读那些根本不在的文件。
+
+**能被一次 admit 改真的判据不是判据。** 判据要指向「它要读的那棵树」，而不是「那棵树最外层的一个名字」。
+
+### 10.3 修法：判据改成「两部分目录都在」
+
+```go
+for _, rel := range []string{"doc/develop", "doc/operations/runbooks"} { … }
+```
+
+包里本来就把工程文档树写成三部分（`doc/develop`、`doc/operations/runbooks`、`doc/<NNN>-*.md`）。
+第三部分在这棵树里不是一个稳定的形状（编号文档住在 `doc/develop/` 里面，`doc/` 根下没有），
+所以拿它当哨兵会**在作者本机也判 false**——第一版就是这么写的，`TestPresentTracksEngineeringDocTree`
+当场 skip 了，等于把本机门禁一并关掉。最后只要求两个目录：
+
+| 树 | 之前 | 之后 |
+| --- | --- | --- |
+| 作者本机（有 `doc/develop` + `doc/operations/runbooks`） | present | present |
+| CI 干净克隆（只有 `doc/develop/353`、`354`、`README.md`） | **present（错）** | absent → 五个测试 skip |
+| `t.TempDir()` | absent | absent |
+
+反例进了测试：造一棵只有 `doc/develop` 的树，`Present` 必须 false——这就是 CI 的形状。
+**一个洞如果在 CI 上红过，它的反例就该住进单元测试，而不是住在「记住别再这么写」里。**
+
+### 10.4 顺手暴露的两笔债
+
+修完 `Present`，同一批测试里另外两条红露出来，都是真的：
+
+1. **债表在说谎。** `internal/engdocs/live_suite_scripts_debt.json` 里还列着本轮已经搬进仓库的五条路径。
+   它的守卫（`TestLiveSuiteScriptsAreEitherTrackedOrDeclaredDebt`）从两个方向咬：未跟踪且未申报 → 红；
+   **已跟踪却还在表里 → 也红**（「一张会说谎的债表和没有债表没区别」）。清空 `untracked`，
+   把「为什么空」写进 `why`，顺带把清单行数地板从 7 提到 12。
+2. **353 自己带了一个行号锚点。** `testing.go` 加冒号再跟行号 `1464` 被 `TestDocAnchorsDoNotGrow` 读成 `file:line`，
+   而新锚点必须是符号锚点。改成描述同一件事的文字。这不是本机漏跑——本机当时也红，
+   只是它排在 `go test ./...` 的输出末尾，被「测试全绿」这句话盖过去了。
+
+### 10.5 读数
+
+| 项 | 读数 |
+| --- | --- |
+| CI `0f8ab19` 的失败 job | 3（`go-build` ubuntu 单测、`changed-coverage-gate`、Integration） |
+| 其中与本轮无关的 job | `go-lint`：**success**（353 的「待验证」一格就此填上） |
+| 失败测试 | 5 个，2 个包 |
+| 三红共用的原因 | 1 个：`Present()` 的判据 |
+| 本机重跑（作者树） | `internal/engdocs`、`internal/obs` 均 ok |
+| 干净树重跑（`git worktree add` + 只含 tracked 文件） | 两包均 ok（正是 CI 的形状） |
+| 该阴影下带 `doc/` 引用的包 | 8 个包逐个跑过，全绿 |
+| `git archive` 验证的坑 | 无 `.git` ⇒ `git ls-files` 全 false ⇒ 假红；**worktree 才是干净克隆的形状** |
+
+### 10.6 一句话
+
+上一节说「门禁证明不了它在你的机器上读过什么」。这一节补上更难受的一半：
+
+**门禁也证明不了「它读的那棵树在不在」——如果那个判据是「目录存在」的话。**
+文档可以一份一份地进来，目录却只能从无到有一次；于是目录成为一个只会说「是」的判据。
+判据要长在它要断言的东西上：不是 `doc/develop` 这个名字，而是「这两个目录都在」。
