@@ -401,6 +401,15 @@ run_check() {
         note="$desc"
       fi
     fi
+    # A row that admits it did not read something must say so in the *report*, not only in
+    # its log. 2026-12-02: the same commit was 55/55 green in 1063 s and 55/55 green in
+    # 2179 s — the first run had never exported RGX_TEST_POSTGRES_DSN, so 41 files' worth of
+    # contracts silently skipped, and nothing in summary.md could tell the two runs apart.
+    # `pg_scope.sh` prints `REHEARSAL` when the DSN is absent; lift that sentence into the
+    # note so the difference shows up where a release is decided.
+    if [ "$status" = "PASS" ] && grep -q '^REHEARSAL' "$log" 2>/dev/null; then
+      note="$desc — rehearsal: $(sed -n 's/^  skipped: //p' "$log" | head -1)"
+    fi
     [ -n "$note" ] || note="$desc"
   else
     status="SKIP"
@@ -565,6 +574,19 @@ if tier_selected static; then
   # surface is spelled out so the gate means the same thing everywhere.
   run_check "s07.go-test-all" "static" 1 "backend test suite (cmd + internal)" \
     go test ./cmd/... ./internal/... -count=1 -timeout 30m
+
+  # s07 has two halves, and only one of them needs a server. On 2026-12-02 the same commit
+  # ran it in 1063 s and in 2179 s, both green: the fast run had never exported
+  # RGX_TEST_POSTGRES_DSN, so 42 contract tests in 19 files skipped, and the report looked
+  # identical. This row does not re-run those contracts — it reads *one canary* that is
+  # SKIP without the DSN and PASS with it (0.14 s), so the report can say which half ran.
+  # Four combinations, two of them red: DSN set + skipped (the 1063 s shape) and no DSN +
+  # connected (a suite that dialled something else) are both failures; a coherent rehearsal
+  # is green and labels itself `REHEARSAL` in the summary note (doc/develop/352 §11).
+  # It runs its own selftest first, in the same row, for the same reason `s16a` exists next
+  # to `s16`: a reading nobody proved can go red is a reading with a fixed opinion.
+  run_check "s07a.pg-contract-scope" "static" 1 "the Postgres half of s07 either ran, or says it was a rehearsal" \
+    bash -c 'bash scripts/release-gate/pg_scope.sh --selftest && bash scripts/release-gate/pg_scope.sh'
 
   # The guard itself is a piece of software: prove it still refuses, and still
   # allows, before trusting a green report from it.

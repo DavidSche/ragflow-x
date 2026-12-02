@@ -109,295 +109,308 @@ HIST_NEEDLE="Rgx""Test|Rgx""Drill|zhix""iang@|lic""tor|MPZ""MtiIw"
 
 # ── selftest: twenty mutations, each of which must be refused ───────────────────
 if [ "${1:-}" = "--selftest" ]; then
-  tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' EXIT
+  # ── twenty mutations, five at a time ─────────────────────────────────────
+  # Every mutation is "plant one defect, then run the *whole* check over a copy of the probe
+  # directory and require the specific refusal". Until now all twenty shared one scratch copy
+  # (mutate → run → restore), which is the only reason they had to run one after another: 20 ×
+  # ~9 s of `bash $0` = the 179 s this row cost. Each mutation now gets **its own copy**, so
+  # nothing is restored and nothing is skipped — the inner run is still the full check, and the
+  # only thing that changed is how many of them are in flight.
+  #
+  # What must stay identical, and is checked by reading the output: the twenty `ok` lines, in
+  # order, each naming the defect it refused (a mutation that stops being refused prints its
+  # own `SELFTEST FAIL:` and the whole row goes red, as before).
+  #
+  # The wave size is `PROBES_SELFTEST_JOBS` (default 5). It is bounded because each inner run
+  # itself starts a dozen python processes; "spawn all twenty" would measure the box's memory,
+  # not the check.
+  st_root="$(mktemp -d)"
+  trap 'rm -rf "$st_root"' EXIT
+  st_jobs="${PROBES_SELFTEST_JOBS:-5}"
+  case "$st_jobs" in ''|*[!0-9]*) st_jobs=5 ;; esac
+  [ "$st_jobs" -ge 1 ] 2>/dev/null || st_jobs=1
+  [ "$st_jobs" -le 20 ] 2>/dev/null || st_jobs=20
   say "selftest: can this check refuse? (a re-added password, a hidden one, a deleted step, a re-coupled pair, a gate that runs the writer, a diagnosis probe that can write, a repair predicate that widens into 'safe')"
+  say "selftest: 20 mutations, $st_jobs in flight"
+
   # The whole directory, not a list: the wait-state tests read the W-4 writer's AST by name
   # (doc/304 E97 — they must never *import* it), so a scratch copy that omits it makes two of
   # their cases fail for a reason that has nothing to do with what they assert. Naming the
   # writer here would trip `test_probes_sh_never_executes_the_writer` — and it should: this
   # script has no business holding a path to it. A directory copy hands out nothing runnable.
-  cp -R "$DIR/." "$tmp/" 2>/dev/null || true
 
-  # ① a credential put back: a name that ends in _PASSWORD with a working literal. The shape is
-  # the same one v1.28 removed, and nothing about the probe's behaviour changes.
-  printf '\nDEFAULT_PASSWORD = "%s"\n' "$SYNTH" >> "$tmp/t16_live_drill.py"
-  out="$(PROBES_DIR="$tmp" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'stores a credential'; then
-    say "SELFTEST FAIL: a password literal in a tracked probe was accepted"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a password literal in a tracked probe -> refused"
-  cp "$T16" "$tmp/t16_live_drill.py"
-
-  # ② a step deleted from the contract. The drill would still run S1–S10 and still print a
-  # summary; only the *published* contract would be short one step.
-  sed '/("S8", "acknowledge one finding/d' "$T16" > "$tmp/t16_live_drill.py"
-  out="$(PROBES_DIR="$tmp" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'steps in the contract'; then
-    say "SELFTEST FAIL: a deleted step went unnoticed"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a step deleted from the printed contract -> refused"
-  cp "$T16" "$tmp/t16_live_drill.py"
-
-  # ③ the coupling item 12 named: T02 importing the drill again.
-  printf '\nimport t16_live_drill  # noqa: F401\n' >> "$tmp/t02_seed_gold_pool.py"
-  out="$(PROBES_DIR="$tmp" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'must not import the drill'; then
-    say "SELFTEST FAIL: T02 importing the drill was accepted"
-    say "$out"
-    exit 1
-  fi
-  say "ok      T02 importing the T16 drill -> refused"
-  cp "$T02" "$tmp/t02_seed_gold_pool.py"
-
-  # ④ the hole this check had on its first day: a literal hidden inside a `${VAR:-literal}`
-  # default. Its value contains a `$`, so the direct-assignment shape skips it — a probe
-  # could have kept a password and still passed. Re-adding one must be refused.
-  printf '\nDEFAULT_PASS="${RGX_VERIFY_PASS:-%s}"\n' "$SYNTH" >> "$tmp/t16_live_drill.py"
-  out="$(PROBES_DIR="$tmp" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'stores a credential'; then
-    say "SELFTEST FAIL: a literal hidden in a \${VAR:-literal} default was accepted"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a literal hidden in a \${VAR:-literal} default -> refused"
-
-  # ⑤ the new probe's own verdict rule: 'not_yet' must never print as 成立. The mutation
-  # makes `verdict_d` call an empty revision established — exactly the shape a tired
-  # patch takes when someone wants the W-4 row to turn green.
-  sed 's/if hinted <= 0:/if False:/' "$W4" > "$tmp/w4_artifact_landing.py"
-  out="$("$PY" "$tmp/w4_artifact_landing.py" --selftest 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'failed'; then
-    say "SELFTEST FAIL: a W-4 verdict that reports 'not yet' as established was accepted"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a W-4 verdict that reports 'not yet' as established -> refused"
-  cp "$W4" "$tmp/w4_artifact_landing.py"
-
-  # ⑥ the separation requirement 6 names: a gate line that could start a compile. The
-  # mutation makes probes.sh *look like* it runs the writer; nothing is executed (the copy
-  # is only read), and the wait-state tests must refuse it.
-  # The name is assembled from two pieces on purpose: the test below refuses any single
-  # line of *this file* that carries the writer's executable token, so the mutation text
-  # itself must not look like such a line.
-  W="w4_wiki_"; W="${W}pilot.py"
-  { cat "$0"; printf '
+  # Each function receives its own scratch directory ($1, already a full copy of "$DIR") and
+  # returns 0 only if the check refused the planted defect with the expected sentence. On
+  # failure it prints the same two lines it always printed.
+  mut_01() { # a credential put back: a name ending in _PASSWORD with a working literal.
+    local d="$1" out rc
+    printf '\nDEFAULT_PASSWORD = "%s"\n' "$SYNTH" >> "$d/t16_live_drill.py"
+    out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'stores a credential'; then
+      say "SELFTEST FAIL: a password literal in a tracked probe was accepted"; say "$out"; return 1
+    fi
+  }
+  mut_02() { # a step deleted from the *published* contract; the drill would still run S1–S10.
+    local d="$1" out rc
+    sed '/("S8", "acknowledge one finding/d' "$T16" > "$d/t16_live_drill.py"
+    out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'steps in the contract'; then
+      say "SELFTEST FAIL: a deleted step went unnoticed"; say "$out"; return 1
+    fi
+  }
+  mut_03() { # the coupling item 12 named: T02 importing the drill again.
+    local d="$1" out rc
+    printf '\nimport t16_live_drill  # noqa: F401\n' >> "$d/t02_seed_gold_pool.py"
+    out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'must not import the drill'; then
+      say "SELFTEST FAIL: T02 importing the drill was accepted"; say "$out"; return 1
+    fi
+  }
+  mut_04() { # the hole this check had on its first day: `${VAR:-literal}` hides the value.
+    local d="$1" out rc
+    printf '\nDEFAULT_PASS="${RGX_VERIFY_PASS:-%s}"\n' "$SYNTH" >> "$d/t16_live_drill.py"
+    out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'stores a credential'; then
+      say "SELFTEST FAIL: a literal hidden in a \${VAR:-literal} default was accepted"; say "$out"; return 1
+    fi
+  }
+  mut_05() { # 'not_yet' must never print as 成立: an empty revision is not established.
+    local d="$1" out rc
+    sed 's/if hinted <= 0:/if False:/' "$W4" > "$d/w4_artifact_landing.py"
+    out="$("$PY" "$d/w4_artifact_landing.py" --selftest 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'failed'; then
+      say "SELFTEST FAIL: a W-4 verdict that reports 'not yet' as established was accepted"; say "$out"; return 1
+    fi
+  }
+  mut_06() { # a gate line that could start a compile. The mutation makes probes.sh *look like*
+    # it runs the writer; nothing is executed (the copy is only read), and the wait-state tests
+    # must refuse it. The name is assembled from two pieces on purpose: the test below refuses
+    # any single line of *this file* that carries the writer's executable token, so the mutation
+    # text itself must not look like such a line.
+    local d="$1" out rc
+    local W="w4_wiki_"; W="${W}pilot.py"
+    { cat "$0"; printf '
 %s
-' "out=\"\$(\"\$PY\" \"\$DIR/$W\" --status 2>&1)\""; }     > "$tmp/probes-executes-writer.sh"
-  out="$(PROBES_SH="$tmp/probes-executes-writer.sh" "$PY" "$WAITTEST" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'must not run the writer'; then
-    say "SELFTEST FAIL: a gate line that runs the W-4 writer was accepted"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a gate line that would run the W-4 writer -> refused"
-
-  # ⑦ a diagnosis probe that gained a writing verb: the read-only claim is the only reason
-  # this file may point at a live dataset, so a `.post(` added anywhere must be refused.
-  { cat "$EVID"; printf '
+' "out=\"\$(\"\$PY\" \"\$DIR/$W\" --status 2>&1)\""; }     > "$d/probes-executes-writer.sh"
+    out="$(PROBES_SH="$d/probes-executes-writer.sh" "$PY" "$WAITTEST" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'must not run the writer'; then
+      say "SELFTEST FAIL: a gate line that runs the W-4 writer was accepted"; say "$out"; return 1
+    fi
+  }
+  mut_07() { # a diagnosis probe that gained a writing verb: the read-only claim is the only
+    # reason this file may point at a live dataset, so a `.post(` added anywhere must be refused.
+    local d="$1" out rc
+    { cat "$EVID"; printf '
 
 def _post_that_should_not_exist(client, path):
     return client.session.post(path)
-'; }     > "$tmp/w4_compiler_evidence.py"
-  out="$(PROBES_DIR="$tmp" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'can write'; then
-    say "SELFTEST FAIL: a diagnosis probe that can write was accepted"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a diagnosis probe with a .post( call -> refused"
-  cp "$EVID" "$tmp/w4_compiler_evidence.py"
-
-  # ⑧ the guard lifted off the seam: the method is still checked *somewhere* (the function
-  # is still defined and still tested), it just no longer runs before the socket. This is
-  # the mutation that reads as a harmless refactor.
-  sed 's/^        assert_read_only(method) .*$/        pass  # guard removed/'     "$EVID" > "$tmp/w4_compiler_evidence.py"
-  out="$(PROBES_DIR="$tmp" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'not called above the request seam'; then
-    say "SELFTEST FAIL: a read-only guard lifted off the request seam was accepted"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a read-only guard lifted off the request seam -> refused"
-  cp "$EVID" "$tmp/w4_compiler_evidence.py"
-
-  # ⑨ doc/304 §7 item 34's forbidden downgrade, in its most plausible shape. Delete the
-  # "there must be something to repair" clause and the repair predicate authorises a write
-  # on a healthy set: it becomes `safe` under a second name, and the S6 dispatch loses the
-  # contradiction check that is the whole reason the bind gate exists. The test that must
-  # go red is the one named below — not "some test failed".
-  sed 's/^    if not failed:$/    if False:/' "$WAIT" > "$tmp/w4_wait_state.py"
-  out="$(PROBES_SH="$0" "$PY" "$tmp/test_w4_wait_state.py" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'test_a_clean_set_has_nothing_to_repair'; then
-    say "SELFTEST FAIL: a repair predicate that authorises a write with nothing to repair was accepted"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a repair predicate that authorises a write with nothing to repair -> refused"
-  cp "$WAIT" "$tmp/w4_wait_state.py"
-
-  # ⑩ the other direction, and the one that looks helpful: keep every rule but let a *busy*
-  # set be repaired. A second dispatch queues behind the parse that is already running, and
-  # the config write in the same action is refused by the engine (code 102). The point of a
-  # client-side gate is to refuse before the socket does.
-  sed 's/^    if busy:$/    if False:/' "$WAIT" > "$tmp/w4_wait_state.py"
-  out="$(PROBES_SH="$0" "$PY" "$tmp/test_w4_wait_state.py" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'test_busy_refuses_the_repair'; then
-    say "SELFTEST FAIL: a repair predicate that permits a second dispatch over a running parse was accepted"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a repair predicate that permits a write over a running parse -> refused"
-  cp "$WAIT" "$tmp/w4_wait_state.py"
-
-  # ⑪ the gap item 24 left open: the credential shapes were only ever looked for inside
-  # `scripts/probes/`, so a `${VAR:-literal}` default in `scripts/` or `test/e2e/` had no
-  # reader. The mutation is a scratch tree instead of a tracked file (proving a refusal must
-  # not require editing one); the walk's *scope* is asserted separately in the normal run —
-  # by name, for the two files item 24 names. Mutation plus scope assertion, not either alone.
-  mkdir -p "$tmp/scan"
-  printf '#!/usr/bin/env bash\nAX_PASS="${RAGRFLOW_X_PASS:-%s}"\n' "$SYNTH" > "$tmp/scan/compare.sh"
-  out="$(PROBES_SCAN_ROOT="$tmp/scan" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'a tracked script stores a credential'; then
-    say "SELFTEST FAIL: a literal hidden in a \${VAR:-literal} default outside scripts/probes was accepted"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a literal hidden outside scripts/probes/ -> refused"
-
-  # ⑫ the other half of ⑪: the scope assertion. A walk that quietly stops covering a file
-  # is a check that keeps printing `ok` while looking at less — the same failure as an
-  # `--only` that selects nothing. Pointing the walk at a list that omits one of item 24's
-  # two files must be refused, and by name.
-  git ls-files scripts test 2>/dev/null | grep -E '\.(sh|py|mjs|js)$' \
-    | grep -vE '^scripts/probes/|^scripts/release-gate/probes\.sh$' \
-    | grep -vF 'test/e2e/scenario-templates/e2e_scenario_templates.py' > "$tmp/scan-list.txt"
-  out="$(PROBES_SCAN_LIST="$tmp/scan-list.txt" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'no longer covers a file item 24 names'; then
-    say "SELFTEST FAIL: a credential walk that stopped covering an e2e script was accepted"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a credential walk that lost one of item 24's files -> refused"
-
-  # ⑬ the exemption's width. `WS_PASS` is allowed by variable *and* env name *and* value
-  # together; changing the value must stop the exemption matching. Without this mutation the
-  # exemption is a name-only allowlist, and a real password could hide behind a fixture's name.
-  mkdir -p "$tmp/scan2/scenario-templates"
-  sed 's/RGX_E2E_WS_PASS", "E2e#2026pass"/RGX_E2E_WS_PASS", "E2e#2026sealed"/' \
-    test/e2e/scenario-templates/e2e_scenario_templates.py > "$tmp/scan2/scenario-templates/e2e_scenario_templates.py"
-  if grep -qF 'E2e#2026sealed' "$tmp/scan2/scenario-templates/e2e_scenario_templates.py"; then
-    out="$(PROBES_SCAN_ROOT="$tmp/scan2" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'a tracked script stores a credential'; then
-      say "SELFTEST FAIL: the WS_PASS exemption accepted a changed value"
-      say "$out"
-      exit 1
+'; }     > "$d/w4_compiler_evidence.py"
+    out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'can write'; then
+      say "SELFTEST FAIL: a diagnosis probe that can write was accepted"; say "$out"; return 1
     fi
-    say "ok      the WS_PASS exemption after its value changed -> refused"
-  else
-    say "SELFTEST FAIL: the WS_PASS exemption mutation could not be built (the line moved)"
-    exit 1
-  fi
+  }
+  mut_08() { # the guard lifted off the seam: the method is still checked *somewhere* (still
+    # defined, still tested), it just no longer runs before the socket. The mutation that reads
+    # as a harmless refactor.
+    local d="$1" out rc
+    sed 's/^        assert_read_only(method) .*$/        pass  # guard removed/'     "$EVID" > "$d/w4_compiler_evidence.py"
+    out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'not called above the request seam'; then
+      say "SELFTEST FAIL: a read-only guard lifted off the request seam was accepted"; say "$out"; return 1
+    fi
+  }
+  mut_09() { # doc/304 §7 item 34's forbidden downgrade, in its most plausible shape: delete
+    # "there must be something to repair" and the predicate authorises a write on a healthy set —
+    # `safe` under a second name. The test that must go red is the one named below, not "some
+    # test failed".
+    local d="$1" out rc
+    sed 's/^    if not failed:$/    if False:/' "$WAIT" > "$d/w4_wait_state.py"
+    out="$(PROBES_SH="$0" "$PY" "$d/test_w4_wait_state.py" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'test_a_clean_set_has_nothing_to_repair'; then
+      say "SELFTEST FAIL: a repair predicate that authorises a write with nothing to repair was accepted"; say "$out"; return 1
+    fi
+  }
+  mut_10() { # the other direction, and the one that looks helpful: keep every rule but let a
+    # *busy* set be repaired. A second dispatch queues behind the parse already running, and the
+    # config write in the same action is refused by the engine (code 102). A client-side gate
+    # exists to refuse before the socket does.
+    local d="$1" out rc
+    sed 's/^    if busy:$/    if False:/' "$WAIT" > "$d/w4_wait_state.py"
+    out="$(PROBES_SH="$0" "$PY" "$d/test_w4_wait_state.py" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'test_busy_refuses_the_repair'; then
+      say "SELFTEST FAIL: a repair predicate that permits a second dispatch over a running parse was accepted"; say "$out"; return 1
+    fi
+  }
+  mut_11() { # the gap item 24 left open: the credential shapes were only ever looked for inside
+    # `scripts/probes/`, so a `${VAR:-literal}` default in `scripts/` or `test/e2e/` had no
+    # reader. The mutation is a scratch tree instead of a tracked file (proving a refusal must
+    # not require editing one); the walk's *scope* is asserted separately in the normal run — by
+    # name, for the two files item 24 names. Mutation plus scope assertion, not either alone.
+    local d="$1" out rc
+    mkdir -p "$d/scan"
+    printf '#!/usr/bin/env bash\nAX_PASS="${RAGRFLOW_X_PASS:-%s}"\n' "$SYNTH" > "$d/scan/compare.sh"
+    out="$(PROBES_SCAN_ROOT="$d/scan" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'a tracked script stores a credential'; then
+      say "SELFTEST FAIL: a literal hidden in a \${VAR:-literal} default outside scripts/probes was accepted"; say "$out"; return 1
+    fi
+  }
+  mut_12() { # the other half of ⑪: the scope assertion. A walk that quietly stops covering a
+    # file is a check that keeps printing `ok` while looking at less — the same failure as an
+    # `--only` that selects nothing. Pointing the walk at a list that omits one of item 24's two
+    # files must be refused, and by name.
+    local d="$1" out rc
+    git ls-files scripts test 2>/dev/null | grep -E '\.(sh|py|mjs|js)$' \
+      | grep -vE '^scripts/probes/|^scripts/release-gate/probes\.sh$' \
+      | grep -vF 'test/e2e/scenario-templates/e2e_scenario_templates.py' > "$d/scan-list.txt"
+    out="$(PROBES_SCAN_LIST="$d/scan-list.txt" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'no longer covers a file item 24 names'; then
+      say "SELFTEST FAIL: a credential walk that stopped covering an e2e script was accepted"; say "$out"; return 1
+    fi
+  }
+  mut_13() { # the exemption's width. `WS_PASS` is allowed by variable *and* env name *and* value
+    # together; changing the value must stop the exemption matching. Without this mutation the
+    # exemption is a name-only allowlist, and a real password could hide behind a fixture's name.
+    local d="$1" out rc
+    mkdir -p "$d/scan2/scenario-templates"
+    sed 's/RGX_E2E_WS_PASS", "E2e#2026pass"/RGX_E2E_WS_PASS", "E2e#2026sealed"/' \
+      test/e2e/scenario-templates/e2e_scenario_templates.py > "$d/scan2/scenario-templates/e2e_scenario_templates.py"
+    if ! grep -qF 'E2e#2026sealed' "$d/scan2/scenario-templates/e2e_scenario_templates.py"; then
+      say "SELFTEST FAIL: the WS_PASS exemption mutation could not be built (the line moved)"; return 1
+    fi
+    out="$(PROBES_SCAN_ROOT="$d/scan2" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'a tracked script stores a credential'; then
+      say "SELFTEST FAIL: the WS_PASS exemption accepted a changed value"; say "$out"; return 1
+    fi
+  }
+  mut_14() { # the relaxation E133 measured, widened into the check it replaced. Dropping the
+    # "nothing overtook it" filter turns every failure in the log into a contradiction with
+    # `fail_count=0`, which is what the probe printed on 2026-11-24 for a dataset whose two
+    # documents had both succeeded since: four named failures, all of them ours, reported as
+    # someone else's inconsistency. The case that must go red is the overturned pair — not "some
+    # case failed".
+    local d="$1" out rc
+    sed 's/^                      if id(log) not in overtaken\]$/                      ]/'     "$EVID" > "$d/w4_compiler_evidence.py"
+    out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'a later success overtook are historical'; then
+      say "SELFTEST FAIL: a probe that reads every logged failure as a live contradiction was accepted"; say "$out"; return 1
+    fi
+  }
+  mut_15() { # and the other direction, the one that reads as mercy: call *every* failure
+    # historical. Then nothing can ever contradict the summary, and a dataset that is FAILED
+    # right now with `fail_count=0` stops being an inconsistency.
+    local d="$1" out rc
+    sed 's/^        return int(chunks or 0) > 0$/        return True/'     "$EVID" > "$d/w4_compiler_evidence.py"
+    out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'a failure nothing overtook still contradicts'; then
+      say "SELFTEST FAIL: a probe that treats every failure as overtaken was accepted"; say "$out"; return 1
+    fi
+  }
+  mut_16() { # the new probe's contract is *its* line, not the shared helper's: deleting a step
+    # from t27 must be visible, or a T27 drill could publish five steps and still pass this check
+    # (a contract nobody counts is a contract nobody has to keep).
+    local d="$1" out rc
+    sed '/("S4", "boundary:/d' "$T27" > "$d/t27_chat_only_role.py"
+    out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 't27_chat_only_role.py prints 5 steps'; then
+      say "SELFTEST FAIL: a step deleted from T27's contract went unnoticed"; say "$out"; return 1
+    fi
+  }
+  mut_17() { # and the file has to be *inside* the credential walk, not merely next to it: a
+    # literal in t27 is the same defect item 12 named, one probe over.
+    local d="$1" out rc
+    { printf '\n'; printf 'DEFAULT_PASSWORD = "%s"\n' "$SYNTH"; } >> "$d/t27_chat_only_role.py"
+    out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'stores a credential'; then
+      say "SELFTEST FAIL: a credential literal in T27 was accepted (the walk does not cover the new probe)"; say "$out"; return 1
+    fi
+  }
+  mut_18() { # T29's contract is nine steps, and each is a different sentence about one boundary.
+    # Losing S7 (the assignment half) would leave a drill that proves a tenant admin cannot *edit*
+    # another workspace's role while saying nothing about handing it out — the half that produced
+    # E175 in the first place.
+    local d="$1" out rc
+    sed '/("S7", "assignment:/d' "$T29" > "$d/t29_role_tenant_isolation.py"
+    out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 't29_role_tenant_isolation.py prints 8 steps'; then
+      say "SELFTEST FAIL: a step deleted from T29's contract went unnoticed"; say "$out"; return 1
+    fi
+  }
+  mut_19() { # T30's own verdict rule. Its green run is the only thing that says "this deployed
+    # binary is not the broken one", so the mutation puts the old substring rule back into the
+    # *fake* front door the selftest builds: both doors then answer alike, and a selftest that can
+    # no longer tell them apart has to notice that about itself.
+    local d="$1" out rc
+    sed 's/^                use_gzip = _parse_q(ae) and len(body) >= 1024$/                use_gzip = "gzip" in ae and len(body) >= 1024/' \
+      "$T30" > "$d/t30_webfs_encoding.py"
+    out="$("$PY" "$d/t30_webfs_encoding.py" --selftest 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'SELFTEST FAIL'; then
+      say "SELFTEST FAIL: a T30 selftest whose two front doors behave alike was accepted"; say "$out"; return 1
+    fi
+  }
+  mut_20() { # D-11, the other half of ⑰. ⑰ proves a *probe* is inside the credential walk; this
+    # one proves the W-4 *driver* is. Its password sat in `os.environ.get(ENV, "…")` — exactly the
+    # shape PYHIDDEN encodes — and the file appeared in no list at all, so the pattern was right
+    # and the walk was short. Re-adding it must be refused, or the name above is decoration.
+    local d="$1" out rc
+    { printf '\n'; printf 'DEFAULT_PASS = os.environ.get("RGX_VERIFY_PASS", "%s")\n' "$SYNTH"; } >> "$d/w4_drill.py"
+    out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
+    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'stores a credential'; then
+      say "SELFTEST FAIL: a credential default in w4_drill.py was accepted (the driver is outside the walk)"; say "$out"; return 1
+    fi
+  }
 
-  # ⑭ the relaxation E133 measured, widened into the check it replaced. Dropping the
-  # "nothing overtook it" filter turns every failure in the log into a contradiction with
-  # `fail_count=0`, which is exactly what the probe printed on 2026-11-24 for a dataset
-  # whose two documents had both succeeded since: four named failures, all of them ours,
-  # reported as someone else's inconsistency. The case that must go red is the overturned
-  # pair — not "some case failed".
-  sed 's/^                      if id(log) not in overtaken\]$/                      ]/'     "$EVID" > "$tmp/w4_compiler_evidence.py"
-  out="$(PROBES_DIR="$tmp" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'a later success overtook are historical'; then
-    say "SELFTEST FAIL: a probe that reads every logged failure as a live contradiction was accepted"
-    say "$out"
-    exit 1
-  fi
-  say "ok      every logged failure read as a live contradiction -> refused"
-  cp "$EVID" "$tmp/w4_compiler_evidence.py"
+  # The published contract of this row: id | the `ok` line it prints, in this order. The text is
+  # the same text the sequential version printed — a mutation whose sentence changed is a
+  # mutation whose meaning changed, and the diff of this file is where that has to be visible.
+  ST_ORDER=(
+    "01|a password literal in a tracked probe -> refused"
+    "02|a step deleted from the printed contract -> refused"
+    "03|T02 importing the T16 drill -> refused"
+    "04|a literal hidden in a \${VAR:-literal} default -> refused"
+    "05|a W-4 verdict that reports 'not yet' as established -> refused"
+    "06|a gate line that would run the W-4 writer -> refused"
+    "07|a diagnosis probe with a .post( call -> refused"
+    "08|a read-only guard lifted off the request seam -> refused"
+    "09|a repair predicate that authorises a write with nothing to repair -> refused"
+    "10|a repair predicate that permits a write over a running parse -> refused"
+    "11|a literal hidden outside scripts/probes/ -> refused"
+    "12|a credential walk that lost one of item 24's files -> refused"
+    "13|the WS_PASS exemption after its value changed -> refused"
+    "14|every logged failure read as a live contradiction -> refused"
+    "15|every failure treated as overtaken -> refused"
+    "16|a step deleted from T27's contract -> refused"
+    "17|a credential literal in T27 -> refused"
+    "18|a step deleted from T29's contract -> refused"
+    "19|a T30 selftest that can no longer tell the two doors apart -> refused"
+    "20|a credential default in the W-4 driver -> refused"
+  )
 
-  # ⑮ and the other direction, the one that reads as mercy: call *every* failure historical.
-  # Then nothing can ever contradict the summary, and the reading is a wall of tolerance —
-  # a dataset that is FAILED right now with `fail_count=0` stops being an inconsistency.
-  sed 's/^        return int(chunks or 0) > 0$/        return True/'     "$EVID" > "$tmp/w4_compiler_evidence.py"
-  out="$(PROBES_DIR="$tmp" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'a failure nothing overtook still contradicts'; then
-    say "SELFTEST FAIL: a probe that treats every failure as overtaken was accepted"
-    say "$out"
-    exit 1
-  fi
-  say "ok      every failure treated as overtaken -> refused"
-  cp "$EVID" "$tmp/w4_compiler_evidence.py"
-
-  # ⑯ the new probe's contract is *its* line, not the shared helper's: deleting a step
-  # from t27 must be visible, or a T27 drill could publish five steps and still pass this
-  # check (a contract nobody counts is a contract nobody has to keep).
-  sed '/("S4", "boundary:/d' "$T27" > "$tmp/t27_chat_only_role.py"
-  out="$(PROBES_DIR="$tmp" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 't27_chat_only_role.py prints 5 steps'; then
-    say "SELFTEST FAIL: a step deleted from T27's contract went unnoticed"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a step deleted from T27's contract -> refused"
-  cp "$T27" "$tmp/t27_chat_only_role.py"
-
-  # ⑰ and the file has to be *inside* the credential walk, not merely next to it: a
-  # literal in t27 is the same defect item 12 named, one probe over.
-  { printf '\n'; printf 'DEFAULT_PASSWORD = "%s"\n' "$SYNTH"; } >> "$tmp/t27_chat_only_role.py"
-  out="$(PROBES_DIR="$tmp" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'stores a credential'; then
-    say "SELFTEST FAIL: a credential literal in T27 was accepted (the walk does not cover the new probe)"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a credential literal in T27 -> refused"
-
-  # ⑱ T29's contract is nine steps, and each is a different sentence about one boundary.
-  # Losing S7 (the assignment half) would leave a drill that proves a tenant admin cannot
-  # *edit* another workspace's role while saying nothing about handing it out — the half that
-  # produced E175 in the first place.
-  sed '/("S7", "assignment:/d' "$T29" > "$tmp/t29_role_tenant_isolation.py"
-  out="$(PROBES_DIR="$tmp" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 't29_role_tenant_isolation.py prints 8 steps'; then
-    say "SELFTEST FAIL: a step deleted from T29's contract went unnoticed"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a step deleted from T29's contract -> refused"
-  cp "$T29" "$tmp/t29_role_tenant_isolation.py"
-
-  # ⑲ T30's own verdict rule. Its green run is the only thing that says "this deployed
-  # binary is not the broken one", so the mutation puts the old substring rule back into the
-  # *fake* front door the selftest builds: both doors then answer alike, and a selftest that
-  # can no longer tell them apart has to notice that about itself.
-  sed 's/^                use_gzip = _parse_q(ae) and len(body) >= 1024$/                use_gzip = "gzip" in ae and len(body) >= 1024/' \
-    "$T30" > "$tmp/t30_webfs_encoding.py"
-  out="$("$PY" "$tmp/t30_webfs_encoding.py" --selftest 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'SELFTEST FAIL'; then
-    say "SELFTEST FAIL: a T30 selftest whose two front doors behave alike was accepted"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a T30 selftest that can no longer tell the two doors apart -> refused"
-  cp "$T30" "$tmp/t30_webfs_encoding.py"
-
-  # ⑳ D-11, the other half of ⑰. ⑰ proves a *probe* is inside the credential walk; this one
-  # proves the W-4 *driver* is. Its password sat in `os.environ.get(ENV, "…")` — exactly the
-  # shape PYHIDDEN encodes — and the file appeared in no list at all, so the pattern was right
-  # and the walk was short. Re-adding it must be refused, or the name above is decoration.
-  { printf '\n'; printf 'DEFAULT_PASS = os.environ.get("RGX_VERIFY_PASS", "%s")\n' "$SYNTH"; } >> "$tmp/w4_drill.py"
-  out="$(PROBES_DIR="$tmp" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'stores a credential'; then
-    say "SELFTEST FAIL: a credential default in w4_drill.py was accepted (the driver is outside the walk)"
-    say "$out"
-    exit 1
-  fi
-  say "ok      a credential default in the W-4 driver -> refused"
+  st_i=0
+  st_total="${#ST_ORDER[@]}"
+  st_bad=0
+  while [ "$st_i" -lt "$st_total" ]; do
+    st_batch=("${ST_ORDER[@]:st_i:st_jobs}")
+    for st_item in "${st_batch[@]}"; do
+      st_id="${st_item%%|*}"
+      st_dir="$st_root/m$st_id"
+      mkdir -p "$st_dir"
+      cp -R "$DIR/." "$st_dir/" 2>/dev/null || true
+      ( "mut_$st_id" "$st_dir" > "$st_root/m$st_id.log" 2>&1; printf '%s' "$?" > "$st_root/m$st_id.rc" ) &
+    done
+    wait
+    for st_item in "${st_batch[@]}"; do
+      st_id="${st_item%%|*}"; st_desc="${st_item#*|}"
+      if [ "$(cat "$st_root/m$st_id.rc" 2>/dev/null || printf 1)" = "0" ]; then
+        say "ok      $st_desc"
+      else
+        st_bad=1
+        cat "$st_root/m$st_id.log" 2>/dev/null
+      fi
+    done
+    [ "$st_bad" -eq 0 ] || { say ""; say "probes: FAIL (selftest)"; exit 1; }
+    st_i=$((st_i + st_jobs))
+  done
 
   say "SELFTEST OK"
   exit 0

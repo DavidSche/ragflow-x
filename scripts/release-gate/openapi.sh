@@ -78,6 +78,39 @@ pick_python() {
   return 1
 }
 
+# The generator is a tool, not a check: `go run pkg@version` recompiles it whenever the build
+# cache is cold, and this script generates three times per run - ~40 s of the 106 s `s25` row
+# (2026-12-02). `go install` into a cache dir keeps the *same* pinned version and the same
+# flags, so nothing is skipped; the tool is just built once per machine. An unwritable cache
+# degrades to `go run`, never to a skip: "the tool would not build" has to stay a red.
+swag_tool() {
+  local cache="${RGX_GATE_TOOLS_DIR:-$ROOT/tmp/release-gate-tools}" bin
+  bin="$cache/swag-${SWAG_VERSION#v}"
+  if [ -x "$bin" ]; then
+    printf '%s' "$bin"
+    return 0
+  fi
+  mkdir -p "$cache" 2>/dev/null || true
+  if [ -d "$cache" ] && GOBIN="$cache" go install "github.com/swaggo/swag/v2/cmd/swag@${SWAG_VERSION}" >/dev/null 2>&1; then
+    mv "$cache/swag" "$bin" 2>/dev/null || true
+    if [ -x "$bin" ]; then
+      printf '%s' "$bin"
+      return 0
+    fi
+  fi
+  printf ''
+}
+
+run_swag() {
+  local bin
+  bin="$(swag_tool)"
+  if [ -n "$bin" ]; then
+    "$bin" "$@"
+    return
+  fi
+  go run "github.com/swaggo/swag/v2/cmd/swag@${SWAG_VERSION}" "$@"
+}
+
 STAMP="$ROOT/scripts/release-gate/openapi_stamp.py"
 EXT="$ROOT/scripts/release-gate/openapi_extensions.py"
 
@@ -121,7 +154,7 @@ gen() {
     return 2
   fi
   # shellcheck disable=SC2086
-  go run "github.com/swaggo/swag/v2/cmd/swag@${SWAG_VERSION}" init \
+  run_swag init \
     -g cmd/server/main.go -o "$stage" --packageName docs \
     --parseDependency --parseInternal --exclude "$SWAG_EXCLUDES" \
     $SWAG_SPEC_FLAGS >"$WORK/gen.log" 2>&1
