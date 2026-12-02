@@ -123,7 +123,9 @@ func TestSettingRegistriesAgree(t *testing.T) {
 // stored" is exactly the sort of evidence that stays green while nothing happens.
 func TestGatewaySettingsReachTheRuntimeClients(t *testing.T) {
 	svc := newAuthzSvc(t)
-	svc.ApplySystemSettingsSnapshot(map[string]interface{}{}) // establish the defaults
+	if err := svc.ApplySystemSettingsSnapshot(map[string]interface{}{}); err != nil {
+		t.Fatalf("establish the default snapshot: %v", err)
+	}
 	baseline := svc.httpClient
 	if baseline == nil {
 		t.Fatal("no provider client built from the default snapshot")

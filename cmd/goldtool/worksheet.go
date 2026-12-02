@@ -158,19 +158,6 @@ func (r wsRow) labelled() bool {
 	return false
 }
 
-// keyOfLabel says which worksheet row a label is about. On the items side that is
-// `item_id` — `candidate_index` there is a *reference* ("this candidate drove my verdict"),
-// validated against the item's pool, not an identity. On the candidate side it is the
-// second half of the identity, so a label without it cannot be placed, and that is a
-// problem to report rather than a default to guess (guessing 0 would silently re-key every
-// row of a file somebody sorted).
-func (r wsRow) keyOfLabel(l Label) (string, error) {
-	if r.Cand == nil {
-		return l.ItemID, nil
-	}
-	return labelKeyForSide(l, sideCandidates)
-}
-
 // labelKeyForSide is the same rule without a row in hand: κ and coverage key a whole file,
 // and they need the identity before they know which row it will land on.
 func labelKeyForSide(l Label, side string) (string, error) {
@@ -203,7 +190,7 @@ func readWorksheet(path string) (*worksheet, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	ws := &worksheet{Path: path}
 	sc := bufio.NewScanner(f)

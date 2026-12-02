@@ -358,6 +358,7 @@ func TestReportDeepResearchDegradesWithoutFailingSection(t *testing.T) {
 				plan := parseReportResearchPlan(section.ResearchPlanJSON)
 				if plan == nil {
 					t.Fatalf("section %s must disclose its plan even when degraded", section.SectionKey)
+					return
 				}
 				if plan.Depth != model.ReportResearchDepthDeep {
 					t.Fatalf("plan depth must record deep, got %q", plan.Depth)

@@ -57,6 +57,7 @@ func TestProvisionLiveCompilationPipeline(t *testing.T) {
 	}
 	if group == nil {
 		t.Skip("provisioning requires a page_index compilation template group")
+		return
 	}
 	embeddingModel := strings.TrimSpace(os.Getenv("RGX_RAGFLOW_LIVE_EMBEDDING_MODEL"))
 	if embeddingModel == "" {

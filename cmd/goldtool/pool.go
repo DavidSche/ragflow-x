@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"sort"
 	"strings"
@@ -175,11 +174,11 @@ func runPool(args []string, stdout, stderr *os.File) int {
 		return exitUsage
 	}
 	if strings.TrimSpace(*out) == "" {
-		fmt.Fprintln(stderr, "goldtool pool: --out is required")
+		_, _ = fmt.Fprintln(stderr, "goldtool pool: --out is required")
 		return exitUsage
 	}
 	if strings.TrimSpace(*dsn) == "" {
-		fmt.Fprintf(stderr, "goldtool pool: no DSN (pass --dsn or set %s)\n", envDSN)
+		_, _ = fmt.Fprintf(stderr, "goldtool pool: no DSN (pass --dsn or set %s)\n", envDSN)
 		return exitUsage
 	}
 
@@ -188,15 +187,15 @@ func runPool(args []string, stdout, stderr *os.File) int {
 
 	db, tx, err := openReadOnly(ctx, *dsn)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool pool: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool pool: %v\n", err)
 		return exitUsage
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	defer tx.Rollback() //nolint:errcheck // read-only; rollback is the only way out
 
 	revs, err := listRevisions(ctx, tx, *maxRevisions, *tenant)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool pool: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool pool: %v\n", err)
 		return exitUsage
 	}
 
@@ -209,7 +208,7 @@ func runPool(args []string, stdout, stderr *os.File) int {
 	for _, rev := range revs {
 		ris, seen, skipped, err := itemsOfRevision(ctx, tx, rev)
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool pool: revision %s: %v\n", rev.RevisionID, err)
+			_, _ = fmt.Fprintf(stderr, "goldtool pool: revision %s: %v\n", rev.RevisionID, err)
 			return exitUsage
 		}
 		receipt.ClaimsSeen += seen
@@ -259,17 +258,17 @@ func runPool(args []string, stdout, stderr *os.File) int {
 
 	lines, err := encodeItems(items)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool pool: encode: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool pool: encode: %v\n", err)
 		return exitInvariant
 	}
 	if err := writeJSONL(*out, lines); err != nil {
-		fmt.Fprintf(stderr, "goldtool pool: write %s: %v\n", *out, err)
+		_, _ = fmt.Fprintf(stderr, "goldtool pool: write %s: %v\n", *out, err)
 		return exitUsage
 	}
 
 	if !*quiet {
 		raw, _ := json.MarshalIndent(receipt, "", "  ")
-		fmt.Fprintln(stdout, string(raw))
+		_, _ = fmt.Fprintln(stdout, string(raw))
 	}
 	// A pool that cannot meet the plan's coverage is a 3: the command worked, the
 	// data did not. Saying 0 here would let "we exported a pool" read as "the gold
@@ -330,7 +329,7 @@ where v.status = 'published'
 	if err != nil {
 		return nil, fmt.Errorf("list revisions: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var out []poolRevision
 	for rows.Next() {
@@ -379,7 +378,7 @@ order by c.section_ord, c.ord`, revisionID)
 	if err != nil {
 		return nil, fmt.Errorf("claims: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Item
 	for rows.Next() {
 		var it Item
@@ -409,20 +408,6 @@ func sectionPrompt(title, query string) string {
 	}
 }
 
-// citationRow is one cited snapshot, already deduplicated by
-// (chunk_id, content_hash) the way §9.1 requires.
-type citationRow struct {
-	ClaimID     string
-	SnapshotID  string
-	ChunkID     string
-	DocumentID  string
-	DatasetID   string
-	Content     string
-	ContentHash string
-	Truncated   bool
-	CitationOrd int
-}
-
 // citationsOfRevision reads every citation of a revision in one query. The snapshot
 // is joined (inner) on purpose: a citation whose snapshot was purged cannot be
 // annotated, and an inner join makes it disappear from the item instead of
@@ -438,7 +423,7 @@ order by ct.claim_id, ct.ord`, revisionID)
 	if err != nil {
 		return nil, fmt.Errorf("citations: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	out := map[string][]Evidence{}
 	for rows.Next() {
@@ -454,16 +439,6 @@ order by ct.claim_id, ct.ord`, revisionID)
 	return out, rows.Err()
 }
 
-// candidateRow is one frozen retrieval-pool row.
-type candidateRow struct {
-	SectionOrd  int
-	ChunkID     string
-	Content     string
-	ContentHash string
-	PoolRank    int
-	Truncated   bool
-}
-
 func candidatesOfRevision(ctx context.Context, tx *sql.Tx, revisionID string) (map[int][]Candidate, error) {
 	rows, err := tx.QueryContext(ctx, `
 select section_ord, chunk_id, coalesce(content, ''), content_hash, pool_rank, truncated
@@ -473,7 +448,7 @@ order by section_ord, pool_rank, chunk_id`, revisionID)
 	if err != nil {
 		return nil, fmt.Errorf("candidates: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := map[int][]Candidate{}
 	for rows.Next() {
 		var ord int
@@ -610,14 +585,4 @@ func filterCandidates(in []Candidate, sectionCited, revisionCited map[string]boo
 		return out[i].ChunkID < out[j].ChunkID
 	})
 	return out
-}
-
-// writeReceipt is used by tests to keep the receipt shape honest.
-func (r poolExport) writeReceipt(w io.Writer) error {
-	raw, err := json.MarshalIndent(r, "", "  ")
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(w, string(raw))
-	return err
 }

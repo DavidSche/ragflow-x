@@ -641,7 +641,7 @@ func TestCLIValidateExitCodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer devnull.Close()
+	defer func() { _ = devnull.Close() }()
 
 	good := filepath.Join(dir, "good.jsonl")
 	lines, err := encodeItems(goldWithDistribution())

@@ -104,7 +104,10 @@ func TestScanCheckpointDoesNotMoveWhenEventWriteFails(t *testing.T) {
 			}
 			eventWrites++
 			if eventWrites == 2 {
-				tx.AddError(injected)
+				// Intentional fault injection. AddError only stores the error on the
+				// *gorm.DB and returns it, so there is no verdict to inspect here: the
+				// transaction is what must surface it.
+				_ = tx.AddError(injected)
 			}
 		}); err != nil {
 		t.Fatalf("register fault injection: %v", err)

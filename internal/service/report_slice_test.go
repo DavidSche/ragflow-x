@@ -323,6 +323,7 @@ func TestYieldReportSliceAdvancesPointerAndAnnouncesCheckpoint(t *testing.T) {
 	}
 	if progress == nil {
 		t.Fatal("the checkpoint must be announced as job.progress")
+		return
 	}
 	var payloadFields map[string]interface{}
 	if err := json.Unmarshal([]byte(progress.PayloadJSON), &payloadFields); err != nil {

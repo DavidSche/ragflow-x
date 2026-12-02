@@ -229,7 +229,7 @@ func checkKC2Prereg(p kc2PreregFile) []string {
 
 func runKC2(args []string, stdout, stderr *os.File) int {
 	if len(args) == 0 {
-		fmt.Fprint(stderr, "goldtool kc2: missing subcommand (prereg | collect | eval)\n\n"+kc2Usage)
+		_, _ = fmt.Fprint(stderr, "goldtool kc2: missing subcommand (prereg | collect | eval)\n\n"+kc2Usage)
 		return exitUsage
 	}
 	switch args[0] {
@@ -240,10 +240,10 @@ func runKC2(args []string, stdout, stderr *os.File) int {
 	case "eval":
 		return runKC2Eval(args[1:], stdout, stderr)
 	case "-h", "--help", "help":
-		fmt.Fprint(stdout, kc2Usage)
+		_, _ = fmt.Fprint(stdout, kc2Usage)
 		return exitOK
 	default:
-		fmt.Fprintf(stderr, "goldtool kc2: unknown subcommand %q\n\n%s", args[0], kc2Usage)
+		_, _ = fmt.Fprintf(stderr, "goldtool kc2: unknown subcommand %q\n\n%s", args[0], kc2Usage)
 		return exitUsage
 	}
 }
@@ -269,66 +269,66 @@ func runKC2Prereg(args []string, stdout, stderr *os.File) int {
 		return exitUsage
 	}
 	if *freeze == (*checkPath != "") {
-		fmt.Fprintln(stderr, "goldtool kc2 prereg: pass exactly one of --freeze or --check")
+		_, _ = fmt.Fprintln(stderr, "goldtool kc2 prereg: pass exactly one of --freeze or --check")
 		return exitUsage
 	}
 
 	if *checkPath != "" {
 		p, err := readKC2Prereg(*checkPath)
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool kc2 prereg: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool kc2 prereg: %v\n", err)
 			return exitUsage
 		}
 		problems := checkKC2Prereg(p)
 		for _, pr := range problems {
-			fmt.Fprintf(stderr, "goldtool kc2 prereg: %s\n", pr)
+			_, _ = fmt.Fprintf(stderr, "goldtool kc2 prereg: %s\n", pr)
 		}
 		if len(problems) > 0 {
 			return exitInvariant
 		}
 		sum, err := hashFile(*checkPath)
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool kc2 prereg: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool kc2 prereg: %v\n", err)
 			return exitUsage
 		}
-		fmt.Fprintf(stdout, "goldtool kc2 prereg: %s ok\n  experiment %s  frozen %s  arms %d  thresholds %d  sha256 %s\n",
+		_, _ = fmt.Fprintf(stdout, "goldtool kc2 prereg: %s ok\n  experiment %s  frozen %s  arms %d  thresholds %d  sha256 %s\n",
 			*checkPath, p.Experiment, p.FrozenAt, len(p.Arms), len(p.Thresholds), sum)
 		// Machine-readable lines for scripts/release-gate/kc2-prereg.sh: each quote is
 		// grepped inside doc/301, so a paraphrase in either copy is red.
 		for _, th := range p.Thresholds {
-			fmt.Fprintf(stdout, "kc2-threshold: key=%s value=%v unit=%s\n", th.Key, th.Value, th.Unit)
-			fmt.Fprintf(stdout, "kc2-quote: %s\n", th.Quote)
+			_, _ = fmt.Fprintf(stdout, "kc2-threshold: key=%s value=%v unit=%s\n", th.Key, th.Value, th.Unit)
+			_, _ = fmt.Fprintf(stdout, "kc2-quote: %s\n", th.Quote)
 		}
-		fmt.Fprintf(stdout, "kc2-decision: %s\n", p.Decision)
-		fmt.Fprintf(stdout, "kc2-plan: sections_per_arm=%d\n", p.Plan.SectionsPerArm)
+		_, _ = fmt.Fprintf(stdout, "kc2-decision: %s\n", p.Decision)
+		_, _ = fmt.Fprintf(stdout, "kc2-plan: sections_per_arm=%d\n", p.Plan.SectionsPerArm)
 		return exitOK
 	}
 
 	if strings.TrimSpace(*out) == "" {
-		fmt.Fprintln(stderr, "goldtool kc2 prereg: --out is required with --freeze")
+		_, _ = fmt.Fprintln(stderr, "goldtool kc2 prereg: --out is required with --freeze")
 		return exitUsage
 	}
 	if strings.TrimSpace(*author) == "" {
-		fmt.Fprintln(stderr, "goldtool kc2 prereg: --author is required; an unsigned pre-registration has nobody to ask")
+		_, _ = fmt.Fprintln(stderr, "goldtool kc2 prereg: --author is required; an unsigned pre-registration has nobody to ask")
 		return exitUsage
 	}
 	p := buildKC2Prereg(*author, time.Now())
 	if problems := checkKC2Prereg(p); len(problems) > 0 {
 		// A file the checker would reject must never reach disk.
 		for _, pr := range problems {
-			fmt.Fprintf(stderr, "goldtool kc2 prereg: %s\n", pr)
+			_, _ = fmt.Fprintf(stderr, "goldtool kc2 prereg: %s\n", pr)
 		}
 		return exitInvariant
 	}
 	if err := writeKC2PreregExclusive(*out, p); err != nil {
-		fmt.Fprintf(stderr, "goldtool kc2 prereg: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool kc2 prereg: %v\n", err)
 		if errors.Is(err, os.ErrExist) {
 			return exitInvariant
 		}
 		return exitUsage
 	}
 	sum, _ := hashFile(*out)
-	fmt.Fprintf(stdout, "goldtool kc2 prereg: froze %s\n  sha256 %s\n  experiment %s  frozen %s\n  arms %s\n  thresholds %d\n  plan %d sections/arm\n",
+	_, _ = fmt.Fprintf(stdout, "goldtool kc2 prereg: froze %s\n  sha256 %s\n  experiment %s  frozen %s\n  arms %s\n  thresholds %d\n  plan %d sections/arm\n",
 		*out, sum, p.Experiment, p.FrozenAt, kc2ArmNames(p.Arms), len(p.Thresholds), p.Plan.SectionsPerArm)
 	return exitOK
 }
@@ -343,28 +343,28 @@ func runKC2Eval(args []string, stdout, stderr *os.File) int {
 		return exitUsage
 	}
 	if strings.TrimSpace(*itemsPath) == "" {
-		fmt.Fprintln(stderr, "goldtool kc2 eval: --items is required")
+		_, _ = fmt.Fprintln(stderr, "goldtool kc2 eval: --items is required")
 		return exitUsage
 	}
 	if strings.TrimSpace(*preregPath) == "" {
-		fmt.Fprintln(stderr, "goldtool kc2 eval: --prereg is required: doc/301 §5.7's rule is frozen before the run, "+
+		_, _ = fmt.Fprintln(stderr, "goldtool kc2 eval: --prereg is required: doc/301 §5.7's rule is frozen before the run, "+
 			"and a verdict computed against a drifted file is not the experiment that was registered")
 		return exitUsage
 	}
 	p, err := readKC2Prereg(*preregPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool kc2 eval: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool kc2 eval: %v\n", err)
 		return exitUsage
 	}
 	if problems := checkKC2Prereg(p); len(problems) > 0 {
 		for _, pr := range problems {
-			fmt.Fprintf(stderr, "goldtool kc2 eval: prereg %s\n", pr)
+			_, _ = fmt.Fprintf(stderr, "goldtool kc2 eval: prereg %s\n", pr)
 		}
 		return exitInvariant
 	}
 	sections, err := readKC2Items(*itemsPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool kc2 eval: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool kc2 eval: %v\n", err)
 		return exitUsage
 	}
 	result := service.EvaluateKC2(sections)
@@ -377,15 +377,15 @@ func runKC2Eval(args []string, stdout, stderr *os.File) int {
 			treatment++
 		}
 	}
-	fmt.Fprintf(stdout, "goldtool kc2 eval: %d section record(s) — control %d / treatment %d\n", len(sections), control, treatment)
+	_, _ = fmt.Fprintf(stdout, "goldtool kc2 eval: %d section record(s) — control %d / treatment %d\n", len(sections), control, treatment)
 	report := service.RenderKC2Markdown(result)
-	fmt.Fprint(stdout, report)
+	_, _ = fmt.Fprint(stdout, report)
 	if strings.TrimSpace(*out) != "" {
 		if err := writeTextFile(*out, report); err != nil {
-			fmt.Fprintf(stderr, "goldtool kc2 eval: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool kc2 eval: %v\n", err)
 			return exitUsage
 		}
-		fmt.Fprintf(stdout, "\nwritten: %s\n", *out)
+		_, _ = fmt.Fprintf(stdout, "\nwritten: %s\n", *out)
 	}
 	switch result.Verdict {
 	case service.KC2VerdictAllowed:
@@ -442,11 +442,11 @@ func runKC2Collect(args []string, stdout, stderr *os.File) int {
 		*dsn = os.Getenv(envDSN)
 	}
 	if strings.TrimSpace(*dsn) == "" {
-		fmt.Fprintf(stderr, "goldtool kc2 collect: no DSN (--dsn or $%s)\n", envDSN)
+		_, _ = fmt.Fprintf(stderr, "goldtool kc2 collect: no DSN (--dsn or $%s)\n", envDSN)
 		return exitUsage
 	}
 	if strings.TrimSpace(*controlRev) == "" || strings.TrimSpace(*treatmentRev) == "" || strings.TrimSpace(*out) == "" {
-		fmt.Fprintln(stderr, "goldtool kc2 collect: --control-revision, --treatment-revision and --out are required")
+		_, _ = fmt.Fprintln(stderr, "goldtool kc2 collect: --control-revision, --treatment-revision and --out are required")
 		return exitUsage
 	}
 
@@ -454,26 +454,26 @@ func runKC2Collect(args []string, stdout, stderr *os.File) int {
 	defer cancel()
 	db, tx, err := openReadOnly(ctx, *dsn)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool kc2 collect: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool kc2 collect: %v\n", err)
 		return exitUsage
 	}
-	defer db.Close()
-	defer tx.Rollback()
+	defer func() { _ = db.Close() }()
+	defer func() { _ = tx.Rollback() }()
 
 	control, err := readKC2Revision(tx, *controlRev)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool kc2 collect: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool kc2 collect: %v\n", err)
 		return exitUsage
 	}
 	treatment, err := readKC2Revision(tx, *treatmentRev)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool kc2 collect: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool kc2 collect: %v\n", err)
 		return exitUsage
 	}
 	if control.ReportID != treatment.ReportID {
 		// Two revisions of different reports have different outlines: pairing them by
 		// section key would compare the outlines, not the retrieval.
-		fmt.Fprintf(stderr, "goldtool kc2 collect: the two revisions belong to different reports (%s vs %s); "+
+		_, _ = fmt.Fprintf(stderr, "goldtool kc2 collect: the two revisions belong to different reports (%s vs %s); "+
 			"§5.7's arms must be the same report generated twice (hints off / hints on), or the \"lift\" "+
 			"is a difference in outline\n", control.ReportID, treatment.ReportID)
 		return exitInvariant
@@ -481,18 +481,18 @@ func runKC2Collect(args []string, stdout, stderr *os.File) int {
 
 	controlRows, err := readKC2Arm(tx, control.ID)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool kc2 collect: control: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool kc2 collect: control: %v\n", err)
 		return exitUsage
 	}
 	treatmentRows, err := readKC2Arm(tx, treatment.ID)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool kc2 collect: treatment: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool kc2 collect: treatment: %v\n", err)
 		return exitUsage
 	}
 
 	sections := kc2Records(controlRows, treatmentRows)
 	if err := writeKC2Items(*out, sections); err != nil {
-		fmt.Fprintf(stderr, "goldtool kc2 collect: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool kc2 collect: %v\n", err)
 		return exitUsage
 	}
 	paired := 0
@@ -505,7 +505,7 @@ func runKC2Collect(args []string, stdout, stderr *os.File) int {
 			paired++
 		}
 	}
-	fmt.Fprintf(stdout, "goldtool kc2 collect: wrote %s\n  report %s  control r%d (%s) %d section(s) / treatment r%d (%s) %d section(s)\n  paired %d\n",
+	_, _ = fmt.Fprintf(stdout, "goldtool kc2 collect: wrote %s\n  report %s  control r%d (%s) %d section(s) / treatment r%d (%s) %d section(s)\n  paired %d\n",
 		*out, control.ReportID,
 		control.Number, control.Status, len(controlRows),
 		treatment.Number, treatment.Status, len(treatmentRows), paired)
@@ -515,14 +515,14 @@ func runKC2Collect(args []string, stdout, stderr *os.File) int {
 			hinted++
 		}
 	}
-	fmt.Fprintf(stdout, "  treatment sections with locator hints: %d/%d\n", hinted, len(treatmentRows))
+	_, _ = fmt.Fprintf(stdout, "  treatment sections with locator hints: %d/%d\n", hinted, len(treatmentRows))
 
 	switch {
 	case len(controlRows) == 0 || len(treatmentRows) == 0:
-		fmt.Fprintf(stderr, "goldtool kc2 collect: an arm is empty — nothing to compare (exit 3, not 0)\n")
+		_, _ = fmt.Fprintf(stderr, "goldtool kc2 collect: an arm is empty — nothing to compare (exit 3, not 0)\n")
 		return exitIncomplete
 	case paired < service.KC2PlanSectionsPerArm:
-		fmt.Fprintf(stderr, "goldtool kc2 collect: paired %d < %d sections: the experiment can be collected but not judged (exit 3)\n",
+		_, _ = fmt.Fprintf(stderr, "goldtool kc2 collect: paired %d < %d sections: the experiment can be collected but not judged (exit 3)\n",
 			paired, service.KC2PlanSectionsPerArm)
 		return exitIncomplete
 	}
@@ -561,7 +561,7 @@ func readKC2Arm(tx *sql.Tx, revisionID string) ([]kc2SectionRow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read sections: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	// Index into `out`, not a pointer: the citation loop below appends, and a slice
 	// append may move the backing array, which would leave every stored pointer pointing
@@ -597,7 +597,7 @@ func readKC2Arm(tx *sql.Tx, revisionID string) ([]kc2SectionRow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read citations: %w", err)
 	}
-	defer citations.Close()
+	defer func() { _ = citations.Close() }()
 	for citations.Next() {
 		var sectionID, docList string
 		var ord, count, traceable int
@@ -714,7 +714,7 @@ func writeKC2PreregExclusive(path string, p kc2PreregFile) error {
 		return err
 	}
 	if _, err := f.Write(raw); err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
 	return f.Close()
@@ -725,7 +725,7 @@ func readKC2Items(path string) ([]service.KC2Section, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var out []service.KC2Section
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)

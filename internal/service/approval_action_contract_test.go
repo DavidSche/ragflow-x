@@ -64,6 +64,7 @@ func TestP0_APPROVAL_001_RetryAuditCarriesApprovalChainEvidence(t *testing.T) {
 	}
 	if retryAudit == nil {
 		t.Fatal("approval.retry audit is missing")
+		return
 	}
 	if retryAudit.TenantID != tenant.ID || retryAudit.ActorTenantID != tenant.ID ||
 		retryAudit.TargetTenantID != tenant.ID || retryAudit.ApprovalID != approval.ID ||

@@ -17,12 +17,12 @@ func labelsRun(t *testing.T, args ...string) (int, string, string) {
 	if err != nil {
 		t.Fatalf("stdout temp: %v", err)
 	}
-	defer stdout.Close()
+	defer func() { _ = stdout.Close() }()
 	stderr, err := os.CreateTemp(t.TempDir(), "stderr-*")
 	if err != nil {
 		t.Fatalf("stderr temp: %v", err)
 	}
-	defer stderr.Close()
+	defer func() { _ = stderr.Close() }()
 	code := run(append([]string{"labels"}, args...), stdout, stderr)
 	out := readAll(t, stdout.Name())
 	errText := readAll(t, stderr.Name())
@@ -35,7 +35,7 @@ func readAll(t *testing.T, path string) string {
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	raw, err := io.ReadAll(f)
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)

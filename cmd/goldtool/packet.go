@@ -55,40 +55,40 @@ func runPacket(args []string, stdout, stderr *os.File) int {
 		return exitUsage
 	}
 	if strings.TrimSpace(*worksheet) == "" || strings.TrimSpace(*out) == "" {
-		fmt.Fprintln(stderr, "goldtool packet: --worksheet and --out are required")
+		_, _ = fmt.Fprintln(stderr, "goldtool packet: --worksheet and --out are required")
 		return exitUsage
 	}
 	if err := blindTargetOK(*worksheet, "--worksheet", *out, "--out"); err != nil {
-		fmt.Fprintf(stderr, "goldtool packet: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool packet: %v\n", err)
 		return exitUsage
 	}
 
 	sum, err := hashFile(*worksheet)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool packet: worksheet: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool packet: worksheet: %v\n", err)
 		return exitUsage
 	}
 	rows, err := readRowsRaw(*worksheet)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool packet: worksheet: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool packet: worksheet: %v\n", err)
 		return exitUsage
 	}
 	if len(rows) == 0 {
-		fmt.Fprintf(stderr, "goldtool packet: worksheet %s has no rows: an empty packet would look "+
+		_, _ = fmt.Fprintf(stderr, "goldtool packet: worksheet %s has no rows: an empty packet would look "+
 			"like a draw that selected nothing\n", *worksheet)
 		return exitInvariant
 	}
 
 	block, err := writeBlindFile(*out, rows)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool packet: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool packet: %v\n", err)
 		return exitInvariant
 	}
 	// A packet built from a file that is already a packet removes nothing, and "removed 0
 	// keys per row" is exactly what a *broken* strip also reports. The receipt carries the
 	// number, and this line says out loud which of the two the operator is looking at.
 	if block.Removed == 0 {
-		fmt.Fprintf(stderr, "goldtool packet: 0 prior_*/gold_* keys removed — either this "+
+		_, _ = fmt.Fprintf(stderr, "goldtool packet: 0 prior_*/gold_* keys removed — either this "+
 			"worksheet carries no prior status, or %s is already a packet. Nothing was "+
 			"stripped, so nothing here proves blindness.\n", *worksheet)
 	}
@@ -101,7 +101,7 @@ func runPacket(args []string, stdout, stderr *os.File) int {
 	enc.SetIndent("", "  ")
 	if !*quiet {
 		if err := enc.Encode(receipt); err != nil {
-			fmt.Fprintf(stderr, "goldtool packet: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool packet: %v\n", err)
 			return exitInvariant
 		}
 	}

@@ -232,12 +232,12 @@ func runPrereg(args []string, stdout, stderr *os.File) int {
 		}
 	}
 	if modes != 1 {
-		fmt.Fprintln(stderr, "goldtool prereg: pass exactly one of --freeze, --check FILE or --digest "+
+		_, _ = fmt.Fprintln(stderr, "goldtool prereg: pass exactly one of --freeze, --check FILE or --digest "+
 			"(three different jobs: write the freeze, verify it, or pin it without the corpus)")
 		return exitUsage
 	}
 	if !*digestMode && strings.TrimSpace(*preregIn) != "" {
-		fmt.Fprintln(stderr, "goldtool prereg: --prereg is the file to digest and only means something with --digest")
+		_, _ = fmt.Fprintln(stderr, "goldtool prereg: --prereg is the file to digest and only means something with --digest")
 		return exitUsage
 	}
 	if *digestMode {
@@ -251,13 +251,13 @@ func runPrereg(args []string, stdout, stderr *os.File) int {
 			// "cannot verify" — and the stronger one (this is the frozen file) gets no answer.
 			d, err := readPreregDigest(*digestFile)
 			if err != nil {
-				fmt.Fprintf(stderr, "goldtool prereg: %v\n", err)
+				_, _ = fmt.Fprintf(stderr, "goldtool prereg: %v\n", err)
 				return exitUsage
 			}
 			dps, lineEndingsOnly := checkPreregDigest(d, *checkPath)
 			if len(dps) > 0 {
 				for _, dp := range dps {
-					fmt.Fprintf(stderr, "goldtool prereg: %s\n", dp)
+					_, _ = fmt.Fprintf(stderr, "goldtool prereg: %s\n", dp)
 				}
 				if lineEndingsOnly {
 					// Exit 3, not 1: the freeze was not edited, this checkout's bytes were
@@ -267,12 +267,12 @@ func runPrereg(args []string, stdout, stderr *os.File) int {
 				}
 				return exitInvariant
 			}
-			fmt.Fprintf(stdout, "goldtool prereg: %s is the frozen file (sha256 %s matches %s)\n",
+			_, _ = fmt.Fprintf(stdout, "goldtool prereg: %s is the frozen file (sha256 %s matches %s)\n",
 				*checkPath, d.PreregSHA256, *digestFile)
 		}
 		p, err := readPrereg(*checkPath)
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool prereg: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool prereg: %v\n", err)
 			return exitUsage
 		}
 		if strings.TrimSpace(*digestFile) != "" {
@@ -280,22 +280,22 @@ func runPrereg(args []string, stdout, stderr *os.File) int {
 			// file's own records before trusting either: an edited digest used to pass silently.
 			d, derr := readPreregDigest(*digestFile)
 			if derr != nil {
-				fmt.Fprintf(stderr, "goldtool prereg: %v\n", derr)
+				_, _ = fmt.Fprintf(stderr, "goldtool prereg: %v\n", derr)
 				return exitUsage
 			}
 			if aps := checkPreregDigestAgrees(d, p); len(aps) > 0 {
 				for _, ap := range aps {
-					fmt.Fprintf(stderr, "goldtool prereg: %s\n", ap)
+					_, _ = fmt.Fprintf(stderr, "goldtool prereg: %s\n", ap)
 				}
 				return exitInvariant
 			}
 		}
 		problems, gaps := checkPrereg(p)
 		for _, g := range gaps {
-			fmt.Fprintf(stderr, "goldtool prereg: cannot verify: %s\n", g)
+			_, _ = fmt.Fprintf(stderr, "goldtool prereg: cannot verify: %s\n", g)
 		}
 		for _, pr := range problems {
-			fmt.Fprintf(stderr, "goldtool prereg: %s\n", pr)
+			_, _ = fmt.Fprintf(stderr, "goldtool prereg: %s\n", pr)
 		}
 		switch {
 		case len(problems) > 0:
@@ -304,43 +304,43 @@ func runPrereg(args []string, stdout, stderr *os.File) int {
 			if strings.TrimSpace(*digestFile) != "" {
 				// The digest has already settled "is this the frozen file"; what is left is only
 				// the corpus, and the sentence says so instead of letting one exit 3 cover both.
-				fmt.Fprintf(stdout, "goldtool prereg: %s is the frozen file and consistent with the code's "+
+				_, _ = fmt.Fprintf(stdout, "goldtool prereg: %s is the frozen file and consistent with the code's "+
 					"thresholds; %d input(s) are absent here (exit 3, corpus only)\n", *checkPath, len(gaps))
 				return exitIncomplete
 			}
-			fmt.Fprintf(stdout, "goldtool prereg: %s is consistent with the code's thresholds, but %d input(s) "+
+			_, _ = fmt.Fprintf(stdout, "goldtool prereg: %s is consistent with the code's thresholds, but %d input(s) "+
 				"could not be hashed (exit 3)\n", *checkPath, len(gaps))
 			return exitIncomplete
 		}
 		sum, err := hashFile(*checkPath)
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool prereg: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool prereg: %v\n", err)
 			return exitUsage
 		}
-		fmt.Fprintf(stdout, "goldtool prereg: %s ok\n  experiment %s  frozen %s  arms %d  thresholds %d  sha256 %s\n",
+		_, _ = fmt.Fprintf(stdout, "goldtool prereg: %s ok\n  experiment %s  frozen %s  arms %d  thresholds %d  sha256 %s\n",
 			*checkPath, p.Experiment, p.FrozenAt, len(p.Arms), len(p.Thresholds), sum)
 		return exitOK
 	}
 
 	experiment := strings.ToUpper(strings.TrimSpace(*exp))
 	if experiment != "E1" && experiment != "E2" {
-		fmt.Fprintf(stderr, "goldtool prereg: --exp must be E1 or E2 (doc/301 §9.2); E0/E3 have no judging "+
+		_, _ = fmt.Fprintf(stderr, "goldtool prereg: --exp must be E1 or E2 (doc/301 §9.2); E0/E3 have no judging "+
 			"instrument yet, got %q\n", *exp)
 		return exitUsage
 	}
 	if strings.TrimSpace(*out) == "" || strings.TrimSpace(*samplePath) == "" {
-		fmt.Fprintln(stderr, "goldtool prereg: --out and --sample are required with --freeze")
+		_, _ = fmt.Fprintln(stderr, "goldtool prereg: --out and --sample are required with --freeze")
 		return exitUsage
 	}
 	if strings.TrimSpace(*author) == "" {
-		fmt.Fprintln(stderr, "goldtool prereg: --author is required; an unsigned pre-registration has nobody to ask")
+		_, _ = fmt.Fprintln(stderr, "goldtool prereg: --author is required; an unsigned pre-registration has nobody to ask")
 		return exitUsage
 	}
 	if strings.TrimSpace(*receiptPath) == "" {
 		// Without the receipt the sample has no identity: the file would record 120 rows and
 		// a hash, and nobody could tell which population the bounds describe. That is the
 		// same failure as a moved threshold, one step earlier.
-		fmt.Fprintln(stderr, "goldtool prereg: --sample-receipt is required with --freeze: the "+experiment+
+		_, _ = fmt.Fprintln(stderr, "goldtool prereg: --sample-receipt is required with --freeze: the "+experiment+
 			" sample has no identity without it (the receipt names sample_id and the pool it was drawn from)")
 		return exitUsage
 	}
@@ -349,7 +349,7 @@ func runPrereg(args []string, stdout, stderr *os.File) int {
 	if strings.TrimSpace(*armsFlag) != "" {
 		labels := strings.Split(*armsFlag, ",")
 		if len(labels) != len(arms) {
-			fmt.Fprintf(stderr, "goldtool prereg: --arms declares %d arm(s), but doc/301 §9.2 %s has %d; "+
+			_, _ = fmt.Fprintf(stderr, "goldtool prereg: --arms declares %d arm(s), but doc/301 §9.2 %s has %d; "+
 				"a partial arm list would look like the plan only ever had those\n", len(labels), experiment, len(arms))
 			return exitUsage
 		}
@@ -360,28 +360,28 @@ func runPrereg(args []string, stdout, stderr *os.File) int {
 
 	p, err := buildPrereg(experiment, *samplePath, *poolPath, *receiptPath, arms, *author, time.Now().UTC())
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool prereg: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool prereg: %v\n", err)
 		return exitUsage
 	}
 	if problems, gaps := checkPrereg(p); len(problems) > 0 || len(gaps) > 0 {
 		// A file the checker would reject must never reach disk.
 		for _, g := range gaps {
-			fmt.Fprintf(stderr, "goldtool prereg: %s\n", g)
+			_, _ = fmt.Fprintf(stderr, "goldtool prereg: %s\n", g)
 		}
 		for _, pr := range problems {
-			fmt.Fprintf(stderr, "goldtool prereg: %s\n", pr)
+			_, _ = fmt.Fprintf(stderr, "goldtool prereg: %s\n", pr)
 		}
 		return exitInvariant
 	}
 	if err := writePreregExclusive(*out, p); err != nil {
-		fmt.Fprintf(stderr, "goldtool prereg: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool prereg: %v\n", err)
 		if errors.Is(err, os.ErrExist) {
 			return exitInvariant
 		}
 		return exitUsage
 	}
 	sum, _ := hashFile(*out)
-	fmt.Fprintf(stdout, "goldtool prereg: froze %s → %s\n  sha256 %s\n  experiment %s  frozen %s\n  arms %s\n  "+
+	_, _ = fmt.Fprintf(stdout, "goldtool prereg: froze %s → %s\n  sha256 %s\n  experiment %s  frozen %s\n  arms %s\n  "+
 		"thresholds %d (copied from the compiled constants, each with its sentence)\n  sample %s (%d items, sample_id %s)\n  pool %s\n",
 		p.Experiment, *out, sum, p.Experiment, p.FrozenAt, armSummary(p.Arms), len(p.Thresholds),
 		p.Inputs[0].Path, p.Inputs[0].Items, orDash(p.SampleID), poolLabel(p.Inputs))
@@ -513,11 +513,13 @@ func writePreregExclusive(path string, p preregFile) error {
 		}
 		return err
 	}
-	defer f.Close()
+	// A frozen pre-registration is evidence: a Close error means the bytes may not be
+	// on disk, so it is a write failure rather than cleanup.
 	if _, err := f.Write(append(raw, '\n')); err != nil {
+		_ = f.Close()
 		return err
 	}
-	return nil
+	return f.Close()
 }
 
 // --- check ---------------------------------------------------------------------------
@@ -684,7 +686,7 @@ func readPrereg(path string) (preregFile, error) {
 	if err != nil {
 		return preregFile{}, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	dec := json.NewDecoder(f)
 	// Strict: a typo'd field name ("threshold" for "thresholds") would otherwise be dropped
 	// silently, and the file would look like it pre-registered nothing while passing.

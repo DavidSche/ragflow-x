@@ -723,10 +723,6 @@ type incrementalDeleteGate struct {
 	DueBlocked         []string
 }
 
-func (g incrementalDeleteGate) empty() bool {
-	return len(g.ObservationBlocked) == 0 && len(g.DueBlocked) == 0
-}
-
 func (s *Service) incrementalDeleteGate(ctx context.Context, tenantID, datasetID string, documentIDs []string) incrementalDeleteGate {
 	gate := incrementalDeleteGate{}
 	if len(documentIDs) == 0 {

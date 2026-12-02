@@ -126,30 +126,30 @@ func runKappa(args []string, stdout, stderr *os.File) int {
 		return exitUsage
 	}
 	if trimSpace(*path) == "" {
-		fmt.Fprintln(stderr, "goldtool kappa: --labels is required")
+		_, _ = fmt.Fprintln(stderr, "goldtool kappa: --labels is required")
 		return exitUsage
 	}
 	if trimSpace(*worksheetPath) == "" {
 		// Without the worksheet, an item_id with one wrong character is simply not in any
 		// pair: κ still prints, the pair count silently shrinks, and the number looks like a
 		// κ. The denominator has to be a file, not an assumption.
-		fmt.Fprintln(stderr, "goldtool kappa: --worksheet is required: κ is an agreement rate over a known "+
+		_, _ = fmt.Fprintln(stderr, "goldtool kappa: --worksheet is required: κ is an agreement rate over a known "+
 			"denominator, and without the worksheet a mistyped item_id is silently dropped instead of reported")
 		return exitUsage
 	}
 
 	ws, err := readWorksheet(*worksheetPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool kappa: worksheet: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool kappa: worksheet: %v\n", err)
 		return exitUsage
 	}
 	if len(ws.Rows) == 0 {
-		fmt.Fprintf(stderr, "goldtool kappa: worksheet %s has no items\n", *worksheetPath)
+		_, _ = fmt.Fprintf(stderr, "goldtool kappa: worksheet %s has no items\n", *worksheetPath)
 		return exitInvariant
 	}
 	lines, err := readLabelsAt(*path)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool kappa: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool kappa: %v\n", err)
 		return exitUsage
 	}
 
@@ -187,7 +187,7 @@ func runKappa(args []string, stdout, stderr *os.File) int {
 		ag.OK = false
 		ag.Unfinished = true
 		reportKappa(stdout, stderr, ag, *path)
-		fmt.Fprintf(stderr, "goldtool kappa: only %d annotator(s) in %s: either the second half is not merged yet "+
+		_, _ = fmt.Fprintf(stderr, "goldtool kappa: only %d annotator(s) in %s: either the second half is not merged yet "+
 			"or both files carry the same `annotator` name — check the field before reading any κ "+
 			"(exit 3, not pass)\n", len(names), *path)
 		return exitIncomplete
@@ -203,12 +203,12 @@ func runKappa(args []string, stdout, stderr *os.File) int {
 			if ag.Unfinished {
 				ag.OK = false
 				reportKappa(stdout, stderr, ag, *path)
-				fmt.Fprintf(stderr, "goldtool kappa: %v; %d of %d annotator-%s cells are still blank: "+
+				_, _ = fmt.Fprintf(stderr, "goldtool kappa: %v; %d of %d annotator-%s cells are still blank: "+
 					"this is not a low κ, it is unfinished (exit 3, not pass)\n", err, ag.MissingCells,
 					len(ws.Rows)*max(1, len(names)), unitNoun(ws))
 				return exitIncomplete
 			}
-			fmt.Fprintf(stderr, "goldtool kappa: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool kappa: %v\n", err)
 			return exitInvariant
 		}
 		ag.Pairs, ag.Observed, ag.Expected, ag.Kappa = pair.Pairs, pair.Observed, pair.Expected, pair.Kappa
@@ -229,20 +229,20 @@ func runKappa(args []string, stdout, stderr *os.File) int {
 		// A label naming an item the worksheet does not have, a duplicate row, a verdict
 		// outside the closed set: each is a fault in the file, and κ over the remaining rows
 		// would be a number about a sample that does not exist.
-		fmt.Fprintf(stderr, "goldtool kappa: %d problem(s) in %s; κ is not computed over a file whose rows "+
+		_, _ = fmt.Fprintf(stderr, "goldtool kappa: %d problem(s) in %s; κ is not computed over a file whose rows "+
 			"do not line up with the worksheet\n", len(problems), *path)
 		return exitInvariant
 	case ag.Unfinished:
-		fmt.Fprintf(stderr, "goldtool kappa: %d of %d annotator-%s cells are blank (%d of %d %s(s) labelled by "+
+		_, _ = fmt.Fprintf(stderr, "goldtool kappa: %d of %d annotator-%s cells are blank (%d of %d %s(s) labelled by "+
 			"everyone): this is not a low κ, it is unfinished (exit 3, not pass)\n",
 			ag.MissingCells, len(ws.Rows)*max(1, len(names)), unitNoun(ws), ag.LabelledByAll, len(ws.Rows), unitNoun(ws))
 		return exitIncomplete
 	case !ag.MeetsTarget:
 		if ag.Kappa < 0.60 {
-			fmt.Fprintf(stderr, "goldtool kappa: κ %.3f is below 0.60: fix the manual before touching the model "+
+			_, _ = fmt.Fprintf(stderr, "goldtool kappa: κ %.3f is below 0.60: fix the manual before touching the model "+
 				"(doc/301 §9.1)\n", ag.Kappa)
 		} else {
-			fmt.Fprintf(stderr, "goldtool kappa: κ %.3f is below the %.2f floor over %d pair(s)\n",
+			_, _ = fmt.Fprintf(stderr, "goldtool kappa: κ %.3f is below the %.2f floor over %d pair(s)\n",
 				ag.Kappa, *min, ag.Pairs)
 		}
 		return exitInvariant
@@ -252,7 +252,7 @@ func runKappa(args []string, stdout, stderr *os.File) int {
 
 func reportKappa(stdout, stderr *os.File, ag Agreement, path string) {
 	for _, pr := range ag.Problems {
-		fmt.Fprintf(stderr, "goldtool kappa: %s: %s\n", pr.Code, pr.Message)
+		_, _ = fmt.Fprintf(stderr, "goldtool kappa: %s: %s\n", pr.Code, pr.Message)
 	}
 	// κ 0.000 over 0 pairs reads like a measured zero. It is not: nothing was paired, so
 	// the receipt says the number was never computed and the pair count carries the fact.
@@ -269,7 +269,7 @@ func reportKappa(stdout, stderr *os.File, ag Agreement, path string) {
 		coverage = fmt.Sprintf("%d/%d %s(s) labelled by everyone, %d cell(s) blank",
 			ag.LabelledByAll, ag.WorksheetItems, nounForSide(ag.Side), ag.MissingCells)
 	}
-	fmt.Fprintf(stdout, "goldtool kappa: %s  %s over %d pair(s); %s\n", path, kappaText, ag.Pairs, coverage)
+	_, _ = fmt.Fprintf(stdout, "goldtool kappa: %s  %s over %d pair(s); %s\n", path, kappaText, ag.Pairs, coverage)
 	printJSON(stdout, ag)
 }
 
@@ -533,7 +533,7 @@ func readLabelsAt(path string) ([]labelledLine, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var out []labelledLine
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)

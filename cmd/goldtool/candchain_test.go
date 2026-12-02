@@ -65,8 +65,8 @@ func chainRun(t *testing.T, args ...string) (int, string, string) {
 		t.Fatalf("temp: %v", err)
 	}
 	code := run(args, stdout, stderr)
-	stdout.Close()
-	stderr.Close()
+	_ = stdout.Close()
+	_ = stderr.Close()
 	return code, readAll(t, stdoutPath), readAll(t, stderrPath)
 }
 

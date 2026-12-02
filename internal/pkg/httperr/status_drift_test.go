@@ -61,10 +61,6 @@ var (
 	// The scanner reads the numbers from there rather than keeping a second copy in the
 	// test, which would be a table that drifts from the constants it describes.
 	codeConstant = regexp.MustCompile(`(?m)^\s*(Code[A-Za-z]+)\s*=\s*(\d{5})\s*(?://.*)?$`)
-	// statusBearingName maps the positional constructors that take a code to their status.
-	// The message-only ones (`Forbidden`, `NotFound`, …) carry no business code, so they cannot
-	// create a second status for one.
-	statusBearingName = map[string]int{}
 )
 
 type codeRaisedAt struct {

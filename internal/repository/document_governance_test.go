@@ -61,6 +61,7 @@ func TestUpsertDocumentGovernanceIsIdempotentPerDocument(t *testing.T) {
 	}
 	if got == nil {
 		t.Fatal("expected annotation after upsert")
+		return
 	}
 	if got.Level != model.GovernanceLevelTopSecret {
 		t.Fatalf("expected level updated to %s, got %s", model.GovernanceLevelTopSecret, got.Level)

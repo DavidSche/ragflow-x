@@ -110,7 +110,7 @@ func TestPoolExportKeepsCitedElsewhereCitations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer devnull.Close()
+	defer func() { _ = devnull.Close() }()
 
 	code := run([]string{"pool", "--dsn", dsn, "--out", out, "--max-revisions", "40"}, devnull, devnull)
 	if code != exitOK && code != exitIncomplete {

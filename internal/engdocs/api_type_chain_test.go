@@ -351,9 +351,9 @@ func gateRowID(row string) string {
 // whitespace, so a description containing spaces cannot shift the split by a field and hand back
 // prose as if it were the command.
 func gateRowCommand(row string) string {
-	rest := strings.TrimLeft(row, " \\t\\r\\n")
+	rest := strings.TrimLeft(row, " \t\r\n")
 	for field := 0; field < 4; field++ {
-		rest = strings.TrimLeft(rest, " \\t\\r\\n")
+		rest = strings.TrimLeft(rest, " \t\r\n")
 		quote := ""
 		switch {
 		case strings.HasPrefix(rest, `"`):
@@ -364,7 +364,7 @@ func gateRowCommand(row string) string {
 		if quote == "" {
 			// An unquoted field: the required flag. A command that starts unquoted also lands
 			// here on the last iteration, which is why the loop keeps going instead of eating it.
-			if space := strings.IndexAny(rest, " \\t\\r\\n"); space >= 0 {
+			if space := strings.IndexAny(rest, " \t\r\n"); space >= 0 {
 				rest = rest[space+1:]
 				continue
 			}

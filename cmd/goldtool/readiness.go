@@ -177,7 +177,7 @@ func runReadiness(args []string, stdout, stderr *os.File) int {
 		return exitUsage
 	}
 	if trimSpace(*poolPath) == "" || trimSpace(*worksheetPath) == "" {
-		fmt.Fprintln(stderr, "goldtool readiness: --pool and --worksheet are both required: A is a question about "+
+		_, _ = fmt.Fprintln(stderr, "goldtool readiness: --pool and --worksheet are both required: A is a question about "+
 			"the pool, B is a question about the worksheet, identity is a question about the two together, "+
 			"and a receipt that answered only one would be the merged condition this command exists to keep apart")
 		return exitUsage
@@ -185,17 +185,17 @@ func runReadiness(args []string, stdout, stderr *os.File) int {
 
 	prereg, err := readReadinessPrereg(*preregPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool readiness: prereg: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool readiness: prereg: %v\n", err)
 		return exitUsage
 	}
 	items, err := readItems(*poolPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool readiness: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool readiness: %v\n", err)
 		return exitUsage
 	}
 	ws, err := readWorksheet(*worksheetPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool readiness: worksheet: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool readiness: worksheet: %v\n", err)
 		return exitUsage
 	}
 
@@ -204,7 +204,7 @@ func runReadiness(args []string, stdout, stderr *os.File) int {
 	for _, p := range splitList(*labelsArg) {
 		part, err := readLabelsAt(p)
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool readiness: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool readiness: %v\n", err)
 			return exitUsage
 		}
 		lines = append(lines, part...)
@@ -232,11 +232,11 @@ func runReadiness(args []string, stdout, stderr *os.File) int {
 	case rec.Identity.State == readinessFail || rec.A.State == readinessFail || rec.B.State == readinessFail:
 		// A gap the file can describe is an invariant: the receipt already named which condition
 		// and why. Exit 1 keeps it distinct from "cannot answer at all".
-		fmt.Fprintf(stderr, "goldtool readiness: not ready — identity=%s A=%s B=%s; the named condition has to "+
+		_, _ = fmt.Fprintf(stderr, "goldtool readiness: not ready — identity=%s A=%s B=%s; the named condition has to "+
 			"change, not the target (exit 1, blocking)\n", rec.Identity.State, rec.A.State, rec.B.State)
 		return exitInvariant
 	}
-	fmt.Fprintf(stderr, "goldtool readiness: not ready — identity=%s A=%s B=%s: %s (exit 3, blocking)\n",
+	_, _ = fmt.Fprintf(stderr, "goldtool readiness: not ready — identity=%s A=%s B=%s: %s (exit 3, blocking)\n",
 		rec.Identity.State, rec.A.State, rec.B.State, unverifiedReason(rec))
 	return exitIncomplete
 }
@@ -512,29 +512,29 @@ func countProblemCode(problems []Problem, code string) int {
 }
 
 func reportReadiness(stdout *os.File, rec Readiness) {
-	fmt.Fprintf(stdout, "goldtool readiness: identity=%s A=%s B=%s ready=%v\n",
+	_, _ = fmt.Fprintf(stdout, "goldtool readiness: identity=%s A=%s B=%s ready=%v\n",
 		rec.Identity.State, rec.A.State, rec.B.State, rec.Ready)
-	fmt.Fprintf(stdout, "  identity: %s\n", rec.Identity.Reason)
+	_, _ = fmt.Fprintf(stdout, "  identity: %s\n", rec.Identity.Reason)
 	for _, in := range rec.Identity.Inputs {
-		fmt.Fprintf(stdout, "    %-7s %-42s %s  rows %d  %s\n",
+		_, _ = fmt.Fprintf(stdout, "    %-7s %-42s %s  rows %d  %s\n",
 			in.Role, in.Path, shortDigest(in.SHA256), in.Rows, in.State)
 	}
-	fmt.Fprintf(stdout, "  A 语料: pool %d 行, 候选 %d 行 / %d 条 item, 无候选 %d 条; %s\n",
+	_, _ = fmt.Fprintf(stdout, "  A 语料: pool %d 行, 候选 %d 行 / %d 条 item, 无候选 %d 条; %s\n",
 		rec.A.PoolRows, rec.A.CandidateRows, rec.A.ItemsWithCands, rec.A.ItemsWithoutCand, rec.A.Reason)
 	for _, t := range rec.A.Targets {
 		ceiling := "null"
 		if t.Ceiling != nil {
 			ceiling = fmt.Sprintf("%d", *t.Ceiling)
 		}
-		fmt.Fprintf(stdout, "    %-20s target %d ceiling %s  %s\n", t.Verdict, t.Target, ceiling, t.State)
+		_, _ = fmt.Fprintf(stdout, "    %-20s target %d ceiling %s  %s\n", t.Verdict, t.Target, ceiling, t.State)
 	}
-	fmt.Fprintf(stdout, "  B 人员: %s\n", rec.B.Reason)
+	_, _ = fmt.Fprintf(stdout, "  B 人员: %s\n", rec.B.Reason)
 	for _, a := range rec.B.Annotators {
-		fmt.Fprintf(stdout, "    %-12s %d 行  (%s)\n", a.Name, a.Judged, a.File)
+		_, _ = fmt.Fprintf(stdout, "    %-12s %d 行  (%s)\n", a.Name, a.Judged, a.File)
 	}
-	fmt.Fprintf(stdout, "  κ 口径: %s, %d 类, 地板 %.2f（%s）\n",
+	_, _ = fmt.Fprintf(stdout, "  κ 口径: %s, %d 类, 地板 %.2f（%s）\n",
 		rec.B.Method.Statistic, len(rec.B.Method.Classes), rec.B.Method.Floor, rec.B.Method.FloorSource)
-	fmt.Fprintf(stdout, "  计划: %s plan_total %d sha256 %s\n",
+	_, _ = fmt.Fprintf(stdout, "  计划: %s plan_total %d sha256 %s\n",
 		rec.Prereg.Path, rec.Prereg.PlanTotal, shortDigest(rec.Prereg.SHA256))
 	printJSON(stdout, rec)
 }

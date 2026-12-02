@@ -417,6 +417,7 @@ func TestScenarioTemplateHealthRepairCompletionFromPersistedChecks(t *testing.T)
 	}
 	if repair == nil {
 		t.Fatal("repair_completion_rate missing from health metrics")
+		return
 	}
 	if !repair.Available {
 		t.Fatalf("expected repair metric available, got reason %q", repair.Reason)

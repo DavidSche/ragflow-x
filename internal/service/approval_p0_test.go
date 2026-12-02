@@ -220,6 +220,7 @@ func TestP0_APPROVAL_001_ApprovalStateMachineFullLifecycle(t *testing.T) {
 	}
 	if approved == nil {
 		t.Fatal("approved should not be nil")
+		return
 	}
 	if approved.Status != model.ApprovalStatusApproved {
 		t.Fatalf("expected approved, got status=%q (requester=%s, approver=%s)", approved.Status, requester.ID, approver.ID)
@@ -566,6 +567,7 @@ func TestP0_APPROVAL_001_DatasetDeleteExecutorRetry(t *testing.T) {
 	}
 	if updated == nil {
 		t.Fatal("approval should still exist")
+		return
 	}
 	if updated.Status != model.ApprovalStatusExecutionFailed {
 		t.Fatalf("expected execution_failed after first attempt, got status=%q", updated.Status)
@@ -682,6 +684,7 @@ func TestP0_APPROVAL_001_DuplicateSubmitRejected(t *testing.T) {
 	// Should find the existing approval
 	if existing == nil {
 		t.Fatal("approval should be found by idempotency key")
+		return
 	}
 	if existing.ID != approval1.ID {
 		t.Fatalf("expected same approval ID, got %s != %s", existing.ID, approval1.ID)

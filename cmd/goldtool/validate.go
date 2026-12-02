@@ -41,7 +41,7 @@ func runValidate(args []string, stdout, stderr *os.File) int {
 		return exitUsage
 	}
 	if strings.TrimSpace(*gold) == "" {
-		fmt.Fprintln(stderr, "goldtool validate: --gold is required")
+		_, _ = fmt.Fprintln(stderr, "goldtool validate: --gold is required")
 		return exitUsage
 	}
 	// No `goldRefusals` here, on purpose (E78): `eval` and `preds` refuse a gold file that
@@ -54,7 +54,7 @@ func runValidate(args []string, stdout, stderr *os.File) int {
 	// TestValidateDescribesARefusedDraftWithoutQualifyingIt.
 	items, err := readItems(*gold)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool validate: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool validate: %v\n", err)
 		return exitUsage
 	}
 
@@ -73,14 +73,14 @@ func runValidate(args []string, stdout, stderr *os.File) int {
 	if *labels != "" {
 		ls, err := readLabels(*labels)
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool validate: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool validate: %v\n", err)
 			return exitUsage
 		}
 		ag, err := agreement(items, ls)
 		if err != nil {
 			// A label file that does not line up with the gold file is a usage error:
 			// the pair is not a measurement of anything.
-			fmt.Fprintf(stderr, "goldtool validate: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool validate: %v\n", err)
 			return exitUsage
 		}
 		if ag.Pairs == 0 {
@@ -222,7 +222,7 @@ func readItems(path string) ([]Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var out []Item
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
@@ -245,10 +245,10 @@ func readItems(path string) ([]Item, error) {
 func printJSON(w *os.File, v any) {
 	raw, err := marshalIndent(v)
 	if err != nil {
-		fmt.Fprintf(w, "{\"error\": %q}\n", err.Error())
+		_, _ = fmt.Fprintf(w, "{\"error\": %q}\n", err.Error())
 		return
 	}
-	fmt.Fprintln(w, string(raw))
+	_, _ = fmt.Fprintln(w, string(raw))
 }
 
 // summariseProblems collapses problems into "how many of each code", which is what

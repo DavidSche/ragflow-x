@@ -63,31 +63,6 @@ func stringsToAny(values []string) []interface{} {
 	return out
 }
 
-func runnablePipelineDsl() map[string]interface{} {
-	return pipelineDsl(
-		pipelineNodeSpec{id: "file", component: "File", label: "File", params: map[string]interface{}{}, downstream: []string{"parser"}},
-		pipelineNodeSpec{
-			id: "parser", component: "Parser", params: map[string]interface{}{
-				"pdf":   map[string]interface{}{"parse_method": "deepdoc"},
-				"image": map[string]interface{}{"ocr_enabled": true},
-			},
-			upstream: []string{"file"}, downstream: []string{"chunk"},
-		},
-		pipelineNodeSpec{
-			id: "chunk", component: "TokenChunker", params: map[string]interface{}{
-				"delimiter_mode":     "delimiter",
-				"chunk_token_size":   512.0,
-				"overlapped_percent": 10.0,
-			},
-			upstream: []string{"parser"}, downstream: []string{"index"},
-		},
-		pipelineNodeSpec{
-			id: "index", component: "Tokenizer", params: map[string]interface{}{"search_method": stringsToAny([]string{"embedding", "full_text"})},
-			upstream: []string{"chunk"},
-		},
-	)
-}
-
 func TestValidateAgentDSLAcceptsARunnablePipeline(t *testing.T) {
 	svc := newAuthzSvc(t)
 	tenant, err := svc.CreateTenant(context.Background(), "TenantPipelineOK")

@@ -32,22 +32,17 @@ func runKC2Cmd(t *testing.T, args ...string) (int, string, string) {
 	if err != nil {
 		t.Fatalf("stdout temp: %v", err)
 	}
-	defer stdout.Close()
+	defer func() { _ = stdout.Close() }()
 	stderr, err := os.CreateTemp(t.TempDir(), "stderr-*")
 	if err != nil {
 		t.Fatalf("stderr temp: %v", err)
 	}
-	defer stderr.Close()
+	defer func() { _ = stderr.Close() }()
 	code := run(append([]string{"kc2"}, args...), stdout, stderr)
 	outBuf, _ := os.ReadFile(stdout.Name())
 	errBuf, _ := os.ReadFile(stderr.Name())
 	return code, string(outBuf), string(errBuf)
 }
-
-// kc2CommittedPrereg is the frozen file this repository ships. KC2_PREREG_FILE exists for
-// scripts/release-gate/kc2-prereg.sh --selftest, which has to point the same check at a
-// drifted copy without editing a tracked file.
-const kc2CommittedPrereg = "internal/service/testdata/gold/prereg-kc2-v1.json"
 
 func kc2PreregPath() string {
 	if p := os.Getenv("KC2_PREREG_FILE"); p != "" {

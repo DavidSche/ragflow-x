@@ -505,6 +505,7 @@ func TestLiveCompilationUnknownRecoveryE2E(t *testing.T) {
 	if needsApproval == nil {
 		current, _ := svc.Store.GetCompilationRun(ctx, tenant.ID, run.ID)
 		t.Fatalf("live recovery never reached approval state: %+v", current)
+		return
 	}
 	if !strings.Contains(needsApproval.RecoveryEvidence, `"manifest_complete":true`) ||
 		!strings.Contains(needsApproval.RecoveryEvidence, `"no_match":true`) {

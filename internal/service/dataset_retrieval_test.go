@@ -102,6 +102,7 @@ func TestDatasetRetrievalPassesTuningParamsToProvider(t *testing.T) {
 	sent := svc.RAGFlow.(*ragflow.Mock).LastRetrievalRequest()
 	if sent == nil {
 		t.Fatal("provider did not receive the retrieval request")
+		return
 	}
 	if len(sent.DatasetIDs) != 1 || sent.DatasetIDs[0] == dataset.ID {
 		t.Fatalf("must send the RAGFlow dataset id, got %v", sent.DatasetIDs)

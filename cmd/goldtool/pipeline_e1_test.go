@@ -58,7 +58,7 @@ func TestPipelineFromWorksheetToE1Report(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer devnull.Close()
+	defer func() { _ = devnull.Close() }()
 
 	// 1. The rules are frozen before a single label exists. The sample IS the worksheet the
 	//    annotators will see, which is what makes the freeze binding on the run below.
@@ -139,7 +139,7 @@ func TestPipelineFromWorksheetToE1Report(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer kappaOut.Close()
+	defer func() { _ = kappaOut.Close() }()
 	if code := run([]string{"kappa", "--labels", mergedPath, "--worksheet", f.sample},
 		kappaOut, devnull); code != exitOK {
 		t.Fatalf("kappa on a perfectly agreeing pair exited %d", code)
@@ -319,12 +319,12 @@ func runCapturingSplit(t *testing.T, args ...string) (int, string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer outFile.Close()
+	defer func() { _ = outFile.Close() }()
 	errFile, err := os.Create(filepath.Join(dir, "stderr"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer errFile.Close()
+	defer func() { _ = errFile.Close() }()
 	code := run(args, outFile, errFile)
 	stdout, _ := os.ReadFile(outFile.Name())
 	stderr, _ := os.ReadFile(errFile.Name())

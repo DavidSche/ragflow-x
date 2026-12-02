@@ -358,6 +358,7 @@ func TestAssistantReleaseFailureEmitsHubNotification(t *testing.T) {
 	}
 	if found == nil {
 		t.Fatalf("release failure notification missing: %+v", captured.snapshot())
+		return
 	}
 	if found.ResourceID != fixture.releaseID || found.Fields["step"] != "Apply" ||
 		found.Fields["error_code"] != "PROVIDER_DRIFT" {

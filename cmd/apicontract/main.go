@@ -300,7 +300,7 @@ func routeTable() ([]route, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 	cfg := config.Config{
 		Server:   config.Server{Mode: "test"},
 		App:      config.App{JWTSecret: "apicontract", JWTExpireHours: 24, DataDir: dir},
@@ -313,7 +313,7 @@ func routeTable() ([]route, error) {
 		return nil, err
 	}
 	if sqlDB, err := gdb.DB(); err == nil {
-		defer sqlDB.Close()
+		defer func() { _ = sqlDB.Close() }()
 	}
 	if err := db.Migrate(gdb); err != nil {
 		return nil, err
@@ -2067,7 +2067,12 @@ func ginHRewrite(typeName string, lit *ast.CompositeLit) string {
 
 func exprText(e ast.Expr) string {
 	var b strings.Builder
-	format.Node(&b, token.NewFileSet(), e)
+	if err := format.Node(&b, token.NewFileSet(), e); err != nil {
+		// The analyzer has already type-checked this expression, so an unprintable
+		// node is a defect in this tool. Refusing beats emitting a contract with a
+		// silently missing type name.
+		fail("cannot print expression %T: %v", e, err)
+	}
 	return b.String()
 }
 

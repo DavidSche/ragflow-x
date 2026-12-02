@@ -13,7 +13,22 @@ version: "2"
 
 linters:
   exclusions:
+    # `tmp/` holds local probe programs (gitignored, never built by CI). They are
+    # not part of the product and must not add readings to a gate that runs on
+    # committed code.
+    paths:
+      - tmp
     rules:
       - linters:
           - staticcheck
         text: "QF1[0-9]{3}"
+      # `openapi_routes_contracts.go` is a documented exception to `unused`: its
+      # functions are empty on purpose. They are the carrier for swag annotations
+      # (every `@Router` block lives on one) and `cmd/apicontract -audit-hand`
+      # reads them from the AST, never from a call. Deleting one deletes a
+      # published route from the contract; calling one would execute nothing.
+      # The `var` block at the bottom of that file is what keeps the annotated
+      # types honest — a rename is a compile error there.
+      - linters:
+          - unused
+        path: internal/handler/openapi_routes_contracts\.go

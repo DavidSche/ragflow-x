@@ -32,12 +32,12 @@ func readinessRun(t *testing.T, args ...string) (int, string, string) {
 	if err != nil {
 		t.Fatalf("stdout temp: %v", err)
 	}
-	defer stdout.Close()
+	defer func() { _ = stdout.Close() }()
 	stderr, err := os.CreateTemp(t.TempDir(), "rerr-*")
 	if err != nil {
 		t.Fatalf("stderr temp: %v", err)
 	}
-	defer stderr.Close()
+	defer func() { _ = stderr.Close() }()
 	code := run(append([]string{"readiness"}, args...), stdout, stderr)
 	return code, readAll(t, stdout.Name()), readAll(t, stderr.Name())
 }

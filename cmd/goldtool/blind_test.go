@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -268,7 +267,7 @@ func TestNoBlindFlagMeansNoBlindBlock(t *testing.T) {
 		t.Fatalf("receipt mentions a packet that was not asked for:\n%s", stdout)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "packet.jsonl")); err == nil {
-		t.Fatal(fmt.Sprintf("a packet appeared at %s", filepath.Join(dir, "packet.jsonl")))
+		t.Fatalf("a packet appeared at %s", filepath.Join(dir, "packet.jsonl"))
 	}
 }
 

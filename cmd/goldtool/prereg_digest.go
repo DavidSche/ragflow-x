@@ -86,7 +86,7 @@ func writePreregDigest(path string, d preregDigestFile) error {
 		return err
 	}
 	if _, err := f.Write(append(raw, '\n')); err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
 	return f.Close()
@@ -97,7 +97,7 @@ func readPreregDigest(path string) (preregDigestFile, error) {
 	if err != nil {
 		return preregDigestFile{}, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	dec := json.NewDecoder(f)
 	dec.DisallowUnknownFields()
 	var d preregDigestFile
@@ -200,13 +200,13 @@ func firstN(s string, n int) string {
 // summarisePreregDigest prints the artifact the digest is. Both sentences the operational
 // reading needs are printed: what it proves, and what it still cannot.
 func summarisePreregDigest(stdout *os.File, path string, d preregDigestFile) {
-	fmt.Fprintf(stdout, "goldtool prereg: wrote the digest of %s → %s\n  sha256 %s  %d bytes  experiment %s  "+
+	_, _ = fmt.Fprintf(stdout, "goldtool prereg: wrote the digest of %s → %s\n  sha256 %s  %d bytes  experiment %s  "+
 		"frozen %s  author %s\n", d.PreregFile, path, d.PreregSHA256, d.Bytes, d.Experiment, d.FrozenAt, d.Author)
 	for _, in := range d.Inputs {
-		fmt.Fprintf(stdout, "  input %-6s %s (%d items) sha256 %s\n", in.Role, in.Name, in.Items, in.SHA256)
+		_, _ = fmt.Fprintf(stdout, "  input %-6s %s (%d items) sha256 %s\n", in.Role, in.Name, in.Items, in.SHA256)
 	}
-	fmt.Fprintf(stdout, "  proves: the frozen file is byte-identical to the one that was frozen\n")
-	fmt.Fprintf(stdout, "  不证明：%s\n", strings.TrimSpace(preregDigestWhy))
+	_, _ = fmt.Fprintf(stdout, "  proves: the frozen file is byte-identical to the one that was frozen\n")
+	_, _ = fmt.Fprintf(stdout, "  不证明：%s\n", strings.TrimSpace(preregDigestWhy))
 }
 
 // runPreregDigest is `prereg --digest`: it pins the frozen file and writes nothing else.
@@ -215,34 +215,34 @@ func summarisePreregDigest(stdout *os.File, path string, d preregDigestFile) {
 // corpus: the digest records the input hashes the freeze already carries.
 func runPreregDigest(preregPath, out, unused string, stdout, stderr *os.File) int {
 	if strings.TrimSpace(preregPath) == "" || strings.TrimSpace(out) == "" {
-		fmt.Fprintln(stderr, "goldtool prereg: --digest needs --prereg FILE and --out FILE")
+		_, _ = fmt.Fprintln(stderr, "goldtool prereg: --digest needs --prereg FILE and --out FILE")
 		return exitUsage
 	}
 	if strings.TrimSpace(unused) != "" {
-		fmt.Fprintln(stderr, "goldtool prereg: --digest-file belongs to --check; --digest writes one")
+		_, _ = fmt.Fprintln(stderr, "goldtool prereg: --digest-file belongs to --check; --digest writes one")
 		return exitUsage
 	}
 	p, err := readPrereg(preregPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool prereg: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool prereg: %v\n", err)
 		return exitUsage
 	}
 	problems, _ := checkPrereg(p)
 	if len(problems) > 0 {
 		for _, pr := range problems {
-			fmt.Fprintf(stderr, "goldtool prereg: %s\n", pr)
+			_, _ = fmt.Fprintf(stderr, "goldtool prereg: %s\n", pr)
 		}
-		fmt.Fprintln(stderr, "goldtool prereg: refusing to digest a pre-registration that does not pass its own "+
+		_, _ = fmt.Fprintln(stderr, "goldtool prereg: refusing to digest a pre-registration that does not pass its own "+
 			"checks: the digest would pin the breakage as the agreement")
 		return exitInvariant
 	}
 	d, err := buildPreregDigest(p, preregPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool prereg: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool prereg: %v\n", err)
 		return exitUsage
 	}
 	if err := writePreregDigest(out, d); err != nil {
-		fmt.Fprintf(stderr, "goldtool prereg: %s already exists or cannot be written (%v): a digest that can be "+
+		_, _ = fmt.Fprintf(stderr, "goldtool prereg: %s already exists or cannot be written (%v): a digest that can be "+
 			"rewritten in place records the current file, not the frozen one\n", out, err)
 		return exitUsage
 	}

@@ -218,6 +218,7 @@ func TestGatewayQuotaWithBucketRollsBackKeyOnBucketReject(t *testing.T) {
 	}
 	if ql == nil {
 		t.Fatal("key ledger row expected after key preauth")
+		return
 	}
 	if ql.Pending != 0 || ql.TokensUsed != 0 {
 		t.Fatalf("key reservation must be rolled back on bucket reject: used=%d pending=%d", ql.TokensUsed, ql.Pending)

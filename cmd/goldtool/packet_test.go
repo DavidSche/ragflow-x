@@ -23,12 +23,12 @@ func runToolCmd(t *testing.T, sub string, args ...string) (int, string, string) 
 	if err != nil {
 		t.Fatalf("temp: %v", err)
 	}
-	defer stdout.Close()
+	defer func() { _ = stdout.Close() }()
 	stderr, err := os.Create(stderrPath)
 	if err != nil {
 		t.Fatalf("temp: %v", err)
 	}
-	defer stderr.Close()
+	defer func() { _ = stderr.Close() }()
 	code := run(append([]string{sub}, args...), stdout, stderr)
 	o, _ := os.ReadFile(stdoutPath)
 	e, _ := os.ReadFile(stderrPath)

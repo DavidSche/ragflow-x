@@ -169,6 +169,7 @@ func TestP0_PG_001_PostgresApprovalOrganizationAdaptability(t *testing.T) {
 	}
 	if claimed == nil {
 		t.Fatalf("claim approval execution job: job %s not found among %d jobs", jobKey, len(claimedJobs))
+		return
 	}
 	if err := store.RetryJob(ctx, claimed.ID, 1, "verify retry", now); err != nil {
 		t.Fatalf("retry approval execution job: %v", err)

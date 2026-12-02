@@ -13,7 +13,6 @@ import (
 	"context"
 	"encoding/json"
 	"hash/fnv"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -579,34 +578,6 @@ func reportFrozenScanTopK(
 	return snapshot.Retrieval.ScanTopK
 }
 
-// reportTemplateScanTopK resolves the template layer of the scan range. The
-// payload is additive (doc/301 §7.6 rule 2): an older template has no
-// `scan_top_k`, reads as 0 and inherits the tenant value. Any failure to load the
-// template degrades to "inherit", because the candidate range is a scope decision,
-// not an authorization one — a run must not be refused for it.
-//
-// Only the generation path uses this now: a *review* reads the value the generation
-// path froze (`reportFrozenScanTopK`), never the live template.
-func reportTemplateScanTopK(
-	ctx context.Context, s *Service, tenantID string, revision *model.ReportRevision,
-) int {
-	if revision.TemplateKey == "" {
-		return 0
-	}
-	row, err := s.Store.GetReportTemplate(ctx, tenantID, revision.TemplateKey, revision.TemplateVersion)
-	if err != nil || row == nil {
-		row, err = s.Store.GetReportTemplate(ctx, tenantID, revision.TemplateKey, 0)
-		if err != nil || row == nil {
-			return 0
-		}
-	}
-	payload, err := reportTemplatePayloadOf(row)
-	if err != nil || payload == nil {
-		return 0
-	}
-	return payload.Retrieval.ScanTopK
-}
-
 // ReportModelRef is the provider/instance/model triple a review call needs.
 type ReportModelRef struct {
 	ModelID  string `json:"model_id"`
@@ -1029,13 +1000,4 @@ func fmtHex(sum []byte) string {
 		out = append(out, digits[b>>4], digits[b&0x0f])
 	}
 	return string(out)
-}
-
-// sortedCopy is used wherever a set feeds a hash: iteration order of a map is
-// randomised in Go, and an order-dependent hash would produce a new cache key on
-// every run for the same inputs.
-func sortedCopy(values []string) []string {
-	copied := append([]string(nil), values...)
-	sort.Strings(copied)
-	return copied
 }

@@ -117,7 +117,7 @@ func gunzip(t *testing.T, body []byte) string {
 	if err != nil {
 		t.Fatalf("response claims gzip but is not: %v", err)
 	}
-	defer zr.Close()
+	defer func() { _ = zr.Close() }()
 	out, err := io.ReadAll(zr)
 	if err != nil {
 		t.Fatalf("gzip body truncated: %v", err)

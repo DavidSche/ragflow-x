@@ -247,7 +247,7 @@ func writeBlindIfAsked(receipt *sampleReceipt, path string, rows []any, stderr *
 	}
 	block, err := writeBlindFile(path, rows)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool sample: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool sample: %v\n", err)
 		return exitUsage, false
 	}
 	// The receipt is printed by the caller after this returns, so this takes a pointer:

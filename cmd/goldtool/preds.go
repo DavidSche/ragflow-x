@@ -126,23 +126,23 @@ func runPreds(args []string, stdout, stderr *os.File) int {
 		return exitUsage
 	}
 	if strings.TrimSpace(*itemsPath) == "" || strings.TrimSpace(*out) == "" {
-		fmt.Fprintln(stderr, "goldtool preds: --items and --out are required")
+		_, _ = fmt.Fprintln(stderr, "goldtool preds: --items and --out are required")
 		return exitUsage
 	}
 	if strings.TrimSpace(*method) == "" {
 		// No default on purpose: doc/301 §9.2 compares methods, so "which method is
 		// this file" must be an answer the operator gave, not one the tool assumed.
-		fmt.Fprintf(stderr, "goldtool preds: --method is required (%s)\n",
+		_, _ = fmt.Fprintf(stderr, "goldtool preds: --method is required (%s)\n",
 			strings.Join(model.ReportEvaluationMethods(), "|"))
 		return exitUsage
 	}
 	if !containsStr(model.ReportEvaluationMethods(), *method) {
-		fmt.Fprintf(stderr, "goldtool preds: --method %q is not in the closed set %s\n",
+		_, _ = fmt.Fprintf(stderr, "goldtool preds: --method %q is not in the closed set %s\n",
 			*method, strings.Join(model.ReportEvaluationMethods(), "/"))
 		return exitUsage
 	}
 	if strings.TrimSpace(*dsn) == "" {
-		fmt.Fprintf(stderr, "goldtool preds: no DSN (pass --dsn or set %s)\n", envDSN)
+		_, _ = fmt.Fprintf(stderr, "goldtool preds: no DSN (pass --dsn or set %s)\n", envDSN)
 		return exitUsage
 	}
 
@@ -151,23 +151,23 @@ func runPreds(args []string, stdout, stderr *os.File) int {
 	// would make the predictions look like they belong to a gold set that does not exist yet.
 	if refusals := goldRefusals(*itemsPath); len(refusals) > 0 {
 		for _, r := range refusals {
-			fmt.Fprintf(stderr, "goldtool preds: --items: %s\n", r)
+			_, _ = fmt.Fprintf(stderr, "goldtool preds: --items: %s\n", r)
 		}
 		return exitInvariant
 	}
 
 	items, err := readItems(*itemsPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool preds: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool preds: %v\n", err)
 		return exitUsage
 	}
 	if len(items) == 0 {
-		fmt.Fprintf(stderr, "goldtool preds: %s holds no items; an empty population would write an empty file\n", *itemsPath)
+		_, _ = fmt.Fprintf(stderr, "goldtool preds: %s holds no items; an empty population would write an empty file\n", *itemsPath)
 		return exitUsage
 	}
 	revs := distinctSet(items, func(it Item) string { return it.Source.RevisionID })
 	if len(revs) > *maxRevisions {
-		fmt.Fprintf(stderr, "goldtool preds: items span %d revisions, above --max-revisions %d; "+
+		_, _ = fmt.Fprintf(stderr, "goldtool preds: items span %d revisions, above --max-revisions %d; "+
 			"refusing to walk an unbounded set\n", len(revs), *maxRevisions)
 		return exitUsage
 	}
@@ -176,20 +176,20 @@ func runPreds(args []string, stdout, stderr *os.File) int {
 	defer cancel()
 	db, tx, err := openReadOnly(ctx, *dsn)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool preds: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool preds: %v\n", err)
 		return exitUsage
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	defer tx.Rollback() //nolint:errcheck // read-only; rollback is the only way out
 
 	rows, err := evalRowsForRevisions(ctx, tx, revs, *method, *mode)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool preds: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool preds: %v\n", err)
 		return exitUsage
 	}
 	seen, err := methodsSeen(ctx, tx, revs, *mode)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool preds: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool preds: %v\n", err)
 		return exitUsage
 	}
 
@@ -202,7 +202,7 @@ func runPreds(args []string, stdout, stderr *os.File) int {
 
 	if len(problems) > 0 {
 		for _, p := range problems {
-			fmt.Fprintf(stderr, "goldtool preds: %s\n", p)
+			_, _ = fmt.Fprintf(stderr, "goldtool preds: %s\n", p)
 		}
 		return exitInvariant
 	}
@@ -211,19 +211,19 @@ func runPreds(args []string, stdout, stderr *os.File) int {
 	for _, p := range preds {
 		raw, err := json.Marshal(p)
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool preds: encode %s: %v\n", p.ItemID, err)
+			_, _ = fmt.Fprintf(stderr, "goldtool preds: encode %s: %v\n", p.ItemID, err)
 			return exitInvariant
 		}
 		lines = append(lines, string(raw))
 	}
 	if err := writeJSONL(*out, lines); err != nil {
-		fmt.Fprintf(stderr, "goldtool preds: write %s: %v\n", *out, err)
+		_, _ = fmt.Fprintf(stderr, "goldtool preds: write %s: %v\n", *out, err)
 		return exitUsage
 	}
 
 	if !*quiet {
 		raw, _ := json.MarshalIndent(receipt, "", "  ")
-		fmt.Fprintln(stdout, string(raw))
+		_, _ = fmt.Fprintln(stdout, string(raw))
 	}
 
 	return predsExitCode(receipt)
@@ -488,7 +488,7 @@ order by e.revision_id, e.claim_id, r.created_at, e.attempt, e.run_id`,
 	if err != nil {
 		return nil, fmt.Errorf("claim evaluations: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var out []predRow
 	for rows.Next() {
@@ -522,7 +522,7 @@ group by e.method order by e.method`,
 	if err != nil {
 		return nil, fmt.Errorf("methods seen: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var m string
 		var n int

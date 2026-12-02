@@ -79,13 +79,6 @@ func checkCandidateTargets(spec string) string {
 	return ""
 }
 
-func citedElsewhereKey(it Item, idx int) string {
-	if it.CandidatePool[idx].CitedElsewhere {
-		return "cited_elsewhere=true"
-	}
-	return "cited_elsewhere=false"
-}
-
 // candidateRowsOf flattens a pool into rows in a stable order: items by item_id (the
 // caller already sorted), then each item's candidate_pool in its exported order, which is
 // `pool_rank` order and therefore meaningful.
@@ -119,7 +112,7 @@ func runCandidateSide(items []Item, receipt sampleReceipt, out, blindOut, strate
 
 	rows := candidateRowsOf(items)
 	if len(rows) == 0 {
-		fmt.Fprintln(stderr, "goldtool sample: this pool carries no candidate rows, so there is nothing to draw.\n"+
+		_, _ = fmt.Fprintln(stderr, "goldtool sample: this pool carries no candidate rows, so there is nothing to draw.\n"+
 			"  E2's conflicting samples may only come from frozen candidates (doc/301 §9.1);\n"+
 			"  an empty candidate side is a corpus fact, not a sampling choice.")
 		return exitUsage
@@ -174,7 +167,7 @@ func runCandidateSide(items []Item, receipt sampleReceipt, out, blindOut, strate
 	if len(gap) > 0 || len(problems) > 0 {
 		code = exitIncomplete
 		if !allowShort {
-			fmt.Fprintf(stderr, "goldtool sample: %d candidate group(s) cannot be filled "+
+			_, _ = fmt.Fprintf(stderr, "goldtool sample: %d candidate group(s) cannot be filled "+
 				"(actual n printed in the receipt); pass --allow-short to write the worksheet anyway (exit 3)\n", len(gap))
 			if !quiet {
 				_ = receipt.writeSampleReceipt(stderr)
@@ -183,7 +176,7 @@ func runCandidateSide(items []Item, receipt sampleReceipt, out, blindOut, strate
 		}
 	}
 	if err := writeCandidateRows(out, chosen, receipt.SampleID); err != nil {
-		fmt.Fprintf(stderr, "goldtool sample: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool sample: %v\n", err)
 		return exitUsage
 	}
 	if code, ok := writeBlindIfAsked(&receipt, blindOut, candidateRowValues(chosen), stderr); !ok {

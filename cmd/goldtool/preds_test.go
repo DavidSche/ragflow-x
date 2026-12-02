@@ -361,12 +361,12 @@ func runPredsCmd(t *testing.T, args ...string) (int, string, string) {
 	if err != nil {
 		t.Fatalf("stdout temp: %v", err)
 	}
-	defer stdout.Close()
+	defer func() { _ = stdout.Close() }()
 	stderr, err := os.CreateTemp(t.TempDir(), "stderr-*")
 	if err != nil {
 		t.Fatalf("stderr temp: %v", err)
 	}
-	defer stderr.Close()
+	defer func() { _ = stderr.Close() }()
 	code := run(append([]string{"preds"}, args...), stdout, stderr)
 	outBuf, _ := os.ReadFile(stdout.Name())
 	errBuf, _ := os.ReadFile(stderr.Name())

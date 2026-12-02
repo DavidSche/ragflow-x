@@ -49,6 +49,7 @@ func TestLivePageIndexSearchDatasetPairedABE2E(t *testing.T) {
 	}
 	if group == nil {
 		t.Skip("live PageIndex A/B drill requires a page_index compilation template group")
+		return
 	}
 
 	embeddingModel := strings.TrimSpace(os.Getenv("RGX_RAGFLOW_LIVE_EMBEDDING_MODEL"))
@@ -312,6 +313,7 @@ func runLivePageIndexSearchDatasetPairedABProtocolE2E(t *testing.T, protocolVers
 	}
 	if group == nil {
 		t.Skip("live PageIndex v2 drill requires a page_index compilation template group")
+		return
 	}
 
 	embeddingModel := strings.TrimSpace(os.Getenv("RGX_RAGFLOW_LIVE_EMBEDDING_MODEL"))

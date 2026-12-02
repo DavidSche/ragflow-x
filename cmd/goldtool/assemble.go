@@ -144,24 +144,24 @@ func runAssemble(args []string, stdout, stderr *os.File) int {
 	}
 	for name, v := range map[string]string{"pool": *poolPath, "labels-a": *labelA, "labels-b": *labelB, "out": *outDir} {
 		if strings.TrimSpace(v) == "" {
-			fmt.Fprintf(stderr, "goldtool assemble: --%s is required\n", name)
+			_, _ = fmt.Fprintf(stderr, "goldtool assemble: --%s is required\n", name)
 			return exitUsage
 		}
 	}
 
 	pool, err := readItems(*poolPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool assemble: pool: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool assemble: pool: %v\n", err)
 		return exitUsage
 	}
 	la, err := readLabels(*labelA)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool assemble: labels-a: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool assemble: labels-a: %v\n", err)
 		return exitUsage
 	}
 	lb, err := readLabels(*labelB)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool assemble: labels-b: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool assemble: labels-b: %v\n", err)
 		return exitUsage
 	}
 	var adj []Adjudication
@@ -171,7 +171,7 @@ func runAssemble(args []string, stdout, stderr *os.File) int {
 	// symptom otherwise is a *narrower* gold file that still passes every check.
 	for name, ls := range map[string][]Label{"labels-a": la, "labels-b": lb} {
 		if candidateSideLabels(ls) {
-			fmt.Fprintf(stderr, "goldtool assemble: --%s is keyed by (item_id, candidate_index), the "+
+			_, _ = fmt.Fprintf(stderr, "goldtool assemble: --%s is keyed by (item_id, candidate_index), the "+
 				"candidates side (doc/301 §9.1.3 二): gold v1 is one row per claim, so these "+
 				"judgements have nowhere to go — judge the claim on the items side, or read this "+
 				"file with `goldtool labels --check` / `kappa`, which key on the worksheet's own "+
@@ -182,7 +182,7 @@ func runAssemble(args []string, stdout, stderr *os.File) int {
 	if strings.TrimSpace(*adjPath) != "" {
 		adj, err = readAdjudications(*adjPath)
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool assemble: adjudication: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool assemble: adjudication: %v\n", err)
 			return exitUsage
 		}
 	}
@@ -207,18 +207,18 @@ func runAssemble(args []string, stdout, stderr *os.File) int {
 	}
 	lines, err := encodeItems(gold)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool assemble: encode: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool assemble: encode: %v\n", err)
 		return exitInvariant
 	}
 
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
-		fmt.Fprintf(stderr, "goldtool assemble: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool assemble: %v\n", err)
 		return exitUsage
 	}
 	name := fmt.Sprintf("report-assurance-gold.%s.jsonl", *version)
 	goldPath := filepath.Join(*outDir, name)
 	if err := writeJSONL(goldPath, lines); err != nil {
-		fmt.Fprintf(stderr, "goldtool assemble: write %s: %v\n", goldPath, err)
+		_, _ = fmt.Fprintf(stderr, "goldtool assemble: write %s: %v\n", goldPath, err)
 		return exitUsage
 	}
 	// The hash is taken from the bytes that are on disk, not from the string we meant to
@@ -226,7 +226,7 @@ func runAssemble(args []string, stdout, stderr *os.File) int {
 	// must describe the file rather than the intention.
 	sum, size, err := fileSum(goldPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool assemble: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool assemble: %v\n", err)
 		return exitUsage
 	}
 
@@ -259,11 +259,11 @@ func runAssemble(args []string, stdout, stderr *os.File) int {
 	// writer and a checker can never disagree about where the sidecar lives.
 	manPath := sidecarManifestPath(goldPath)
 	if err := os.WriteFile(manPath, append(manLines, '\n'), 0o644); err != nil {
-		fmt.Fprintf(stderr, "goldtool assemble: write manifest: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool assemble: write manifest: %v\n", err)
 		return exitUsage
 	}
 
-	fmt.Fprintf(stdout, "assembled %d items → %s\n  sha256 %s\n  manifest %s\n  problems: %s\n",
+	_, _ = fmt.Fprintf(stdout, "assembled %d items → %s\n  sha256 %s\n  manifest %s\n  problems: %s\n",
 		len(gold), goldPath, man.SHA256, manPath, summariseProblems(problems))
 	if len(problems) > 0 {
 		return exitInvariant
@@ -618,7 +618,7 @@ func readAdjudications(path string) ([]Adjudication, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	dec := json.NewDecoder(f)
 	var out []Adjudication
 	for {

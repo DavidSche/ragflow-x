@@ -71,6 +71,7 @@ func TestP0_APPROVAL_001_ExecutionAuditFallsBackToApprovalTenantTarget(t *testin
 	}
 	if executionAudit == nil {
 		t.Fatal("approval.executed audit is missing")
+		return
 	}
 	if executionAudit.TargetTenantID != admin.TenantID || executionAudit.ActingContextID != acting.ID {
 		t.Fatalf("execution audit lacks tenant fallback and acting context: %+v", executionAudit)

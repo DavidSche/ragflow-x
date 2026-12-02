@@ -96,31 +96,31 @@ func runSample(args []string, stdout, stderr *os.File) int {
 		return exitUsage
 	}
 	if strings.TrimSpace(*poolPath) == "" || strings.TrimSpace(*out) == "" {
-		fmt.Fprintln(stderr, "goldtool sample: --pool and --out are required")
+		_, _ = fmt.Fprintln(stderr, "goldtool sample: --pool and --out are required")
 		return exitUsage
 	}
 	if err := blindTargetOK(*out, "--out", *blindOut, "--blind-out"); err != nil {
-		fmt.Fprintf(stderr, "goldtool sample: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool sample: %v\n", err)
 		return exitUsage
 	}
 	if *side != "items" && *side != "candidates" {
-		fmt.Fprintf(stderr, "goldtool sample: unknown side %q (items | candidates)\n", *side)
+		_, _ = fmt.Fprintf(stderr, "goldtool sample: unknown side %q (items | candidates)\n", *side)
 		return exitUsage
 	}
 	if *strategy != "random" && *strategy != "stratified" {
-		fmt.Fprintf(stderr, "goldtool sample: unknown strategy %q (random | stratified)\n", *strategy)
+		_, _ = fmt.Fprintf(stderr, "goldtool sample: unknown strategy %q (random | stratified)\n", *strategy)
 		return exitUsage
 	}
 	if *side == "candidates" && *strategy == "stratified" && strings.TrimSpace(*targets) != "" {
 		if bad := checkCandidateTargets(*targets); bad != "" {
-			fmt.Fprintf(stderr, "goldtool sample: %s\n"+
+			_, _ = fmt.Fprintf(stderr, "goldtool sample: %s\n"+
 				"  With --side candidates the only stratified key is cited_elsewhere\n"+
 				"  (doc/301 §9.1: the two groups are counted and reported separately).\n", bad)
 			return exitUsage
 		}
 	}
 	if *strategy == "stratified" && strings.TrimSpace(*targets) == "" {
-		fmt.Fprintln(stderr, "goldtool sample: --strategy stratified needs --targets.\n"+
+		_, _ = fmt.Fprintln(stderr, "goldtool sample: --strategy stratified needs --targets.\n"+
 			"  The targets are how much each class is over-sampled, and over-sampling a class\n"+
 			"  moves the CP bound. That is a pre-registration decision (doc/304 §7 item 10),\n"+
 			"  not a tool default.")
@@ -140,11 +140,11 @@ func runSample(args []string, stdout, stderr *os.File) int {
 		*role = want
 	}
 	if *role != "primary" && *role != "supplementary" {
-		fmt.Fprintf(stderr, "goldtool sample: unknown role %q (primary | supplementary)\n", *role)
+		_, _ = fmt.Fprintf(stderr, "goldtool sample: unknown role %q (primary | supplementary)\n", *role)
 		return exitUsage
 	}
 	if *strategy == "stratified" && *role == "primary" {
-		fmt.Fprintln(stderr, "goldtool sample: --strategy stratified cannot be --role primary.\n"+
+		_, _ = fmt.Fprintln(stderr, "goldtool sample: --strategy stratified cannot be --role primary.\n"+
 			"  A stratified draw over-samples some classes by construction, so its class mix\n"+
 			"  no longer estimates the corpus and a plain Clopper-Pearson bound on it would\n"+
 			"  be systematically optimistic. Primary samples are equal-probability random;\n"+
@@ -153,22 +153,22 @@ func runSample(args []string, stdout, stderr *os.File) int {
 		return exitUsage
 	}
 	if *strategy == "random" && *role == "supplementary" && strings.TrimSpace(*targets) != "" {
-		fmt.Fprintln(stderr, "goldtool sample: --targets only applies to --strategy stratified")
+		_, _ = fmt.Fprintln(stderr, "goldtool sample: --targets only applies to --strategy stratified")
 		return exitUsage
 	}
 
 	items, err := readItems(*poolPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool sample: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool sample: %v\n", err)
 		return exitUsage
 	}
 	if len(items) == 0 {
-		fmt.Fprintln(stderr, "goldtool sample: the pool is empty")
+		_, _ = fmt.Fprintln(stderr, "goldtool sample: the pool is empty")
 		return exitUsage
 	}
 	raw, err := os.ReadFile(*poolPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool sample: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool sample: %v\n", err)
 		return exitUsage
 	}
 	sum := sha256.Sum256(raw)
@@ -209,7 +209,7 @@ func runSample(args []string, stdout, stderr *os.File) int {
 				// A short stratum is not a bug in the tool; writing a worksheet that
 				// quietly under-fills one class would let the shortfall become an
 				// invisible property of the gold file instead of a printed fact.
-				fmt.Fprintf(stderr, "goldtool sample: %d class(es) cannot be filled; "+
+				_, _ = fmt.Fprintf(stderr, "goldtool sample: %d class(es) cannot be filled; "+
 					"pass --allow-short to write the worksheet anyway (exit 3)\n", len(gap))
 				if !*quiet {
 					_ = receipt.writeSampleReceipt(stderr)
@@ -218,7 +218,7 @@ func runSample(args []string, stdout, stderr *os.File) int {
 			}
 		}
 		if err := writeSample(*out, selected); err != nil {
-			fmt.Fprintf(stderr, "goldtool sample: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool sample: %v\n", err)
 			return exitUsage
 		}
 		if code, ok := writeBlindIfAsked(&receipt, *blindOut, itemRows(selected), stderr); !ok {
@@ -246,7 +246,7 @@ func runSample(args []string, stdout, stderr *os.File) int {
 	receipt.Selected = len(chosen)
 	receipt.Strata = countStrata(chosen, "prior_support_status")
 	if err := writeSample(*out, chosen); err != nil {
-		fmt.Fprintf(stderr, "goldtool sample: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool sample: %v\n", err)
 		return exitUsage
 	}
 	if code, ok := writeBlindIfAsked(&receipt, *blindOut, itemRows(chosen), stderr); !ok {

@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
@@ -159,47 +158,47 @@ func runAdjudicate(args []string, stdout, stderr *os.File) int {
 	}
 	switch {
 	case *stub && *check:
-		fmt.Fprintln(stderr, "goldtool adjudicate: --stub and --check are different jobs; pick one")
+		_, _ = fmt.Fprintln(stderr, "goldtool adjudicate: --stub and --check are different jobs; pick one")
 		return exitUsage
 	case !*stub && !*check:
-		fmt.Fprintln(stderr, "goldtool adjudicate: pass --stub (derive the rows that need a decision) or --check "+
+		_, _ = fmt.Fprintln(stderr, "goldtool adjudicate: pass --stub (derive the rows that need a decision) or --check "+
 			"(verify a filled adjudication file)")
 		return exitUsage
 	}
 	if trimSpace(*worksheet) == "" {
-		fmt.Fprintln(stderr, "goldtool adjudicate: --worksheet is required: a disagreement is only meaningful "+
+		_, _ = fmt.Fprintln(stderr, "goldtool adjudicate: --worksheet is required: a disagreement is only meaningful "+
 			"against the sample the two annotators judged")
 		return exitUsage
 	}
 	for name, v := range map[string]string{"labels-a": *labelA, "labels-b": *labelB} {
 		if trimSpace(v) == "" {
-			fmt.Fprintf(stderr, "goldtool adjudicate: --%s is required\n", name)
+			_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: --%s is required\n", name)
 			return exitUsage
 		}
 	}
 
 	ws, err := readWorksheet(*worksheet)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool adjudicate: worksheet: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: worksheet: %v\n", err)
 		return exitUsage
 	}
 	if len(ws.Rows) == 0 {
-		fmt.Fprintf(stderr, "goldtool adjudicate: worksheet %s has no items\n", *worksheet)
+		_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: worksheet %s has no items\n", *worksheet)
 		return exitInvariant
 	}
 	wsSum, err := hashFile(*worksheet)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool adjudicate: worksheet: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: worksheet: %v\n", err)
 		return exitUsage
 	}
 	la, err := readLabels(*labelA)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool adjudicate: labels-a: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: labels-a: %v\n", err)
 		return exitUsage
 	}
 	lb, err := readLabels(*labelB)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool adjudicate: labels-b: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: labels-b: %v\n", err)
 		return exitUsage
 	}
 
@@ -209,7 +208,7 @@ func runAdjudicate(args []string, stdout, stderr *os.File) int {
 	// against a third, later opinion — the adjudicator would be reading a decision that was
 	// made after the two they are adjudicating.
 	if n := countLabelledRows(ws); n > 0 {
-		fmt.Fprintf(stderr, "goldtool adjudicate: %s carries gold_verdict on %d of %d row(s): pass the "+
+		_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: %s carries gold_verdict on %d of %d row(s): pass the "+
 			"worksheet the two annotators were given, not the assembled gold file\n", *worksheet, n, len(ws.Rows))
 		return exitInvariant
 	}
@@ -229,21 +228,21 @@ func runAdjudicate(args []string, stdout, stderr *os.File) int {
 		// the adjudicator's row; a check over such files would count coverage that means
 		// nothing.
 		for _, pr := range problems {
-			fmt.Fprintf(stderr, "goldtool adjudicate: %s: %s\n", pr.Code, pr.Message)
+			_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: %s: %s\n", pr.Code, pr.Message)
 		}
-		fmt.Fprintf(stderr, "goldtool adjudicate: %s / %s must each be one person's complete file before "+
+		_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: %s / %s must each be one person's complete file before "+
 			"adjudication (fix them with `goldtool labels --check`)\n", *labelA, *labelB)
 		return exitInvariant
 	}
 
 	sumA, err := hashFile(*labelA)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool adjudicate: labels-a: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: labels-a: %v\n", err)
 		return exitUsage
 	}
 	sumB, err := hashFile(*labelB)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool adjudicate: labels-b: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: labels-b: %v\n", err)
 		return exitUsage
 	}
 
@@ -445,7 +444,7 @@ func opinionOf(l Label) adjOpinion {
 
 func adjudicateStub(needs []adjNeed, receipt adjudicateReceipt, out, nameA, nameB string, stdout, stderr *os.File) int {
 	if trimSpace(out) == "" {
-		fmt.Fprintln(stderr, "goldtool adjudicate: --out is required with --stub")
+		_, _ = fmt.Fprintln(stderr, "goldtool adjudicate: --out is required with --stub")
 		return exitUsage
 	}
 	lines := make([]string, 0, len(needs))
@@ -457,7 +456,7 @@ func adjudicateStub(needs []adjNeed, receipt adjudicateReceipt, out, nameA, name
 		}
 		raw, err := json.Marshal(row)
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool adjudicate: encode %s: %v\n", n.Key, err)
+			_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: encode %s: %v\n", n.Key, err)
 			return exitInvariant
 		}
 		lines = append(lines, string(raw))
@@ -469,26 +468,26 @@ func adjudicateStub(needs []adjNeed, receipt adjudicateReceipt, out, nameA, name
 	receipt.File = out
 	receipt.Rows = len(lines)
 	receipt.OK = true
-	fmt.Fprintf(stdout, "goldtool adjudicate: %d row(s) need a decision over %d sampled item(s) -> %s\n",
+	_, _ = fmt.Fprintf(stdout, "goldtool adjudicate: %d row(s) need a decision over %d sampled item(s) -> %s\n",
 		len(needs), receipt.Items, out)
 	if len(needs) == 0 {
-		fmt.Fprintln(stdout, "  the two files agree on every item both labelled: nothing to adjudicate, and "+
+		_, _ = fmt.Fprintln(stdout, "  the two files agree on every item both labelled: nothing to adjudicate, and "+
 			"`assemble` needs no --adjudication")
 	}
 	for _, k := range []string{adjKindVerdict, adjKindQuoteStatus, adjKindCandidate} {
 		if receipt.ByKind[k] > 0 {
-			fmt.Fprintf(stdout, "  %-19s %d\n", k, receipt.ByKind[k])
+			_, _ = fmt.Fprintf(stdout, "  %-19s %d\n", k, receipt.ByKind[k])
 		}
 	}
 	if len(receipt.Unpaired) > 0 {
-		fmt.Fprintf(stdout, "  %d item(s) labelled by one annotator only (an adjudication cannot replace a "+
+		_, _ = fmt.Fprintf(stdout, "  %d item(s) labelled by one annotator only (an adjudication cannot replace a "+
 			"missing label; it needs `goldtool labels --check` on that side)\n", len(receipt.Unpaired))
 	}
-	fmt.Fprintf(stdout, "  fill in, per row: %s, quote_status (%v), adjudicator, reason; candidate_chunk_id only "+
+	_, _ = fmt.Fprintf(stdout, "  fill in, per row: %s, quote_status (%v), adjudicator, reason; candidate_chunk_id only "+
 		"when \"disagrees_on\" names it\n", "verdict ("+strings.Join(GoldVerdicts, "/")+")",
 		model.ReportQuoteStatuses())
-	fmt.Fprintf(stdout, "  the third person is neither %s nor %s\n", nameA, nameB)
-	fmt.Fprintf(stdout, "  then: goldtool adjudicate --check --worksheet %s --labels-a %s --labels-b %s "+
+	_, _ = fmt.Fprintf(stdout, "  the third person is neither %s nor %s\n", nameA, nameB)
+	_, _ = fmt.Fprintf(stdout, "  then: goldtool adjudicate --check --worksheet %s --labels-a %s --labels-b %s "+
 		"--adjudication %s\n", receipt.Worksheet, receipt.LabelsA, receipt.LabelsB, out)
 	printJSON(stdout, receipt)
 	return exitOK
@@ -500,38 +499,45 @@ func adjudicateStub(needs []adjNeed, receipt adjudicateReceipt, out, nameA, name
 func writeAdjudications(path string, lines []string, stderr *os.File) int {
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			fmt.Fprintf(stderr, "goldtool adjudicate: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: %v\n", err)
 			return exitUsage
 		}
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		if errors.Is(err, fs.ErrExist) {
-			fmt.Fprintf(stderr, "goldtool adjudicate: %s already exists: refusing to overwrite it (a second "+
+			_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: %s already exists: refusing to overwrite it (a second "+
 				"stub must go to a new path, so no decision already written can be erased)\n", path)
 			return exitUsage
 		}
-		fmt.Fprintf(stderr, "goldtool adjudicate: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: %v\n", err)
 		return exitUsage
 	}
-	defer f.Close()
+	// A stub is data handed to an annotator: closing it is part of writing it, so a
+	// Close error is reported rather than swallowed. The loop's own errors are already
+	// fatal, which is why this is not a deferred close.
 	for _, line := range lines {
 		if _, err := f.WriteString(line + "\n"); err != nil {
-			fmt.Fprintf(stderr, "goldtool adjudicate: write %s: %v\n", path, err)
+			_ = f.Close()
+			_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: write %s: %v\n", path, err)
 			return exitUsage
 		}
+	}
+	if err := f.Close(); err != nil {
+		_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: close %s: %v\n", path, err)
+		return exitUsage
 	}
 	return exitOK
 }
 
 func adjudicateCheck(needs []adjNeed, byKey map[string]wsRow, side string, receipt adjudicateReceipt, adjPath string, stdout, stderr *os.File) int {
 	if trimSpace(adjPath) == "" {
-		fmt.Fprintln(stderr, "goldtool adjudicate: --adjudication is required with --check")
+		_, _ = fmt.Fprintln(stderr, "goldtool adjudicate: --adjudication is required with --check")
 		return exitUsage
 	}
 	rows, err := readAdjudications(adjPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool adjudicate: adjudication: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: adjudication: %v\n", err)
 		return exitUsage
 	}
 
@@ -669,22 +675,22 @@ func adjudicateCheck(needs []adjNeed, byKey map[string]wsRow, side string, recei
 	receipt.OK = len(problems) == 0 && todo == 0
 
 	for _, pr := range problems {
-		fmt.Fprintf(stderr, "goldtool adjudicate: %s: %s\n", pr.Code, pr.Message)
+		_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: %s: %s\n", pr.Code, pr.Message)
 	}
-	fmt.Fprintf(stdout, "goldtool adjudicate: %s  %d/%d decided, %d problem(s)\n",
+	_, _ = fmt.Fprintf(stdout, "goldtool adjudicate: %s  %d/%d decided, %d problem(s)\n",
 		adjPath, receipt.Decided, len(needs), len(problems))
 	if len(undecided) > 0 {
-		fmt.Fprintf(stdout, "  undecided (%d): %s\n", len(undecided), strings.Join(cap10(undecided), " "))
+		_, _ = fmt.Fprintf(stdout, "  undecided (%d): %s\n", len(undecided), strings.Join(cap10(undecided), " "))
 	}
 	if len(missing) > 0 {
-		fmt.Fprintf(stdout, "  no row at all (%d): %s\n", len(missing), strings.Join(cap10(missing), " "))
+		_, _ = fmt.Fprintf(stdout, "  no row at all (%d): %s\n", len(missing), strings.Join(cap10(missing), " "))
 	}
 	printJSON(stdout, receipt)
 	switch {
 	case len(problems) > 0:
 		return exitInvariant
 	case todo > 0:
-		fmt.Fprintf(stderr, "goldtool adjudicate: %d row(s) not decided yet: this file is not wrong, it is "+
+		_, _ = fmt.Fprintf(stderr, "goldtool adjudicate: %d row(s) not decided yet: this file is not wrong, it is "+
 			"unfinished (exit 3, not pass)\n", todo)
 		return exitIncomplete
 	}
@@ -698,15 +704,4 @@ func disagreesOn(n adjNeed, kind string) bool {
 		}
 	}
 	return false
-}
-
-// sortedAdjItemIDs keeps the printed lists stable; map iteration would make the same input
-// produce a different message on every run, which reads like the sample changed.
-func sortedAdjItemIDs(m map[string]adjNeed) []string {
-	out := make([]string, 0, len(m))
-	for id := range m {
-		out = append(out, id)
-	}
-	sort.Strings(out)
-	return out
 }

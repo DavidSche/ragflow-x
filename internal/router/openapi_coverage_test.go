@@ -110,7 +110,9 @@ func TestOpenAPIRouteCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	db.Migrate(gdb)
+	if err := db.Migrate(gdb); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
 	svc := service.New(repository.NewStore(gdb), ragflow.NewMock(), jwt.NewManager("openapi-coverage", 1), "openapi-coverage")
 	engine := New(openAPIDocumentationConfig(), handler.New(svc), ratelimit.NewMemory())
 
@@ -162,9 +164,10 @@ func TestOpenAPIPathParameters(t *testing.T) {
 					continue
 				}
 				name := segment[1 : len(segment)-1]
-				if !declared[name] {
+				required, ok := declared[name]
+				if !ok {
 					t.Errorf("%s %s missing path parameter %s", strings.ToUpper(method), path, name)
-				} else if !declared[name] {
+				} else if !required {
 					t.Errorf("%s %s path parameter %s is not required", strings.ToUpper(method), path, name)
 				}
 			}

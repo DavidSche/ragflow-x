@@ -187,6 +187,7 @@ func TestApplyReportSectionReuseCopiesBodyCitationsAndClaims(t *testing.T) {
 	}
 	if reused == nil {
 		t.Fatal("section 2 must exist")
+		return
 	}
 	var source model.ReportSection
 	for _, section := range baseSections {
@@ -292,6 +293,7 @@ func TestApplyReportSectionReuseCopiesBodyCitationsAndClaims(t *testing.T) {
 	}
 	if reusedView == nil {
 		t.Fatal("the reused section must be readable")
+		return
 	}
 	if reusedView.RewriteReason != model.ReportRewriteReasonReuse {
 		t.Fatalf("the reader must be told this body was carried over, got %q",

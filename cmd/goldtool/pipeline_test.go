@@ -80,7 +80,7 @@ func TestPipelineEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer devnull.Close()
+	defer func() { _ = devnull.Close() }()
 
 	outDir := filepath.Join(dir, "gold")
 	code := run([]string{"assemble", "--pool", poolPath, "--labels-a", filepath.Join(dir, "a.jsonl"),
@@ -188,7 +188,7 @@ func TestValidateWithLabelsGatesOnKappa(t *testing.T) {
 	writeLabels(t, labelPath, ls)
 
 	devnull, _ := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	defer devnull.Close()
+	defer func() { _ = devnull.Close() }()
 
 	if code := run([]string{"validate", "--gold", goldPath, "--labels", labelPath}, devnull, devnull); code != exitInvariant {
 		t.Fatalf("a half-disagreeing label file must fail the κ gate, got exit %d", code)

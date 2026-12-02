@@ -171,6 +171,7 @@ func TestRunConnectorSyncTimeoutPersistsFailedRunAndDegradedStatus(t *testing.T)
 	}
 	if run == nil {
 		t.Fatal("run record missing")
+		return
 	}
 	stored, gerr := svc.Store.GetConnectorRun(context.Background(), c.TenantID, run.ID)
 	if gerr != nil {

@@ -52,7 +52,7 @@ func devnull(t *testing.T) *os.File {
 func TestSampleIsReproducible(t *testing.T) {
 	pool := poolOf(t, 60, map[string]int{"unsupported": 10})
 	out := devnull(t)
-	defer out.Close()
+	defer func() { _ = out.Close() }()
 	dir := t.TempDir()
 
 	run1 := filepath.Join(dir, "a.jsonl")
@@ -85,7 +85,7 @@ func TestSampleIsReproducible(t *testing.T) {
 func TestSampleStratifiedHonoursTargets(t *testing.T) {
 	pool := poolOf(t, 100, map[string]int{"unsupported": 12})
 	out := devnull(t)
-	defer out.Close()
+	defer func() { _ = out.Close() }()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "s.jsonl")
 	code := run([]string{"sample", "--pool", pool, "--out", path, "--strategy", "stratified",
@@ -112,7 +112,7 @@ func TestSampleStratifiedHonoursTargets(t *testing.T) {
 func TestSampleStratifiedShortStratumIsThirdState(t *testing.T) {
 	pool := poolOf(t, 50, map[string]int{"unsupported": 3})
 	out := devnull(t)
-	defer out.Close()
+	defer func() { _ = out.Close() }()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "short.jsonl")
 	code := run([]string{"sample", "--pool", pool, "--out", path, "--strategy", "stratified",
@@ -204,7 +204,7 @@ func TestSampleRecordsRoleAndSampleID(t *testing.T) {
 		if err := json.NewDecoder(stdout).Decode(&got); err != nil {
 			t.Fatalf("%s: receipt is not valid JSON: %v", c.name, err)
 		}
-		stdout.Close()
+		_ = stdout.Close()
 		if got.Role != c.role {
 			t.Errorf("%s: role = %q, want %q", c.name, got.Role, c.role)
 		}
@@ -217,7 +217,7 @@ func TestSampleRecordsRoleAndSampleID(t *testing.T) {
 func TestSampleStratifiedRequiresTargets(t *testing.T) {
 	pool := poolOf(t, 10, nil)
 	out := devnull(t)
-	defer out.Close()
+	defer func() { _ = out.Close() }()
 	errFile, readErr := captureStderr(t)
 	code := run([]string{"sample", "--pool", pool, "--out", filepath.Join(t.TempDir(), "x.jsonl"),
 		"--strategy", "stratified"}, out, errFile)
@@ -241,7 +241,9 @@ func captureStderr(t *testing.T) (*os.File, func() string) {
 		t.Fatal(err)
 	}
 	return f, func() string {
-		f.Close()
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

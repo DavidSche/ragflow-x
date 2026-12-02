@@ -89,6 +89,7 @@ func TestListConversationAssistantsUnifiedCatalog(t *testing.T) {
 	}
 	if listed == nil {
 		t.Fatal("governed chat disappeared from catalog")
+		return
 	}
 	if listed.GovernanceStatus != updated.GovernanceStatus || !listed.Discoverable || listed.RoutingWeight != updated.RoutingWeight {
 		t.Fatalf("governance read projection mismatch: listed=%+v updated=%+v", listed, updated)

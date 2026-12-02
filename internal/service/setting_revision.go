@@ -1258,17 +1258,6 @@ func deploymentState(
 	}}
 }
 
-// runtimeHeartbeatState is fresh/stale: is this row recent enough to be believed at all.
-func runtimeHeartbeatState(state model.RuntimeSettingInstanceState, timeoutSec int, now time.Time) string {
-	if timeoutSec <= 0 {
-		return "live"
-	}
-	if state.LastSeenAt.IsZero() || now.Sub(state.LastSeenAt.UTC()) > time.Duration(timeoutSec)*time.Second {
-		return "stale"
-	}
-	return "live"
-}
-
 // runtimeInstanceState adds the third word that stops a dead process from voting: `expired`.
 // It is deliberately a separate function so `HeartbeatState` on the wire and the rollup's
 // `ignored` count cannot drift — both call this.

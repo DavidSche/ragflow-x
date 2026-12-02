@@ -528,6 +528,7 @@ func TestLiveCompilationDispatchE2E(t *testing.T) {
 	if confirmed == nil {
 		current, _ := svc.Store.GetCompilationRun(ctx, tenant.ID, run.ID)
 		t.Fatalf("live compilation did not confirm in time: %+v", current)
+		return
 	}
 	if !strings.Contains(confirmed.Detail, `"evidence_state":"unverified"`) ||
 		!strings.Contains(confirmed.Detail, `"artifact_run_binding":false`) {
@@ -718,6 +719,7 @@ func TestLiveCompilationCompletedArtifactBindingE2E(t *testing.T) {
 	if confirmed == nil {
 		current, _ := svc.Store.GetCompilationRun(ctx, tenant.ID, run.ID)
 		t.Fatalf("live artifact binding did not confirm in time: %+v", current)
+		return
 	}
 	if !strings.Contains(confirmed.Detail, `"artifact_run_binding":true`) ||
 		!strings.Contains(confirmed.Detail, `"artifact_hash_binding":true`) {

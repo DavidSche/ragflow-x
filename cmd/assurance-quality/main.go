@@ -58,7 +58,7 @@ type options struct {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprint(w, `assurance-quality — doc/301 §9.4's five review-quality self-checks over a replay window.
+	_, _ = fmt.Fprint(w, `assurance-quality — doc/301 §9.4's five review-quality self-checks over a replay window.
 
   assurance-quality --dsn <dsn> [--since <duration|RFC3339>] [--tenant <id>] [--receipt <path>]
 
@@ -81,35 +81,35 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if errors.Is(err, errHelp) {
 			return exitOK
 		}
-		fmt.Fprintf(stderr, "assurance-quality: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "assurance-quality: %v\n", err)
 		return exitUsage
 	}
 	now := time.Now().UTC()
 	since, err := parseSince(opts.since, now)
 	if err != nil {
-		fmt.Fprintf(stderr, "assurance-quality: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "assurance-quality: %v\n", err)
 		return exitUsage
 	}
 
 	ctx := context.Background()
 	db, tx, err := openReadOnly(ctx, opts.dsn)
 	if err != nil {
-		fmt.Fprintf(stderr, "assurance-quality: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "assurance-quality: %v\n", err)
 		return exitUsage
 	}
-	defer db.Close()
-	defer tx.Rollback()
+	defer func() { _ = db.Close() }()
+	defer func() { _ = tx.Rollback() }()
 
 	w := window{Since: since, Tenant: opts.tenant}
 	input, err := loadInput(ctx, tx, w)
 	if err != nil {
-		fmt.Fprintf(stderr, "assurance-quality: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "assurance-quality: %v\n", err)
 		return exitUsage
 	}
 	result := service.EvaluateQualitySelfCheck(input)
 
-	fmt.Fprintf(stdout, "# doc/301 §9.4 self-check — %s\n\n", describeWindow(w))
-	fmt.Fprint(stdout, service.RenderQualitySelfCheckMarkdown(result))
+	_, _ = fmt.Fprintf(stdout, "# doc/301 §9.4 self-check — %s\n\n", describeWindow(w))
+	_, _ = fmt.Fprint(stdout, service.RenderQualitySelfCheckMarkdown(result))
 	failed, unverified := 0, 0
 	for _, row := range result.Rows {
 		switch row.Verdict {
@@ -119,12 +119,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 			unverified++
 		}
 	}
-	fmt.Fprintf(stdout, "quality-selfcheck: verdict=%s rows=%d failed=%d unverified=%d\n",
+	_, _ = fmt.Fprintf(stdout, "quality-selfcheck: verdict=%s rows=%d failed=%d unverified=%d\n",
 		result.Verdict(), len(result.Rows), failed, unverified)
 
 	if opts.receipt != "" {
 		if err := writeReceipt(opts.receipt, w, result); err != nil {
-			fmt.Fprintf(stderr, "assurance-quality: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "assurance-quality: %v\n", err)
 			return exitUsage
 		}
 	}
@@ -230,12 +230,12 @@ func openReadOnly(ctx context.Context, dsn string) (*sql.DB, *sql.Tx, error) {
 	}
 	db.SetMaxOpenConns(2)
 	if err := db.PingContext(ctx); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, nil, fmt.Errorf("ping database: %w", err)
 	}
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, nil, fmt.Errorf("begin read-only transaction: %w", err)
 	}
 	return db, tx, nil
@@ -297,7 +297,7 @@ func quoteStatusCounts(ctx context.Context, tx *sql.Tx, w window) (map[string]in
 	if err != nil {
 		return nil, fmt.Errorf("count quote statuses: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var status string
 		var count int64
@@ -323,7 +323,7 @@ func replayGroups(ctx context.Context, tx *sql.Tx, w window) ([]service.QualityS
 	if err != nil {
 		return nil, fmt.Errorf("group verdict input sets: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var replays []service.QualitySelfCheckReplay
 	for rows.Next() {
 		var replay service.QualitySelfCheckReplay
@@ -375,16 +375,16 @@ func citationShape(ctx context.Context, tx *sql.Tx, w window) (service.QualitySe
 	for columns.Next() {
 		var name string
 		if err := columns.Scan(&name); err != nil {
-			columns.Close()
+			_ = columns.Close()
 			return shape, err
 		}
 		shape.Columns = append(shape.Columns, name)
 	}
 	if err := columns.Err(); err != nil {
-		columns.Close()
+		_ = columns.Close()
 		return shape, err
 	}
-	columns.Close()
+	_ = columns.Close()
 
 	where, args := w.filter("c.referenced_at", "c.tenant_id")
 	err = tx.QueryRowContext(ctx, `
@@ -410,7 +410,7 @@ func abstainReasons(ctx context.Context, tx *sql.Tx, w window) (map[string]int64
 	if err != nil {
 		return nil, fmt.Errorf("count abstain reasons: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var reason string
 		var count int64
@@ -503,7 +503,7 @@ func writeReceipt(path string, w window, result service.QualitySelfCheckResult) 
 		return fmt.Errorf("write receipt: %w", err)
 	}
 	if _, err := f.Write(append(body, '\n')); err != nil {
-		f.Close()
+		_ = f.Close()
 		return fmt.Errorf("write receipt: %w", err)
 	}
 	return f.Close()

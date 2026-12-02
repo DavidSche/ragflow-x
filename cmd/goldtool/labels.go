@@ -157,29 +157,29 @@ func runLabels(args []string, stdout, stderr *os.File) int {
 	}
 	switch {
 	case *stub && *check:
-		fmt.Fprintln(stderr, "goldtool labels: --stub and --check are different jobs; pick one")
+		_, _ = fmt.Fprintln(stderr, "goldtool labels: --stub and --check are different jobs; pick one")
 		return exitUsage
 	case !*stub && !*check:
-		fmt.Fprintln(stderr, "goldtool labels: pass --stub (emit a skeleton) or --check (verify a filled file)")
+		_, _ = fmt.Fprintln(stderr, "goldtool labels: pass --stub (emit a skeleton) or --check (verify a filled file)")
 		return exitUsage
 	}
 	if trimSpace(*worksheet) == "" {
-		fmt.Fprintln(stderr, "goldtool labels: --worksheet is required: a label file is only meaningful next to the sample it labels")
+		_, _ = fmt.Fprintln(stderr, "goldtool labels: --worksheet is required: a label file is only meaningful next to the sample it labels")
 		return exitUsage
 	}
 
 	ws, err := readWorksheet(*worksheet)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool labels: worksheet: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool labels: worksheet: %v\n", err)
 		return exitUsage
 	}
 	if len(ws.Rows) == 0 {
-		fmt.Fprintf(stderr, "goldtool labels: worksheet %s has no items\n", *worksheet)
+		_, _ = fmt.Fprintf(stderr, "goldtool labels: worksheet %s has no items\n", *worksheet)
 		return exitInvariant
 	}
 	sum, err := hashFile(*worksheet)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool labels: worksheet: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool labels: worksheet: %v\n", err)
 		return exitUsage
 	}
 
@@ -192,16 +192,16 @@ func runLabels(args []string, stdout, stderr *os.File) int {
 func labelsStub(ws *worksheet, sum, packet, annotator, out string, stdout, stderr *os.File) int {
 	worksheet := ws.Path
 	if trimSpace(annotator) == "" {
-		fmt.Fprintln(stderr, "goldtool labels: --annotator is required with --stub; a stub without a name is a file "+
+		_, _ = fmt.Fprintln(stderr, "goldtool labels: --annotator is required with --stub; a stub without a name is a file "+
 			"two people can both fill in and merge into one opinion")
 		return exitUsage
 	}
 	if trimSpace(out) == "" {
-		fmt.Fprintln(stderr, "goldtool labels: --out is required with --stub")
+		_, _ = fmt.Fprintln(stderr, "goldtool labels: --out is required with --stub")
 		return exitUsage
 	}
 	if n := countLabelledRows(ws); n > 0 {
-		fmt.Fprintf(stderr, "goldtool labels: the worksheet carries gold_verdict on %d of %d row(s): stubbing it "+
+		_, _ = fmt.Fprintf(stderr, "goldtool labels: the worksheet carries gold_verdict on %d of %d row(s): stubbing it "+
 			"would hand the annotator the answer to the question they are supposed to answer (doc/301 §4 rule 3)\n",
 			n, len(ws.Rows))
 		return exitInvariant
@@ -212,11 +212,11 @@ func labelsStub(ws *worksheet, sum, packet, annotator, out string, stdout, stder
 	// and only `(item_id, candidate_index)` repeating is a fault.
 	if dups := ws.duplicateKeys(); len(dups) > 0 {
 		if ws.candidateSide() {
-			fmt.Fprintf(stderr, "goldtool labels: the worksheet repeats %d row key(s) %v: a candidates-side "+
+			_, _ = fmt.Fprintf(stderr, "goldtool labels: the worksheet repeats %d row key(s) %v: a candidates-side "+
 				"row is (item_id, candidate_index), and two rows with the same pair are one judgement "+
 				"written twice\n", len(dups), cap10(dups))
 		} else {
-			fmt.Fprintf(stderr, "goldtool labels: the worksheet repeats %d item_id(s) %v: a stub would copy the "+
+			_, _ = fmt.Fprintf(stderr, "goldtool labels: the worksheet repeats %d item_id(s) %v: a stub would copy the "+
 				"duplicate, and `--check` would report it as the annotator's mistake\n", len(dups), cap10(dups))
 		}
 		return exitInvariant
@@ -230,7 +230,7 @@ func labelsStub(ws *worksheet, sum, packet, annotator, out string, stdout, stder
 		var err error
 		pk, err = checkPacket(packet, ws.keys())
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool labels: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool labels: %v\n", err)
 			return exitInvariant
 		}
 	}
@@ -240,7 +240,7 @@ func labelsStub(ws *worksheet, sum, packet, annotator, out string, stdout, stder
 		raw, err := json.Marshal(stubRow{ItemID: r.ItemID, CandidateIndex: r.CandidateIndex,
 			Annotator: trimSpace(annotator)})
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool labels: encode %s: %v\n", r.Key, err)
+			_, _ = fmt.Fprintf(stderr, "goldtool labels: encode %s: %v\n", r.Key, err)
 			return exitInvariant
 		}
 		lines = append(lines, string(raw))
@@ -250,20 +250,20 @@ func labelsStub(ws *worksheet, sum, packet, annotator, out string, stdout, stder
 		return code
 	}
 
-	fmt.Fprintf(stdout, "goldtool labels: stub for %q over %d %s(s) -> %s\n", trimSpace(annotator),
+	_, _ = fmt.Fprintf(stdout, "goldtool labels: stub for %q over %d %s(s) -> %s\n", trimSpace(annotator),
 		len(ws.Rows), unitNoun(ws), out)
-	fmt.Fprintf(stdout, "  worksheet %s  sha256 %s\n", worksheet, sum)
+	_, _ = fmt.Fprintf(stdout, "  worksheet %s  sha256 %s\n", worksheet, sum)
 	if pk.Rows > 0 {
-		fmt.Fprintf(stdout, "  packet    %s  sha256 %s  (%d row(s), no prior_*/gold_* key)\n",
+		_, _ = fmt.Fprintf(stdout, "  packet    %s  sha256 %s  (%d row(s), no prior_*/gold_* key)\n",
 			pk.Path, pk.SHA256, pk.Rows)
 	}
-	fmt.Fprintf(stdout, "  fill in, per row: verdict, quote_status, quote (unless not_provided), "+
+	_, _ = fmt.Fprintf(stdout, "  fill in, per row: verdict, quote_status, quote (unless not_provided), "+
 		"evidence_ids (snapshot ids only), candidate_chunk_id (only when a candidate row is the basis), note\n")
 	if ws.candidateSide() {
-		fmt.Fprintf(stdout, "  this is the candidates side: do not change candidate_index — it is half of the row's "+
+		_, _ = fmt.Fprintf(stdout, "  this is the candidates side: do not change candidate_index — it is half of the row's "+
 			"identity, and the two of you are aligned on (item_id, candidate_index)\n")
 	}
-	fmt.Fprintf(stdout, "  then: goldtool labels --check --worksheet %s --labels %s\n", worksheet, out)
+	_, _ = fmt.Fprintf(stdout, "  then: goldtool labels --check --worksheet %s --labels %s\n", worksheet, out)
 	printJSON(stdout, labelsReceipt{
 		Schema: labelsSchema, Mode: "stub", Worksheet: worksheet, WorksheetSHA256: sum,
 		File: out, Annotator: trimSpace(annotator), Side: ws.Side,
@@ -304,7 +304,7 @@ func sortedCountKeys(m map[string]int) []string {
 func writeLinesExclusive(path string, lines []string, stderr *os.File) int {
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			fmt.Fprintf(stderr, "goldtool labels: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool labels: %v\n", err)
 			return exitUsage
 		}
 	}
@@ -313,19 +313,25 @@ func writeLinesExclusive(path string, lines []string, stderr *os.File) int {
 		if errors.Is(err, fs.ErrExist) {
 			// The file may already hold judgements; regenerating it "because the stub is
 			// only the skeleton" is how a half-filled file loses an hour of reading.
-			fmt.Fprintf(stderr, "goldtool labels: %s already exists: refusing to overwrite it "+
+			_, _ = fmt.Fprintf(stderr, "goldtool labels: %s already exists: refusing to overwrite it "+
 				"(a second stub must go to a new path, so nothing that was already judged can be erased)\n", path)
 			return exitUsage
 		}
-		fmt.Fprintf(stderr, "goldtool labels: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool labels: %v\n", err)
 		return exitUsage
 	}
-	defer f.Close()
+	// A stub is data handed to an annotator: closing it is part of writing it, so a
+	// Close error is fatal here. The loop's own errors already are, which is why this
+	// is not a deferred close.
 	for _, line := range lines {
 		if _, err := f.WriteString(line + "\n"); err != nil {
-			fmt.Fprintf(stderr, "goldtool labels: write %s: %v\n", path, err)
+			_, _ = fmt.Fprintf(stderr, "goldtool labels: write %s: %v\n", path, err)
 			return exitUsage
 		}
+	}
+	if err := f.Close(); err != nil {
+		_, _ = fmt.Fprintf(stderr, "goldtool labels: close %s: %v\n", path, err)
+		return exitUsage
 	}
 	return exitOK
 }
@@ -333,17 +339,17 @@ func writeLinesExclusive(path string, lines []string, stderr *os.File) int {
 func labelsCheck(ws *worksheet, sum, labelsPath, wantAnnotator, packetPath string, noSeal bool, stdout, stderr *os.File) int {
 	worksheet := ws.Path
 	if trimSpace(labelsPath) == "" {
-		fmt.Fprintln(stderr, "goldtool labels: --labels is required with --check")
+		_, _ = fmt.Fprintln(stderr, "goldtool labels: --labels is required with --check")
 		return exitUsage
 	}
 	ls, err := readLabels(labelsPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool labels: labels: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool labels: labels: %v\n", err)
 		return exitUsage
 	}
 	fileSum, err := hashFile(labelsPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool labels: labels: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool labels: labels: %v\n", err)
 		return exitUsage
 	}
 
@@ -479,7 +485,7 @@ func labelsCheck(ws *worksheet, sum, labelsPath, wantAnnotator, packetPath strin
 		}
 		raw, err := os.ReadFile(labelsPath)
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool labels: seal: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool labels: seal: %v\n", err)
 			return exitInvariant
 		}
 		seal := labelsSeal{
@@ -492,13 +498,13 @@ func labelsCheck(ws *worksheet, sum, labelsPath, wantAnnotator, packetPath strin
 		}
 		body, err := json.MarshalIndent(seal, "", "  ")
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool labels: seal: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool labels: seal: %v\n", err)
 			return exitInvariant
 		}
 		body = append(body, '\n')
 		receipt.Seal = sealPathFor(labelsPath)
 		if err := os.WriteFile(receipt.Seal, body, 0o644); err != nil {
-			fmt.Fprintf(stderr, "goldtool labels: seal: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool labels: seal: %v\n", err)
 			return exitInvariant
 		}
 		if s, err := hashFile(receipt.Seal); err == nil {
@@ -507,18 +513,18 @@ func labelsCheck(ws *worksheet, sum, labelsPath, wantAnnotator, packetPath strin
 	}
 
 	for _, pr := range problems {
-		fmt.Fprintf(stderr, "goldtool labels: %s: %s\n", pr.Code, pr.Message)
+		_, _ = fmt.Fprintf(stderr, "goldtool labels: %s: %s\n", pr.Code, pr.Message)
 	}
-	fmt.Fprintf(stdout, "goldtool labels: %s  %d/%d %s(s) labelled, %d problem(s)\n",
+	_, _ = fmt.Fprintf(stdout, "goldtool labels: %s  %d/%d %s(s) labelled, %d problem(s)\n",
 		labelsPath, receipt.Labelled, receipt.Items, unitNoun(ws), len(problems))
 	if len(unfilled) > 0 {
-		fmt.Fprintf(stdout, "  unfilled (%d): %s\n", len(unfilled), strings.Join(cap10(unfilled), " "))
+		_, _ = fmt.Fprintf(stdout, "  unfilled (%d): %s\n", len(unfilled), strings.Join(cap10(unfilled), " "))
 	}
 	if len(missing) > 0 {
-		fmt.Fprintf(stdout, "  missing (%d): %s\n", len(missing), strings.Join(cap10(missing), " "))
+		_, _ = fmt.Fprintf(stdout, "  missing (%d): %s\n", len(missing), strings.Join(cap10(missing), " "))
 	}
 	if receipt.Seal != "" {
-		fmt.Fprintf(stdout, "  seal      %s  sha256 %s\n", receipt.Seal, receipt.SealSHA256)
+		_, _ = fmt.Fprintf(stdout, "  seal      %s  sha256 %s\n", receipt.Seal, receipt.SealSHA256)
 	}
 	printJSON(stdout, receipt)
 	switch {
@@ -527,7 +533,7 @@ func labelsCheck(ws *worksheet, sum, labelsPath, wantAnnotator, packetPath strin
 	case todo > 0:
 		// Not finished is not a finding: exit 3 keeps "I could not check" apart from
 		// "it holds", the same three-sentence discipline as `prereg --check`.
-		fmt.Fprintf(stderr, "goldtool labels: %d %s row(s) not judged yet: this file is not wrong, it is unfinished "+
+		_, _ = fmt.Fprintf(stderr, "goldtool labels: %d %s row(s) not judged yet: this file is not wrong, it is unfinished "+
 			"(exit 3, not pass)\n", todo, unitNoun(ws))
 		return exitIncomplete
 	}

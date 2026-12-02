@@ -37,6 +37,7 @@ func TestOutlineFreezesAnEvidencePreviewPerSection(t *testing.T) {
 		preview := reportSectionEvidencePreview(section.EvidencePreviewJSON)
 		if preview == nil {
 			t.Fatalf("section %s has no frozen preview", section.SectionKey)
+			return
 		}
 		if preview.HitChunks != 2 {
 			t.Fatalf("section %s must report the 2 chunks the fixture engine returned, got %d",
@@ -100,6 +101,7 @@ func TestAnUnavailablePreviewIsUnjudgedAndDoesNotBlockTheOutline(t *testing.T) {
 		preview := reportSectionEvidencePreview(section.EvidencePreviewJSON)
 		if preview == nil {
 			t.Fatalf("section %s must still carry a preview payload", section.SectionKey)
+			return
 		}
 		if preview.Insufficient != nil {
 			t.Fatalf("section %s was never looked at, yet the preview judged it %v",
@@ -139,6 +141,7 @@ func TestEvidencePreviewShortageIsMeasuredAgainstMinEvidence(t *testing.T) {
 			got := reportEvidencePreviewInsufficient(testCase.requires, testCase.hits, testCase.min)
 			if got == nil {
 				t.Fatal("a computed preview must judge the section")
+				return
 			}
 			if *got != testCase.want {
 				t.Fatalf("insufficient = %v, want %v", *got, testCase.want)
@@ -171,6 +174,7 @@ func TestEvidencePreviewCapsItsSourceList(t *testing.T) {
 	preview := reportSectionEvidencePreview(sections[0].EvidencePreviewJSON)
 	if preview == nil {
 		t.Fatal("no preview")
+		return
 	}
 	if preview.HitChunks != 6 {
 		t.Fatalf("hits count chunks, got %d", preview.HitChunks)
@@ -237,6 +241,7 @@ func TestThePreviewNamesTheFileNotTheId(t *testing.T) {
 	preview := reportSectionEvidencePreview(sections[0].EvidencePreviewJSON)
 	if preview == nil {
 		t.Fatal("no preview")
+		return
 	}
 	if len(preview.TopSources) != 1 || preview.TopSources[0] != "差旅与费用报销制度.md" {
 		t.Fatalf("top sources must name the file (document_keyword), got %v", preview.TopSources)
@@ -295,6 +300,7 @@ func TestThePreviewShowsTheTopPassage(t *testing.T) {
 	preview := reportSectionEvidencePreview(sections[0].EvidencePreviewJSON)
 	if preview == nil {
 		t.Fatal("no preview")
+		return
 	}
 	// The engine answers in rank order, so the first chunk is the passage the writer
 	// would lean on most — not the longest one.
@@ -345,6 +351,7 @@ func TestThePreviewWarnsWhenItsSourcesDisagree(t *testing.T) {
 	preview := reportSectionEvidencePreview(sections[0].EvidencePreviewJSON)
 	if preview == nil {
 		t.Fatal("no preview")
+		return
 	}
 	if preview.ConflictCount != 1 || len(preview.ConflictLabels) != 1 {
 		t.Fatalf("the disagreeing sources must be disclosed, got %+v", preview)

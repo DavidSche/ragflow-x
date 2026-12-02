@@ -99,7 +99,7 @@ func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(args []string, stdout, stderr *os.File) int {
 	if len(args) == 0 {
-		fmt.Fprint(stderr, usage)
+		_, _ = fmt.Fprint(stderr, usage)
 		return exitUsage
 	}
 	switch args[0] {
@@ -132,10 +132,10 @@ func run(args []string, stdout, stderr *os.File) int {
 	case "kc2":
 		return runKC2(args[1:], stdout, stderr)
 	case "-h", "--help", "help":
-		fmt.Fprint(stdout, usage)
+		_, _ = fmt.Fprint(stdout, usage)
 		return exitOK
 	default:
-		fmt.Fprintf(stderr, "goldtool: unknown subcommand %q\n\n%s", args[0], usage)
+		_, _ = fmt.Fprintf(stderr, "goldtool: unknown subcommand %q\n\n%s", args[0], usage)
 		return exitUsage
 	}
 }
@@ -161,12 +161,12 @@ func openReadOnly(ctx context.Context, dsn string) (*sql.DB, *sql.Tx, error) {
 	}
 	db.SetMaxOpenConns(2)
 	if err := db.PingContext(ctx); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, nil, fmt.Errorf("ping database: %w", err)
 	}
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, nil, fmt.Errorf("begin read-only transaction: %w", err)
 	}
 	return db, tx, nil
@@ -187,8 +187,8 @@ func writeJSONL(path string, lines []string) error {
 	}
 	w := bufio.NewWriter(f)
 	for _, line := range lines {
-		w.WriteString(line)
-		w.WriteString("\n")
+		_, _ = w.WriteString(line)
+		_, _ = w.WriteString("\n")
 	}
 	if err := w.Flush(); err != nil {
 		return err

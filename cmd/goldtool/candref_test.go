@@ -55,7 +55,7 @@ func assembleFixture(t *testing.T, dir, poolPath string, a, b []Label, adj []Adj
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stdout.Close()
+	defer func() { _ = stdout.Close() }()
 	code := run([]string{"assemble", "--pool", poolPath,
 		"--labels-a", filepath.Join(dir, "a.jsonl"),
 		"--labels-b", filepath.Join(dir, "b.jsonl"),

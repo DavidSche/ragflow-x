@@ -834,6 +834,7 @@ func TestChatSessionCreateIsItsOwnActionNotManage(t *testing.T) {
 	}
 	if rule == nil {
 		t.Fatal("POST /api/v1/chats/:id/sessions has no access rule")
+		return
 	}
 	if rule.Resource != "chat" || rule.Action != "session:create" {
 		t.Fatalf("chat session create requires %s@%s, want session:create@chat", rule.Action, rule.Resource)

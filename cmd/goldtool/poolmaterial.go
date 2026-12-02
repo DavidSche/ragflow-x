@@ -59,14 +59,14 @@ func runPoolMaterial(args []string, stdout, stderr *os.File) int {
 		return exitUsage
 	}
 	if strings.TrimSpace(*in) == "" {
-		fmt.Fprintln(stderr, "goldtool pool-material: --in is required")
+		_, _ = fmt.Fprintln(stderr, "goldtool pool-material: --in is required")
 		return exitUsage
 	}
 	items, err := readItems(*in)
 	if err != nil {
 		// The path and the line are in the error: "unreadable" without "which line" is
 		// the failure mode that sends the reader back to the database instead of the file.
-		fmt.Fprintf(stderr, "goldtool pool-material: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool pool-material: %v\n", err)
 		return exitUsage
 	}
 	export := poolMaterialExport{

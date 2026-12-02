@@ -18,7 +18,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/notify"
@@ -514,9 +513,6 @@ func (s *Service) reconcileReportAssuranceRuns(ctx context.Context) error {
 type assuranceLeaseError string
 
 func (e assuranceLeaseError) Error() string { return string(e) }
-
-// runeCountOf is the structure layer's length measure.
-func runeCountOf(text string) int { return utf8.RuneCountInString(text) }
 
 // ratioText renders a nullable rate for a log/alert field. `nil` prints as "n/a"
 // rather than "0.000": an empty denominator is not a zero rate (§4.3).

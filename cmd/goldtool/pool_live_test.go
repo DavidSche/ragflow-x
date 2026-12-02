@@ -38,7 +38,7 @@ func TestOpenReadOnlyRefusesWrites(t *testing.T) {
 	if err != nil {
 		t.Fatalf("openReadOnly: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	defer tx.Rollback() //nolint:errcheck
 
 	var one int
@@ -70,7 +70,7 @@ func TestPoolExportAgainstLiveDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer devnull.Close()
+	defer func() { _ = devnull.Close() }()
 
 	code := run([]string{"pool", "--dsn", dsn, "--out", out, "--max-revisions", "6"}, devnull, devnull)
 	// 0 = coverage floors met, 3 = exported but the database cannot meet them yet.

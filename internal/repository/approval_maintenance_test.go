@@ -46,6 +46,7 @@ func TestP0_APPROVAL_001_ExpirationAuditCarriesApprovalChainEvidence(t *testing.
 	}
 	if expirationAudit == nil {
 		t.Fatal("approval.expired audit is missing")
+		return
 	}
 	if expirationAudit.UserID != "system" ||
 		expirationAudit.ActorTenantID != "tenant-expired" ||

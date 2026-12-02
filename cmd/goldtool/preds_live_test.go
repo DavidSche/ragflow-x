@@ -32,7 +32,7 @@ func TestPredsAgainstLiveDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer devnull.Close()
+	defer func() { _ = devnull.Close() }()
 
 	if code := run([]string{"pool", "--dsn", dsn, "--out", poolPath, "--max-revisions", "6"}, devnull, devnull); code != exitOK && code != exitIncomplete {
 		t.Fatalf("pool exited %d; the live predicate below needs a real population", code)
@@ -50,7 +50,7 @@ func TestPredsAgainstLiveDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stdout.Close()
+	defer func() { _ = stdout.Close() }()
 	code := run([]string{"preds", "--dsn", dsn, "--items", poolPath,
 		"--method", "deterministic", "--out", out}, stdout, devnull)
 	// 0 = every item has a row from a clean run, 3 = exported but not the whole story
@@ -128,7 +128,7 @@ func TestPredsRefusesAWorksheetForEvaluation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer devnull.Close()
+	defer func() { _ = devnull.Close() }()
 
 	poolPath := filepath.Join(dir, "pool.jsonl")
 	if code := run([]string{"pool", "--dsn", dsn, "--out", poolPath, "--max-revisions", "6"}, devnull, devnull); code != exitOK && code != exitIncomplete {
@@ -143,7 +143,7 @@ func TestPredsRefusesAWorksheetForEvaluation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stderr.Close()
+	defer func() { _ = stderr.Close() }()
 	code := run([]string{"eval", "--gold", poolPath, "--pred", predPath, "--exp", "E1"}, devnull, stderr)
 	if code != exitInvariant {
 		t.Fatalf("eval over a pool exited %d, want %d", code, exitInvariant)

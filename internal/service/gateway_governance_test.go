@@ -22,6 +22,7 @@ func TestGatewayGovernanceForProjectsCitationsByIndex(t *testing.T) {
 	governance := s.GatewayGovernanceFor("据政策手册，年假为 15 天。[ID:1]", reference)
 	if governance == nil {
 		t.Fatal("governance must be present for a knowledge answer")
+		return
 	}
 	if governance.Schema != GovernanceSchema {
 		t.Fatalf("schema = %q", governance.Schema)
@@ -66,6 +67,7 @@ func TestGatewayGovernanceForOmitsUnknownAnswerability(t *testing.T) {
 	governance := s.GatewayGovernanceFor("一个没有引用也没有依据的结论", nil)
 	if governance == nil {
 		t.Fatal("degraded governance must still be reported")
+		return
 	}
 	if governance.Answerability != nil {
 		t.Fatalf("answerability must be omitted when the feature is off, got %+v", governance.Answerability)

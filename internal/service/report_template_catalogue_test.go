@@ -88,6 +88,7 @@ func TestShippedTemplatesOrderSectionsTheWayTheBodyReads(t *testing.T) {
 		}
 		if payload == nil {
 			t.Fatalf("template %q is not shipped", key)
+			return
 		}
 		got := reportTemplateSectionOrder(payload)
 		if strings.Join(got, ",") != strings.Join(want, ",") {

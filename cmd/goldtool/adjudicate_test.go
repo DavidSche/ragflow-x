@@ -17,12 +17,12 @@ func adjudicateRun(t *testing.T, args ...string) (int, string, string) {
 	if err != nil {
 		t.Fatalf("stdout temp: %v", err)
 	}
-	defer stdout.Close()
+	defer func() { _ = stdout.Close() }()
 	stderr, err := os.CreateTemp(t.TempDir(), "stderr-*")
 	if err != nil {
 		t.Fatalf("stderr temp: %v", err)
 	}
-	defer stderr.Close()
+	defer func() { _ = stderr.Close() }()
 	code := run(append([]string{"adjudicate"}, args...), stdout, stderr)
 	return code, readAll(t, stdout.Name()), readAll(t, stderr.Name())
 }
@@ -337,7 +337,9 @@ func TestAdjudicateCheckRefusesEditingAnAgreedFact(t *testing.T) {
 	stub := f.stub(t, aPath, bPath)
 
 	rows := readAdjRows(t, stub)
-	filled := fillStub(t, rows, "unsupported", "ambiguous", "chunk-b")
+	// fillStub fills the rows in place; the first call is what puts a verdict/status on
+	// them before the test edits one fact, so its return value is not what this test reads.
+	_ = fillStub(t, rows, "unsupported", "ambiguous", "chunk-b")
 	for _, row := range rows {
 		if row["item_id"] == f.items[1].ItemID {
 			// Both files said `verified` on item 2 (a verdict disagreement, so question ① is
@@ -345,7 +347,7 @@ func TestAdjudicateCheckRefusesEditingAnAgreedFact(t *testing.T) {
 			row["quote_status"] = "not_found"
 		}
 	}
-	filled = fillStub(t, rows, "unsupported", "ambiguous", "chunk-b")
+	filled := fillStub(t, rows, "unsupported", "ambiguous", "chunk-b")
 	path := filepath.Join(f.dir, "edited-fact.jsonl")
 	if err := writeJSONL(path, filled); err != nil {
 		t.Fatal(err)
@@ -486,12 +488,11 @@ func TestAdjudicateRefusesAGoldWorksheet(t *testing.T) {
 func TestAdjudicateNoDisagreementsIsAnEmptyStub(t *testing.T) {
 	f := newAdjudicateFixture(t)
 	aPath := f.write(t, "labels-a.jsonl", f.a)
-	bPath := f.write(t, "labels-b.jsonl", f.a[:4]) // same verdicts, second name
 	fixed := append([]Label{}, f.a[:4]...)
 	for i := range fixed {
 		fixed[i].Annotator = "qa-b"
 	}
-	bPath = f.write(t, "labels-b-agree.jsonl", fixed)
+	bPath := f.write(t, "labels-b-agree.jsonl", fixed)
 
 	out := filepath.Join(f.dir, "empty.jsonl")
 	code, stdout, errText := adjudicateRun(t, "--stub", "--worksheet", f.worksheet,

@@ -141,17 +141,17 @@ func runEval(args []string, stdout, stderr *os.File) int {
 		return exitUsage
 	}
 	if strings.TrimSpace(*goldPath) == "" || strings.TrimSpace(*predPath) == "" {
-		fmt.Fprintln(stderr, "goldtool eval: --gold and --pred are required")
+		_, _ = fmt.Fprintln(stderr, "goldtool eval: --gold and --pred are required")
 		return exitUsage
 	}
 	if strings.TrimSpace(*arm) != "" && strings.TrimSpace(*preregPath) == "" {
-		fmt.Fprintln(stderr, "goldtool eval: --arm only means something with --prereg; an arm label without a "+
+		_, _ = fmt.Fprintln(stderr, "goldtool eval: --arm only means something with --prereg; an arm label without a "+
 			"frozen arm list is a nickname")
 		return exitUsage
 	}
 	experiment := strings.ToUpper(strings.TrimSpace(*exp))
 	if experiment != "E1" && experiment != "E2" {
-		fmt.Fprintf(stderr, "goldtool eval: --exp must be E1 or E2 (doc/301 §9.2), got %q\n", *exp)
+		_, _ = fmt.Fprintf(stderr, "goldtool eval: --exp must be E1 or E2 (doc/301 §9.2), got %q\n", *exp)
 		return exitUsage
 	}
 
@@ -160,19 +160,19 @@ func runEval(args []string, stdout, stderr *os.File) int {
 	// wrong; scoring that draft here would turn its problems into rows that look measured.
 	if refusals := goldRefusals(*goldPath); len(refusals) > 0 {
 		for _, r := range refusals {
-			fmt.Fprintf(stderr, "goldtool eval: --gold: %s\n", r)
+			_, _ = fmt.Fprintf(stderr, "goldtool eval: --gold: %s\n", r)
 		}
 		return exitInvariant
 	}
 
 	items, err := readItems(*goldPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool eval: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool eval: %v\n", err)
 		return exitUsage
 	}
 	preds, err := readPredictions(*predPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "goldtool eval: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "goldtool eval: %v\n", err)
 		return exitUsage
 	}
 
@@ -183,23 +183,23 @@ func runEval(args []string, stdout, stderr *os.File) int {
 		var err error
 		binding, problems, bindGaps, err = bindPrereg(*preregPath, experiment, *method, *arm, items)
 		if err != nil {
-			fmt.Fprintf(stderr, "goldtool eval: --prereg: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool eval: --prereg: %v\n", err)
 			return exitUsage
 		}
 		if len(problems) > 0 {
 			for _, p := range problems {
-				fmt.Fprintf(stderr, "goldtool eval: --prereg: %s\n", p)
+				_, _ = fmt.Fprintf(stderr, "goldtool eval: --prereg: %s\n", p)
 			}
 			return exitInvariant
 		}
 		for _, g := range bindGaps {
-			fmt.Fprintf(stderr, "goldtool eval: --prereg: cannot verify: %s\n", g)
+			_, _ = fmt.Fprintf(stderr, "goldtool eval: --prereg: cannot verify: %s\n", g)
 		}
 	} else {
 		// Not an error: doc/301 §9.2's rules are still enforced by the rows. But a run that
 		// cites no freeze must say so, otherwise "照抄预注册" is an assertion about a file
 		// nobody can produce.
-		fmt.Fprintf(stderr, "goldtool eval: no --prereg: rows are judged, but this run cannot claim it "+
+		_, _ = fmt.Fprintf(stderr, "goldtool eval: no --prereg: rows are judged, but this run cannot claim it "+
 			"followed a rule frozen before the numbers existed\n")
 	}
 
@@ -209,7 +209,7 @@ func runEval(args []string, stdout, stderr *os.File) int {
 	receipt.Manifest, receipt.ManifestSHA256 = sidecarFingerprint(*goldPath)
 	if len(problems) > 0 {
 		for _, p := range problems {
-			fmt.Fprintf(stderr, "goldtool eval: %s\n", p)
+			_, _ = fmt.Fprintf(stderr, "goldtool eval: %s\n", p)
 		}
 		return exitInvariant
 	}
@@ -217,13 +217,13 @@ func runEval(args []string, stdout, stderr *os.File) int {
 	md := renderEvalMarkdown(receipt)
 	if strings.TrimSpace(*out) != "" {
 		if err := writeText(*out, md); err != nil {
-			fmt.Fprintf(stderr, "goldtool eval: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "goldtool eval: %v\n", err)
 			return exitUsage
 		}
-		fmt.Fprintf(stdout, "goldtool eval: %s report written to %s (rows=%d verdict=%s)\n",
+		_, _ = fmt.Fprintf(stdout, "goldtool eval: %s report written to %s (rows=%d verdict=%s)\n",
 			receipt.Experiment, *out, len(receipt.Rows), receipt.Verdict)
 	} else {
-		fmt.Fprint(stdout, md)
+		_, _ = fmt.Fprint(stdout, md)
 	}
 
 	switch receipt.Verdict {
@@ -1010,7 +1010,7 @@ func readPredictions(path string) ([]Prediction, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var out []Prediction
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)

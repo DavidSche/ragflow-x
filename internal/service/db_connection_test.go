@@ -220,6 +220,7 @@ func TestDBConnectionTestHealthyRoute(t *testing.T) {
 	}
 	if found == nil {
 		t.Fatal("db connection test audit not found")
+		return
 	}
 	if strings.Contains(found.DetailJSON, "secret://") || strings.Contains(found.DetailJSON, dsn) {
 		t.Fatalf("audit must not contain DSNRef or resolved DSN: %s", found.DetailJSON)
