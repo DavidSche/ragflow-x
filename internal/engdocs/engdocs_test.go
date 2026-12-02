@@ -88,6 +88,20 @@ func TestPresentTracksEngineeringDocTree(t *testing.T) {
 	if Present(t.TempDir()) {
 		t.Fatal("Present() = true for a directory without doc/develop")
 	}
+	// The 2026-12-02 shape: documents are admitted one at a time, so a published
+	// checkout can carry doc/develop (353 + README) while doc/operations/runbooks and
+	// doc/<NNN>-*.md are absent. A directory-only check called that "present", and the
+	// gates that trusted it failed on a clean clone instead of skipping.
+	partial := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(partial, "doc", "develop"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(partial, "doc", "develop", "README.md"), []byte("x"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if Present(partial) {
+		t.Fatal("Present() = true for a tree with doc/develop alone: the engineering tree is three parts, not one directory")
+	}
 }
 
 func TestSkipReasonNamesTheBoundary(t *testing.T) {

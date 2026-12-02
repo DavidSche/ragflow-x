@@ -31,9 +31,13 @@ import (
 )
 
 const (
-	liveSuiteManifest    = "scripts/release-gate/suites.tsv"
-	liveSuiteDebtFile    = "internal/engdocs/live_suite_scripts_debt.json"
-	liveSuiteScriptFloor = 7
+	liveSuiteManifest = "scripts/release-gate/suites.tsv"
+	liveSuiteDebtFile = "internal/engdocs/live_suite_scripts_debt.json"
+	// The floor only ever grows: it is the guard against "the manifest lost rows and now
+	// reports the same green as a manifest whose scripts are all tracked". 12 is the
+	// current row count after the five tmp/localenv rows moved into the repository
+	// (2026-12-02); a new suite must raise it, not leave it behind.
+	liveSuiteScriptFloor = 12
 )
 
 type liveSuiteRow struct {
