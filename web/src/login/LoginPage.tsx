@@ -123,9 +123,6 @@ export const LoginPage = (props: { redirectTo?: string }) => {
             )}
             <span className="min-w-0 break-words">{brand.name}</span>
           </div>
-          <p className="text-sm text-muted-foreground">
-            企业级 RAG 控制面与接入网关
-          </p>
         </div>
         <Form className="space-y-6" onSubmit={handleSubmit} aria-label="登录表单">
           <TextInput
