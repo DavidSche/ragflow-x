@@ -2,9 +2,15 @@
 #
 # Runs the full Go test suite on Linux, including PostgreSQL-dependent tests.
 #
-# Triggers:
-#   - On push/merge to main (post-merge validation)
-#   - On demand via workflow_dispatch
+# Triggers (2026-12-02, doc/355): this job takes 40–80 minutes, and it used to run on
+# every single push to main — which meant a documentation-only commit spent the rest of
+# the evening waiting for PostgreSQL, and the next push cancelled it halfway. It now runs:
+#   - on push/merge to main **only when the change can touch Go or the schema**
+#     (internal/**, cmd/**, migrations/**, go.mod, go.sum, this workflow);
+#   - nightly (schedule), unconditionally, so no path filter can hide a regression;
+#   - on demand via workflow_dispatch.
+# The race gate is the slowest step in the file and is scheduled-only: race detection is
+# a nightly property of the tree, not something a single commit's verdict needs.
 
 name: Integration
 
@@ -12,6 +18,15 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths:
+      - "cmd/**"
+      - "internal/**"
+      - "migrations/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/integration.yml"
+  schedule:
+    - cron: "30 18 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -137,7 +152,11 @@ jobs:
             exit 1
           }
 
+      # Race detection is scheduled-only: it doubles the job's wall time and its verdict
+      # ("no data race in the tree today") does not depend on which commit was pushed.
+      # It still runs nightly and on demand, and a red race gate is a red Integration run.
       - name: Run race gate
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -o pipefail

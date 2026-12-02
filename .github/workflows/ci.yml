@@ -293,7 +293,12 @@ jobs:
   # ------------------------------------------------------------------
   # Changed Lines Coverage Gate — P0 ≥ 85%, P1 ≥ 75%
   # ------------------------------------------------------------------
+  # Changed-lines coverage answers one question: "did this pull request add lines nobody
+  # tests?" After the merge there is no pull request to answer for, and re-deriving the
+  # whole repository's coverage costs ~10 minutes on every push to main (2026-12-02,
+  # doc/355). Pull requests and manual runs keep it.
   changed-coverage-gate:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     needs: [go-lint]
     runs-on: ubuntu-latest
     timeout-minutes: 45
