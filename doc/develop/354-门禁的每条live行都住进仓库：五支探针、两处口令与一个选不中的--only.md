@@ -320,6 +320,7 @@ for _, rel := range []string{"doc/develop", "doc/operations/runbooks"} { … }
 | 干净树重跑（`git worktree add` + 只含 tracked 文件） | 两包均 ok（正是 CI 的形状） |
 | 该阴影下带 `doc/` 引用的包 | 8 个包逐个跑过，全绿 |
 | 搬移之后 `s16.probes-selfcheck` 抓到的新命中 | 1（`agent_live_verify.py` 的第三处写死口令） |
+| CI `63b9c57` | CI **success**（含 macOS `go-build`）、Integration **success**（含 race gate）、API contract **success** |
 | `--tier static` 复跑 | 35/36（唯一红是 `s07.go-test-all` 的 `link.exe: paging file is too small`，机器资源；单包复跑 ok） |
 | `git archive` 验证的坑 | 无 `.git` ⇒ `git ls-files` 全 false ⇒ 假红；**worktree 才是干净克隆的形状** |
 
