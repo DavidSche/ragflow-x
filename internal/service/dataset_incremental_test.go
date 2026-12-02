@@ -136,8 +136,19 @@ func TestRemovedSourceTombstonesDuringObservationPeriod(t *testing.T) {
 	if len(rows) != 1 || rows[0].State != model.IncrementalStateTombstone || rows[0].PurgeAfterAt == nil {
 		t.Fatalf("removed source should be tombstoned for observation: %+v", rows)
 	}
-	if rows[0].PurgeAfterAt.Truncate(time.Second).Before(time.Now().UTC().Truncate(time.Second).Add(model.IncrementalTombstoneObservation)) {
-		t.Fatalf("purge deadline should respect the observation period: %+v", rows[0])
+	// The deadline is a property of the row, not of the clock: assert that it sits exactly one
+	// observation window after the tombstone. The previous form compared it against
+	// `time.Now().Truncate(time.Second)` on both sides, so a tombstone stamped at 04:17:50.9996
+	// and an assertion running at 04:17:51.0001 disagreed by 0.4 ms of wall clock — and CI lost
+	// the coin flip on 2026-12-02 (v0.7.2's Release run 46808250357, diff printed 50.99964402
+	// against a "now" that had already rolled over to :51). A test that can fail because the
+	// machine was 0.4 ms late is measuring the machine.
+	if rows[0].TombstonedAt == nil {
+		t.Fatalf("tombstoned row must carry the instant it was tombstoned: %+v", rows[0])
+	}
+	if got := rows[0].PurgeAfterAt.Sub(*rows[0].TombstonedAt); got != model.IncrementalTombstoneObservation {
+		t.Fatalf("purge deadline should sit exactly %s after the tombstone (got %s): %+v",
+			model.IncrementalTombstoneObservation, got, rows[0])
 	}
 	documentID := rows[0].RAGFlowDocumentID
 	if err := svc.DeleteDocuments(ctx, tenant.ID, dataset.ID, []string{documentID}); err == nil {
