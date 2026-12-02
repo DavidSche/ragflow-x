@@ -356,7 +356,7 @@ components:
         updated_at:
           type: string
         version:
-          0.7.1
+          0.7.2
       type: object
     github_com_ragflow-x_ragflow-x_internal_model.ApprovalStep:
       properties:

@@ -82021,7 +82021,7 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "0.7.1",
+	Version:          "0.7.2",
 	Title:            "RAGFlow-X API",
 	Description:      "RAGFlow-X backend HTTP API, gateway and control-plane endpoints.",
 	InfoInstanceName: "swagger",
