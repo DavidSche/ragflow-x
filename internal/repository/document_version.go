@@ -77,6 +77,12 @@ type DocumentVersionRepo interface {
 	GetOpenVersionPublishAttempt(ctx context.Context, tenantID, logicalDocumentID string) (*model.VersionPublishAttempt, error)
 	UpdateVersionPublishAttempt(ctx context.Context, attempt *model.VersionPublishAttempt) error
 	ListVersionPublishAttempts(ctx context.Context, tenantID, logicalDocumentID string, page, pageSize int) ([]model.VersionPublishAttempt, int64, error)
+	// ListVersionPublishAttemptsByEnginePhase is the post-commit cleanup read
+	// (doc/306 §8.5 step 5). It deliberately does NOT take a tenant: the debt is a
+	// property of the engine, and a publish that stopped halfway belongs to the
+	// reconciler whichever tenant wrote it. The caller scopes what it does with the
+	// rows (each one re-reads its own logical document and dataset).
+	ListVersionPublishAttemptsByEnginePhase(ctx context.Context, enginePhase string, limit int) ([]model.VersionPublishAttempt, error)
 	ClaimDueVersionPublishAttempts(ctx context.Context, limit int, now time.Time, idleFor, leaseDuration time.Duration) ([]model.VersionPublishAttempt, error)
 	RetryVersionPublishAttempt(ctx context.Context, id string, attempts int, lastError string, now time.Time) error
 
@@ -449,6 +455,25 @@ func (s *store) ListVersionPublishAttempts(ctx context.Context, tenantID, logica
 		"tenant_id = ? AND logical_document_id = ?", "created_at DESC, id DESC",
 		page, pageSize, tenantID, logicalDocumentID,
 	)
+}
+
+func (s *store) ListVersionPublishAttemptsByEnginePhase(ctx context.Context, enginePhase string, limit int) ([]model.VersionPublishAttempt, error) {
+	if !model.IsVersionPublishStep(enginePhase) {
+		// An unknown phase is a caller bug, not an empty page: returning nothing would
+		// make a typo look like "no cleanup debt", which is the one answer a sweep
+		// must never invent.
+		return nil, fmt.Errorf("unknown version publish engine phase %q", enginePhase)
+	}
+	if limit <= 0 {
+		limit = 1
+	}
+	attempts := make([]model.VersionPublishAttempt, 0, limit)
+	err := s.WithContext(ctx).
+		Where("engine_phase = ?", enginePhase).
+		Order("updated_at ASC, id ASC").
+		Limit(limit).
+		Find(&attempts).Error
+	return attempts, err
 }
 
 func (s *store) ClaimDueVersionPublishAttempts(ctx context.Context, limit int, now time.Time, idleFor, leaseDuration time.Duration) ([]model.VersionPublishAttempt, error) {

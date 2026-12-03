@@ -4106,6 +4106,31 @@ var migrations = []Migration{
 				WHERE state IN ('preparing', 'ragflow_updated', 'blocked')`).Error
 		},
 	},
+	{
+		Version: 202,
+		Name:    "version_publish_engine_phase",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/306 §8.5 steps 3-5: a publish now has to say how far it got *into
+			// the engine*, not only what its coordination record decided.
+			//
+			// The column is additive with a default of '' because an attempt written
+			// before this migration genuinely does not know its engine step, and
+			// backfilling one would be the guess this project keeps refusing to make.
+			// Readers treat '' as "not recorded" rather than "nothing happened".
+			if err := tx.AutoMigrate(&model.VersionPublishAttempt{}); err != nil {
+				return err
+			}
+			// The cleanup sweep is a small, ordered read: "committed publishes that
+			// still owe an old-document disable, oldest first". A partial index keeps
+			// it proportional to the debt instead of to the publish history.
+			if err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_rgx_version_publish_attempt_cleanup
+				ON rgx_version_publish_attempt (engine_phase, updated_at)
+				WHERE engine_phase = 'old_cleanup_pending'`).Error; err != nil {
+				return err
+			}
+			return nil
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`

@@ -347,6 +347,53 @@ func VersionPublishEnginePhase(state string) string {
 	}
 }
 
+// Publish steps: how far a publish got *into the engine*, one value per step with
+// an observable side effect (doc/306 §8.5 steps 3-5).
+//
+// This is a second column rather than another member of `VersionPublishStates`
+// because the two answer different questions. `state` is the coordination record
+// ("may anyone else publish this document?\") and it is what the partial unique
+// index reads; `engine_phase` is the engine's ledger ("is the previous document
+// still enabled?\"). The case that used to be unrepresentable is a publish that
+// *succeeded* while the old engine document is still enabled: `committed` cannot
+// say it, and `manual_review` would turn a finished publish into an open attempt
+// that blocks every later one while freeing nothing.
+//
+// Nothing here is a claim about the future: an empty phase means "a row written
+// before this column existed, or a publish that never reached step 3".
+const (
+	VersionPublishStepNewEnabled        = "new_enabled"
+	VersionPublishStepActiveCommitted   = "active_committed"
+	VersionPublishStepOldDisabled       = "old_disabled"
+	VersionPublishStepOldCleanupPending = "old_cleanup_pending"
+	// VersionPublishStepCompensationRequired means the publisher could not prove the
+	// engine is back where it started *after* it changed it (doc/306 §8.5 "启用/回滚结果
+	// 不确定"). The attempt stays open on purpose: it is the only value that both says
+	// "do not publish again" and "do not pretend this failed", because whether the
+	// engine holds the new revision is exactly what nobody knows yet.
+	VersionPublishStepCompensationRequired = "compensation_required"
+)
+
+// VersionPublishSteps is the closed set every writer validates against.
+func VersionPublishSteps() []string {
+	return []string{
+		VersionPublishStepNewEnabled, VersionPublishStepActiveCommitted,
+		VersionPublishStepOldDisabled, VersionPublishStepOldCleanupPending,
+		VersionPublishStepCompensationRequired,
+	}
+}
+
+// IsVersionPublishStep reports membership in the set above, so a writer cannot
+// store a phase no reader can name.
+func IsVersionPublishStep(phase string) bool {
+	for _, candidate := range VersionPublishSteps() {
+		if candidate == phase {
+			return true
+		}
+	}
+	return false
+}
+
 // PublishBlockedReasonOverridable reports whether a human decision may release the
 // intent. Only the review stage is a decision waiting for an approver; a stage that
 // is still parsing, a parse that produced nothing, or an ACL that is stale is not
@@ -384,6 +431,15 @@ type VersionPublishAttempt struct {
 	RequestedBy   string     `gorm:"column:requested_by;size:32" json:"requested_by,omitempty"`
 	DecidedBy     string     `gorm:"column:decided_by;size:32" json:"decided_by,omitempty"`
 	DecidedAt     *time.Time `gorm:"column:decided_at" json:"decided_at,omitempty"`
+	// EnginePhase is the last publish step that touched the engine (see
+	// VersionPublishSteps). It is deliberately independent of `state`: a committed
+	// attempt with `old_cleanup_pending` says "the new revision is online, the old
+	// engine document may still be enabled, and the reconciler still owes one
+	// `SetDocumentsStatus(previous, false)`". Without this column the only way to
+	// record that debt was `manual_review`, which doc/306 §8.5 forbids for this case
+	// because it both lies about the publish failing and keeps the open-attempt
+	// index occupied.
+	EnginePhase string `gorm:"column:engine_phase;size:40;not null;default:''" json:"engine_phase,omitempty"`
 }
 
 func (VersionPublishAttempt) TableName() string { return "rgx_version_publish_attempt" }
