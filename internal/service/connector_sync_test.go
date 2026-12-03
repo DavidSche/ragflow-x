@@ -14,6 +14,8 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/config"
 	"github.com/ragflow-x/ragflow-x/internal/db"
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
+	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
 
@@ -181,5 +183,118 @@ func TestSyncConnectorOnceTombstonesOnlyAfterCompleteScan(t *testing.T) {
 	}
 	if !strings.Contains(persisted.CursorJSON, `docs/old.txt`) || !strings.Contains(persisted.CursorJSON, `docs/only.txt`) {
 		t.Fatalf("partial checkpoint must preserve the scanned front of the cursor, got %s", persisted.CursorJSON)
+	}
+}
+
+// emptyS3Bucket serves a complete, empty listing. Nothing about it is broken: an
+// empty page is what a bucket looks like after someone re-points the prefix at the
+// wrong directory, which is exactly the case the guard exists for.
+func emptyS3Bucket(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>`)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func seedConnectorLedgerRows(t *testing.T, svc *Service, c *model.Connector, providerKeys ...string) {
+	t.Helper()
+	for _, key := range providerKeys {
+		if err := svc.Store.CreateIncrementalLedger(context.Background(), &model.IncrementalLedger{
+			ID: id.New(), TenantID: c.TenantID, DatasetID: c.TargetDatasetID,
+			SourceKey: connectorSourceKey(c, key), Revision: 1, Name: key,
+			ContentSHA256: "sha", ParserPolicyHash: "policy", EmbeddingRef: "embedding",
+			RAGFlowDocumentID: id.New(), State: model.IncrementalStateActive,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func newEmptyScanConnector(t *testing.T, svc *Service, endpoint string, providerKeys ...string) *model.Connector {
+	t.Helper()
+	credential, hasCred, _, err := svc.sealConnectorCredential(`{"access_key_id":"ak","access_secret":"sk"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cursor := make(map[string]string, len(providerKeys))
+	for _, key := range providerKeys {
+		cursor[key] = "etag-" + key
+	}
+	c := &model.Connector{
+		ID: id.New(), TenantID: "tenant-scan", Name: "s3-mass",
+		Provider: model.ConnectorProviderS3, AdapterKind: model.ConnectorAdapterNative,
+		TargetDatasetID: "ds-scan", SourceOwnershipKey: "scan:s3",
+		SpecJSON:          fmt.Sprintf(`{"endpoint":%q,"bucket":"bucket","prefix":"docs"}`, endpoint),
+		CredentialCrypted: credential, HasCredential: hasCred, CredentialVersion: 1,
+		CursorJSON: mustCursorJSON(cursor), ScheduleKind: model.ConnectorScheduleManual,
+		Enabled: true, Status: model.ConnectorStatusIdle,
+	}
+	if err := svc.Store.CreateConnector(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// TestSyncConnectorOnceRefusesMassRemoval is the automatic half of §8.6's guard. A
+// scheduled run has nobody to confirm a snapshot that retires most of the library,
+// so it refuses and fails loudly — and crucially it does so *before* any tombstone,
+// so the operator sees the same cursor next time instead of a half-applied batch.
+func TestSyncConnectorOnceRefusesMassRemoval(t *testing.T) {
+	svc := newConnectorSyncTestService(t)
+	// The tombstone disables the engine document, and the in-memory engine is the only
+	// one whose status flag is a no-op; a nil client would panic instead of testing.
+	svc.RAGFlow = ragflow.NewMock()
+	srv := emptyS3Bucket(t)
+	keys := []string{"docs/a.txt", "docs/b.txt", "docs/c.txt", "docs/d.txt", "docs/e.txt"}
+	c := newEmptyScanConnector(t, svc, srv.URL, keys...)
+	seedConnectorLedgerRows(t, svc, c, keys...)
+
+	stats, err := svc.syncConnectorOnce(context.Background(), c)
+	if err == nil || !strings.Contains(err.Error(), "removals refused") {
+		t.Fatalf("an automatic mass removal must fail the run, got stats=%+v err=%v", stats, err)
+	}
+	if stats.Deleted != 0 {
+		t.Fatalf("a refused run must not tombstone anything: %+v", stats)
+	}
+	rows, err := svc.Store.ListIncrementalLedger(context.Background(), c.TenantID, c.TargetDatasetID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row.State != model.IncrementalStateActive {
+			t.Fatalf("a refused run wrote a state change: %+v", row)
+		}
+	}
+	persisted, err := svc.Store.GetConnector(context.Background(), c.TenantID, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range keys {
+		if !strings.Contains(persisted.CursorJSON, key) {
+			t.Fatalf("a refused run must keep the cursor it could not act on, got %s", persisted.CursorJSON)
+		}
+	}
+}
+
+// TestSyncConnectorOnceAllowsASmallRemoval is the positive control: the guard is a
+// confirmation threshold, not a prohibition. One deleted file out of one live source
+// is the everyday case and must still tombstone, or the guard has made the product
+// unable to notice deletions at all.
+func TestSyncConnectorOnceAllowsASmallRemoval(t *testing.T) {
+	svc := newConnectorSyncTestService(t)
+	svc.RAGFlow = ragflow.NewMock()
+	srv := emptyS3Bucket(t)
+	c := newEmptyScanConnector(t, svc, srv.URL, "docs/a.txt")
+	seedConnectorLedgerRows(t, svc, c, "docs/a.txt")
+
+	stats, err := svc.syncConnectorOnce(context.Background(), c)
+	if err != nil {
+		t.Fatalf("a small removal must pass: %v", err)
+	}
+	if stats.Deleted != 1 {
+		t.Fatalf("expected one tombstone, got %+v", stats)
 	}
 }

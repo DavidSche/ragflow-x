@@ -457,7 +457,6 @@ var (
 	_ ListLogicalDocumentPublishAttemptsEnvelope
 	_ ListLogicalDocumentPublishAttemptsPage
 	_ RestoreLogicalDocumentVersionEnvelope
-	_ SupersedeLogicalDocumentVersionEnvelope
 	_ ListLogicalDocumentVersionsEnvelope
 	_ ListLogicalDocumentVersionsPage
 	_ ListMemoriesEnvelope
@@ -3363,12 +3362,6 @@ type ListLogicalDocumentPublishAttemptsEnvelope struct {
 
 // RestoreLogicalDocumentVersionEnvelope is the success envelope of POST /api/v1/logical-documents/{id}/restore.
 type RestoreLogicalDocumentVersionEnvelope struct {
-	EnvelopeMeta
-	Data *service.VersionPublishResult `json:"data"`
-}
-
-// SupersedeLogicalDocumentVersionEnvelope is the success envelope of POST /api/v1/logical-documents/{id}/supersede.
-type SupersedeLogicalDocumentVersionEnvelope struct {
 	EnvelopeMeta
 	Data *service.VersionPublishResult `json:"data"`
 }
@@ -8729,7 +8722,7 @@ func contractListIncrementalLedgerEnvelope() {}
 // contractApplyIncrementalSourceBatchEnvelope documents POST /api/v1/datasets/{id}/incremental/scan.
 //
 // @Summary ApplyIncrementalSourceBatch accepts a bounded connector snapshot
-// @Description ApplyIncrementalSourceBatch accepts a bounded connector snapshot. The batch can add/change documents and tombstone sources absent from the snapshot.。需要权限 execute:document（由 accessRules 强制）。请求体类型 incrementalScanRequest。成功返回 *service.IncrementalSourceBatch。声明了 14 个业务错误码：40000(400)、40295(400)、40297(400)、40298(409)、40299(409)、40305(403)、50201(502)、50202(502)、50206(502)、50211(502)、50212(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）
+// @Description ApplyIncrementalSourceBatch accepts a bounded connector snapshot. The batch can add/change documents and tombstone sources absent from the snapshot.。需要权限 execute:document（由 accessRules 强制）。请求体类型 incrementalScanRequest。成功返回 *service.IncrementalSourceBatch。声明了 15 个业务错误码：40000(400)、40090(400)、40295(400)、40297(400)、40298(409)、40299(409)、40305(403)、50201(502)、50202(502)、50206(502)、50211(502)、50212(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）
 // @Tags document
 // @ID applyIncrementalSourceBatch
 // @Security BearerAuth
@@ -8739,7 +8732,7 @@ func contractListIncrementalLedgerEnvelope() {}
 // @Accept json
 // @Param body body incrementalScanRequest true "请求体（incrementalScanRequest）"
 // @Success 200 {object} ApplyIncrementalSourceBatchEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000 / 40295 / 40297"
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40090 / 40295 / 40297"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
@@ -10813,7 +10806,7 @@ func contractListLogicalDocumentPublishAttemptsEnvelope() {}
 // contractRestoreLogicalDocumentVersionEnvelope documents POST /api/v1/logical-documents/{id}/restore.
 //
 // @Summary restore Logical Document Version
-// @Description 需要权限 execute:logical-document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.VersionPublishResult。声明了 3 个业务错误码：40090(400)、40995(409)、40997(409)（括号内是 HTTP 状态）
+// @Description 需要权限 execute:logical-document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.VersionPublishResult。声明了 5 个业务错误码：40090(400)、40995(409)、40997(409)、41194(409)、50330(502)（括号内是 HTTP 状态）
 // @Tags logical-document
 // @ID restoreLogicalDocumentVersion
 // @Security BearerAuth
@@ -10823,26 +10816,10 @@ func contractListLogicalDocumentPublishAttemptsEnvelope() {}
 // @Success 200 {object} RestoreLogicalDocumentVersionEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40090"
 // @Failure 404 {object} docs.Envelope "错误码 404"
-// @Failure 409 {object} docs.Envelope "错误码 40995 / 40997"
+// @Failure 409 {object} docs.Envelope "错误码 40995 / 40997 / 41194"
+// @Failure 502 {object} docs.Envelope "错误码 50330"
 // @Router /api/v1/logical-documents/{id}/restore [post]
 func contractRestoreLogicalDocumentVersionEnvelope() {}
-
-// contractSupersedeLogicalDocumentVersionEnvelope documents POST /api/v1/logical-documents/{id}/supersede.
-//
-// @Summary supersede Logical Document Version
-// @Description 需要权限 execute:logical-document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.VersionPublishResult。声明了 3 个业务错误码：40090(400)、40995(409)、40997(409)（括号内是 HTTP 状态）
-// @Tags logical-document
-// @ID supersedeLogicalDocumentVersion
-// @Security BearerAuth
-// @Param id path string true "路径参数 id"
-// @Accept json
-// @Param body body object false "本接口不接受请求体"
-// @Success 200 {object} SupersedeLogicalDocumentVersionEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40090"
-// @Failure 404 {object} docs.Envelope "错误码 404"
-// @Failure 409 {object} docs.Envelope "错误码 40995 / 40997"
-// @Router /api/v1/logical-documents/{id}/supersede [post]
-func contractSupersedeLogicalDocumentVersionEnvelope() {}
 
 // contractListLogicalDocumentVersionsEnvelope documents GET /api/v1/logical-documents/{id}/versions.
 //

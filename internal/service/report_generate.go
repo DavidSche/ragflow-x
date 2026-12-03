@@ -177,7 +177,7 @@ func (s *Service) runReportOutlineStep(
 	// informed (doc/288 §9.6). Frozen on the section rows in the same transaction
 	// as the outline, so "what did the knowledge base hold when this was approved"
 	// stays answerable after the run.
-	previews := s.attachReportEvidencePreview(ctx, tenantID, sections, bindings, templatePayload.Retrieval)
+	previews := s.attachReportEvidencePreview(ctx, tenantID, report.OwnerUserID, sections, bindings, templatePayload.Retrieval)
 	// R17: compiled artifacts become *locators* for the section that retrieved from
 	// the documents they were built from. They are frozen here, with the outline, and
 	// never reach the citation chain (doc/295 A54).
@@ -424,6 +424,15 @@ type reportSectionRun struct {
 	// slice checkpoint event; a section that was reused always says so on its own
 	// row (`rewrite_reason=reuse`), so the count is not the only evidence.
 	reuseApplied int
+	// activeScope / activeLoaded resolve the bound datasets' current revision once
+	// per slice. Written sections cite what the pool returned, so filtering has to
+	// happen before the excerpt and the citation row are built, not after.
+	activeScope  *knowledgeActiveVersionScope
+	activeLoaded bool
+	// activeFilter accumulates over the whole slice; sectionActive is reset per
+	// attempt so a section event can say what *this* body cost in superseded rows.
+	activeFilter  *KnowledgeActiveFilter
+	sectionActive *KnowledgeActiveFilter
 }
 
 // execute drives the section loop.
@@ -564,7 +573,10 @@ func (r *reportSectionRun) checkpoint() error {
 	}
 	logger.Info("report slice yielded",
 		"report_job_id", r.business.ID, "slice_seq", r.sliceSeq,
-		"progress_done", done, "applied", applied)
+		"progress_done", done, "applied", applied,
+		"active_filter_dropped", activeFilterDropped(r.activeFilter),
+		"active_filter_degraded", r.activeFilter != nil && r.activeFilter.Degraded,
+		"active_filter_partial", r.activeFilter != nil && r.activeFilter.Partial)
 	return nil
 }
 
@@ -638,6 +650,9 @@ func (r *reportSectionRun) writeSection(section *model.ReportSection) (bool, boo
 // `reportSectionMaxAttempts` unreachable because a `failed` row is terminal.
 func (r *reportSectionRun) writeSectionAttempt(section *model.ReportSection) (terminal, blocked, retry bool, err error) {
 	now := time.Now().UTC()
+	// One attempt, one retrieval account: a retry asks again and must not inherit
+	// the previous attempt's discarded rows as its own cost.
+	r.sectionActive = &KnowledgeActiveFilter{}
 	charge, err := r.svc.ReserveReportCharge(r.ctx, r.tenantID, ReportChargeCall{
 		JobID: r.business.ID, SectionID: section.ID, AttemptSeq: r.attemptSeq,
 		SliceSeq: r.sliceSeq, SectionAttempt: section.Attempt + 1,
@@ -955,7 +970,17 @@ func (r *reportSectionRun) commitSection(
 			"citation_count": len(citations), "evidence_status": evidenceStatus,
 			"quality_status": qualityStatus, "tokens_in": reply.TokensIn,
 			"dangling_citations": dangling,
-			"tokens_out":         reply.TokensOut, "usage_estimated": !reply.UsageReported,
+			// Which revision produced this body is part of its provenance: a reader
+			// asking "why did section 3 miss the new policy" needs the difference
+			// between "no superseded row was retrieved" and "we could not check".
+			"active_filter_dropped":      activeFilterDropped(r.sectionActive),
+			"active_filter_over_fetched": r.sectionActive != nil && r.sectionActive.OverFetched,
+			"active_filter_degraded":     r.sectionActive != nil && r.sectionActive.Degraded,
+			"active_filter_applied":      r.sectionActive != nil && r.sectionActive.Applied,
+			"active_filter_partial":      r.sectionActive != nil && r.sectionActive.Partial,
+			"active_filter_acl_dropped":  activeFilterACLDropped(r.sectionActive),
+			"acl_policy_version":         activeFilterACLPolicyVersion(r.sectionActive),
+			"tokens_out":                 reply.TokensOut, "usage_estimated": !reply.UsageReported,
 			"claim_count":           len(claims),
 			"evidence_signal_count": len(signals),
 			"evidence_signals":      reportEvidenceSignalKinds(signals),
@@ -1329,6 +1354,42 @@ func (r *reportSectionRun) retrieve(section *model.ReportSection) ([]reportEvide
 // retrieveQuery is one retrieval against the frozen bindings. R18's planner supplies
 // the query; the standard path passes the section query itself, so both depths go
 // through one code path and one bounding rule.
+// activeVersionScope resolves the same question the default retrieval path asks,
+// once per slice. Failure is fail-open and says so: a report that silently stopped
+// filtering would cite superseded policy and look exactly like one that did not.
+func (r *reportSectionRun) activeVersionScope() *knowledgeActiveVersionScope {
+	if r.activeLoaded {
+		return r.activeScope
+	}
+	r.activeLoaded = true
+	datasetIDs := make([]string, 0, len(r.snapshot.Datasets))
+	for _, binding := range r.snapshot.Datasets {
+		if binding.DatasetID != "" {
+			datasetIDs = append(datasetIDs, binding.DatasetID)
+		}
+	}
+	scope, err := r.svc.loadKnowledgeActiveVersionScopeForDatasets(r.ctx, r.tenantID, datasetIDs, r.aclPrincipal())
+	if err != nil {
+		logger.Warn("report section active-version state unreadable",
+			"report_job_id", r.business.ID, "tenant_id", r.tenantID, "error", err)
+		r.activeFilter = mergeKnowledgeActiveFilters(r.activeFilter, &KnowledgeActiveFilter{Degraded: true})
+		return nil
+	}
+	r.activeScope = scope
+	return scope
+}
+
+// aclPrincipal is the identity the permission projections are evaluated against.
+// A report is written on behalf of its owner: the author's groups decide which
+// sources may be cited, not the Worker's service account (which is a member of
+// nothing and would silently cite every restricted source).
+func (r *reportSectionRun) aclPrincipal() string {
+	if r.report != nil && r.report.OwnerUserID != "" {
+		return r.report.OwnerUserID
+	}
+	return ""
+}
+
 func (r *reportSectionRun) retrieveQuery(
 	section *model.ReportSection, query string,
 ) ([]reportEvidenceItem, bool, error) {
@@ -1336,7 +1397,7 @@ func (r *reportSectionRun) retrieveQuery(
 	for _, binding := range r.snapshot.Datasets {
 		engineDatasetIDs = append(engineDatasetIDs, binding.EngineDatasetID)
 	}
-	req := ragflow.RetrieveDatasetsRequest{
+	base := ragflow.RetrieveDatasetsRequest{
 		DatasetIDs: engineDatasetIDs, Question: query,
 		Page: 1, PageSize: r.snapshot.Retrieval.TopK,
 		// `nil` is the honest value: the workspace holds no calibrated cutoff, so the
@@ -1344,7 +1405,21 @@ func (r *reportSectionRun) retrieveQuery(
 		SimilarityThreshold: r.snapshot.Retrieval.SimilarityThreshold,
 		TopK:                r.snapshot.Retrieval.TopK,
 	}
-	result, err := r.svc.RAGFlow.RetrieveDatasets(r.ctx, req)
+	build := func(size int) ragflow.RetrieveDatasetsRequest {
+		next := base
+		next.PageSize = size
+		// `top_k` is the engine's candidate window; refilling `page_size` without it
+		// asks for a wider page out of an unchanged pool, which is the same page.
+		if next.TopK > 0 && next.TopK < size {
+			next.TopK = size
+		}
+		return next
+	}
+	result, requestFilter, err := r.svc.retrieveWithActiveVersions(
+		r.ctx, r.activeVersionScope(), r.snapshot.Retrieval.TopK, build,
+	)
+	r.sectionActive = mergeKnowledgeActiveFilters(r.sectionActive, requestFilter)
+	r.activeFilter = mergeKnowledgeActiveFilters(r.activeFilter, requestFilter)
 	if err != nil {
 		return nil, false, err
 	}

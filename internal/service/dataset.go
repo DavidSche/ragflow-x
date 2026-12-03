@@ -638,6 +638,15 @@ func (s *Service) deleteDocumentsConfirmed(ctx context.Context, tenantID string,
 	}
 	if len(gone) > 0 {
 		s.markIncrementalLedgerDeleted(ctx, tenantID, d.ID, gone)
+		// doc/306 §11.8: the projection is keyed by engine document id, so a row that
+		// outlives the engine document can hand a recycled id someone else's grants.
+		// Deleting it here is part of finishing the delete, not housekeeping: the
+		// engine already said the document is gone.
+		for _, documentID := range gone {
+			if err := s.Store.DeleteSourceACLProjection(ctx, tenantID, d.ID, documentID); err != nil {
+				return httperr.New(502, 50206, "documents were deleted but their ACL projections could not be cleared")
+			}
+		}
 	}
 	_ = s.CreateTask(ctx, &model.Task{TenantID: tenantID, DatasetID: d.ID, TaskType: model.TaskTypeDelete, Status: model.TaskStatusDone, Detail: fmt.Sprintf("%d documents", len(gone))})
 	s.invalidateDatasets()

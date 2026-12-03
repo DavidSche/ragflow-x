@@ -134,6 +134,15 @@ const (
 	CodeConnectorSourceBound     = 41191 // the source is already bound to another connector in this tenant
 	CodeKnowledgeTaskTransition  = 41192 // the knowledge task cannot move to the requested status
 	CodeMCPExecutionNotAvailable = 41193 // MCP tool execution is not part of this release
+	// Publication gate (41194-41195, P1b). Both are 409s: the request is well-formed
+	// and the session is fine; the *object* is in a state that refuses it. They are
+	// not one code because the remedies differ — 41194 says "this intent is still
+	// blocked, and your approval cannot release it" (wait for the parse or refresh the
+	// ACL), 41195 says "there is nothing open to decide" (the intent already ran, or a
+	// newer one replaced it). Collapsing them would send an operator to the wrong
+	// screen, which is what doc/333's four-code split was about.
+	CodePublishIntentBlocked = 41194 // the intent is blocked for a reason a decision cannot override
+	CodePublishIntentNotOpen = 41195 // the intent is not blocked (already executed, failed or replaced)
 )
 
 // Declaration documents one code: what it means and who may emit it.
@@ -185,4 +194,6 @@ var Declared = []Declaration{
 	{CodeConnectorSourceBound, "connector_source_bound", "该数据源已被本工作区另一个连接器占用"},
 	{CodeKnowledgeTaskTransition, "knowledge_task_transition", "知识任务当前状态不允许迁移到请求的状态"},
 	{CodeMCPExecutionNotAvailable, "mcp_execution_not_available", "本次发布未开放 MCP 工具执行"},
+	{CodePublishIntentBlocked, "publish_intent_blocked", "发布意图仍被阻塞，且阻塞原因不能由人工批准越过"},
+	{CodePublishIntentNotOpen, "publish_intent_not_open", "该发布意图不是阻塞态（已执行、已失败或被更新的意图取代）"},
 }

@@ -135,8 +135,12 @@ func TestLogicalDocumentStatusRoute(t *testing.T) {
 		t.Fatalf("a failed connector: sync_health = %q (%s), want failed",
 			stale.SyncHealth.State, stale.SyncHealth.Reason)
 	}
-	if stale.Publication.ProductStatus != model.DocumentVersionActive {
-		t.Fatalf("product status = %q, want active", stale.Publication.ProductStatus)
+	// P1b: the published word is `published`, not the lifecycle value `active`. This
+	// endpoint and the version timeline now project through the same function, so the
+	// status page cannot call a revision `active` while the timeline calls it
+	// `published`; the raw lifecycle value stays available as `newest_revision_status`.
+	if stale.Publication.ProductStatus != model.ProductStatusPublished {
+		t.Fatalf("product status = %q, want published", stale.Publication.ProductStatus)
 	}
 	if stale.Publication.ActiveRevision == nil || *stale.Publication.ActiveRevision != 1 {
 		t.Fatalf("active revision = %v, want 1", stale.Publication.ActiveRevision)

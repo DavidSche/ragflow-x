@@ -99,6 +99,20 @@ func TestTrialRunCompletesRetrievalOnly(t *testing.T) {
 	if len(final.Cases) != final.Summary.Cases {
 		t.Fatalf("case rows must be persisted: %+v", final.Cases)
 	}
+	// The run answers from the active revision like every other default read path.
+	// The fixture dataset is ungoverned (no version rows), which is the pre-versioning
+	// shape: the filter must be *applied* and must pass everything through, never
+	// degrade into "we skipped the check".
+	if final.Summary.ActiveVersion == nil {
+		t.Fatalf("trial summary must report the active-version filter: %+v", final.Summary)
+	}
+	if !final.Summary.ActiveVersion.Applied || final.Summary.ActiveVersion.Degraded {
+		t.Fatalf("ungoverned dataset must be filtered (applied=true) and not degraded: %+v",
+			final.Summary.ActiveVersion)
+	}
+	if final.Summary.ActiveVersion.Dropped != 0 {
+		t.Fatalf("nothing is superseded in the fixture, dropped=%d", final.Summary.ActiveVersion.Dropped)
+	}
 	// Snapshot ≡ assistant configuration (diff = 0).
 	shadow, err := f.svc.Store.GetChatShadow(f.ctx, f.tenant.ID, f.chat.ID, false)
 	if err != nil || shadow == nil {

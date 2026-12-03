@@ -200,7 +200,7 @@ func contractGetKnowledgeFreshnessOverview() {}
 // @Param status query string false "按状态过滤：pending / staged / published / failed / ignored；缺省或 open 表示未走完的队列（pending+staged+failed）"
 // @Param limit query int false "条数（缺省 50，上限 200，超出按上限裁剪）"
 // @Success 200 {object} ChangeEventListingEnvelope
-// @Failure 400 {object} docs.Envelope "status 不是已知状态"
+// @Failure 400 {object} docs.Envelope "错误码 40025（status 不是已知状态）"
 // @Failure 404 {object} docs.Envelope "数据集不存在或不可见"
 // @Failure 500 {object} docs.Envelope "读取队列失败"
 // @Security BearerAuth
@@ -219,7 +219,7 @@ func contractListDatasetChangeEvents() {}
 // @Param body body requeueChangeEventRequest true "重投原因（写进审计行）"
 // @Accept json
 // @Success 200 {object} ChangeEventEnvelope
-// @Failure 400 {object} docs.Envelope "缺少 reason"
+// @Failure 400 {object} docs.Envelope "错误码 40000（缺少 reason）"
 // @Failure 404 {object} docs.Envelope "数据集或事件不存在（含事件属于别的工作区/数据集）"
 // @Failure 409 {object} docs.Envelope "事件不是失败态，不能重投（业务码 46002）"
 // @Failure 500 {object} docs.Envelope "重投失败"
@@ -629,8 +629,255 @@ func contractDeleteRole() {}
 // @Router /api/v1/users/{id} [delete]
 func contractDeleteUser() {}
 
+// contractListSourceIdentities documents GET /api/v1/datasets/{id}/source-identities.
+//
+// @Summary 列出数据集的来源身份映射（只读）
+// @Description doc/306 §11.7：一条来源键最多映射到一个逻辑文档，映射键是 `(tenant_id, dataset_id, source_key_hash)`。`status` 是闭集（active/pending/conflict/disabled）：只有 `active` 会把后续扫描路由到该文档，`pending` 与 `conflict` 必须由人确认。`source_key` 只作排障展示，查询一律走 hash。
+// @Tags dataset
+// @ID listSourceIdentities
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param status query string false "按状态过滤：active / pending / conflict / disabled"
+// @Param logical_document_id query string false "只看映射到该逻辑文档的行"
+// @Param q query string false "按来源键子串模糊查找（排障用）"
+// @Param page query int false "页码，从 1 开始（默认 1）"
+// @Param page_size query int false "每页条数（默认 20，上限 200）"
+// @Success 200 {object} SourceIdentityPageEnvelope
+// @Failure 404 {object} docs.Envelope "数据集不存在或不可见"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/source-identities [get]
+func contractListSourceIdentities() {}
+
+// contractLookupSourceIdentity documents GET /api/v1/datasets/{id}/source-identities/lookup.
+//
+// @Summary 按来源键查询当前生效的身份映射
+// @Description doc/306 §11.7：只返回 `status=active` 的映射；`pending`/`conflict`/`disabled` 与未知键一样返回 `identity: null`——「这个来源需要人来决定」是结果而不是错误，用 404 会让排障的人去查错地方。
+// @Tags dataset
+// @ID lookupSourceIdentity
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param source_key query string true "来源键（与登记时同一个字符串；服务端按 hash 查询）"
+// @Success 200 {object} SourceIdentityLookupEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40090（source_key 为空）"
+// @Failure 404 {object} docs.Envelope "数据集不存在或不可见"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/source-identities/lookup [get]
+func contractLookupSourceIdentity() {}
+
+// contractRegisterSourceIdentity documents POST /api/v1/datasets/{id}/source-identities.
+//
+// @Summary 登记来源身份映射
+// @Description doc/306 §11.7：同一个来源键重复登记不会改变已有映射，而是返回 `created=false` 与原行——扫描器的重试因此不能把一条键改指到另一个文档。改指向必须走确认接口。`confidence=derived` 落库为 `pending`：机器猜出来的映射不允许自己开始路由。
+// @Tags dataset
+// @ID registerSourceIdentity
+// @Accept json
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param body body service.SourceIdentityInput true "来源键与目标逻辑文档（必须属于同一数据集）"
+// @Success 200 {object} SourceIdentityRegistrationEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40090（来源键为空或过长、confidence 不在闭集、逻辑文档不属于该数据集）"
+// @Failure 404 {object} docs.Envelope "数据集或逻辑文档不存在"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/source-identities [post]
+func contractRegisterSourceIdentity() {}
+
+// contractConfirmSourceIdentity documents POST /api/v1/datasets/{id}/source-identities/{identityId}/confirm.
+//
+// @Summary 人工确认（或改指向）一条身份映射
+// @Description doc/306 §11.7：确认把映射置为 `active`、置信度升级为 `exact`，并记录确认人。`logical_document_id` 必填——不写目标的「确认」没有做任何决定，却会让一条冲突看起来被处理过。
+// @Tags dataset
+// @ID confirmSourceIdentity
+// @Accept json
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param identityId path string true "身份映射 ID"
+// @Param body body service.SourceIdentityConfirmInput true "目标逻辑文档（同一数据集）与确认理由"
+// @Success 200 {object} SourceIdentityEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40090（理由缺失或超长、目标不属于该数据集）"
+// @Failure 404 {object} docs.Envelope "映射或逻辑文档不存在"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/source-identities/{identityId}/confirm [post]
+func contractConfirmSourceIdentity() {}
+
+// contractDisableSourceIdentity documents POST /api/v1/datasets/{id}/source-identities/{identityId}/disable.
+//
+// @Summary 停用一条身份映射
+// @Description doc/306 §11.7：停用只停止路由，不删除行——「这条来源曾经属于那个文档」是审计需要的事实，删掉它会让下一次扫描把同一条键当成全新的映射。理由必填。
+// @Tags dataset
+// @ID disableSourceIdentity
+// @Accept json
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param identityId path string true "身份映射 ID"
+// @Param body body service.SourceIdentityDisableInput true "停用理由"
+// @Success 200 {object} SourceIdentityEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40090（理由缺失或超长）"
+// @Failure 404 {object} docs.Envelope "映射不存在"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/source-identities/{identityId}/disable [post]
+func contractDisableSourceIdentity() {}
+
+// contractGetConnectorACLPolicy documents GET /api/v1/connectors/{id}/acl-policy.
+//
+// @Summary 读取绑定的 ACL 策略（只读）
+// @Description doc/306 §11.8：未配置过的绑定返回有效默认值（`restricted`、`policy_version=0`、`max_stale_seconds=86400`），而不是 404——「从未承诺 ACL」与「仅数据集成员可见」是同一个权限状态。`policy_version` 每次有效修改自增，缓存键必须包含它。
+// @Tags connector
+// @ID getConnectorACLPolicy
+// @Produce json
+// @Param id path string true "连接器 ID"
+// @Success 200 {object} ConnectorACLPolicyEnvelope
+// @Failure 404 {object} docs.Envelope "连接器不存在或不可见"
+// @Security BearerAuth
+// @Router /api/v1/connectors/{id}/acl-policy [get]
+func contractGetConnectorACLPolicy() {}
+
+// contractPutConnectorACLPolicy documents PUT /api/v1/connectors/{id}/acl-policy.
+//
+// @Summary 写入绑定的 ACL 策略
+// @Description doc/306 §11.8：`public` 必须带 `public_evidence`——没有事实背书的公开授权与笔误无法区分。`inherit` 在读取失败时 fail-closed：证明不了可读就是不可读。模式改变时必须给理由，理由进审计。收紧在内容 revision 发布完成之前就生效，这是独立于发布的快通道。
+// @Tags connector
+// @ID putConnectorACLPolicy
+// @Accept json
+// @Produce json
+// @Param id path string true "连接器 ID"
+// @Param body body service.ACLPolicyInput true "模式、最大陈旧秒数与公开依据"
+// @Success 200 {object} ConnectorACLPolicyEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40090（模式不在闭集、public 缺依据、模式变更缺理由）"
+// @Failure 404 {object} docs.Envelope "连接器不存在"
+// @Security BearerAuth
+// @Router /api/v1/connectors/{id}/acl-policy [put]
+func contractPutConnectorACLPolicy() {}
+
+// contractListSourceACLProjections documents GET /api/v1/datasets/{id}/acl-projections.
+//
+// @Summary 列出数据集的 ACL 投影（只读）
+// @Description doc/306 §11.8：每个引擎文档一行，含四个 ACL 时间戳（来源修改 / 观测 / 投影 / 生效）、`acl_status`、允许与拒绝主体，以及投影时拷贝的公开依据。时间戳原样存储不派生：`acl_effective_at` 是重放「当时这个 chunk 是否可读」的唯一依据。
+// @Tags dataset
+// @ID listSourceACLProjections
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Success 200 {object} SourceACLProjectionListEnvelope
+// @Failure 404 {object} docs.Envelope "数据集不存在或不可见"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/acl-projections [get]
+func contractListSourceACLProjections() {}
+
+// contractPutSourceACLProjection documents PUT /api/v1/datasets/{id}/acl-projections/{documentId}.
+//
+// @Summary 写入一个引擎文档的 ACL 投影
+// @Description doc/306 §11.8：投影按引擎文档 id 建键，换引擎文档时旧行必须删除，否则旧行会给引擎已不再服务的文档授权。`inherit` 的空允许列表表示「没有人」而不是「所有人」；`acl_source_updated_at` 不能晚于当前时间。
+// @Tags dataset
+// @ID putSourceACLProjection
+// @Accept json
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param documentId path string true "引擎文档 ID"
+// @Param body body service.ACLProjectionInput true "模式、主体列表、来源时间与状态"
+// @Success 200 {object} SourceACLProjectionEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40090（模式或状态不在闭集、public 缺依据、时间在未来）"
+// @Failure 404 {object} docs.Envelope "数据集或逻辑文档不存在"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/acl-projections/{documentId} [put]
+func contractPutSourceACLProjection() {}
+
+// contractRefreshSourceACLProjection documents POST /api/v1/datasets/{id}/acl-projections/{documentId}/refresh.
+//
+// @Summary 刷新投影的观测时间（内容未变）
+// @Description doc/306 §11.8：陈旧度从「最后一次成功观测」起算，因此一次读到相同 ACL 的成功检查也必须推进时钟——否则一个健康的文档会永远被判为过期。`acl_status` 缺省为 `active`。
+// @Tags dataset
+// @ID refreshSourceACLProjection
+// @Accept json
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param documentId path string true "引擎文档 ID"
+// @Param body body service.ACLProjectionRefreshInput false "本次观测得到的 ACL 状态（缺省 active）；不传 body 等价于传 {}"
+// @Success 200 {object} SourceACLProjectionEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40090（状态不在闭集）"
+// @Failure 404 {object} docs.Envelope "数据集或投影不存在"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/acl-projections/{documentId}/refresh [post]
+func contractRefreshSourceACLProjection() {}
+
 // Compile-time existence check for every type the annotations above name. swag reads
 // these names as strings; this block makes the compiler read them too.
+// contractSupersedeLogicalDocumentVersion documents POST /api/v1/logical-documents/{id}/supersede.
+//
+// @Summary 请求把某个 revision 发布上线（可选：先登记待发布意图）
+// @Description doc/306 §11.4：这是唯一的发布请求入口，也是唯一会登记「被拦住的发布意图」的地方。发布门禁先看该引擎文档继承的 ACL 投影是否可证明为当前（`inherit` 且 `acl_status != active` 视为不可证明），再看 revision 的处理阶段（`needs_review` / `failed` / 其他未完成阶段都会被拦）；阶段为 `ready`（或空）以及 `needs_review` 时还会读拒绝证据里的结构评估门（§8.4：解析产生 0 个 chunk、存在空 chunk 为阻断；chunk 数量相对上一版变动超过 3× 为提示人工确认）。门禁放行时返回 200 和发布结果；门禁拒绝时返回 202、`Location` 指向可决策的意图，且在事务里写入一条 `state=blocked` 的意图行（`blocked_reason` 取闭集 `stage_not_ready`/`needs_review`/`stage_failed`/`acl_not_ready`/`parse_integrity`）——202 不是失败，是「已受理、未上线」。同一文档已有开放意图时返回 409（同一 revision 重复提交则幂等返回既有意图）。
+// @Tags logical-document
+// @ID supersedeLogicalDocumentVersion
+// @Accept json
+// @Produce json
+// @Param id path string true "逻辑文档 ID"
+// @Param body body service.SupersedeDocumentVersionInput true "要发布的 revision 与理由"
+// @Success 200 {object} SupersedeLogicalDocumentVersionEnvelope "门禁放行，revision 已上线"
+// @Success 202 {object} PublishIntentEnvelope "门禁拒绝，意图已登记（Location 指向决策端点）"
+// @Header 202 {string} Location "被拦住的发布意图的资源路径"
+// @Failure 400 {object} docs.Envelope "错误码 40090（理由为空或超长）"
+// @Failure 404 {object} docs.Envelope "逻辑文档或 revision 不存在"
+// @Failure 409 {object} docs.Envelope "错误码 40995（状态转换不允许）/ 40997（已有开放意图）"
+// @Security BearerAuth
+// @Router /api/v1/logical-documents/{id}/supersede [post]
+func contractSupersedeLogicalDocumentVersion() {}
+
+// contractListDocumentPublishQueue documents GET /api/v1/datasets/{id}/publish-queue.
+//
+// @Summary 待发布队列：这个数据集里还等着上线的 revision
+// @Description doc/306 §11.4：`items` 是当前页，`totals` 是过滤之前的整个队列，两者分母不同、必须分开读：`ready + blocked == total`，而 `decisions` 是 `blocked` 的子集（原因可被人决策越过的那部分），不是第三个桶。每行的 `can_publish`/`can_decide` 由服务端算好，客户端不得从 `product_status` 反推；`decide_refusal` 说明为什么这一行不该给按钮。`blocked` 过滤参数缺省表示不过滤，`stage`/`reason` 只接受闭集，未知值回 400 而不是空页。
+// @Tags dataset
+// @ID listDocumentPublishQueue
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param page query string false "页码（默认 1）"
+// @Param page_size query string false "每页条数（默认 20，上限 200）"
+// @Param blocked query string false "只看被拦住的（true）或只看可发布的（false），缺省为全部"
+// @Param stage query string false "按处理阶段过滤（`model.DocumentStages()` 闭集）"
+// @Param reason query string false "按阻塞原因过滤（`model.PublishBlockedReasons()` 闭集）"
+// @Success 200 {object} PublishQueueEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40090（过滤参数不在闭集）"
+// @Failure 404 {object} docs.Envelope "数据集不存在或不可见"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/publish-queue [get]
+func contractListDocumentPublishQueue() {}
+
+// contractDecidePublishIntent documents POST /api/v1/logical-documents/{id}/publish-intents/{intentId}/decision.
+//
+// @Summary 决定一条被拦住的发布意图（批准上线 / 拒绝）
+// @Description doc/306 §11.4：只有 `blocked_reason=needs_review` 的意图能被人批准越过——其余三个原因由「工作完成」解决，给操作员一个批准按钮只会让审计记录一次没有发生的越过，所以走 41194。批准时服务端会重新跑一遍门禁（ACL 可能在排队期间变陈旧），仍然被拦则同样 41194，不会带着无法证明可读的授权上线。意图已不处于阻塞态（已执行、已失败或被更新的意图取代）返回 41195：这不是错误的重试，而是「没有可决策的东西」。
+// @Tags logical-document
+// @ID decidePublishIntent
+// @Accept json
+// @Produce json
+// @Param id path string true "逻辑文档 ID"
+// @Param intentId path string true "发布意图 ID"
+// @Param body body service.PublishIntentDecisionInput true "approve/reject 与理由"
+// @Success 200 {object} PublishIntentDecisionEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40090（decision 不在闭集，或理由为空/超长）"
+// @Failure 404 {object} docs.Envelope "逻辑文档或意图不存在"
+// @Failure 409 {object} docs.Envelope "错误码 41194（原因不可越过或仍未解除）/ 41195（意图不在阻塞态）/ 40995（批准后状态转换不允许）/ 40997（批准时已有别的开放意图）"
+// @Security BearerAuth
+// @Router /api/v1/logical-documents/{id}/publish-intents/{intentId}/decision [post]
+func contractDecidePublishIntent() {}
+
+// contractRestoreIncrementalSource documents POST /api/v1/datasets/{id}/incremental/restore.
+//
+// @Summary 把已下线的源在观察期内恢复上线（不重新解析）
+// @Description doc/306 §8.6：恢复走普通发布路径，所以门禁会再跑一遍——恢复不是「绕过 tombstone」，而是同一份内容重新获得一次上线决策，`revision_restored=true` 与 `published_version` 说明这次是真的发布了。观察期已过、或引擎文档已被清理，返回 41174：这两件事都是「重扫」才能解决，恢复一个窗口已经关掉的源只会让下一轮扫描再把它删一次。源当前不是 tombstone（active/needs_review/replaced）、或它的 revision 不处于可上线的状态，返回 41176：这不是可以重试的瞬时错误。`revision_restored=false` 且 `published_version=0` 表示上一次尝试已经把 revision 发布好了、只差把引擎文档重新打开，这次调用只补完那一半——重试因此是安全的。
+// @Tags dataset
+// @ID restoreIncrementalSource
+// @Accept json
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param body body incrementalRestoreRequest true "源键与原因"
+// @Success 200 {object} service.RestoreIncrementalSourceResult
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40090（原因为空或超长）/ 40295（缺少 source_key）"
+// @Failure 404 {object} docs.Envelope "数据集或源不存在"
+// @Failure 409 {object} docs.Envelope "错误码 41174（观察期已过或已清理）/ 41176（不是 tombstone 或 revision 不可上线）/ 41194（发布门禁仍然拦住它）/ 40995（状态转换不允许）"
+// @Failure 502 {object} docs.Envelope "错误码 50330（重新打开引擎文档失败，可以重试）"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/incremental/restore [post]
+func contractRestoreIncrementalSource() {}
+
 var (
 	_ = docs.Envelope{}
 	_ = model.User{}
@@ -663,4 +910,25 @@ var (
 	_ = UpdateTenantRequest{}
 	_ = BatchTenantStatusRequest{}
 	_ = BatchTenantStatusResponse{}
+	_ = SourceIdentityRegistration{}
+	_ = SourceIdentityLookup{}
+	_ = model.SourceIdentityMap{}
+	_ = model.ConnectorACLPolicy{}
+	_ = model.SourceACLProjection{}
+	_ = service.SourceIdentityInput{}
+	_ = service.SourceIdentityConfirmInput{}
+	_ = service.SourceIdentityDisableInput{}
+	_ = service.ACLPolicyInput{}
+	_ = service.ACLProjectionInput{}
+	_ = service.SupersedeDocumentVersionInput{}
+	_ = service.PublishIntentDecisionInput{}
+	_ = service.PublishQueue{}
+	_ = model.VersionPublishAttempt{}
+	_ = model.DocumentVersion{}
+	_ = SupersedeLogicalDocumentVersionEnvelope{}
+	_ = PublishQueueEnvelope{}
+	_ = PublishIntentEnvelope{}
+	_ = PublishIntentDecisionEnvelope{}
+	_ = incrementalRestoreRequest{}
+	_ = service.RestoreIncrementalSourceResult{}
 )

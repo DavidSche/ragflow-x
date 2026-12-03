@@ -75,6 +75,7 @@ type KnowledgeStrategyExecution struct {
 	Chunks                 []map[string]interface{}            `json:"chunks"`
 	Total                  int64                               `json:"total"`
 	VersionResolver        *KnowledgeStrategyVersionResolution `json:"version_resolver,omitempty"`
+	ActiveVersion          *KnowledgeActiveFilter              `json:"active_version,omitempty"`
 }
 
 var knowledgeStrategyTypes = map[string]struct{}{
@@ -553,17 +554,44 @@ func (s *Service) ExecuteKnowledgeStrategy(
 		governanceApplied = true
 	}
 
-	primaryRequest := s.buildKnowledgeStrategyRetrieveRequest(
-		dataset.RAGFlowDatasetID, question, documentIDs, condition,
-		strategy.StrategyType, page, pageSize,
-		config,
-	)
+	// doc/306 P1a: the default path must know which revision is current. An explicit
+	// version/as_of resolver is the documented history exception and keeps its own
+	// filter, so the guard is only built here — and only built once per execution.
+	// A read failure does not kill the answer: it is reported as `degraded` so the
+	// audit row says "served unfiltered" instead of claiming a clean pass.
+	var activeScope *knowledgeActiveVersionScope
+	activeFilter := (*KnowledgeActiveFilter)(nil)
+	if resolvedVersion == nil {
+		activeFilter = &KnowledgeActiveFilter{}
+		scope, scopeErr := s.loadKnowledgeActiveVersionScope(ctx, tenantID, strategy.DatasetID, userID)
+		if scopeErr != nil {
+			activeFilter.Degraded = true
+		} else {
+			activeScope = scope
+		}
+	}
+
+	buildRequestFor := func(strategyType string) func(int) ragflow.RetrieveDatasetsRequest {
+		return func(size int) ragflow.RetrieveDatasetsRequest {
+			return s.buildKnowledgeStrategyRetrieveRequest(
+				dataset.RAGFlowDatasetID, question, documentIDs, condition,
+				strategyType, page, size, config,
+			)
+		}
+	}
+
 	primaryEligible := strategy.Active && strategy.ProbeStatus == model.KnowledgeProbeStatusPassed
 	result, retrievalErr := (*ragflow.RetrieveDatasetsResult)(nil), error(nil)
 	var usedStrategyType string
 	fallbackUsed := false
 	if primaryEligible {
-		result, retrievalErr = s.RAGFlow.RetrieveDatasets(ctx, primaryRequest)
+		var filter *KnowledgeActiveFilter
+		result, filter, retrievalErr = s.retrieveWithActiveVersions(
+			ctx, activeScope, pageSize, buildRequestFor(strategy.StrategyType),
+		)
+		if activeFilter != nil && filter != nil {
+			activeFilter = filter
+		}
 		usedStrategyType = strategy.StrategyType
 		if retrievalErr != nil || !knowledgeResultUsesCompilation(strategy, result, config.CompilationTemplate) {
 			fallbackUsed = true
@@ -573,12 +601,13 @@ func (s *Service) ExecuteKnowledgeStrategy(
 	}
 	if fallbackUsed {
 		usedStrategyType = strategy.FallbackStrategy
-		request := s.buildKnowledgeStrategyRetrieveRequest(
-			dataset.RAGFlowDatasetID, question, documentIDs, condition,
-			usedStrategyType, page, pageSize,
-			config,
+		var filter *KnowledgeActiveFilter
+		result, filter, retrievalErr = s.retrieveWithActiveVersions(
+			ctx, activeScope, pageSize, buildRequestFor(usedStrategyType),
 		)
-		result, retrievalErr = s.RAGFlow.RetrieveDatasets(ctx, request)
+		if activeFilter != nil && filter != nil {
+			activeFilter = filter
+		}
 	}
 	if retrievalErr != nil {
 		return nil, retrievalErr
@@ -609,6 +638,7 @@ func (s *Service) ExecuteKnowledgeStrategy(
 		GovernanceDegraded: governanceDegraded, GovernanceDropped: governanceDropped,
 		Chunks: result.Chunks, Total: result.Total,
 		VersionResolver: versionResolution,
+		ActiveVersion:   activeFilter,
 	}
 	now := time.Now().UTC()
 	if err := s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
@@ -919,6 +949,17 @@ func auditForKnowledgeStrategyExecution(
 			"metadata_pushdown": execution.MetadataPushdown, "chunk_count": len(execution.Chunks),
 			"version_pushdown":    execution.VersionResolver != nil && execution.VersionResolver.PushdownUsed,
 			"version_post_filter": execution.VersionResolver != nil && execution.VersionResolver.PostFiltered,
+			// The active-version step changes what the answer was allowed to read, so it
+			// belongs in the same row as the strategy that produced it: nil means the
+			// caller asked for a historical revision, which is a different question.
+			"active_filter_applied":      execution.ActiveVersion != nil && execution.ActiveVersion.Applied,
+			"active_filter_degraded":     execution.ActiveVersion != nil && execution.ActiveVersion.Degraded,
+			"active_filter_dropped":      activeFilterDropped(execution.ActiveVersion),
+			"active_filter_over_fetched": execution.ActiveVersion != nil && execution.ActiveVersion.OverFetched,
+			"active_filter_partial":      execution.ActiveVersion != nil && execution.ActiveVersion.Partial,
+			"active_filter_rounds":       activeFilterRounds(execution.ActiveVersion),
+			"active_filter_acl_dropped":  activeFilterACLDropped(execution.ActiveVersion),
+			"acl_policy_version":         activeFilterACLPolicyVersion(execution.ActiveVersion),
 		}),
 		At: at, Result: "SUCCESS", AuthorizationDecision: "ALLOW",
 		AuthorizationPolicyVersion: "explicit-rbac-v1",

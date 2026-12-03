@@ -51,6 +51,9 @@ type DatasetRetrievalTestResult struct {
 	Total                  int64                    `json:"total"`
 	Chunks                 []map[string]interface{} `json:"chunks"`
 	DurationMs             int64                    `json:"duration_ms"`
+	// ActiveVersion says whether superseded revisions were removed before the panel
+	// displayed the page, and how many rows that cost. Omitted on the history path.
+	ActiveVersion *KnowledgeActiveFilter `json:"active_version,omitempty"`
 }
 
 // TestDatasetRetrieval runs a one-shot interactive retrieval against a single
@@ -110,20 +113,33 @@ func (s *Service) TestDatasetRetrieval(
 		Question:     truncateKnowledgeText(question, 2048),
 		QuestionHash: normalizeKnowledgeQuestion(question),
 	}
-	request := ragflow.RetrieveDatasetsRequest{
-		DatasetIDs:             []string{found.RAGFlowDatasetID},
-		Question:               question,
-		DocumentIDs:            documentIDs,
-		Page:                   1,
-		PageSize:               pageSize,
-		SimilarityThreshold:    &threshold,
-		VectorSimilarityWeight: &weight,
-		Keyword:                input.Keyword,
-		RerankID:               rerankID,
+	// doc/306 P1a: the retrieval-test panel answers out of the same default context as
+	// the product, so it has to show the same page. A panel that quietly included
+	// superseded revisions would let an operator "prove" a regression that a real query
+	// cannot reproduce. A governance read failure fails open and says so in the payload.
+	activeScope, scopeErr := s.loadKnowledgeActiveVersionScope(ctx, found.TenantID, found.ID, actorID)
+	if scopeErr != nil {
+		activeScope = nil
+	}
+	buildRequest := func(size int) ragflow.RetrieveDatasetsRequest {
+		return ragflow.RetrieveDatasetsRequest{
+			DatasetIDs:             []string{found.RAGFlowDatasetID},
+			Question:               question,
+			DocumentIDs:            documentIDs,
+			Page:                   1,
+			PageSize:               size,
+			SimilarityThreshold:    &threshold,
+			VectorSimilarityWeight: &weight,
+			Keyword:                input.Keyword,
+			RerankID:               rerankID,
+		}
 	}
 	startedAt := time.Now()
-	result, retrievalErr := s.RAGFlow.RetrieveDatasets(ctx, request)
+	result, activeFilter, retrievalErr := s.retrieveWithActiveVersions(ctx, activeScope, pageSize, buildRequest)
 	event.DurationMs = time.Since(startedAt).Milliseconds()
+	if scopeErr != nil {
+		activeFilter.Degraded = true
+	}
 	if retrievalErr != nil {
 		event.Status = "failed"
 		s.recordKnowledgeEvent(ctx, event)
@@ -148,6 +164,7 @@ func (s *Service) TestDatasetRetrieval(
 		SimilarityThreshold: threshold, VectorSimilarityWeight: weight,
 		Keyword: input.Keyword, RerankID: rerankID,
 		Total: result.Total, Chunks: result.Chunks, DurationMs: event.DurationMs,
+		ActiveVersion: activeFilter,
 	}, nil
 }
 

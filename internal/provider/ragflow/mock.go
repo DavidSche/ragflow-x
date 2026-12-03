@@ -724,27 +724,35 @@ func (m *Mock) ListDocumentChunks(ctx context.Context, datasetID, documentID str
 	if page < 1 || pageSize < 1 {
 		return nil, 0, fmt.Errorf("invalid pagination")
 	}
-	chunks := m.chunks[datasetID]
-	start := (page - 1) * pageSize
-	if start >= len(chunks) {
-		return []Chunk{}, int64(len(chunks)), nil
-	}
-	end := start + pageSize
-	if end > len(chunks) {
-		end = len(chunks)
-	}
-	out := make([]Chunk, 0, end-start)
-	for _, chunk := range chunks[start:end] {
+	// Filter first, then paginate. The HTTP client pages one document's chunks
+	// (`/datasets/{id}/documents/{doc}/chunks`), so a mock that sliced the whole
+	// dataset and filtered afterwards would hand back short pages and a total that
+	// counted *other* documents' chunks. A caller that checks completeness against
+	// that total (the publish diff does) would then see a false short read.
+	scoped := make([]*mockChunk, 0, len(m.chunks[datasetID]))
+	for _, chunk := range m.chunks[datasetID] {
 		if chunk.documentID != documentID {
 			continue
 		}
+		scoped = append(scoped, chunk)
+	}
+	start := (page - 1) * pageSize
+	if start >= len(scoped) {
+		return []Chunk{}, int64(len(scoped)), nil
+	}
+	end := start + pageSize
+	if end > len(scoped) {
+		end = len(scoped)
+	}
+	out := make([]Chunk, 0, end-start)
+	for _, chunk := range scoped[start:end] {
 		out = append(out, Chunk{
 			ID: chunk.id, Content: chunk.content, DocumentID: chunk.documentID,
 			DocName: chunk.docName, ImageID: chunk.imageID, Available: chunk.available,
 			Keywords: chunk.keywords, Questions: chunk.questions,
 		})
 	}
-	return out, int64(len(chunks)), nil
+	return out, int64(len(scoped)), nil
 }
 
 func (m *Mock) GetDocumentContent(ctx context.Context, documentID string) ([]byte, string, error) {

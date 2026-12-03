@@ -27,6 +27,10 @@ func createSupersededDocumentVersionForRestore(t *testing.T) (*Service, context.
 	if err != nil {
 		t.Fatalf("create current RAGFlow document: %v", err)
 	}
+	// A publishable revision must have a parse that produced text (§8.4 解析完整性,
+	// P1c). Both documents are superseded/restored below, so both need chunks.
+	seedDiffChunks(t, svc, dataset.RAGFlowDatasetID, previousDoc.ID, "Retention is thirty days.")
+	seedDiffChunks(t, svc, dataset.RAGFlowDatasetID, currentDoc.ID, "Retention is ninety days.")
 	previousFrom := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	currentFrom := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
 	previous, _, err := svc.CreateDocumentVersion(ctx, tenant.ID, logical.ID, "admin", documentVersionInput(

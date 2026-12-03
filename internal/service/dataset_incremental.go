@@ -117,8 +117,13 @@ type IncrementalSourceBatch struct {
 	// applied as two ledger transitions (delete(old)+upsert(new)), so it is counted
 	// here and *not* as one Removed plus one Added: the operator's question is "how many
 	// objects moved", and double-counting would answer 2 for one object.
-	Moved            int                       `json:"moved"`
-	Removed          int                       `json:"removed"`
+	Moved   int `json:"moved"`
+	Removed int `json:"removed"`
+	// ACLUpdated counts permission observations that were projected onto the
+	// engine documents serving the source key. It is separate from `Changed` on
+	// purpose: an ACL update never creates a content revision, so counting it as a
+	// change would tell the caller knowledge was re-parsed when nothing was.
+	ACLUpdated       int                       `json:"acl_updated"`
 	ReadyForApproval int                       `json:"ready_for_approval"`
 	Failures         []IncrementalBatchFailure `json:"failures"`
 }
@@ -314,11 +319,127 @@ func (s *Service) uploadDocumentWithDatasetConfig(
 	return &summary, nil
 }
 
+// IncrementalBatchOptions carries the two facts a batch states about itself.
+//
+// `Snapshot` claims the event list is the whole source, which is what lets absence
+// mean removal. `MassRemovalApproved` claims a human has looked at a removal large
+// enough to be suspicious. They are separate fields because the claims are
+// independent: a complete snapshot can still be the wrong listing (an empty or
+// half-permissioned directory), and that case is the one the guard exists for —
+// doc/306 §8.6's "扫描中断、权限不足、分页截断一律零删除".
+//
+// It is a struct rather than two more booleans on the signature so a caller cannot
+// answer the second question by accident while thinking about the first.
+type IncrementalBatchOptions struct {
+	Snapshot bool `json:"snapshot"`
+	// MassRemovalApproved is the second confirmation for a batch that would retire
+	// more than the guard allows. Without it the batch is refused before anything is
+	// written, so "refused" and "no deletions" mean the same thing.
+	MassRemovalApproved bool `json:"mass_removal_approved"`
+}
+
+// The bulk-removal guard (doc/306 §8.6): a single observation that would retire
+// more than 20% of the live sources, or more than 100 of them, needs an explicit
+// second confirmation. Both halves are needed — 20% of a ten-document dataset is
+// two documents, which is a big deal there and noise in a dataset of ten thousand,
+// while 100 removals out of ten thousand is routine but out of 120 is not.
+const (
+	incrementalMassRemovalPercent = 20
+	incrementalMassRemovalFloor   = 100
+)
+
+// guardIncrementalMassRemoval is the whole rule, as a pure function of two counts,
+// so the batch endpoint and the connector scan cannot drift into two thresholds.
+// The caller counts what it is about to retire and how many sources are live *now*,
+// before it writes anything.
+func guardIncrementalMassRemoval(candidates, live int, approved bool) error {
+	if approved || candidates <= 0 {
+		return nil
+	}
+	threshold := live * incrementalMassRemovalPercent / 100
+	if threshold < 1 {
+		// A dataset with one or four live sources would otherwise refuse any removal at
+		// all (`0` threshold), turning the guard into a ban on the ordinary case of a
+		// small dataset losing its only document.
+		threshold = 1
+	}
+	if candidates <= threshold && candidates <= incrementalMassRemovalFloor {
+		return nil
+	}
+	return httperr.New(409, 41173, fmt.Sprintf(
+		"refusing to remove %d of %d live sources without confirmation; repeat the batch with mass_removal_approved",
+		candidates, live))
+}
+
+// guardIncrementalBatchRemoval counts what *this* batch would retire and hands the
+// two numbers to the rule above. Counting happens from the raw events rather than
+// from the loop's progress on purpose: the guard has to refuse **before** the first
+// upload is written, otherwise "refused" would leave a half-applied batch behind
+// and the operator could not tell what is true.
+//
+// Only keys that are live in the ledger today count. A removal event for a key that
+// was never uploaded retires nothing, and counting it would make a connector that
+// replays its whole history look like a mass deletion.
+func (s *Service) guardIncrementalBatchRemoval(
+	ctx context.Context, tenantID, datasetID string, events []IncrementalSourceEvent, opts IncrementalBatchOptions,
+) error {
+	rows, err := s.Store.ListIncrementalLedger(ctx, tenantID, datasetID)
+	if err != nil {
+		return err
+	}
+	live := make(map[string]struct{}, len(rows))
+	for _, row := range rows {
+		if row.State == model.IncrementalStateActive || row.State == model.IncrementalStateNeedsReview {
+			live[row.SourceKey] = struct{}{}
+		}
+	}
+	claimed := make(map[string]struct{}, len(events))
+	removal := make(map[string]struct{}, len(events))
+	for _, event := range events {
+		operation := strings.ToLower(strings.TrimSpace(event.Operation))
+		if operation == "" {
+			operation = "upsert"
+		}
+		sourceKey := strings.TrimSpace(event.SourceKey)
+		if sourceKey != "" {
+			claimed[sourceKey] = struct{}{}
+		}
+		switch operation {
+		case "move":
+			previousKey := strings.TrimSpace(event.PreviousSourceKey)
+			if previousKey != "" {
+				claimed[previousKey] = struct{}{}
+				removal[previousKey] = struct{}{}
+			}
+		case "removed":
+			if sourceKey != "" {
+				removal[sourceKey] = struct{}{}
+			}
+		}
+	}
+	if opts.Snapshot {
+		for sourceKey := range live {
+			if _, stated := claimed[sourceKey]; !stated {
+				removal[sourceKey] = struct{}{}
+			}
+		}
+	}
+	candidates := 0
+	for sourceKey := range removal {
+		if _, stillLive := live[sourceKey]; stillLive {
+			candidates++
+		}
+	}
+	return guardIncrementalMassRemoval(candidates, len(live), opts.MassRemovalApproved)
+}
+
 // ApplyIncrementalSourceBatch applies a bounded connector batch. Absence
-// tombstones are destructive enough to require an explicit full snapshot.
-// Existing approvals remain the only path that deletes an RAGFlow document.
+// tombstones are destructive enough to require an explicit full snapshot, and a
+// snapshot that would retire a large part of the dataset needs a second
+// confirmation. Existing approvals remain the only path that deletes a RAGFlow
+// document.
 func (s *Service) ApplyIncrementalSourceBatch(
-	ctx context.Context, tenantID, datasetID, userID string, events []IncrementalSourceEvent, snapshot bool,
+	ctx context.Context, tenantID, datasetID, userID string, events []IncrementalSourceEvent, opts IncrementalBatchOptions,
 ) (*IncrementalSourceBatch, error) {
 	if len(events) > incrementalBatchLimit {
 		return nil, httperr.BadRequest(40297, fmt.Sprintf("incremental batch exceeds %d events", incrementalBatchLimit))
@@ -327,6 +448,9 @@ func (s *Service) ApplyIncrementalSourceBatch(
 	seen := make(map[string]struct{}, len(events))
 	d, err := s.resolveDataset(ctx, tenantID, datasetID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.guardIncrementalBatchRemoval(ctx, tenantID, datasetID, events, opts); err != nil {
 		return nil, err
 	}
 	if err := s.prepareDatasetParseReadiness(ctx, d); err != nil {
@@ -422,13 +546,11 @@ func (s *Service) ApplyIncrementalSourceBatch(
 			}
 			result.Moved++
 		case "acl_update":
-			// Routed, not projected. doc/306 §524: an ACL change updates the permission
-			// projection and never creates a content revision; the projection itself is
-			// P1a's work. Recording the observation now would open an event in the ACL
-			// stream that nothing consumes — an inert row that outlives its usefulness
-			// and reads like pending work in every later investigation — so the refusal
-			// names the reason instead (same shape as "unsupported operation", but the
-			// operation *is* supported, it is the projector that is not here yet).
+			// doc/306 §11.8 (P1b): the fast channel is live. The projection is written
+			// first, so a retrieval that starts while this call is returning is already
+			// narrowed; the change event is recorded afterwards so the delivery is
+			// tracked by the same queue as every other observation. No content revision
+			// is created — an ACL change is not new knowledge (doc/306 §5.2).
 			seen[sourceKey] = struct{}{}
 			if sourceKey == "" || len(event.ACL) == 0 {
 				result.Failures = append(result.Failures, IncrementalBatchFailure{
@@ -436,10 +558,11 @@ func (s *Service) ApplyIncrementalSourceBatch(
 				})
 				continue
 			}
-			result.Failures = append(result.Failures, IncrementalBatchFailure{
-				SourceKey: sourceKey,
-				Error:     "acl_update is not projectable in this release: the ACL projection (P1a) has no consumer yet, so nothing was recorded",
-			})
+			if _, err := s.ApplySourceACLUpdate(ctx, tenantID, userID, datasetID, sourceKey, event.ACL); err != nil {
+				result.Failures = append(result.Failures, IncrementalBatchFailure{SourceKey: sourceKey, Error: err.Error()})
+				continue
+			}
+			result.ACLUpdated++
 		case "removed":
 			seen[sourceKey] = struct{}{}
 			if sourceKey == "" {
@@ -459,7 +582,7 @@ func (s *Service) ApplyIncrementalSourceBatch(
 	}
 
 	now := time.Now().UTC()
-	if snapshot {
+	if opts.Snapshot {
 		rows, err := s.Store.ListIncrementalLedger(ctx, tenantID, datasetID)
 		if err != nil {
 			return nil, err
@@ -495,6 +618,18 @@ func (s *Service) ApplyIncrementalSourceBatch(
 // the engine document so removed knowledge stops participating in retrieval,
 // records the observation deadline, and leaves physical deletion to approval.
 //
+// It also retires the revision that engine document belongs to. Without that the
+// three readers of "is this document online" give three answers: the ledger says
+// the source is gone, the engine document is disabled, and `rgx_document_version`
+// still says `active` — so the status projection says *published* about a document
+// whose chunks retrieval will never return, and the only restore path (`superseded
+// → active`) cannot be reached because the revision is not superseded. Retiring it
+// is what makes "removed" one fact instead of a disagreement.
+//
+// A revision that is not `active` needs no retirement and is left alone: a draft
+// that was never published, or a `failed` one, is already offline, and rewriting it
+// would claim a transition that never happened.
+//
 // It returns the row it tombstoned (nil when there was nothing to do) because the
 // caller that queues a `delete` change event needs the revision that row keeps: the
 // event must be able to name the revision whose retirement it announces, or its
@@ -518,6 +653,7 @@ func (s *Service) TombstoneIncrementalSource(ctx context.Context, tenantID, data
 		}
 	}
 	now := time.Now().UTC()
+	retired := s.retireRevisionForEngineDocument(ctx, tenantID, ledger.RAGFlowDocumentID, now)
 	purgeAfter := now.Add(model.IncrementalTombstoneObservation)
 	ledger.State = model.IncrementalStateTombstone
 	ledger.TombstonedAt = &now
@@ -526,8 +662,218 @@ func (s *Service) TombstoneIncrementalSource(ctx context.Context, tenantID, data
 	if err := s.Store.UpdateIncrementalLedger(ctx, ledger); err != nil {
 		return nil, err
 	}
-	s.recordIncrementalAudit(ctx, tenantID, "system", "dataset.document.incremental.removed", datasetID, sourceKey, ledger.Revision)
+	s.recordIncrementalAuditWithDetail(ctx, tenantID, "system", "dataset.document.incremental.removed", datasetID, sourceKey, ledger.Revision,
+		map[string]interface{}{"revision_retired": retired})
 	return ledger, nil
+}
+
+// retireRevisionForEngineDocument moves the revision behind one engine document from
+// `active` to `superseded`, stamping when it left service. The CAS is what keeps it
+// honest: `false` means the row was not active (someone else already moved it, or it
+// never was), so there is nothing to record and no earlier write to undo. The ledger
+// tombstone does not depend on this outcome — it states that the *source* is gone,
+// which is a fact about a different object.
+//
+// Shared by the tombstone path and the purge path so "this document is no longer
+// online" is written once, in one direction.
+func (s *Service) retireRevisionForEngineDocument(ctx context.Context, tenantID, ragflowDocumentID string, at time.Time) bool {
+	version, err := s.Store.GetDocumentVersionByRAGFlowDocument(ctx, tenantID, ragflowDocumentID)
+	if err != nil {
+		logger.Warn("failed to look up the revision behind a removed document",
+			"ragflow_document_id", ragflowDocumentID, "error", err)
+		return false
+	}
+	if version == nil {
+		return false
+	}
+	// One name for the target status: the CAS writes it and the timestamp write repeats it,
+	// and if the two ever disagreed the second write would silently win — which is how a
+	// test that mutates either one would still pass while the product moved revisions to
+	// the wrong state.
+	const retired = model.DocumentVersionSuperseded
+	changed, err := s.Store.UpdateDocumentVersionStatus(ctx, tenantID, version.ID, model.DocumentVersionActive, retired)
+	if err != nil {
+		logger.Warn("failed to retire the revision behind a removed document",
+			"document_version_id", version.ID, "error", err)
+		return false
+	}
+	if !changed {
+		// The row was not active: someone else already moved it, or it never was. There is
+		// nothing to record and no earlier write to undo.
+		return false
+	}
+	version.Status = retired
+	version.SupersededAt = &at
+	version.UpdatedAt = at
+	if err := s.Store.UpdateDocumentVersion(ctx, version); err != nil {
+		// The status is already written, so the only thing missing is the timestamp. A
+		// missing `superseded_at` produces 163's "source_status missing" path, which
+		// fails loudly instead of guessing; retrying the tombstone would be a no-op
+		// because the row already is one.
+		logger.Warn("failed to stamp superseded_at on a retired revision",
+			"document_version_id", version.ID, "error", err)
+		return true
+	}
+	return true
+}
+
+// RestoreIncrementalSourceResult reports what a restore switched back on. The two
+// halves are separate because they can differ: a retry after a failed re-enable
+// publishes nothing (`revision_restored=false`, `published_version=0`) and only
+// completes the switch that the previous attempt left half done.
+type RestoreIncrementalSourceResult struct {
+	Ledger *model.IncrementalLedger `json:"ledger"`
+	// RevisionRestored is true only when this call re-published the revision.
+	RevisionRestored bool `json:"revision_restored"`
+	// PublishedVersion is the revision number this call put back online, or 0 when it
+	// only repaired the switch.
+	PublishedVersion int64 `json:"published_version"`
+}
+
+// RestoreIncrementalSource puts a tombstoned source back online inside its
+// observation window, without re-parsing it (doc/306 §8.6).
+//
+// This is the counterpart of the tombstone, and it needs the same three writes in
+// reverse: the revision goes back through the ordinary publish path (so the
+// publication gate runs again — a restore is a publication decision, not an
+// exception to one), the engine document is re-enabled, and only then does the
+// ledger row stop claiming the source is gone.
+//
+// Why the ledger is written last: it is the projection. Every earlier failure leaves
+// a state in which content is live while one projection still says removed, and the
+// retry this endpoint accepts repairs exactly that (both revision states are
+// handled). The opposite order would leave a row claiming `active` for a revision
+// nothing can serve, which is the lie the tombstone refused to write in the first
+// place.
+func (s *Service) RestoreIncrementalSource(
+	ctx context.Context, tenantID, datasetID, userID, sourceKey, reason string,
+) (*RestoreIncrementalSourceResult, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" || len(reason) > 512 {
+		return nil, httperr.BadRequest(40090, "reason must contain 1 to 512 characters")
+	}
+	sourceKey = strings.TrimSpace(sourceKey)
+	if sourceKey == "" {
+		return nil, httperr.BadRequest(40295, "source_key is required")
+	}
+	d, err := s.resolveDataset(ctx, tenantID, datasetID)
+	if err != nil {
+		return nil, err
+	}
+	ledger, err := s.Store.GetIncrementalLedger(ctx, tenantID, d.ID, sourceKey)
+	if err != nil {
+		return nil, err
+	}
+	if ledger == nil {
+		return nil, httperr.NotFound("incremental source not found")
+	}
+	now := time.Now().UTC()
+	switch ledger.RestoreBlocker(now) {
+	case model.IncrementalRestoreBlockedPurged:
+		return nil, httperr.New(409, 41174,
+			"this source's document was already deleted; re-scan the source to create a new revision")
+	case model.IncrementalRestoreBlockedWindowClosed:
+		return nil, httperr.New(409, 41174,
+			"the observation window for this removed source has closed; re-scan the source instead of restoring it")
+	case model.IncrementalRestoreBlockedNotTombstone:
+		return nil, httperr.New(409, 41176, "only a removed source can be restored (state "+ledger.State+")")
+	}
+	version, err := s.Store.GetDocumentVersionByRAGFlowDocument(ctx, tenantID, ledger.RAGFlowDocumentID)
+	if err != nil {
+		return nil, err
+	}
+	if version == nil {
+		return nil, httperr.New(409, 41176,
+			"the removed source has no document revision to restore; re-scan the source instead")
+	}
+	result := &RestoreIncrementalSourceResult{}
+	switch version.Status {
+	case model.DocumentVersionSuperseded:
+		published, err := s.RestoreDocumentVersion(ctx, tenantID, userID, version.LogicalDocumentID, SupersedeDocumentVersionInput{
+			VersionID: version.ID, Reason: reason,
+		})
+		if err != nil {
+			return nil, err
+		}
+		result.RevisionRestored = true
+		result.PublishedVersion = published.PublishedVersion
+	case model.DocumentVersionActive:
+		// A previous attempt published and then failed before switching the engine
+		// document or this row back on. The revision is already the live one, so the only
+		// question left is whether retrieval can see it.
+		if err := s.reEnableEngineDocument(ctx, tenantID, d.ID, ledger.RAGFlowDocumentID); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, httperr.New(409, 41176,
+			"the removed source's revision is "+version.Status+" and cannot be put back online; re-scan the source instead")
+	}
+	ledger.State = model.IncrementalStateActive
+	ledger.TombstonedAt = nil
+	ledger.PurgeAfterAt = nil
+	ledger.FailureReason = ""
+	ledger.LastSeenAt = &now
+	if err := s.Store.UpdateIncrementalLedger(ctx, ledger); err != nil {
+		return nil, err
+	}
+	s.recordIncrementalAuditWithDetail(ctx, tenantID, userID, "dataset.document.incremental.restored", d.ID, sourceKey, ledger.Revision,
+		map[string]interface{}{"reason": reason, "published_version": result.PublishedVersion})
+	s.invalidateDatasets()
+	result.Ledger = ledger
+	return result, nil
+}
+
+// reEnableEngineDocument switches one engine document back on. It is skipped for the
+// in-memory engine for the same reason the tombstone skips the disable: there is no
+// status flag to flip there, and a mock that recorded an enable would let a test
+// assert a call that production does not make.
+func (s *Service) reEnableEngineDocument(ctx context.Context, tenantID, datasetID, ragflowDocumentID string) error {
+	if s.RAGFlow.Name() == "mock" {
+		return nil
+	}
+	d, err := s.resolveDataset(ctx, tenantID, datasetID)
+	if err != nil {
+		return err
+	}
+	if err := s.RAGFlow.SetDocumentsStatus(ctx, d.RAGFlowDatasetID, []string{ragflowDocumentID}, true); err != nil {
+		return httperr.New(502, 50330, "re-enable restored document failed")
+	}
+	return nil
+}
+
+// archiveRevisionForEngineDocument is the retention edge of the deletion closed loop:
+// once the engine document is physically gone, the revision row is kept (it is the
+// audit record of what used to be online) and moved to `archived`. A revision that is
+// still `active` is retired first, because `active → archived` is not an edge the
+// revision state machine has: the document did go offline, and the sequence says so.
+func (s *Service) archiveRevisionForEngineDocument(ctx context.Context, tenantID, ragflowDocumentID string) bool {
+	now := time.Now().UTC()
+	s.retireRevisionForEngineDocument(ctx, tenantID, ragflowDocumentID, now)
+	version, err := s.Store.GetDocumentVersionByRAGFlowDocument(ctx, tenantID, ragflowDocumentID)
+	if err != nil {
+		logger.Warn("failed to look up the revision of a purged document",
+			"ragflow_document_id", ragflowDocumentID, "error", err)
+		return false
+	}
+	if version == nil || version.Status != model.DocumentVersionSuperseded {
+		return false
+	}
+	changed, err := s.Store.UpdateDocumentVersionStatus(ctx, tenantID, version.ID, model.DocumentVersionSuperseded, model.DocumentVersionArchived)
+	if err != nil {
+		logger.Warn("failed to archive the revision of a purged document",
+			"document_version_id", version.ID, "error", err)
+		return false
+	}
+	if !changed {
+		return false
+	}
+	version.Status = model.DocumentVersionArchived
+	version.UpdatedAt = now
+	if err := s.Store.UpdateDocumentVersion(ctx, version); err != nil {
+		logger.Warn("failed to stamp the archived revision",
+			"document_version_id", version.ID, "error", err)
+	}
+	return true
 }
 
 func (s *Service) syncIncrementalLedgerForDataset(ctx context.Context, tenantID string, dataset *model.DatasetLink, documents []ragflow.Document) error {
@@ -1014,6 +1360,12 @@ type TombstonePurgeResult struct {
 	Purged          []string                `json:"purged"`
 	UpstreamDeleted []string                `json:"upstream_deleted"`
 	Failed          []TombstonePurgeFailure `json:"failed"`
+	// Archived counts the revisions this purge moved to `archived`. It is reported
+	// separately from `purged` because the two are different objects and only one of
+	// them is gone: the ledger row stopped claiming the source, and the revision row
+	// was kept as the record of what used to be online (doc/306 §8.6 keeps revision
+	// rows forever; physical cleanup never deletes them).
+	Archived int `json:"archived"`
 }
 
 // PurgeExpiredTombstones is the maintenance escape hatch for documents whose
@@ -1098,6 +1450,9 @@ func (s *Service) PurgeExpiredTombstones(
 			result.UpstreamDeleted = append(result.UpstreamDeleted, row.RAGFlowDocumentID)
 		}
 		s.markIncrementalLedgerDeleted(ctx, tenantID, d.ID, []string{row.RAGFlowDocumentID})
+		if s.archiveRevisionForEngineDocument(ctx, tenantID, row.RAGFlowDocumentID) {
+			result.Archived++
+		}
 		result.Purged = append(result.Purged, row.RAGFlowDocumentID)
 	}
 	if len(requested) > 0 {
@@ -1116,6 +1471,7 @@ func (s *Service) PurgeExpiredTombstones(
 			"delete_upstream":  deleteUpstream,
 			"purged":           len(result.Purged),
 			"upstream_deleted": len(result.UpstreamDeleted),
+			"archived":         result.Archived,
 			"failed":           len(result.Failed),
 		})
 	s.invalidateDatasets()

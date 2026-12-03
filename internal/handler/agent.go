@@ -395,7 +395,7 @@ func (h *Handler) CreateAgentSession(c *gin.Context) {
 	ctx := c.Request.Context()
 	tenantID := c.GetString(middleware.ContextTenantID)
 	userID := c.GetString(middleware.ContextUserID)
-	if err := h.Service.Authorize(ctx, userID, "manage", "agent"); err != nil {
+	if err := h.Service.Authorize(ctx, userID, "session:create", "agent"); err != nil {
 		response.Err(c, err)
 		return
 	}

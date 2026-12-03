@@ -208,6 +208,20 @@ func protectedRoutes() []string {
 		"GET /api/v1/logical-documents/:id/publish-attempts",
 		// Freshness projection (doc/306 P0a).
 		"GET /api/v1/logical-documents/:id/status",
+		// Source identity and ACL projections (doc/306 P1a).
+		"GET /api/v1/datasets/:id/source-identities",
+		"GET /api/v1/datasets/:id/source-identities/lookup",
+		"POST /api/v1/datasets/:id/source-identities",
+		"POST /api/v1/datasets/:id/source-identities/:identityId/confirm",
+		"POST /api/v1/datasets/:id/source-identities/:identityId/disable",
+		"GET /api/v1/connectors/:id/acl-policy",
+		"PUT /api/v1/connectors/:id/acl-policy",
+		"GET /api/v1/datasets/:id/acl-projections",
+		"PUT /api/v1/datasets/:id/acl-projections/:documentId",
+		"POST /api/v1/datasets/:id/acl-projections/:documentId/refresh",
+		// Publication gate and staging queue (doc/306 P1b).
+		"GET /api/v1/datasets/:id/publish-queue",
+		"POST /api/v1/logical-documents/:id/publish-intents/:intentId/decision",
 		// Freshness projections (doc/306 P0a, second slice).
 		"GET /api/v1/datasets/:id/freshness",
 		"GET /api/v1/datasets/:id/freshness/sources",

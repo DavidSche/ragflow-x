@@ -186,6 +186,12 @@ func TestLogicalDocumentSupersedeAndPublishAttemptsRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The publish gate reads the parse before the stage (doc/306 §8.4): both revisions
+	// need chunks, or this route test would be measuring `parse_integrity` instead of the
+	// publish attempts it is about.
+	engine := svc.RAGFlow.(*ragflow.Mock)
+	engine.SeedDocumentChunk(dataset.RAGFlowDatasetID, previousDoc.ID, "chunk-prev", "Retention is thirty days.", true)
+	engine.SeedDocumentChunk(dataset.RAGFlowDatasetID, newDoc.ID, "chunk-new", "Retention is sixty days.", true)
 	previous.RAGFlowDocumentID = previousDoc.ID
 	previous.UpdatedAt = time.Now().UTC()
 	if err := svc.Store.UpdateDocumentVersion(t.Context(), previous); err != nil {

@@ -161,7 +161,17 @@ func (s *Service) compensateReconciledVersionPublish(
 	now time.Time,
 	rollbackErr error,
 ) error {
-	sourceStatus := inferVersionPublishSourceStatus(attempt, newVersion, previous)
+	sourceStatus, statusErr := inferVersionPublishSourceStatus(attempt, newVersion, previous)
+	if statusErr != nil {
+		// The caller has already proved the engine is back on the rollback snapshot, so
+		// nothing is pointed at the new revision — but the revision's own status cannot be
+		// restored without inventing one. Guessing `draft` (what this used to do) marks a
+		// revision that started as `superseded` as never-published, and the next publish
+		// would then be allowed to supersede nothing (doc/306 line 1160). Hand the row to
+		// a human with the reason instead; the revision stays `publishing`, which is the
+		// one status that says "nobody knows where this is".
+		return s.reviewVersionPublishAttempt(ctx, attempt, errors.Join(rollbackErr, statusErr), now)
+	}
 	attempt.State = model.VersionPublishCompensated
 	attempt.LastError = truncatePublishError(rollbackErr)
 	attempt.ClaimedAt = nil
@@ -302,7 +312,14 @@ func (s *Service) commitReconciledVersionPublish(
 func (s *Service) retryVersionPublishAttempt(ctx context.Context, attempt *model.VersionPublishAttempt, cause error, now time.Time) error {
 	attempts := attempt.Attempts + 1
 	if attempts > versionPublishMaxAttempts {
-		return s.reviewVersionPublishAttempt(ctx, attempt, cause, now)
+		phase, phaseErr := s.observedVersionPublishPhase(ctx, attempt)
+		if phaseErr == nil && phase == model.VersionPublishEngineNotApplied {
+			// The engine is provably untouched, so releasing the coordination record cannot
+			// expose a half-published revision to the next publish attempt. This is the only
+			// branch that may move the row out of the partial unique index (doc/306 line 1178).
+			return s.reviewVersionPublishAttempt(ctx, attempt, cause, now)
+		}
+		return s.holdVersionPublishAttempt(ctx, attempt, errors.Join(cause, phaseErr), phase, now)
 	}
 	if err := s.Store.RetryVersionPublishAttempt(ctx, attempt.ID, attempts, truncatePublishError(cause), now); err != nil {
 		return err
@@ -313,6 +330,127 @@ func (s *Service) retryVersionPublishAttempt(ctx context.Context, attempt *model
 	attempt.ClaimExpiresAt = nil
 	attempt.UpdatedAt = now
 	return nil
+}
+
+// holdVersionPublishAttempt keeps an attempt open after its retry budget is spent,
+// because the engine may already hold the new revision.
+//
+// `manual_review` would move the row outside the partial unique index
+// (`preparing`/`ragflow_updated`), and the index is what makes "one publish at a
+// time per document" true in the database rather than in the service. The
+// service-level open-attempt check is not a substitute: two concurrent publishers
+// both read no open attempt before either insert lands.
+//
+// It deliberately does not write `blocked_reason`: the claim query only picks up
+// attempts whose `blocked_reason` is empty, so writing one here would stop the
+// reconciler from ever revisiting the row. doc/306 line 1178 suggests "记录
+// blocked_reason 并告警" — read literally against this repository, that sentence
+// would freeze the very recovery it asks for, so the field that carries the reason
+// is `last_error` and the queue-visible reason stays empty (this is not an intent).
+func (s *Service) holdVersionPublishAttempt(
+	ctx context.Context, attempt *model.VersionPublishAttempt, cause error, phase string, now time.Time,
+) error {
+	firstHold := attempt.Attempts <= versionPublishMaxAttempts
+	attempt.LastError = truncatePublishError(cause)
+	if firstHold {
+		// `max+1` is the marker for "budget spent, held for reconciliation": attempts
+		// stop growing so the reason on the row stays the reason of the last real try.
+		attempt.Attempts = versionPublishMaxAttempts + 1
+	}
+	attempt.ClaimedAt = nil
+	attempt.ClaimExpiresAt = nil
+	attempt.UpdatedAt = now
+	if err := s.Store.UpdateVersionPublishAttempt(ctx, attempt); err != nil {
+		return err
+	}
+	if !firstHold {
+		return nil
+	}
+	if err := s.Store.CreateAudit(ctx, &model.AuditLog{
+		ID: id.New(), TenantID: attempt.TenantID, ActorTenantID: attempt.TenantID,
+		TargetTenantID: attempt.TenantID, UserID: "system",
+		Action: "document_version.publish.awaiting_reconcile", Resource: "document-version",
+		ResourceID: attempt.NewVersionID,
+		DetailJSON: encodeAuditDetail(map[string]interface{}{
+			"publish_attempt_id": attempt.ID,
+			"engine_phase":       phase,
+			"reason":             "retry_budget_spent_engine_state_not_provably_untouched",
+		}), At: now,
+		Result: "NEEDS_REVIEW", AuthorizationDecision: "ALLOW", AuthorizationPolicyVersion: "explicit-rbac-v1",
+	}); err != nil {
+		return err
+	}
+	if alertErr := s.RecordAlert(ctx, notify.Event{
+		ID: id.New(), Title: "Version publish is waiting for reconciliation", Severity: "warn",
+		Type: "document_version.publish.awaiting_reconcile", TenantID: attempt.TenantID,
+		Resource: "document-version", ResourceID: attempt.NewVersionID,
+		Detail: "A version publish used up its retry budget while the engine could not be proven to have been left untouched. " +
+			"The publish slot stays closed until the reconciler clears it; do not start another publish for this document.",
+		OccurredAt: now,
+		Fields: map[string]string{
+			"logical_document_id": attempt.LogicalDocumentID,
+			"publish_attempt_id":  attempt.ID,
+			"new_version_id":      attempt.NewVersionID,
+			"engine_phase":        phase,
+		},
+	}); alertErr != nil {
+		logger.Warn("failed to record version publish awaiting-reconcile alert", "attempt_id", attempt.ID, "error", alertErr)
+	}
+	return nil
+}
+
+// observedVersionPublishPhase answers the reconciler's question — where is the
+// engine really — by comparing live metadata against the attempt's two durable
+// snapshots. It is the only phase source allowed to decide whether the publish slot
+// may be released: `VersionPublishEnginePhase` reads what the row *says*, and a row
+// that says `preparing` can still have written the engine before it crashed.
+//
+// A read that fails is `unknown`, never `not_applied`: "I could not look" is not
+// evidence that nothing was written.
+func (s *Service) observedVersionPublishPhase(ctx context.Context, attempt *model.VersionPublishAttempt) (string, error) {
+	logical, err := s.Store.GetLogicalDocument(ctx, attempt.TenantID, attempt.LogicalDocumentID)
+	if err != nil {
+		return model.VersionPublishEngineUnknown, err
+	}
+	if logical == nil {
+		return model.VersionPublishEngineUnknown, errors.New("logical document not found")
+	}
+	datasetLink, err := s.Store.GetDatasetLink(ctx, attempt.TenantID, logical.DatasetID)
+	if err != nil {
+		return model.VersionPublishEngineUnknown, err
+	}
+	if datasetLink == nil {
+		return model.VersionPublishEngineUnknown, errors.New("dataset not found")
+	}
+	snapshot, err := decodeVersionPublishSnapshot(attempt)
+	if err != nil {
+		return model.VersionPublishEngineUnknown, err
+	}
+	var desired, rollback, other int
+	for documentID := range snapshot.Desired {
+		metadata, metadataErr := s.RAGFlow.GetDatasetDocumentMetadata(ctx, datasetLink.RAGFlowDatasetID, documentID)
+		if metadataErr != nil {
+			return model.VersionPublishEngineUnknown, fmt.Errorf("read RAGFlow document metadata: %w", metadataErr)
+		}
+		switch {
+		case equalDocumentMetadata(metadata, snapshot.Desired[documentID]):
+			desired++
+		case equalDocumentMetadata(metadata, snapshot.Rollback[documentID]):
+			rollback++
+		default:
+			other++
+		}
+	}
+	switch {
+	case other > 0 || (desired > 0 && rollback > 0):
+		// Neither snapshot describes the engine: someone else wrote it. Releasing the
+		// slot here would let a new publish start on top of an unexplained state.
+		return model.VersionPublishEngineUnknown, nil
+	case desired == len(snapshot.Desired):
+		return model.VersionPublishEngineApplied, nil
+	default:
+		return model.VersionPublishEngineNotApplied, nil
+	}
 }
 
 func (s *Service) reviewVersionPublishAttempt(ctx context.Context, attempt *model.VersionPublishAttempt, cause error, now time.Time) error {
@@ -411,18 +549,28 @@ func encodeAuditDetail(detail map[string]interface{}) string {
 	return string(encoded)
 }
 
-func inferVersionPublishSourceStatus(attempt *model.VersionPublishAttempt, newVersion, previous *model.DocumentVersion) string {
-	switch strings.TrimSpace(attempt.SourceStatus) {
+// errVersionPublishSourceStatusUnknown is the one compensation outcome the recovery
+// path may not invent. It is exported to nobody: the reason travels to the operator
+// through `last_error` and the audit row, and the test asserts it by text.
+var errVersionPublishSourceStatusUnknown = errors.New("publish attempt does not record the revision's pre-publish status")
+
+func inferVersionPublishSourceStatus(attempt *model.VersionPublishAttempt, newVersion, previous *model.DocumentVersion) (string, error) {
+	switch status := strings.TrimSpace(attempt.SourceStatus); status {
 	case model.DocumentVersionDraft, model.DocumentVersionSuperseded:
-		return attempt.SourceStatus
+		return status, nil
+	case "":
+		// Fall through: an attempt written before `source_status` was filled in can still
+		// be recovered from the previous revision it declares to supersede.
+	default:
+		return "", fmt.Errorf("%w: %q is not a publishable source status", errVersionPublishSourceStatusUnknown, status)
 	}
 	if previous != nil && newVersion.SupersedesVersion != nil && *newVersion.SupersedesVersion == previous.Version {
-		return model.DocumentVersionSuperseded
+		return model.DocumentVersionSuperseded, nil
 	}
-	if previous == nil {
-		return model.DocumentVersionDraft
-	}
-	return model.DocumentVersionDraft
+	return "", fmt.Errorf(
+		"%w: attempt %s has no source_status and no previous revision to restore to",
+		errVersionPublishSourceStatusUnknown, attempt.ID,
+	)
 }
 
 // ScheduleVersionPublishReconciler arms the platform-wide recurring recovery

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
@@ -388,5 +389,68 @@ func TestPreviewConflictsKeepOnlyTheFirstFewAndIgnoreStaleness(t *testing.T) {
 	}
 	if count, labels := reportPreviewConflicts(items[:1]); count != 0 || labels != nil {
 		t.Fatalf("one source cannot disagree with itself, got %d / %v", count, labels)
+	}
+}
+
+// TestOutlinePreviewCountsOnlyTheActiveRevision: the reviewer's confirmation is a
+// judgement about *today's* knowledge base. Counting a superseded revision as a hit
+// would raise the number they see and lower the chance they notice the section is
+// thin, which is the exact failure §P1a is about.
+func TestOutlinePreviewCountsOnlyTheActiveRevision(t *testing.T) {
+	fx, engine := newReportRunFixture(t, "evidence-preview-active")
+	ctx := context.Background()
+	now := time.Now().UTC()
+	logical := &model.LogicalDocument{
+		ID: "logical-preview-active", TenantID: fx.tenantID, DatasetID: fx.datasetLink,
+		Name: "制度汇编.md", CreatedAt: now, UpdatedAt: now,
+	}
+	if err := fx.svc.Store.CreateLogicalDocument(ctx, logical); err != nil {
+		t.Fatalf("create logical document: %v", err)
+	}
+	for _, version := range []*model.DocumentVersion{
+		{
+			ID: "preview-version-a", TenantID: fx.tenantID, LogicalDocumentID: logical.ID,
+			RAGFlowDocumentID: "doc-a", Version: 1, Status: model.DocumentVersionSuperseded,
+			EffectiveFrom: now.Add(-time.Hour), ContentHash: "hash-a", CreatedAt: now, UpdatedAt: now,
+		},
+		{
+			ID: "preview-version-b", TenantID: fx.tenantID, LogicalDocumentID: logical.ID,
+			RAGFlowDocumentID: "doc-b", Version: 2, Status: model.DocumentVersionActive,
+			EffectiveFrom: now, ContentHash: "hash-b", CreatedAt: now, UpdatedAt: now,
+		},
+	} {
+		if err := fx.svc.Store.CreateDocumentVersion(ctx, version); err != nil {
+			t.Fatalf("create document version: %v", err)
+		}
+	}
+	engine.mu.Lock()
+	engine.chunks = &ragflow.RetrieveDatasetsResult{Chunks: []map[string]interface{}{
+		{
+			"chunk_id": "preview-old", "document_id": "doc-a", "document_name": "制度汇编.md",
+			"dataset_id": "engine-dataset", "content": "旧版：住宿上限 500 元。", "similarity": 0.91,
+		},
+		{
+			"chunk_id": "preview-new", "document_id": "doc-b", "document_name": "制度汇编.md",
+			"dataset_id": "engine-dataset", "content": "新版：住宿上限 600 元。", "similarity": 0.83,
+		},
+	}}
+	engine.mu.Unlock()
+
+	created := fx.outlineJob(t, fx.datasetLink, "req-evidence-preview-active")
+	fx.runSlice(t, created.Job.ID)
+
+	for _, section := range fx.reportSections(t, created.Revision.ID) {
+		preview := reportSectionEvidencePreview(section.EvidencePreviewJSON)
+		if preview == nil {
+			t.Fatalf("section %s has no frozen preview", section.SectionKey)
+			return
+		}
+		if preview.HitChunks != 1 {
+			t.Fatalf("section %s previewed %d chunk(s), want 1: the superseded revision is not evidence",
+				section.SectionKey, preview.HitChunks)
+		}
+		if preview.ActiveDegraded {
+			t.Fatalf("section %s could read the version rows, so the filter must not report degraded", section.SectionKey)
+		}
 	}
 }

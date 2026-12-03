@@ -1,0 +1,706 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
+	"github.com/ragflow-x/ragflow-x/internal/repository"
+)
+
+// P1b: the staging queue and the publication gate (doc/306 §11.4, doc/360).
+//
+// Three facts are kept apart on purpose, because each one has a different owner:
+//
+//	status      what the lifecycle permits (active is the only online value)
+//	stage       where the pipeline is stuck (parsing, needs_review, ...)
+//	intent      what a caller asked for and the gate refused (blocked_reason)
+//
+// The `blocked` product word exists only because of the third. Projecting it from
+// the stage alone would claim a refusal nobody recorded — the P1a signature took a
+// hard-coded `false` for exactly that reason (doc/358 §10), and this file is what
+// fills it in.
+
+// publicationVerdict is the gate's answer for one revision. `Detail` is prose for
+// the operator (which stage, which ACL row); `Reason` is the closed-set key the
+// decision endpoint reads to decide whether a human may override.
+type publicationVerdict struct {
+	Blocked bool
+	Reason  string
+	Detail  string
+}
+
+// PublishQueueItem is one waiting revision. It embeds the version row so the panel
+// does not have to join two payloads, and adds the three gate answers as explicit
+// fields: a client that derived "can I press this" from `product_status` would be
+// re-deriving the gate in TypeScript.
+type PublishQueueItem struct {
+	model.DocumentVersion
+	DocumentName     string `json:"document_name"`
+	Blocked          bool   `json:"blocked"`
+	BlockedReason    string `json:"blocked_reason,omitempty"`
+	BlockedDetail    string `json:"blocked_detail,omitempty"`
+	PublishIntentID  string `json:"publish_intent_id,omitempty"`
+	PublishIntentBy  string `json:"publish_intent_requested_by,omitempty"`
+	CanPublish       bool   `json:"can_publish"`
+	CanDecide        bool   `json:"can_decide"`
+	DecideRefusalMsg string `json:"decide_refusal,omitempty"`
+	// Diff is the stored change summary (P1c). It is parsed here rather than left as
+	// the raw column string so the panel cannot render a diff it has not validated:
+	// a summary about another revision is dropped, and `unavailable` is the only
+	// thing that reads as "no evidence" — never as "no changes".
+	Diff *model.DocumentDiffSummary `json:"diff,omitempty"`
+	// Gate is the structural half of the evaluation gate (doc/306 §8.4, P1c slice 2),
+	// derived from the same summary. It is a *preview*: the approval path recomputes
+	// both the diff and this report, because a re-parse can change the chunk counts
+	// without changing the version id.
+	Gate *model.DocumentGateReport `json:"gate,omitempty"`
+}
+
+// PublishQueueTotals is the unfiltered denominator. `ready + blocked == total` is
+// the invariant the panel's two counters rest on; `decisions` is a subset of
+// `blocked` (the rows whose reason a human can actually settle), never a third
+// bucket — adding it to `blocked` would double-count the same revision.
+type PublishQueueTotals struct {
+	Total     int `json:"total"`
+	Ready     int `json:"ready"`
+	Blocked   int `json:"blocked"`
+	Decisions int `json:"decisions"`
+}
+
+// PublishQueue is the page plus the totals. Totals are computed before the filter
+// is applied (the same rule the change-event queue follows): a counter that moves
+// when you narrow a table is a counter of the table, not of the queue.
+type PublishQueue struct {
+	Items  []PublishQueueItem `json:"items"`
+	Totals PublishQueueTotals `json:"totals"`
+}
+
+// PublishQueueFilter is the read-side filter. `Blocked` is a pointer so "not
+// filtered" is distinguishable from `blocked=false`.
+type PublishQueueFilter struct {
+	Blocked *bool
+	Stage   string
+	Reason  string
+}
+
+// PublishOutcome is what a publish request returns. Exactly one member is set:
+// `Published` when the revision went online, `Intent` when the gate recorded a
+// refusal. A single struct instead of two endpoints because the caller's question
+// is one question ("publish this revision"), and the 200/202 status already says
+// which answer it got.
+type PublishOutcome struct {
+	Published *VersionPublishResult        `json:"published,omitempty"`
+	Intent    *model.VersionPublishAttempt `json:"intent,omitempty"`
+}
+
+// PublishIntentDecisionInput is the decision on a blocked intent.
+type PublishIntentDecisionInput struct {
+	Decision string `json:"decision" binding:"required"`
+	Reason   string `json:"reason" binding:"required"`
+}
+
+// PublishIntentDecision is the decision's answer: the closed intent, plus the
+// publish result when the decision released it, plus the diff the approval acted
+// on. The diff is echoed because the panel decides "can I approve" from it, and a
+// second read of the version row would be a second answer that can move.
+type PublishIntentDecision struct {
+	Decision  string                      `json:"decision"`
+	Intent    model.VersionPublishAttempt `json:"intent"`
+	Published *VersionPublishResult       `json:"published,omitempty"`
+	Diff      *model.DocumentDiffSummary  `json:"diff,omitempty"`
+	// Gate is the structural report recomputed at approval time — the checks the
+	// approver's decision was actually made against, not the preview the queue showed.
+	Gate *model.DocumentGateReport `json:"gate,omitempty"`
+}
+
+const (
+	PublishDecisionApprove = "approve"
+	PublishDecisionReject  = "reject"
+)
+
+// PublishDecisions is the closed set the decision endpoint accepts.
+func PublishDecisions() []string {
+	return []string{PublishDecisionApprove, PublishDecisionReject}
+}
+
+// publicationVerdictFor is the pure half of the gate: no IO, so the queue can
+// evaluate a hundred revisions against one projection read, and a test can pin the
+// rule without a database.
+//
+// Every rule is evaluated and the *hardest* reason is reported, in this order: ACL
+// (cannot prove who may read) → the stage's own refusal (`failed`, not ready,
+// needs_review) → the structural gate, which is only consulted once the stage says
+// the revision is done → needs_review (a human is being asked, including the volume
+// anomaly). The order matters because an approval may drop exactly one of them: if
+// the function returned `needs_review` merely because that check came first,
+// approving the review would publish a revision whose ACL could not be proven — the
+// defect the `TestApprovingAReviewBlockRefusesWhenTheACLWentStale` case measured.
+func publicationVerdictFor(version *model.DocumentVersion, projections map[string]model.SourceACLProjection) publicationVerdict {
+	if acl := aclPublicationVerdict(version, projections); acl.Blocked {
+		return acl
+	}
+	gate := publicationGateReport(version)
+	switch version.ProcessingStage {
+	case "", model.DocumentStageReady:
+		// An empty stage is a revision from a release before the column existed.
+		// Accepting it is the only honest reading: we do not know that anything is
+		// unfinished, and the publish transaction itself re-checks the engine and
+		// (above) the ACL. Treating "unknown" as "not ready" would freeze every
+		// historical revision behind work that no longer exists.
+		//
+		// The structural gate is evaluated here, and only for stages where the
+		// pipeline claims the parse is done, because before that an empty chunk set
+		// proves nothing: a revision at stage `parsing` has no chunks because they are
+		// still being written, and §8.4's 解析完整性 is a statement about a *finished*
+		// parse. The stage's own refusal is the right answer there (see the default
+		// branch), and it is also the right answer at `failed` — same remedy, recorded
+		// by the writer that knows the pipeline actually stopped.
+		if check, ok := gate.Blocking(); ok {
+			return publicationVerdict{
+				Blocked: true, Reason: check.Reason,
+				Detail: fmt.Sprintf("%s: %s", check.Key, check.Detail),
+			}
+		}
+		// The advisory half of the gate lands here: an anomaly is not a refusal, it is
+		// the §8.4 "提示人工确认" case, and `needs_review` is exactly "a human is being
+		// asked" — the one reason an approval may release.
+		if check, ok := gate.Advisory(); ok {
+			return publicationVerdict{
+				Blocked: true, Reason: model.PublishBlockedNeedsReview,
+				Detail: fmt.Sprintf("%s: %s", check.Key, check.Detail),
+			}
+		}
+		return publicationVerdict{}
+	case model.DocumentStageNeedsReview:
+		// A review request is the pipeline saying "the work is done and a human is
+		// being asked", so the gate is consulted here too: at this stage an empty
+		// parse is a real failure, not work in progress, and reporting `needs_review`
+		// would keep offering an approve button that always answers 41194.
+		if check, ok := gate.Blocking(); ok {
+			return publicationVerdict{
+				Blocked: true, Reason: check.Reason,
+				Detail: fmt.Sprintf("%s: %s", check.Key, check.Detail),
+			}
+		}
+		if check, ok := gate.Advisory(); ok {
+			return publicationVerdict{
+				Blocked: true, Reason: model.PublishBlockedNeedsReview,
+				Detail: fmt.Sprintf("%s: %s", check.Key, check.Detail),
+			}
+		}
+		return publicationVerdict{
+			Blocked: true, Reason: model.PublishBlockedNeedsReview,
+			Detail: "revision stage is needs_review: a decision is required before it can go online",
+		}
+	case model.DocumentStageFailed:
+		return publicationVerdict{
+			Blocked: true, Reason: model.PublishBlockedStageFailed,
+			Detail: "revision stage is failed: retry the parse before publishing",
+		}
+	default:
+		return publicationVerdict{
+			Blocked: true, Reason: model.PublishBlockedStageNotReady,
+			Detail: fmt.Sprintf("revision stage is %s: wait for the pipeline to finish", version.ProcessingStage),
+		}
+	}
+}
+
+// aclPublicationVerdict is the permission half. Only `inherit` needs a fresh
+// projection to be provable: `public` carries evidence written at projection time,
+// and `restricted` is the dataset-membership default that exists without a row at
+// all. A projection that is not `active` under `inherit` means the last read of the
+// source ACL failed, was unavailable, or is older than the binding's stale window —
+// every one of those makes the answer "nobody can be proven to read this", and
+// publishing now would ship a revision that is online but unanswerable.
+func aclPublicationVerdict(version *model.DocumentVersion, projections map[string]model.SourceACLProjection) publicationVerdict {
+	projection, ok := projections[version.RAGFlowDocumentID]
+	if !ok || projection.Mode != model.ACLModeInherit || projection.ACLStatus == model.ACLStatusActive {
+		return publicationVerdict{}
+	}
+	return publicationVerdict{
+		Blocked: true, Reason: model.PublishBlockedACLNotReady,
+		Detail: fmt.Sprintf(
+			"inherited ACL projection for engine document %s is %s: refresh it before publishing",
+			version.RAGFlowDocumentID, projection.ACLStatus,
+		),
+	}
+}
+
+// publicationGateReport parses the revision's stored diff and derives the
+// structural gate from it. One derivation, two readers (the verdict and the
+// payload): a panel that computed its own checks from the counts would eventually
+// call a revision publishable that the backend refuses.
+//
+// A summary that is malformed or about a different revision is treated as absent
+// (`skipped`), which matches `storedPublishQueueDiff`: one bad column must not
+// blind the operator, and it must not invent a blocking check either.
+func publicationGateReport(version *model.DocumentVersion) model.DocumentGateReport {
+	summary, err := model.ParseDocumentDiffSummary(version.DiffSummaryJSON)
+	if err != nil || !summary.DocumentDiffCoversVersion(version.ID) {
+		return model.DocumentGateFromDiff(nil)
+	}
+	return model.DocumentGateFromDiff(summary)
+}
+
+// datasetACLProjections loads one dataset's projections keyed by engine document,
+// with the principal arrays decoded so the verdict reads the same shape the
+// retrieval path does.
+func (s *Service) datasetACLProjections(ctx context.Context, tenantID, datasetID string) (map[string]model.SourceACLProjection, error) {
+	rows, err := s.Store.ListSourceACLProjections(ctx, tenantID, datasetID)
+	if err != nil {
+		return nil, fmt.Errorf("load source acl projections: %w", err)
+	}
+	out := make(map[string]model.SourceACLProjection, len(rows))
+	for _, row := range rows {
+		out[row.RAGFlowDocumentID] = decodeACLPrincipals(row)
+	}
+	return out, nil
+}
+
+// publicationVerdict is the IO half for a single revision (the publish path).
+func (s *Service) publicationVerdict(ctx context.Context, tenantID, datasetID string, version *model.DocumentVersion) (publicationVerdict, error) {
+	projections, err := s.datasetACLProjections(ctx, tenantID, datasetID)
+	if err != nil {
+		return publicationVerdict{}, err
+	}
+	return publicationVerdictFor(version, projections), nil
+}
+
+// publicationOverrideVerdict is the gate re-run behind an approval. It drops
+// exactly the reason the human is approving (`needs_review`) and keeps every other
+// rule: the ACL may have gone stale while the row waited, and "a reviewer said yes"
+// is not evidence that the revision's permissions can be proven. Dropping the
+// approved reason through `PublishBlockedReasonOverridable` (rather than a second
+// list of "things approval fixes") is what keeps the approve button and the reason
+// set from disagreeing.
+//
+// Discharging `needs_review` is not a statement about the revision's content, so the
+// function does not stop at the decision: it re-runs the whole verdict on the row as
+// it is now (fresh ACL projection, fresh diff) and drops only the approved reason.
+// The structural gate is part of that verdict at every stage where the pipeline says
+// the parse is done — including `needs_review`, which is exactly the stage an
+// approval is granted against (see `publicationVerdictFor`). That is why there is no
+// second gate check here: a refusal the approval cannot overcome reaches this
+// function as a non-overridable reason, and one it can overcome is, by definition,
+// the one being approved.
+func (s *Service) publicationOverrideVerdict(ctx context.Context, tenantID, datasetID string, version *model.DocumentVersion) (publicationVerdict, error) {
+	verdict, err := s.publicationVerdict(ctx, tenantID, datasetID, version)
+	if err != nil {
+		return publicationVerdict{}, err
+	}
+	if model.PublishBlockedReasonOverridable(verdict.Reason) {
+		return publicationVerdict{}, nil
+	}
+	return verdict, nil
+}
+
+// ListPublishQueue answers "what is waiting to publish in this dataset".
+//
+// Cost is proportional to the queue, not to the dataset's history: one query for
+// the draft revisions, one for their logical document names, one for the open
+// intents, one for the ACL projections. Paging happens in Go over the
+// already-filtered queue because the dataset bounds the queue and the totals must
+// be computed before the filter — a SQL LIMIT with the wrong offset would make the
+// counters disagree with the rows on the same screen.
+func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID string, filter PublishQueueFilter, page, pageSize int) (*PublishQueue, error) {
+	dataset, err := s.resolveDataset(ctx, tenantID, datasetID)
+	if err != nil {
+		return nil, err
+	}
+	versions, err := s.Store.ListDraftDocumentVersionsByDataset(ctx, tenantID, dataset.ID)
+	if err != nil {
+		return nil, err
+	}
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 200 {
+		pageSize = 20
+	}
+	queue := &PublishQueue{Items: []PublishQueueItem{}}
+	if len(versions) == 0 {
+		return queue, nil
+	}
+	documentIDs := make([]string, 0, len(versions))
+	seenDocument := make(map[string]bool, len(versions))
+	for _, version := range versions {
+		if !seenDocument[version.LogicalDocumentID] {
+			seenDocument[version.LogicalDocumentID] = true
+			documentIDs = append(documentIDs, version.LogicalDocumentID)
+		}
+	}
+	names, err := s.logicalDocumentNames(ctx, tenantID, documentIDs)
+	if err != nil {
+		return nil, err
+	}
+	intents, err := s.Store.ListOpenVersionPublishAttempts(ctx, tenantID, documentIDs)
+	if err != nil {
+		return nil, err
+	}
+	projections, err := s.datasetACLProjections(ctx, tenantID, dataset.ID)
+	if err != nil {
+		return nil, err
+	}
+	filtered := make([]PublishQueueItem, 0, len(versions))
+	for index := range versions {
+		version := versions[index]
+		verdict := publicationVerdictFor(&version, projections)
+		intent, hasIntent := intents[version.LogicalDocumentID]
+		item := PublishQueueItem{
+			DocumentVersion: version,
+			DocumentName:    names[version.LogicalDocumentID],
+			Blocked:         verdict.Blocked,
+			BlockedReason:   verdict.Reason,
+			BlockedDetail:   verdict.Detail,
+			CanPublish:      !verdict.Blocked,
+		}
+		if hasIntent {
+			item.PublishIntentID = intent.ID
+			item.PublishIntentBy = intent.RequestedBy
+		}
+		if intent.State == model.VersionPublishBlocked {
+			item.CanDecide = model.PublishBlockedReasonOverridable(intent.BlockedReason)
+			if !item.CanDecide {
+				item.DecideRefusalMsg = "this refusal is settled by the work, not by an approval: " + intent.BlockedReason
+			}
+		}
+		item.Diff = storedPublishQueueDiff(&item.DocumentVersion)
+		if report := publicationGateReport(&item.DocumentVersion); len(report.Checks) > 0 {
+			item.Gate = &report
+		}
+		item.ProductStatus = item.ProjectProductStatus(verdict.Blocked)
+		item.ProductBlockedReason = ""
+		if verdict.Blocked {
+			item.ProductBlockedReason = verdict.Reason
+		}
+
+		queue.Totals.Total++
+		if verdict.Blocked {
+			queue.Totals.Blocked++
+			if model.PublishBlockedReasonOverridable(verdict.Reason) || (hasIntent && item.CanDecide) {
+				queue.Totals.Decisions++
+			}
+		} else {
+			queue.Totals.Ready++
+		}
+		if !publishQueueMatches(item, filter) {
+			continue
+		}
+		filtered = append(filtered, item)
+	}
+	start := (page - 1) * pageSize
+	if start > len(filtered) {
+		start = len(filtered)
+	}
+	end := start + pageSize
+	if end > len(filtered) {
+		end = len(filtered)
+	}
+	queue.Items = filtered[start:end]
+	return queue, nil
+}
+
+// storedPublishQueueDiff parses the revision's stored summary and drops anything
+// that is not provably about that revision. A malformed column yields nil (the
+// panel then shows "diff unavailable") instead of failing the queue read: one bad
+// row must not blind the operator to the other ninety-nine.
+func storedPublishQueueDiff(version *model.DocumentVersion) *model.DocumentDiffSummary {
+	summary, err := model.ParseDocumentDiffSummary(version.DiffSummaryJSON)
+	if err != nil || !summary.DocumentDiffCoversVersion(version.ID) {
+		return nil
+	}
+	return summary
+}
+
+func publishQueueMatches(item PublishQueueItem, filter PublishQueueFilter) bool {
+	if filter.Blocked != nil && item.Blocked != *filter.Blocked {
+		return false
+	}
+	if filter.Stage != "" && item.ProcessingStage != filter.Stage {
+		return false
+	}
+	if filter.Reason != "" && item.BlockedReason != filter.Reason {
+		return false
+	}
+	return true
+}
+
+// logicalDocumentNames reads the names for a set of logical documents in one
+// query. The queue needs a label, and a per-row lookup would make the panel's cost
+// grow with the queue (the same N+1 the dataset projection already avoids).
+func (s *Service) logicalDocumentNames(ctx context.Context, tenantID string, documentIDs []string) (map[string]string, error) {
+	names := make(map[string]string, len(documentIDs))
+	if len(documentIDs) == 0 {
+		return names, nil
+	}
+	rows, err := s.Store.ListLogicalDocumentsByIDs(ctx, tenantID, documentIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		names[row.ID] = row.Name
+	}
+	return names, nil
+}
+
+// RequestDocumentVersionPublish is the only publish entry point that can record a
+// blocked intent. It is what `POST /logical-documents/:id/supersede` and
+// `POST /logical-documents/:id/publish-intents` call, so there is exactly one
+// place where "the gate refused" is decided and exactly one place that writes the
+// intent row — the P1a review's rule against a second publish path.
+func (s *Service) RequestDocumentVersionPublish(ctx context.Context, tenantID, userID, logicalDocumentID string, input SupersedeDocumentVersionInput) (*PublishOutcome, error) {
+	reason := strings.TrimSpace(input.Reason)
+	if reason == "" || len(reason) > 512 {
+		return nil, httperr.BadRequest(40090, "reason must contain 1 to 512 characters")
+	}
+	logical, err := s.GetLogicalDocument(ctx, tenantID, logicalDocumentID)
+	if err != nil {
+		return nil, err
+	}
+	datasetLink, err := s.Store.GetDatasetLink(ctx, tenantID, logical.DatasetID)
+	if err != nil {
+		return nil, err
+	}
+	if datasetLink == nil {
+		return nil, httperr.NotFound("dataset not found")
+	}
+	open, err := s.Store.GetOpenVersionPublishAttempt(ctx, tenantID, logical.ID)
+	if err != nil {
+		return nil, err
+	}
+	if open != nil {
+		if open.State == model.VersionPublishBlocked && open.NewVersionID == input.VersionID {
+			// Idempotent: the same request repeated returns the same recorded intent
+			// instead of a second row (the partial unique index would refuse it
+			// anyway) and instead of a 409 that reads like "someone else is here".
+			return &PublishOutcome{Intent: open}, nil
+		}
+		return nil, httperr.New(409, 40997, "a publish intent is already open for this document")
+	}
+	version, err := s.Store.GetDocumentVersion(ctx, tenantID, input.VersionID)
+	if err != nil {
+		return nil, err
+	}
+	if version == nil || version.LogicalDocumentID != logical.ID {
+		return nil, httperr.NotFound("document version not found")
+	}
+	if version.Status != model.DocumentVersionDraft && version.Status != model.DocumentVersionSuperseded {
+		return nil, httperr.New(409, 40995, "document version transition is not allowed")
+	}
+	// The diff is computed before the verdict so that a blocked intent already
+	// carries the evidence its approver will read (doc/306 §8.3). An unreadable
+	// engine is recorded inside the summary, not returned: the request itself must
+	// survive a provider outage — losing the request would also lose the record that
+	// someone asked.
+	previous, err := s.documentDiffBaseline(ctx, tenantID, logical.ID, version.ID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.refreshDocumentDiff(ctx, datasetLink.RAGFlowDatasetID, previous, version, time.Now().UTC()); err != nil {
+		return nil, err
+	}
+	verdict, err := s.publicationVerdict(ctx, tenantID, logical.DatasetID, version)
+	if err != nil {
+		return nil, err
+	}
+	if verdict.Blocked {
+		return s.recordBlockedPublishIntent(ctx, tenantID, userID, logical, version, verdict, reason)
+	}
+	published, err := s.publishDocumentVersion(ctx, tenantID, userID, logicalDocumentID, input, "document_version.publish", "")
+	if err != nil {
+		return nil, err
+	}
+	return &PublishOutcome{Published: published}, nil
+}
+
+// recordBlockedPublishIntent writes the intent row and the audit entry, then
+// returns it. It deliberately does not touch the revision: a refusal that changed
+// the revision's status would make "the operator asked" indistinguishable from
+// "the revision moved", and the queue is a queue of requests, not of states.
+func (s *Service) recordBlockedPublishIntent(
+	ctx context.Context,
+	tenantID, userID string,
+	logical *model.LogicalDocument,
+	version *model.DocumentVersion,
+	verdict publicationVerdict,
+	reason string,
+) (*PublishOutcome, error) {
+	now := time.Now().UTC()
+	attempt := &model.VersionPublishAttempt{
+		ID: id.New(), TenantID: tenantID, LogicalDocumentID: logical.ID,
+		NewVersionID: version.ID, State: model.VersionPublishBlocked,
+		SourceStatus:  version.Status,
+		BlockedReason: verdict.Reason, BlockedDetail: truncatePublishError(fmt.Errorf("%s", verdict.Detail)),
+		RequestedBy: userID, CreatedAt: now, UpdatedAt: now,
+	}
+	err := s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
+		if err := tx.CreateVersionPublishAttempt(ctx, attempt); err != nil {
+			return err
+		}
+		return tx.CreateAudit(ctx, &model.AuditLog{
+			ID: id.New(), TenantID: tenantID, ActorTenantID: tenantID, TargetTenantID: tenantID,
+			UserID: userID, Action: "document_version.publish.blocked", Resource: "document-version",
+			ResourceID: version.ID, At: now,
+			DetailJSON: encodeAuditDetail(map[string]interface{}{
+				"logical_document_id": logical.ID, "version": version.Version,
+				"publish_attempt_id": attempt.ID, "blocked_reason": verdict.Reason,
+				"blocked_detail": verdict.Detail, "reason": reason,
+			}),
+			Result: "BLOCKED", AuthorizationDecision: "ALLOW", AuthorizationPolicyVersion: "explicit-rbac-v1",
+		})
+	})
+	if err != nil {
+		// Two callers may race for the same document; the partial unique index makes
+		// the loser's insert fail, and the loser's honest answer is the winner's row.
+		if existing, readErr := s.Store.GetOpenVersionPublishAttempt(ctx, tenantID, logical.ID); readErr == nil && existing != nil {
+			return &PublishOutcome{Intent: existing}, nil
+		}
+		return nil, err
+	}
+	return &PublishOutcome{Intent: attempt}, nil
+}
+
+// DecidePublishIntent settles a blocked intent.
+//
+// Approve is allowed only when the recorded reason is one a human can settle
+// (`needs_review`), and only after the gate is re-evaluated: the ACL may have gone
+// stale while the row sat in the queue, and re-reading costs one query while
+// publishing an unanswerable revision costs a retrieval incident.
+func (s *Service) DecidePublishIntent(ctx context.Context, tenantID, userID, logicalDocumentID, intentID string, input PublishIntentDecisionInput) (*PublishIntentDecision, error) {
+	decision := strings.ToLower(strings.TrimSpace(input.Decision))
+	reason := strings.TrimSpace(input.Reason)
+	if !isPublishDecision(decision) {
+		return nil, httperr.BadRequest(40090, "decision must be approve or reject")
+	}
+	if reason == "" || len(reason) > 512 {
+		return nil, httperr.BadRequest(40090, "reason must contain 1 to 512 characters")
+	}
+	logical, err := s.GetLogicalDocument(ctx, tenantID, logicalDocumentID)
+	if err != nil {
+		return nil, err
+	}
+	intent, err := s.Store.GetVersionPublishAttempt(ctx, tenantID, strings.TrimSpace(intentID))
+	if err != nil {
+		return nil, err
+	}
+	if intent == nil || intent.LogicalDocumentID != logical.ID {
+		return nil, httperr.NotFound("publish intent not found")
+	}
+	if intent.State != model.VersionPublishBlocked {
+		return nil, httperr.New(409, httperr.CodePublishIntentNotOpen, "this publish intent is not blocked; there is nothing to decide")
+	}
+	now := time.Now().UTC()
+	if decision == PublishDecisionReject {
+		if err := s.closePublishIntent(ctx, tenantID, userID, intent, model.VersionPublishFailed,
+			"rejected by "+userID+": "+reason, "document_version.publish.rejected", now); err != nil {
+			return nil, err
+		}
+		intent.State = model.VersionPublishFailed
+		intent.DecidedBy = userID
+		intent.DecidedAt = &now
+		return &PublishIntentDecision{Decision: decision, Intent: *intent}, nil
+	}
+	if !model.PublishBlockedReasonOverridable(intent.BlockedReason) {
+		return nil, httperr.New(409, httperr.CodePublishIntentBlocked, "this refusal cannot be overridden by a decision: "+intent.BlockedReason)
+	}
+	version, err := s.Store.GetDocumentVersion(ctx, tenantID, intent.NewVersionID)
+	if err != nil {
+		return nil, err
+	}
+	if version == nil {
+		return nil, httperr.NotFound("document version not found")
+	}
+	// Approval is the one place a human is asked to act on what changed, so it is
+	// the one place a missing diff is fatal (doc/306 §8.3: the stored diff is the
+	// approval's evidence). It is recomputed here rather than read back: see
+	// approvalDocumentDiff for why a stored preview is not evidence.
+	datasetLink, err := s.Store.GetDatasetLink(ctx, tenantID, logical.DatasetID)
+	if err != nil {
+		return nil, err
+	}
+	if datasetLink == nil {
+		return nil, httperr.NotFound("dataset not found")
+	}
+	previous, err := s.documentDiffBaseline(ctx, tenantID, logical.ID, version.ID)
+	if err != nil {
+		return nil, err
+	}
+	diff, err := s.approvalDocumentDiff(ctx, datasetLink.RAGFlowDatasetID, previous, version, now)
+	if err != nil {
+		return nil, err
+	}
+	if !diff.DocumentDiffUsable(version.ID) {
+		return nil, refuseApprovalWithoutDiff(diff)
+	}
+	verdict, err := s.publicationOverrideVerdict(ctx, tenantID, logical.DatasetID, version)
+	if err != nil {
+		return nil, err
+	}
+	if verdict.Blocked {
+		return nil, httperr.New(409, httperr.CodePublishIntentBlocked, "the revision is still blocked: "+verdict.Reason)
+	}
+	gate := publicationGateReport(version)
+	if err := s.closePublishIntent(ctx, tenantID, userID, intent, model.VersionPublishFailed,
+		"approved by "+userID+": "+reason, "document_version.publish.approved", now); err != nil {
+		return nil, err
+	}
+	published, err := s.publishDocumentVersion(ctx, tenantID, userID, logical.ID, SupersedeDocumentVersionInput{
+		VersionID: intent.NewVersionID,
+		Reason:    "approved publish intent " + intent.ID + ": " + reason,
+	}, "document_version.publish", intent.ID)
+	if err != nil {
+		return nil, err
+	}
+	intent.State = model.VersionPublishFailed
+	intent.DecidedBy = userID
+	intent.DecidedAt = &now
+	return &PublishIntentDecision{Decision: decision, Intent: *intent, Published: published, Diff: diff, Gate: &gate}, nil
+}
+
+// closePublishIntent clears the block and records the decision in one transaction.
+// `blocked_reason` must be empty afterwards: the partial unique index reads it via
+// `state`, and a closed intent must not keep a document's publish path blocked.
+func (s *Service) closePublishIntent(
+	ctx context.Context,
+	tenantID, userID string,
+	intent *model.VersionPublishAttempt,
+	state, lastError, action string,
+	now time.Time,
+) error {
+	intent.State = state
+	intent.BlockedReason = ""
+	intent.BlockedDetail = ""
+	intent.LastError = truncatePublishError(fmt.Errorf("%s", lastError))
+	intent.DecidedBy = userID
+	intent.DecidedAt = &now
+	intent.UpdatedAt = now
+	return s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
+		if err := tx.UpdateVersionPublishAttempt(ctx, intent); err != nil {
+			return err
+		}
+		return tx.CreateAudit(ctx, &model.AuditLog{
+			ID: id.New(), TenantID: tenantID, ActorTenantID: tenantID, TargetTenantID: tenantID,
+			UserID: userID, Action: action, Resource: "document-version",
+			ResourceID: intent.NewVersionID, At: now,
+			DetailJSON: encodeAuditDetail(map[string]interface{}{
+				"logical_document_id": intent.LogicalDocumentID,
+				"publish_attempt_id":  intent.ID, "decision": action, "reason": lastError,
+			}),
+			Result: "SUCCESS", AuthorizationDecision: "ALLOW", AuthorizationPolicyVersion: "explicit-rbac-v1",
+		})
+	})
+}
+
+func isPublishDecision(value string) bool {
+	for _, candidate := range PublishDecisions() {
+		if candidate == value {
+			return true
+		}
+	}
+	return false
+}

@@ -240,10 +240,17 @@ func (s *Service) validateBootstrapPermission(ctx context.Context, actorID, kind
 	if err := s.Authorize(ctx, actorID, "execute", kind); err != nil {
 		return err
 	}
-	if kind == model.AssistantKindAgent {
+	// The bootstrap operation IS a session creation (`BootstrapTypeCreateSession`),
+	// so it must demand the same permission as `POST /agents|chats/{id}/sessions`.
+	// Checking only the agent branch left chat bootstrap as a bypass.
+	switch kind {
+	case model.AssistantKindAgent:
 		return s.Authorize(ctx, actorID, "session:create", "agent")
+	case model.AssistantKindChat:
+		return s.Authorize(ctx, actorID, "session:create", "chat")
+	default:
+		return nil
 	}
-	return nil
 }
 
 func (s *Service) createRouteSession(ctx context.Context, tenantID, kind, targetID string) (string, error) {

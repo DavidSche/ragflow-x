@@ -40,6 +40,17 @@ type reportEvidencePreview struct {
 	// UI owns the wording, and a note is the only field that explains a `null`
 	// `insufficient`.
 	Note string `json:"note,omitempty"`
+	// ActiveDegraded says the preview could not read which revision is current and
+	// therefore was *not* filtered to it. The preview is still usable (fail-open), so
+	// this is not a `note`: the dialog must not tell a reviewer "no evidence" when the
+	// truth is "evidence was not filtered". A separate flag keeps both statements
+	// true at once.
+	ActiveDegraded bool `json:"active_degraded,omitempty"`
+	// ActiveDropped and ACLDropped are the two halves of "the page this section will
+	// actually write from". Reported separately for the same reason the audit row
+	// does: a superseded row and a permission-filtered row are different findings.
+	ActiveDropped int `json:"active_dropped,omitempty"`
+	ACLDropped    int `json:"acl_dropped,omitempty"`
 	// Excerpt is the opening of the best-ranked chunk, so the reviewer sees what the
 	// section would be written from instead of only how many hits it has. Truncated
 	// to `reportEvidencePreviewExcerptRunes` and whitespace-collapsed: the dialog is a
@@ -81,10 +92,10 @@ const reportEvidencePreviewConflictLimit = 3
 // The whole loop is best-effort: each failure is local to its section, so one
 // engine hiccup cannot blank the preview of the sections that did retrieve.
 func (s *Service) attachReportEvidencePreview(
-	ctx context.Context, tenantID string, sections []model.ReportSection,
+	ctx context.Context, tenantID, principal string, sections []model.ReportSection,
 	bindings []reportDatasetBinding, retrieval ReportTemplateRetrieval,
 ) []reportEvidencePreview {
-	previews := s.reportEvidencePreviews(ctx, tenantID, sections, bindings, retrieval)
+	previews := s.reportEvidencePreviews(ctx, tenantID, principal, sections, bindings, retrieval)
 	for index := range sections {
 		preview := previews[index]
 		if len(preview.TopSources) == 0 {
@@ -100,7 +111,7 @@ func (s *Service) attachReportEvidencePreview(
 }
 
 func (s *Service) reportEvidencePreviews(
-	ctx context.Context, tenantID string, sections []model.ReportSection,
+	ctx context.Context, tenantID, principal string, sections []model.ReportSection,
 	bindings []reportDatasetBinding, retrieval ReportTemplateRetrieval,
 ) []reportEvidencePreview {
 	previews := make([]reportEvidencePreview, len(sections))
@@ -109,12 +120,26 @@ func (s *Service) reportEvidencePreviews(
 	// dataset id a projection row is keyed by (R17). A chunk from an unbound dataset
 	// has no entry and is ignored: a locator must never leak beyond the bindings.
 	logicalByEngine := make(map[string]string, len(bindings))
+	logicalDatasetIDs := make([]string, 0, len(bindings))
 	for _, binding := range bindings {
 		if binding.EngineDatasetID != "" {
 			engineDatasetIDs = append(engineDatasetIDs, binding.EngineDatasetID)
 			logicalByEngine[binding.EngineDatasetID] = binding.DatasetID
 		}
+		if binding.DatasetID != "" {
+			logicalDatasetIDs = append(logicalDatasetIDs, binding.DatasetID)
+		}
 	}
+	// One scope for every section: the outline is frozen in one step, and resolving
+	// per section would both multiply the reads and let two sections disagree about
+	// the same dataset.
+	activeScope, scopeErr := s.loadKnowledgeActiveVersionScopeForDatasets(ctx, tenantID, logicalDatasetIDs, principal)
+	if scopeErr != nil {
+		logger.Warn("report evidence preview: active-version state unreadable",
+			"tenant_id", tenantID, "error", scopeErr)
+		activeScope = nil
+	}
+	activeDegraded := scopeErr != nil
 	for index, section := range sections {
 		preview := reportEvidencePreview{TopSources: []string{}}
 		if len(engineDatasetIDs) == 0 {
@@ -138,9 +163,17 @@ func (s *Service) reportEvidencePreviews(
 			}
 			continue
 		}
+		// The preview has to show the same page the writer will cite: a superseded or
+		// unreadable-by-ACL chunk in a preview would invite a reviewer to approve
+		// evidence the run then cannot use.
+		verdict := activeScope.apply(result.Chunks)
+		chunks := verdict.Kept
+		preview.ActiveDegraded = activeDegraded
+		preview.ActiveDropped = verdict.ActiveDropped
+		preview.ACLDropped = verdict.ACLDropped
 		seen := make(map[string]struct{}, reportEvidencePreviewLimit)
-		items := make([]reportEvidenceItem, 0, len(result.Chunks))
-		for _, chunk := range result.Chunks {
+		items := make([]reportEvidenceItem, 0, len(chunks))
+		for _, chunk := range chunks {
 			content := strings.TrimSpace(stringFromAny(chunk["content"]))
 			if content == "" {
 				continue
@@ -170,7 +203,7 @@ func (s *Service) reportEvidencePreviews(
 			seen[label] = struct{}{}
 			preview.TopSources = append(preview.TopSources, label)
 		}
-		preview.sources = previewSourcesByDocument(logicalByEngine, result.Chunks)
+		preview.sources = previewSourcesByDocument(logicalByEngine, chunks)
 		preview.ConflictCount, preview.ConflictLabels = reportPreviewConflicts(items)
 		preview.Insufficient = reportEvidencePreviewInsufficient(
 			section.RequiresEvidence, preview.HitChunks, retrieval.MinEvidence)

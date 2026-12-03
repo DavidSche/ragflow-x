@@ -89,6 +89,11 @@ type TrialRunSummary struct {
 	LatencyP95Ms   int64    `json:"latency_p95_ms"`
 	TopN           int      `json:"top_n"`
 	Mode           string   `json:"mode"`
+	// ActiveVersion says whether the run answered from the current revision and how
+	// many superseded rows that cost. A trial whose guard could not read its facts
+	// must not look like a trial that passed the guard: `degraded` is the difference
+	// between "no old revision was retrieved" and "we did not check".
+	ActiveVersion *KnowledgeActiveFilter `json:"active_version,omitempty"`
 	// GateEligible is always false and exists only so the UI can state it.
 	GateEligible bool `json:"gate_eligible"`
 }
@@ -303,29 +308,61 @@ func (s *Service) executeTrialRun(run *model.TrialRun, evalSetID string, cases [
 	}
 	snapshot := TrialAuthoringSnapshot{}
 	if err := json.Unmarshal([]byte(run.AuthoringSnapshot), &snapshot); err != nil {
-		s.finishTrialRun(ctx, run, model.TrialRunFailed, "snapshot_unreadable", nil)
+		s.finishTrialRun(ctx, run, model.TrialRunFailed, "snapshot_unreadable", nil, nil)
 		return
 	}
 	cancel := make(chan struct{})
 	trialRunCancels.Store(run.ID, cancel)
 	defer trialRunCancels.Delete(run.ID)
 
+	// The active revision cannot change mid-run (a republish would be a different
+	// snapshot), so each binding is resolved once instead of once per case.
+	scopes, scopeDegraded := s.loadTrialActiveVersionScopes(ctx, run.TenantID, snapshot.DatasetIDs, run.Actor)
+	activeFilter := &KnowledgeActiveFilter{Degraded: scopeDegraded}
 	results := make([]model.TrialCaseResult, 0, len(cases))
 	for _, item := range cases {
 		select {
 		case <-cancel:
-			s.finishTrialRun(ctx, run, model.TrialRunCancelled, "", results)
+			s.finishTrialRun(ctx, run, model.TrialRunCancelled, "", results, activeFilter)
 			return
 		default:
 		}
-		results = append(results, s.executeTrialCase(ctx, run, snapshot, evalSetID, item))
+		row, caseFilter := s.executeTrialCase(ctx, run, snapshot, evalSetID, item, scopes)
+		activeFilter = mergeKnowledgeActiveFilters(activeFilter, caseFilter)
+		results = append(results, row)
 	}
-	s.finishTrialRun(ctx, run, model.TrialRunCompleted, "", results)
+	s.finishTrialRun(ctx, run, model.TrialRunCompleted, "", results, activeFilter)
+}
+
+// loadTrialActiveVersionScopes resolves each binding once per run. A dataset whose
+// version rows cannot be read maps to no scope (fail-open, the answer still comes
+// back) and flips the run-level `degraded` bit, so the summary never claims a filter
+// it did not apply.
+func (s *Service) loadTrialActiveVersionScopes(
+	ctx context.Context, tenantID string, datasetIDs []string, principal string,
+) (map[string]*knowledgeActiveVersionScope, bool) {
+	scopes := make(map[string]*knowledgeActiveVersionScope, len(datasetIDs))
+	degraded := false
+	for _, datasetID := range datasetIDs {
+		if datasetID == "" {
+			continue
+		}
+		scope, err := s.loadKnowledgeActiveVersionScope(ctx, tenantID, datasetID, principal)
+		if err != nil {
+			logger.Warn("trial run active-version state unreadable",
+				"tenant_id", tenantID, "dataset_id", datasetID, "error", err)
+			degraded = true
+			continue
+		}
+		scopes[datasetID] = scope
+	}
+	return scopes, degraded
 }
 
 func (s *Service) executeTrialCase(
-	ctx context.Context, run *model.TrialRun, snapshot TrialAuthoringSnapshot, evalSetID string, item model.EvalCase,
-) model.TrialCaseResult {
+	ctx context.Context, run *model.TrialRun, snapshot TrialAuthoringSnapshot, evalSetID string,
+	item model.EvalCase, scopes map[string]*knowledgeActiveVersionScope,
+) (model.TrialCaseResult, *KnowledgeActiveFilter) {
 	started := time.Now()
 	row := model.TrialCaseResult{
 		ID: id.New(), TenantID: run.TenantID, RunID: run.ID, CaseID: item.ID,
@@ -333,18 +370,26 @@ func (s *Service) executeTrialCase(
 	}
 	expected := splitCSV(item.ExpectedCitationDocIDs)
 	var chunks []map[string]interface{}
+	filter := &KnowledgeActiveFilter{}
 	for _, datasetID := range snapshot.DatasetIDs {
-		result, err := s.RAGFlow.RetrieveDatasets(ctx, ragflow.RetrieveDatasetsRequest{
-			DatasetIDs: []string{datasetID}, Question: item.Question, Page: 1, PageSize: trialCaseTopN,
-			SimilarityThreshold:    floatPtr(snapshot.SimilarityThreshold),
-			VectorSimilarityWeight: floatPtr(snapshot.VectorSimilarityWeight),
-			Keyword:                true, RerankID: snapshot.RerankID,
-		})
+		datasetID := datasetID
+		build := func(size int) ragflow.RetrieveDatasetsRequest {
+			return ragflow.RetrieveDatasetsRequest{
+				DatasetIDs: []string{datasetID}, Question: item.Question, Page: 1, PageSize: size,
+				SimilarityThreshold:    floatPtr(snapshot.SimilarityThreshold),
+				VectorSimilarityWeight: floatPtr(snapshot.VectorSimilarityWeight),
+				Keyword:                true, RerankID: snapshot.RerankID,
+			}
+		}
+		result, requestFilter, err := s.retrieveWithActiveVersions(
+			ctx, scopes[datasetID], trialCaseTopN, build,
+		)
+		filter = mergeKnowledgeActiveFilters(filter, requestFilter)
 		if err != nil {
 			row.ErrorCode = "retrieval_failed"
 			row.HitUndefinedReason = "retrieval_error"
 			row.LatencyMs = time.Since(started).Milliseconds()
-			return row
+			return row, filter
 		}
 		if result != nil && len(result.Chunks) > 0 {
 			chunks = append(chunks, result.Chunks[:min(len(result.Chunks), trialCaseTopN)]...)
@@ -384,7 +429,7 @@ func (s *Service) executeTrialCase(
 			row.HitUndefinedReason = "no_expected_doc_in_results"
 		}
 	}
-	return row
+	return row, filter
 }
 
 // trialHitAtK returns 1/0 only when the case defines expected citations and
@@ -406,7 +451,10 @@ func trialHitAtK(expected, returned []string) *int {
 	return &miss
 }
 
-func (s *Service) finishTrialRun(ctx context.Context, run *model.TrialRun, status, failureReason string, results []model.TrialCaseResult) {
+func (s *Service) finishTrialRun(
+	ctx context.Context, run *model.TrialRun, status, failureReason string,
+	results []model.TrialCaseResult, active *KnowledgeActiveFilter,
+) {
 	if len(results) > 0 {
 		if err := s.Store.CreateTrialCaseResults(ctx, results); err != nil {
 			logger.Warn("trial run case persistence failed", "run_id", run.ID, "error", err)
@@ -415,6 +463,7 @@ func (s *Service) finishTrialRun(ctx context.Context, run *model.TrialRun, statu
 		}
 	}
 	summary := buildTrialSummary(results)
+	summary.ActiveVersion = active
 	summaryJSON, err := json.Marshal(summary)
 	if err != nil {
 		summaryJSON = []byte("{}")

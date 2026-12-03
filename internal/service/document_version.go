@@ -222,7 +222,41 @@ func (s *Service) ListDocumentVersions(ctx context.Context, tenantID, logicalDoc
 	if _, err := s.GetLogicalDocument(ctx, tenantID, logicalDocumentID); err != nil {
 		return nil, 0, err
 	}
-	return s.Store.ListDocumentVersions(ctx, tenantID, logicalDocumentID, page, pageSize)
+	items, total, err := s.Store.ListDocumentVersions(ctx, tenantID, logicalDocumentID, page, pageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	// `product_status` is computed per read (doc/306 §5.3), never stored: a persisted
+	// projection would be a second answer that goes stale the moment the pipeline
+	// moves. The `blocked` bit is now the gate's recorded answer (P1b): only an
+	// intent row with `state=blocked` can set it, so the timeline cannot invent a
+	// refusal nobody made.
+	blocked, blockedReason, err := s.openPublishBlock(ctx, tenantID, logicalDocumentID)
+	if err != nil {
+		return nil, 0, err
+	}
+	for index := range items {
+		items[index].ProductStatus = items[index].ProjectProductStatus(blocked && items[index].Status == model.DocumentVersionDraft)
+		if blocked && items[index].Status == model.DocumentVersionDraft {
+			items[index].ProductBlockedReason = blockedReason
+		}
+	}
+	return items, total, nil
+}
+
+// openPublishBlock reports whether a document has a gate-blocked intent. It is a
+// separate read (not a join) because the list endpoint must keep working for a
+// release whose attempt table has no `blocked` rows at all — an empty answer is
+// the ordinary case and must not cost a second query shape.
+func (s *Service) openPublishBlock(ctx context.Context, tenantID, logicalDocumentID string) (bool, string, error) {
+	open, err := s.Store.GetOpenVersionPublishAttempt(ctx, tenantID, logicalDocumentID)
+	if err != nil {
+		return false, "", err
+	}
+	if open == nil || open.State != model.VersionPublishBlocked {
+		return false, "", nil
+	}
+	return true, open.BlockedReason, nil
 }
 
 func (s *Service) TransitionDocumentVersion(ctx context.Context, tenantID, userID, versionID, status, reason string) error {
@@ -256,8 +290,8 @@ func (s *Service) TransitionDocumentVersion(ctx context.Context, tenantID, userI
 	})
 }
 
-func (s *Service) SupersedeDocumentVersion(ctx context.Context, tenantID, userID, logicalDocumentID string, input SupersedeDocumentVersionInput) (*VersionPublishResult, error) {
-	return s.publishDocumentVersion(ctx, tenantID, userID, logicalDocumentID, input, "document_version.publish")
+func (s *Service) SupersedeDocumentVersion(ctx context.Context, tenantID, userID, logicalDocumentID string, input SupersedeDocumentVersionInput) (*PublishOutcome, error) {
+	return s.RequestDocumentVersionPublish(ctx, tenantID, userID, logicalDocumentID, input)
 }
 
 func (s *Service) RestoreDocumentVersion(ctx context.Context, tenantID, userID, logicalDocumentID string, input SupersedeDocumentVersionInput) (*VersionPublishResult, error) {
@@ -283,10 +317,40 @@ func (s *Service) RestoreDocumentVersion(ctx context.Context, tenantID, userID, 
 	if err != nil {
 		return nil, err
 	}
-	if active == nil || active.ID == target.ID {
+	if active != nil && active.ID == target.ID {
 		return nil, httperr.New(409, 40995, "document version is already active")
 	}
-	return s.publishDocumentVersion(ctx, tenantID, userID, logicalDocumentID, input, "document_version.restore")
+	// `active == nil` is the ordinary post-deletion case, not a conflict (doc/306 §8.6):
+	// a source removed from a scan retires its revision to `superseded` and leaves no
+	// active revision at all, so refusing here made restoring a deleted source
+	// impossible — the only version that could be restored was the one the deletion
+	// had just taken offline. `publishDocumentVersion` already handles a nil previous
+	// version (it is the first-publication path).
+	// A restore is an explicit human action with its own reason, so it refuses a
+	// blocked revision instead of recording a second intent: the partial unique
+	// index allows one open intent per document, and the queue already owns the
+	// decision surface for it (doc/360 §4).
+	verdict, err := s.publicationVerdict(ctx, tenantID, logical.DatasetID, target)
+	if err != nil {
+		return nil, err
+	}
+	if verdict.Blocked {
+		return nil, httperr.New(409, 41194, "document version is blocked: "+verdict.Reason+"; drop the blocking intent or finish the work first")
+	}
+	published, err := s.publishDocumentVersion(ctx, tenantID, userID, logicalDocumentID, input, "document_version.restore", "")
+	if err != nil {
+		return nil, err
+	}
+	// The revision is live again, but "live" has two halves: the governance row that
+	// says which revision readers get, and the engine flag that decides whether its
+	// chunks can be retrieved at all. Publishing a newer revision disables the older
+	// engine document, so a restore that stops at the database leaves a `superseded →
+	// active` revision whose knowledge retrieval still refuses to return. Enabling it
+	// here is what makes the restore visible to a reader (doc/306 §8.6).
+	if err := s.reEnableEngineDocument(ctx, tenantID, logical.DatasetID, target.RAGFlowDocumentID); err != nil {
+		return nil, err
+	}
+	return published, nil
 }
 
 func (s *Service) publishDocumentVersion(
@@ -294,6 +358,7 @@ func (s *Service) publishDocumentVersion(
 	tenantID, userID, logicalDocumentID string,
 	input SupersedeDocumentVersionInput,
 	publishAction string,
+	approvalID string,
 ) (*VersionPublishResult, error) {
 	reason := strings.TrimSpace(input.Reason)
 	if reason == "" || len(reason) > 512 {
@@ -344,6 +409,17 @@ func (s *Service) publishDocumentVersion(
 	if publishAction == "document_version.restore" {
 		newVersion.EffectiveFrom = time.Now().UTC().Truncate(time.Second)
 		newVersion.EffectiveTo = nil
+		// A restored revision is online again, so the moment it went offline is no longer a
+		// fact about it. Leaving the stamp behind made a reader see `status=active,
+		// superseded_at=<a week ago>` — two answers to "is this online", which is the pair
+		// of answers the tombstone/restore loop exists to collapse into one (doc/306 §8.6).
+		newVersion.SupersededAt = nil
+	}
+	if approvalID != "" {
+		// The evidence that released this publish is written on the revision in the
+		// same `UpdateDocumentVersion` the commit already performs, so "why is this
+		// online" and "which decision released it" cannot disagree after a crash.
+		newVersion.ApprovalID = approvalID
 	}
 	if err := s.ensureSupersedeVersionOverlap(ctx, tenantID, logical.ID, newVersion, previous); err != nil {
 		return nil, err
@@ -676,16 +752,41 @@ func (s *Service) recordDocumentVersionAudit(ctx context.Context, tenantID, user
 	})
 }
 
+// documentVersionTransitionAllowed is the closed set of revision transitions.
+//
+// `failed` has out-edges and that is not an oversight: doc/306 §5.3 keeps
+// `failed` as a *lifecycle* value rather than a terminal publish state, because a
+// failed revision that can never leave `failed` can only be replaced by hand —
+// which is how a document ends up with no revision at all. The only permitted
+// exit is a fresh publish attempt onto the same revision; `active` is still
+// reachable only from the publish transaction, so "retry" cannot fake a publish.
 func documentVersionTransitionAllowed(from, to string) bool {
 	switch from {
 	case model.DocumentVersionDraft:
-		return to == model.DocumentVersionPublishing || to == model.DocumentVersionArchived
+		return to == model.DocumentVersionPublishing || to == model.DocumentVersionArchived || to == model.DocumentVersionFailed
 	case model.DocumentVersionPublishing:
-		return to == model.DocumentVersionDraft
+		// `publishing → superseded` is not symmetry for its own sake: a failed publish
+		// whose `SourceStatus` was `superseded` must recover to `superseded`, never to
+		// `draft` (doc/306 §0.9 P1, §11.4). Recovery writes the source status back on
+		// the failure path; the PATCH transition endpoint has to be able to express the
+		// same edge, otherwise the allow-list and the recovery path disagree about what
+		// is legal (doc/306 line 1160).
+		return to == model.DocumentVersionDraft || to == model.DocumentVersionFailed || to == model.DocumentVersionSuperseded
 	case model.DocumentVersionActive:
 		return to == model.DocumentVersionSuperseded
 	case model.DocumentVersionSuperseded:
-		return to == model.DocumentVersionPublishing
+		// `superseded → archived` is the retention edge (doc/306 §11.4): a revision
+		// that has been offline long enough is archived rather than deleted, and this
+		// edge is what lets a cleanup job reach that terminal state at all.
+		return to == model.DocumentVersionPublishing || to == model.DocumentVersionArchived
+	case model.DocumentVersionFailed:
+		// `failed → draft` is the retry edge (doc/306 §5.3, line 583): a revision whose
+		// publish or parse failed has to become publishable again, and the alternative
+		// ("create another revision") leaves the failed one behind forever. Resetting to
+		// `draft` is safe rather than a shortcut past the gate, because the gate re-runs
+		// on every publish request: a revision whose `processing_stage` is still `failed`
+		// is refused with `stage_failed`, which no approval can override.
+		return to == model.DocumentVersionPublishing || to == model.DocumentVersionArchived || to == model.DocumentVersionDraft
 	default:
 		return false
 	}

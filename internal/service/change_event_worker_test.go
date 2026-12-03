@@ -233,23 +233,79 @@ func TestWorkerCannotPublishAnEventItWasSupersededOn(t *testing.T) {
 	}
 }
 
-// TestWorkerDeadLettersAnACLEventInsteadOfRetrying covers the release's ACL boundary from
-// the consumer side. doc/306 §524 routes `acl_update` to the permission projection, and
-// that projection is P1a's; retrying five times would produce five identical failures and
-// then a dead letter anyway, so the pass says the true thing once.
-func TestWorkerDeadLettersAnACLEventInsteadOfRetrying(t *testing.T) {
+// TestWorkerPublishesAnACLEventOnceItsProjectionIsLive is the fast channel's consumer side:
+// the event is published when — and only when — the projection carries the snapshot it
+// announced.
+//
+// The write path (source_acl_update.go) records the projection before the event, so in
+// practice the pass publishes on its first attempt. What is asserted here is that a pass does
+// not publish *without* that proof, and that publishing releases the ACL slot: the ACL stream's
+// slot is what lets the next permission change in, and holding it would coalesce every later
+// snapshot into a settled event.
+func TestWorkerPublishesAnACLEventOnceItsProjectionIsLive(t *testing.T) {
 	f := newDedupeFixture(t, map[string]string{"docs/a.txt": "alpha"})
 	ctx := context.Background()
 	clock := newWorkerClock()
 
 	f.scan(t)
+	f.publish(t)
+	if report := f.settle(t, clock); report.Published != 1 {
+		t.Fatalf("content pass = %+v, want the content event settled first", report)
+	}
+
+	outcome, err := f.svc.ApplySourceACLUpdate(ctx, f.conn.TenantID, "admin", f.conn.TargetDatasetID, f.sourceKey("docs/a.txt"), []string{"group:legal"})
+	if err != nil {
+		t.Fatalf("acl update: %v", err)
+	}
+	if outcome.EventReused {
+		t.Fatalf("first observation reused a delivery: %+v", outcome)
+	}
+
+	report := f.settle(t, clock)
+	if report.Claimed != 1 || report.Published != 1 || report.Retried != 0 {
+		t.Fatalf("acl pass = %+v, want one published acl event", report)
+	}
+	settled, err := f.svc.Store.GetChangeEvent(ctx, f.conn.TenantID, outcome.ChangeEventID)
+	if err != nil {
+		t.Fatalf("read acl event: %v", err)
+	}
+	if settled.Status != model.ChangeEventPublished || settled.OpenDedupeKey != nil || settled.LastError != "" {
+		t.Fatalf("acl event = %+v, want published with its slot released", settled)
+	}
+	if head := f.head(t, "docs/a.txt"); head.OpenACLEventID != nil {
+		t.Fatalf("the head still points at the published acl event: %v", *head.OpenACLEventID)
+	}
+	// The content event was not disturbed: the two streams hold their own slots, which is why
+	// a permission change cannot cost a content change its place in the queue.
+	if head := f.head(t, "docs/a.txt"); head.OpenContentEventID != nil {
+		t.Fatalf("the acl pass reopened the content slot: %v", *head.OpenContentEventID)
+	}
+}
+
+// TestWorkerWaitsForAMissingACLProjectionAndThenDeadLettersIt covers the one way an ACL
+// event can be early: a row that exists in the stream before anything projected it.
+//
+// The first answer is a *retry*, not a dead letter, because a missing projection is
+// genuinely not-yet-done work (the retrieval gate is fail-closed meanwhile) and blaming the
+// event for it would be a lie. The last answer is the dead letter, because the retry budget
+// is finite and an event nobody can ever settle must not sit in the queue looking pending.
+func TestWorkerWaitsForAMissingACLProjectionAndThenDeadLettersIt(t *testing.T) {
+	f := newDedupeFixture(t, map[string]string{"docs/a.txt": "alpha"})
+	ctx := context.Background()
+	clock := newWorkerClock()
+
+	f.scan(t)
+	f.publish(t)
+	if report := f.settle(t, clock); report.Published != 1 {
+		t.Fatalf("content pass = %+v, want the content event settled first", report)
+	}
 	sourceKey := f.sourceKey("docs/a.txt")
 	event, err := f.svc.Store.AppendChangeEvent(ctx, repository.AppendChangeEventRequest{
 		TenantID: f.conn.TenantID, DatasetID: f.conn.TargetDatasetID, BindingID: f.conn.ID,
 		SourceKey: sourceKey, SourceKeyHash: connectorSourceKeyHash(sourceKey),
 		Op: model.ChangeOpACLUpdate, SourceChangeID: "acl-1",
 		IdempotencyKey: "acl-delivery-1", OpenDedupeKey: "acl-open-1",
-		SourceFingerprint: "acl-fingerprint-1", ScanID: "scan-acl",
+		SourceFingerprint: "acl-fingerprint-no-projection", ScanID: "scan-acl",
 		ObservedAt: clock.now(),
 	})
 	if err != nil {
@@ -257,23 +313,38 @@ func TestWorkerDeadLettersAnACLEventInsteadOfRetrying(t *testing.T) {
 	}
 
 	report := f.settle(t, clock)
-	if report.DeadLettered != 1 || report.Claimed < 1 {
-		t.Fatalf("acl pass = %+v, want one dead letter", report)
+	if report.Claimed != 1 || report.Retried != 1 || report.DeadLettered != 0 {
+		t.Fatalf("first acl pass = %+v, want one retry", report)
 	}
 	settled, err := f.svc.Store.GetChangeEvent(ctx, f.conn.TenantID, event.ID)
+	if err != nil {
+		t.Fatalf("read acl event: %v", err)
+	}
+	if settled.Status != model.ChangeEventPending {
+		t.Fatalf("acl event status after a retry = %q, want pending", settled.Status)
+	}
+	if !strings.Contains(settled.LastError, "has not been written yet") {
+		t.Fatalf("retry cause = %q, want it to name the missing projection", settled.LastError)
+	}
+
+	for attempt := 0; attempt < repository.ChangeEventMaxAttempts && report.DeadLettered == 0; attempt++ {
+		clock.advance(2 * time.Second)
+		report = f.settle(t, clock)
+	}
+	if report.DeadLettered != 1 {
+		t.Fatalf("acl pass after the retry budget = %+v, want one dead letter", report)
+	}
+	settled, err = f.svc.Store.GetChangeEvent(ctx, f.conn.TenantID, event.ID)
 	if err != nil {
 		t.Fatalf("read acl event: %v", err)
 	}
 	if settled.Status != model.ChangeEventFailed {
 		t.Fatalf("acl event status = %q, want failed", settled.Status)
 	}
-	if !strings.Contains(settled.LastError, "not projectable") {
-		t.Fatalf("acl dead letter cause = %q, want it to say the projection is missing", settled.LastError)
-	}
-	// A dead letter keeps its slot on purpose (S43: the next observation of the same key
-	// coalesces into it instead of queueing a second event).
+	// A dead letter keeps its slot on purpose (S43): the next observation of the same key
+	// coalesces into it instead of queueing a second event.
 	if settled.OpenDedupeKey == nil {
-		t.Fatal("the dead letter released the slot; the next scan would queue a duplicate")
+		t.Fatal("the dead letter released the slot; the next observation would queue a duplicate")
 	}
 }
 
@@ -545,7 +616,7 @@ func TestWorkerRefusesTheRevisionAManualUploadReplaced(t *testing.T) {
 			SourceKey: f.sourceKey("docs/a.txt"),
 			Name:      "a.txt",
 			Content:   []byte("beta"),
-		}}, false)
+		}}, IncrementalBatchOptions{Snapshot: false})
 	if err != nil {
 		t.Fatalf("manual upload: %v", err)
 	}

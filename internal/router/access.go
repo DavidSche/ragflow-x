@@ -254,6 +254,10 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "POST", Path: "/api/v1/datasets/:id/documents", Action: "append", Resource: "document"},
 		{Method: "GET", Path: "/api/v1/datasets/:id/incremental", Action: "read", Resource: "document"},
 		{Method: "POST", Path: "/api/v1/datasets/:id/incremental/scan", Action: "execute", Resource: "document"},
+		// The tombstone's counterpart (doc/306 §8.6). Restoring re-observes the source
+		// and republishes its revision, so it needs the same permission as the scan that
+		// removed it rather than the governance manage that approves a deletion.
+		{Method: "POST", Path: "/api/v1/datasets/:id/incremental/restore", Action: "execute", Resource: "document"},
 		{Method: "POST", Path: "/api/v1/datasets/:id/parse", Action: "execute", Resource: "document"},
 		{Method: "POST", Path: "/api/v1/datasets/:id/documents/stop", Action: "execute", Resource: "document"},
 		{Method: "DELETE", Path: "/api/v1/datasets/:id/documents", Action: "delete:own", Resource: "document"},
@@ -560,6 +564,26 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "POST", Path: "/api/v1/logical-documents/:id/restore", Action: "execute", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "GET", Path: "/api/v1/logical-documents/:id/publish-attempts", Action: "read", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "GET", Path: "/api/v1/logical-documents/:id/status", Action: "read", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
+		// P1b: the queue is a dataset read (it lists the whole staging backlog), while
+		// the decision is an execute on the document whose intent it settles. `execute`
+		// rather than `manage` because the decision moves a revision towards being
+		// online — the same class of act as supersede, not an edit of the document row.
+		{Method: "GET", Path: "/api/v1/datasets/:id/publish-queue", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		{Method: "POST", Path: "/api/v1/logical-documents/:id/publish-intents/:intentId/decision", Action: "execute", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
+		// Source identity and ACL projections (doc/306 §11.7/§11.8, P1a). Both resolve
+		// the dataset/connector first: an identity id alone must not be enough to reach
+		// another workspace's mapping, and the read/write split follows the existing
+		// dataset rule (`read` sees the projection, `manage` re-points a key).
+		{Method: "GET", Path: "/api/v1/datasets/:id/source-identities", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		{Method: "GET", Path: "/api/v1/datasets/:id/source-identities/lookup", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		{Method: "POST", Path: "/api/v1/datasets/:id/source-identities", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		{Method: "POST", Path: "/api/v1/datasets/:id/source-identities/:identityId/confirm", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		{Method: "POST", Path: "/api/v1/datasets/:id/source-identities/:identityId/disable", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		{Method: "GET", Path: "/api/v1/connectors/:id/acl-policy", Action: "read", Resource: "connector"},
+		{Method: "PUT", Path: "/api/v1/connectors/:id/acl-policy", Action: "manage", Resource: "connector"},
+		{Method: "GET", Path: "/api/v1/datasets/:id/acl-projections", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		{Method: "PUT", Path: "/api/v1/datasets/:id/acl-projections/:documentId", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		{Method: "POST", Path: "/api/v1/datasets/:id/acl-projections/:documentId/refresh", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "GET", Path: "/api/v1/tool-registry", Action: "read", Resource: "tool-registry"},
 		{Method: "POST", Path: "/api/v1/tool-registry", Action: "manage", Resource: "tool-registry"},
 		{Method: "GET", Path: "/api/v1/tool-registry/:id", Action: "read", Resource: "tool-registry", Resolve: resolveToolRegistryScope(svc)},

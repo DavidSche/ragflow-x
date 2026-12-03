@@ -127,8 +127,10 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		handler.RegisterOutboxEventRoutes(protected)
 		handler.RegisterEvalCaseEvidenceRoutes(protected)
 		handler.RegisterLogicalDocumentRoutes(protected)
+		handler.RegisterPublishIntentRoutes(protected)
 		handler.RegisterFreshnessRoutes(protected)
 		handler.RegisterChangeEventRoutes(protected)
+		handler.RegisterSourceIdentityRoutes(protected)
 		handler.RegisterDBConnectionRoutes(protected)
 		handler.RegisterReportRoutes(protected)
 		protected.POST("/conversation/route", h.RouteConversation)
@@ -193,6 +195,10 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		protected.POST("/datasets/:id/documents", h.UploadDocument)
 		protected.GET("/datasets/:id/incremental", h.ListIncrementalLedger)
 		protected.POST("/datasets/:id/incremental/scan", h.ApplyIncrementalSourceBatch)
+		// doc/306 §8.6: the tombstone's counterpart. Same execute/document permission as
+		// the scan that produced the tombstone — restoring is re-observing the source,
+		// not governing deletion.
+		protected.POST("/datasets/:id/incremental/restore", h.RestoreIncrementalSource)
 		protected.POST("/datasets/:id/parse", h.ParseDocuments)
 		protected.POST("/datasets/:id/documents/stop", h.StopDocuments)
 		protected.DELETE("/datasets/:id/documents", h.DeleteDocuments)

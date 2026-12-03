@@ -90,14 +90,25 @@ func supersedeLogicalDocumentVersion(c *gin.Context) {
 	if !ok {
 		return
 	}
-	item, err := handlerFrom(c).Service.SupersedeDocumentVersion(
+	outcome, err := handlerFrom(c).Service.SupersedeDocumentVersion(
 		c.Request.Context(), tenantID, userID, c.Param("id"), input,
 	)
 	if err != nil {
 		response.Err(c, err)
 		return
 	}
-	response.OK(c, item)
+	// The gate's refusal is not an error: the request was understood and recorded.
+	// 202 + the intent's own Location is what tells the caller "accepted, not done"
+	// and where the decision lives (doc/360 §4). 200 still means "the revision is
+	// online now", so a client can branch on the status code alone.
+	if outcome.Intent != nil {
+		response.AcceptedAt(c,
+			"/api/v1/logical-documents/"+c.Param("id")+"/publish-intents/"+outcome.Intent.ID,
+			*outcome.Intent,
+		)
+		return
+	}
+	response.OK(c, outcome.Published)
 }
 
 func restoreLogicalDocumentVersion(c *gin.Context) {

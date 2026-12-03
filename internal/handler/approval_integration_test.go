@@ -126,6 +126,12 @@ func approvalAccessRules() []middleware.Rule {
 		{Method: "PUT", Path: "/api/v1/datasets/:id/config", Action: "manage", Resource: "dataset"},
 		{Method: "PUT", Path: "/api/v1/datasets/:id/project", Action: "manage", Resource: "dataset"},
 		{Method: "POST", Path: "/api/v1/datasets/:id/tombstones/purge", Action: "manage", Resource: "document-governance"},
+		// The incremental loop (doc/306 §8.6): reading the ledger, applying a scan batch and
+		// restoring a tombstoned source. The restore is an execute because it re-observes
+		// and republishes the source, not because it approves a deletion.
+		{Method: "GET", Path: "/api/v1/datasets/:id/incremental", Action: "read", Resource: "document"},
+		{Method: "POST", Path: "/api/v1/datasets/:id/incremental/scan", Action: "execute", Resource: "document"},
+		{Method: "POST", Path: "/api/v1/datasets/:id/incremental/restore", Action: "execute", Resource: "document"},
 		{Method: "DELETE", Path: "/api/v1/datasets/:id", Action: "manage", Resource: "dataset"},
 		{Method: "DELETE", Path: "/api/v1/datasets", Action: "manage", Resource: "dataset"},
 	}
@@ -228,6 +234,9 @@ func setupTestEnv(t *testing.T) *testEnv {
 		protected.DELETE("/datasets/:id/documents", h.DeleteDocuments)
 		protected.POST("/datasets/:id/documents/status", h.SetDocumentsStatus)
 		protected.POST("/datasets/:id/tombstones/purge", h.PurgeDatasetTombstones)
+		protected.GET("/datasets/:id/incremental", h.ListIncrementalLedger)
+		protected.POST("/datasets/:id/incremental/scan", h.ApplyIncrementalSourceBatch)
+		protected.POST("/datasets/:id/incremental/restore", h.RestoreIncrementalSource)
 		protected.PUT("/datasets/:id/documents/:docId/metadata", h.UpdateDocumentMetadata)
 		protected.GET("/datasets/:id/documents/:docId/chunks", h.ListDocumentChunks)
 		protected.POST("/datasets/:id/retrieval-test", h.TestDatasetRetrieval)

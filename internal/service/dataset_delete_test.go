@@ -119,7 +119,7 @@ func TestDueTombstoneIsReportedAsTypedError(t *testing.T) {
 	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", nil, true); err != nil {
+	if _, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", nil, IncrementalBatchOptions{Snapshot: true}); err != nil {
 		t.Fatal(err)
 	}
 	row := svc.ledgerRow(t, tenant.ID, dataset.ID, doc.ID)
@@ -174,7 +174,7 @@ func TestObservationPeriodTombstoneIsNeverTypedAsDue(t *testing.T) {
 	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", nil, true); err != nil {
+	if _, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", nil, IncrementalBatchOptions{Snapshot: true}); err != nil {
 		t.Fatal(err)
 	}
 	err = svc.DeleteDocuments(ctx, tenant.ID, dataset.ID, []string{doc.ID})
@@ -185,5 +185,34 @@ func TestObservationPeriodTombstoneIsNeverTypedAsDue(t *testing.T) {
 	var apiErr *httperr.Error
 	if !errors.As(err, &apiErr) || apiErr.Status != 409 || apiErr.Code != 40294 {
 		t.Fatalf("expected 409/40294, got %v", err)
+	}
+}
+
+// TestDeletingADocumentClearsItsACLProjection guards doc/306 §11.8: the projection
+// is keyed by engine document id, and a row that outlives the document would grant
+// whatever the engine puts under that id next.
+func TestDeletingADocumentClearsItsACLProjection(t *testing.T) {
+	svc, ctx, tenant, dataset := createIncrementalFixture(t)
+	doc, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "policy.md", "connector:policy:acl", []byte("body"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.PutSourceACLProjection(ctx, tenant.ID, "admin", dataset.ID, doc.ID, ACLProjectionInput{
+		Mode: model.ACLModeInherit, AllowPrincipals: []string{"user-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteDocuments(ctx, tenant.ID, dataset.ID, []string{doc.ID}); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	row, err := svc.Store.GetSourceACLProjection(ctx, tenant.ID, dataset.ID, doc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row != nil {
+		t.Fatalf("a deleted engine document must not keep its ACL projection: %+v", row)
 	}
 }

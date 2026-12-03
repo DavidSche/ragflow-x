@@ -555,6 +555,10 @@ func (h *Handler) ListIncrementalLedger(c *gin.Context) {
 type incrementalScanRequest struct {
 	Events   []service.IncrementalSourceEvent `json:"events"`
 	Snapshot bool                             `json:"snapshot"`
+	// MassRemovalApproved is the second confirmation for a snapshot that would retire
+	// more than 20% (or more than 100) of the dataset's live sources. Without it the
+	// batch is refused before anything is written (doc/306 §8.6).
+	MassRemovalApproved bool `json:"mass_removal_approved"`
 }
 
 // ApplyIncrementalSourceBatch accepts a bounded connector snapshot. The batch
@@ -575,7 +579,40 @@ func (h *Handler) ApplyIncrementalSourceBatch(c *gin.Context) {
 	if !ok {
 		return
 	}
-	result, err := h.Service.ApplyIncrementalSourceBatch(ctx, scope.CurrentTenantID(), c.Param("id"), userID, req.Events, req.Snapshot)
+	result, err := h.Service.ApplyIncrementalSourceBatch(ctx, scope.CurrentTenantID(), c.Param("id"), userID, req.Events,
+		service.IncrementalBatchOptions{Snapshot: req.Snapshot, MassRemovalApproved: req.MassRemovalApproved})
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+type incrementalRestoreRequest struct {
+	SourceKey string `json:"source_key"`
+	Reason    string `json:"reason"`
+}
+
+// RestoreIncrementalSource puts a tombstoned source back online inside its
+// observation window without re-parsing it (doc/306 §8.6). It re-publishes the
+// revision through the ordinary publication path, so the gate runs again.
+func (h *Handler) RestoreIncrementalSource(c *gin.Context) {
+	var req incrementalRestoreRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, 40000, "source_key and reason are required")
+		return
+	}
+	ctx := c.Request.Context()
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(ctx, userID, "execute", "document"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	scope, ok := h.resolveGovernanceWriteScope(c, "document")
+	if !ok {
+		return
+	}
+	result, err := h.Service.RestoreIncrementalSource(ctx, scope.CurrentTenantID(), c.Param("id"), userID, req.SourceKey, req.Reason)
 	if err != nil {
 		response.Err(c, err)
 		return

@@ -1251,6 +1251,16 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 		return stats, ctx.Err()
 	}
 
+	// doc/306 §8.6: a complete scan is necessary but not sufficient. A source that was
+	// re-pointed at an empty or half-permissioned directory lists fine and is complete,
+	// and the deletions that follow would be a mass retirement caused by a
+	// misconfiguration. Automatic runs can never confirm one, so they refuse and fail
+	// the run loudly; a human who has read the numbers can apply the batch API with
+	// `mass_removal_approved`.
+	if err := s.guardConnectorRemovals(ctx, c, prevKeys, seen); err != nil {
+		return stats, err
+	}
+
 	// Deletions are authoritative only after a complete scan (F5): a cancelled
 	// run must never tombstone the unscanned tail.
 	for _, k := range prevKeys {
@@ -1288,6 +1298,49 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 		return stats, serr
 	}
 	return stats, nil
+}
+
+// guardConnectorRemovals counts what this completed scan is about to retire and
+// hands the two numbers to the same rule the batch endpoint uses (`guardIncrementalMassRemoval`),
+// with `approved` fixed at false: an automatic run has nobody to ask, so a removal
+// that needs a second confirmation is refused instead of being guessed at.
+//
+// Only keys that are live in the ledger today count. A cursor entry that never
+// produced a document (an oversize skip, a failed upload) retires nothing, and
+// counting it would make the guard fire on the ordinary case of a flaky source.
+func (s *Service) guardConnectorRemovals(ctx context.Context, c *model.Connector, prevKeys []string, seen map[string]struct{}) error {
+	var pending []string
+	for _, key := range prevKeys {
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		pending = append(pending, connectorSourceKey(c, key))
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+	rows, err := s.Store.ListIncrementalLedger(ctx, c.TenantID, c.TargetDatasetID)
+	if err != nil {
+		return err
+	}
+	live := 0
+	liveKeys := make(map[string]struct{}, len(rows))
+	for _, row := range rows {
+		if row.State == model.IncrementalStateActive || row.State == model.IncrementalStateNeedsReview {
+			live++
+			liveKeys[row.SourceKey] = struct{}{}
+		}
+	}
+	candidates := 0
+	for _, sourceKey := range pending {
+		if _, ok := liveKeys[sourceKey]; ok {
+			candidates++
+		}
+	}
+	if err := guardIncrementalMassRemoval(candidates, live, false); err != nil {
+		return fmt.Errorf("connector removals refused, nothing was tombstoned: %w", err)
+	}
+	return nil
 }
 
 // commitScanPage commits one page's events together with the checkpoint they

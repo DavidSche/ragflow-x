@@ -42,6 +42,10 @@ func TestTemporalVersionPublishOutboxRecoveryE2E(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create current RAGFlow document: %v", err)
 	}
+	// A publishable revision must have a parse that produced text (§8.4 解析完整性,
+	// P1c); without chunks `SupersedeDocumentVersion` records a blocked intent.
+	seedDiffChunks(t, svc, dataset.RAGFlowDatasetID, previousDoc.ID, "Retention is thirty days.")
+	seedDiffChunks(t, svc, dataset.RAGFlowDatasetID, currentDoc.ID, "Retention is ninety days.")
 	previous.RAGFlowDocumentID = previousDoc.ID
 	current.RAGFlowDocumentID = currentDoc.ID
 	if err = svc.Store.UpdateDocumentVersion(ctx, previous); err != nil {

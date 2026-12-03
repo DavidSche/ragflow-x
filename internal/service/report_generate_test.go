@@ -885,3 +885,104 @@ func TestReportFinishClockIsAfterTheStartInstant(t *testing.T) {
 		t.Fatalf("a past start must keep the wall clock, got %s", bumped.Format(time.RFC3339Nano))
 	}
 }
+
+// TestReportGenerationCitesOnlyTheActiveRevision pins the third wiring of doc/355:
+// the generate path must filter *before* it builds evidence items, not after, or the
+// body would cite a superseded revision that the appendix then cannot justify.
+//
+// The fixture engine returns two rows, one per revision. `doc-a` is marked superseded
+// after the outline is confirmed, so the outline preview (which ran earlier) is not
+// part of what this test measures. `pool_hit_chunks` is the reader that cannot be
+// faked: it is `len(evidence)`, written next to the body, so a filter applied after
+// evidence construction would leave it at 2.
+func TestReportGenerationCitesOnlyTheActiveRevision(t *testing.T) {
+	fx, engine := newReportRunFixture(t, "generate-active-version")
+	ctx := context.Background()
+	created := fx.outlineJob(t, "link-policy-generate-active-version", "req-active-0001")
+	fx.runSlice(t, created.Job.ID)
+	if _, err := fx.svc.ConfirmReportOutline(ctx, fx.owner.ID, fx.tenantID,
+		created.Report.ID, 1, ConfirmReportOutlineRequest{}); err != nil {
+		t.Fatalf("confirm outline: %v", err)
+	}
+
+	// `doc-a` was the current revision when the outline preview ran; it is superseded
+	// by the time the sections are written, which is exactly the race §P1a exists for.
+	now := time.Now().UTC()
+	logical := &model.LogicalDocument{
+		ID: "logical-active-version", TenantID: fx.tenantID, DatasetID: fx.datasetLink,
+		Name: "制度汇编.md", CreatedAt: now, UpdatedAt: now,
+	}
+	if err := fx.svc.Store.CreateLogicalDocument(ctx, logical); err != nil {
+		t.Fatalf("create logical document: %v", err)
+	}
+	for _, version := range []*model.DocumentVersion{
+		{
+			ID: "version-doc-a", TenantID: fx.tenantID, LogicalDocumentID: logical.ID,
+			RAGFlowDocumentID: "doc-a", Version: 1, Status: model.DocumentVersionSuperseded,
+			EffectiveFrom: now.Add(-time.Hour), ContentHash: "hash-a", CreatedAt: now, UpdatedAt: now,
+		},
+		{
+			ID: "version-doc-b", TenantID: fx.tenantID, LogicalDocumentID: logical.ID,
+			RAGFlowDocumentID: "doc-b", Version: 2, Status: model.DocumentVersionActive,
+			EffectiveFrom: now, ContentHash: "hash-b", CreatedAt: now, UpdatedAt: now,
+		},
+	} {
+		if err := fx.svc.Store.CreateDocumentVersion(ctx, version); err != nil {
+			t.Fatalf("create document version: %v", err)
+		}
+	}
+
+	engine.mu.Lock()
+	engine.chunks = &ragflow.RetrieveDatasetsResult{Chunks: []map[string]interface{}{
+		{
+			"chunk_id": "chunk-old", "document_id": "doc-a", "document_name": "制度汇编.md",
+			"dataset_id": "engine-dataset", "content": "旧版：住宿上限 500 元。", "similarity": 0.91,
+		},
+		{
+			"chunk_id": "chunk-new", "document_id": "doc-b", "document_name": "制度汇编.md",
+			"dataset_id": "engine-dataset", "content": "新版：住宿上限 600 元。", "similarity": 0.83,
+		},
+	}}
+	engine.replies = []string{
+		`{"answer":"本次评估覆盖差旅报销流程。","usage":{"prompt_tokens":40,"completion_tokens":10}}`,
+		`{"answer":"适用制度为差旅制度第三章。[1]","usage":{"prompt_tokens":50,"completion_tokens":12}}`,
+		`{"answer":"逐条判定：住宿标准符合。[1]","usage":{"prompt_tokens":60,"completion_tokens":20}}`,
+		`{"answer":"差距：超标审批留痕缺失。[1]","usage":{"prompt_tokens":70,"completion_tokens":18}}`,
+		`{"answer":"整改：补齐审批留痕。[1]","usage":{"prompt_tokens":80,"completion_tokens":16}}`,
+	}
+	engine.mu.Unlock()
+
+	fx.runSlice(t, created.Job.ID)
+
+	sections := fx.reportSections(t, created.Revision.ID)
+	if len(sections) == 0 {
+		t.Fatal("the run must materialise sections")
+	}
+	filtered := 0
+	for _, section := range sections {
+		if !section.RequiresEvidence {
+			continue
+		}
+		filtered++
+		if section.PoolHitChunks == nil {
+			t.Fatalf("section %s must record its writing-time pool: %+v", section.SectionKey, section)
+		}
+		if *section.PoolHitChunks != 1 {
+			t.Fatalf("section %s pooled %d chunk(s), want 1: the superseded revision must be dropped before evidence is built",
+				section.SectionKey, *section.PoolHitChunks)
+		}
+	}
+	if filtered == 0 {
+		t.Fatal("the fixture template must have at least one section that requires evidence")
+	}
+	// The superseded row never became evidence, so no citation can point at it.
+	var oldEvidence int64
+	if err := fx.gdb.Model(&model.ReportEvidenceSnapshot{}).
+		Where("tenant_id = ? AND document_id = ?", fx.tenantID, "doc-a").
+		Count(&oldEvidence).Error; err != nil {
+		t.Fatal(err)
+	}
+	if oldEvidence != 0 {
+		t.Fatalf("a superseded revision reached the evidence snapshot: %d row(s)", oldEvidence)
+	}
+}

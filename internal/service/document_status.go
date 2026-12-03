@@ -93,6 +93,14 @@ type DocumentStatusPublication struct {
 	OpenAttemptEnginePhase string `json:"open_publish_attempt_engine_phase"`
 	LastAttemptState       string `json:"last_publish_attempt_state"`
 	LastAttemptError       string `json:"last_publish_attempt_error"`
+	// BlockedReason carries the gate's closed-set reason when the open attempt is a
+	// recorded refusal. It is the field the operator's decision screen reads to know
+	// whether an approval is the cure or just a detour (P1b, doc/360 §3).
+	BlockedReason string `json:"blocked_reason,omitempty"`
+	BlockedDetail string `json:"blocked_detail,omitempty"`
+	// RequestedBy names who asked for the blocked publish, so the queue is not
+	// anonymous: an intent nobody can attribute is an intent nobody can approve.
+	RequestedBy string `json:"publish_intent_requested_by,omitempty"`
 }
 
 // DocumentStatus is the P0a read-only projection. It has no aggregate field and
@@ -342,13 +350,42 @@ func (s *Service) GetDocumentStatus(ctx context.Context, tenantID, logicalDocume
 		status.Publication.LastAttemptState = attempts[0].State
 		status.Publication.LastAttemptError = trimReason(attempts[0].LastError)
 		for i := range attempts {
-			if attempts[i].State == model.VersionPublishPreparing || attempts[i].State == model.VersionPublishRAGFlowUpdate {
-				status.Publication.OpenAttemptID = attempts[i].ID
-				status.Publication.OpenAttemptState = attempts[i].State
-				status.Publication.OpenAttemptEnginePhase = model.VersionPublishRAGFlowUpdate
-				break
+			if !model.IsOpenVersionPublishState(attempts[i].State) {
+				continue
 			}
+			status.Publication.OpenAttemptID = attempts[i].ID
+			status.Publication.OpenAttemptState = attempts[i].State
+			// Derived, not asserted: `preparing` means the crash window between the
+			// first metadata write and the state update is still open, so the page says
+			// `unknown` rather than claiming the engine holds this revision.
+			status.Publication.OpenAttemptEnginePhase = model.VersionPublishEnginePhase(attempts[i].State)
+			if attempts[i].State == model.VersionPublishBlocked {
+				status.Publication.BlockedReason = attempts[i].BlockedReason
+				status.Publication.BlockedDetail = trimReason(attempts[i].BlockedDetail)
+				status.Publication.RequestedBy = attempts[i].RequestedBy
+			}
+			break
 		}
+	}
+
+	// The product word is recomputed here, after the attempts read, because `blocked`
+	// is an attempt-derived fact the earlier assignment could not see. Both this
+	// endpoint and the version timeline now project through the same function, so the
+	// status page and the timeline cannot name the same revision differently; the raw
+	// lifecycle value stays visible in `active_revision`/`newest_revision_status`.
+	blockedIntent := status.Publication.OpenAttemptState == model.VersionPublishBlocked
+	switch {
+	case blockedIntent:
+		// The refused revision is often a `draft` one, and
+		// `ListGovernanceDocumentVersions` deliberately excludes drafts (they are not
+		// part of the published history). Projecting `blocked` from the intent rather
+		// than from a revision row is what keeps this page from answering "none" for a
+		// document whose publish an operator is waiting on.
+		status.Publication.ProductStatus = model.ProductStatusBlocked
+	case newest != nil:
+		status.Publication.ProductStatus = newest.ProjectProductStatus(false)
+	case active != nil:
+		status.Publication.ProductStatus = active.ProjectProductStatus(false)
 	}
 
 	// Scan side: connectors bound to the dataset. Their next due time comes from

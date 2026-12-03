@@ -186,6 +186,11 @@ func TestSupersedeDocumentVersionPublishesMetadataAndAttempts(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed business metadata: %v", err)
 	}
+	// A published revision has chunks. Since doc/306 §8.4 (P1c) a ready revision
+	// whose parse produced nothing is refused as `parse_integrity`, so a fixture that
+	// wants to publish must model a parse that actually produced text.
+	seedDiffChunks(t, svc, dataset.RAGFlowDatasetID, previousDoc.ID, "The retention period is thirty days.")
+	seedDiffChunks(t, svc, dataset.RAGFlowDatasetID, newDoc.ID, "The retention period is ninety days.")
 
 	previousFrom := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	newFrom := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
@@ -219,11 +224,18 @@ func TestSupersedeDocumentVersionPublishesMetadataAndAttempts(t *testing.T) {
 		t.Fatalf("bind new ragflow document: %v", err)
 	}
 
-	result, err := svc.SupersedeDocumentVersion(ctx, tenant.ID, "admin", logical.ID, SupersedeDocumentVersionInput{
+	outcome, err := svc.SupersedeDocumentVersion(ctx, tenant.ID, "admin", logical.ID, SupersedeDocumentVersionInput{
 		VersionID: newVersion.ID, Reason: "quarterly policy refresh",
 	})
 	if err != nil {
 		t.Fatalf("supersede document version: %v", err)
+	}
+	if outcome.Intent != nil {
+		t.Fatalf("a ready revision must publish, not queue an intent: %+v", outcome.Intent)
+	}
+	result := outcome.Published
+	if result == nil {
+		t.Fatal("supersede returned neither a publish result nor an intent")
 	}
 	if result.PreviousVersion == nil || *result.PreviousVersion != previous.Version || result.PublishedVersion != newVersion.Version {
 		t.Fatalf("unexpected publish result: %+v", result)
@@ -315,6 +327,10 @@ func TestSupersedeDocumentVersionRollsBackProviderFailure(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed business metadata: %v", err)
 	}
+	// See TestSupersedeDocumentVersionPublishesMetadataAndAttempts: a publishable
+	// revision must have a parse that produced text (§8.4 解析完整性).
+	seedDiffChunks(t, svc, dataset.RAGFlowDatasetID, previousDoc.ID, "Escalation requires two approvals.")
+	seedDiffChunks(t, svc, dataset.RAGFlowDatasetID, newDoc.ID, "Escalation requires three approvals.")
 	previousFrom := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	newFrom := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
 	previous, _, err := svc.CreateDocumentVersion(ctx, tenant.ID, logical.ID, "admin", documentVersionInput(

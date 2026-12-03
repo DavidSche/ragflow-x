@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"errors"
+	"io"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -18,6 +20,20 @@ func releaseGovernanceContext(c *gin.Context) (tenantID, userID string) {
 func bind[T any](c *gin.Context) (T, bool) {
 	var input T
 	if err := c.ShouldBindJSON(&input); err != nil {
+		response.Fail(c, 400, 40070, "invalid request body")
+		return input, false
+	}
+	return input, true
+}
+
+// bindOptional decodes a JSON body when one was sent. Some writes (a scanner's "I
+// looked again and nothing changed") have a payload whose every field has a
+// default, so an absent body and `{}` must mean the same thing. The alternative —
+// documenting no requestBody at all — makes the generated client unable to send the
+// one field that *is* optional (doc/310 §22; s29.openapi-annotations).
+func bindOptional[T any](c *gin.Context) (T, bool) {
+	var input T
+	if err := c.ShouldBindJSON(&input); err != nil && !errors.Is(err, io.EOF) {
 		response.Fail(c, 400, 40070, "invalid request body")
 		return input, false
 	}

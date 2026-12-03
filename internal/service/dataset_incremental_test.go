@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -122,7 +121,7 @@ func TestRemovedSourceTombstonesDuringObservationPeriod(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", nil, true)
+	result, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", nil, IncrementalBatchOptions{Snapshot: true})
 	if err != nil {
 		t.Fatalf("source batch without the seen key should tombstone: %v", err)
 	}
@@ -238,7 +237,7 @@ func TestEmptyIncrementalBatchRequiresExplicitSnapshot(t *testing.T) {
 	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
 		t.Fatal(err)
 	}
-	result, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", nil, false)
+	result, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", nil, IncrementalBatchOptions{Snapshot: false})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +251,7 @@ func TestEmptyIncrementalBatchRequiresExplicitSnapshot(t *testing.T) {
 	if len(rows) != 1 || rows[0].State != model.IncrementalStateActive {
 		t.Fatalf("partial scan must preserve active source: %+v", rows)
 	}
-	result, err = svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", nil, true)
+	result, err = svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", nil, IncrementalBatchOptions{Snapshot: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +303,7 @@ func TestDueTombstoneRequiresApprovalExecutor(t *testing.T) {
 	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", nil, true); err != nil {
+	if _, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", nil, IncrementalBatchOptions{Snapshot: true}); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := svc.Store.ListIncrementalLedger(ctx, tenant.ID, dataset.ID)
@@ -361,7 +360,17 @@ func assertIncrementalConflict(t *testing.T, err error) {
 
 type documentStatusRecorder struct {
 	ragflow.Client
+	// disabled is the last status the service asked for, per engine document. Both
+	// directions write here: a restore test needs to see the enable, not just the
+	// disable, and one map keeps the two from disagreeing.
 	disabled map[string]bool
+	// calls lists the status requests in order ("disable:<id>" / "enable:<id>"), which
+	// is how a test pins that a restore happened *after* the retirement.
+	calls []string
+	// chunks overrides the sample read. The default sample carries no text, and the
+	// structural gate refuses a parse that produced nothing (doc/306 §8.4), so a test
+	// about the publish path has to supply real content.
+	chunks []ragflow.Chunk
 }
 
 func (r *documentStatusRecorder) Name() string { return "http" }
@@ -395,6 +404,12 @@ func (r *documentStatusRecorder) ListDocuments(ctx context.Context, datasetID st
 }
 
 func (r *documentStatusRecorder) ListDocumentChunks(ctx context.Context, datasetID, documentID string, page, pageSize int) ([]ragflow.Chunk, int64, error) {
+	if r.chunks != nil {
+		if page != 1 {
+			return nil, int64(len(r.chunks)), nil
+		}
+		return r.chunks, int64(len(r.chunks)), nil
+	}
 	if page != 1 || pageSize != 1 {
 		return nil, 0, nil
 	}
@@ -402,11 +417,13 @@ func (r *documentStatusRecorder) ListDocumentChunks(ctx context.Context, dataset
 }
 
 func (r *documentStatusRecorder) SetDocumentsStatus(ctx context.Context, datasetID string, documentIDs []string, enabled bool) error {
-	if enabled {
-		return nil
-	}
 	for _, documentID := range documentIDs {
-		r.disabled[documentID] = true
+		r.disabled[documentID] = !enabled
+		if enabled {
+			r.calls = append(r.calls, "enable:"+documentID)
+			continue
+		}
+		r.calls = append(r.calls, "disable:"+documentID)
 	}
 	return nil
 }
@@ -469,7 +486,7 @@ func TestIncrementalBatchAppliesMoveAsDeleteAndUpsert(t *testing.T) {
 	result, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", []IncrementalSourceEvent{{
 		Operation: "move", SourceKey: newKey, PreviousSourceKey: oldKey,
 		Name: "policy.md", Content: []byte("same bytes"),
-	}}, false)
+	}}, IncrementalBatchOptions{Snapshot: false})
 	if err != nil {
 		t.Fatalf("move: %v", err)
 	}
@@ -503,7 +520,7 @@ func TestIncrementalBatchAppliesMoveAsDeleteAndUpsert(t *testing.T) {
 	}
 	result, err = svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", []IncrementalSourceEvent{{
 		Operation: "upsert", SourceKey: newKey, Name: "policy.md", Content: []byte("same bytes"),
-	}}, true)
+	}}, IncrementalBatchOptions{Snapshot: true})
 	if err != nil {
 		t.Fatalf("snapshot after move: %v", err)
 	}
@@ -525,7 +542,7 @@ func TestIncrementalBatchRefusesMoveWithoutBothKeys(t *testing.T) {
 		{Operation: "move", SourceKey: "connector:policy:new", Name: "policy.md"},
 		{Operation: "move", SourceKey: "connector:policy:same", PreviousSourceKey: "connector:policy:same", Name: "policy.md"},
 	} {
-		result, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", []IncrementalSourceEvent{event}, false)
+		result, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", []IncrementalSourceEvent{event}, IncrementalBatchOptions{Snapshot: false})
 		if err != nil {
 			t.Fatalf("move %+v: %v", event, err)
 		}
@@ -539,48 +556,6 @@ func TestIncrementalBatchRefusesMoveWithoutBothKeys(t *testing.T) {
 	}
 	if len(rows) != 0 {
 		t.Fatalf("a refused move wrote %d ledger rows: %+v", len(rows), rows)
-	}
-}
-
-// TestIncrementalBatchRefusesACLUpdateWithoutAProjection records S5's boundary for the
-// ACL stream. doc/306 §524 says an ACL change updates the permission projection and never
-// creates a content revision; the projection is P1a's work, so in this release the
-// operation is routed to a named refusal rather than to a written event.
-//
-// The alternative — recording the event now — would leave a row in the ACL stream that no
-// component consumes: invisible to freshness, unclaimable until a Worker exists, and read
-// by every later investigation as pending work. A refusal that says "not projectable in
-// this release" is the honest state of the system; a stored event would not be.
-func TestIncrementalBatchRefusesACLUpdateWithoutAProjection(t *testing.T) {
-	svc, ctx, tenant, dataset := createIncrementalFixture(t)
-	result, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", []IncrementalSourceEvent{{
-		Operation: "acl_update", SourceKey: "connector:policy:1", ACL: []string{"group:legal", "user:alice"},
-	}}, false)
-	if err != nil {
-		t.Fatalf("acl_update: %v", err)
-	}
-	if len(result.Failures) != 1 || result.Added+result.Changed+result.Moved+result.Removed != 0 {
-		t.Fatalf("result = %+v, want one refusal and no ledger change", result)
-	}
-	if !strings.Contains(result.Failures[0].Error, "not projectable") {
-		t.Fatalf("refusal = %q, want it to say the projection is not here yet", result.Failures[0].Error)
-	}
-	rows, err := svc.Store.ListIncrementalLedger(ctx, tenant.ID, dataset.ID)
-	if err != nil {
-		t.Fatalf("ledger: %v", err)
-	}
-	if len(rows) != 0 {
-		t.Fatalf("an ACL observation created %d content revisions: %+v", len(rows), rows)
-	}
-	// A payload without principals is a different mistake and says so.
-	result, err = svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", []IncrementalSourceEvent{{
-		Operation: "acl_update", SourceKey: "connector:policy:1",
-	}}, false)
-	if err != nil {
-		t.Fatalf("acl_update without principals: %v", err)
-	}
-	if len(result.Failures) != 1 || !strings.Contains(result.Failures[0].Error, "acl principals") {
-		t.Fatalf("refusal for a missing payload = %+v", result.Failures)
 	}
 }
 
@@ -618,7 +593,7 @@ func TestIncrementalBatchDoesNotReuploadOnRollback(t *testing.T) {
 
 	result, err := svc.ApplyIncrementalSourceBatch(ctx, tenant.ID, dataset.ID, "admin", []IncrementalSourceEvent{{
 		Operation: "upsert", SourceKey: sourceKey, Name: "policy.md", Content: []byte("alpha"),
-	}}, false)
+	}}, IncrementalBatchOptions{Snapshot: false})
 	if err != nil {
 		t.Fatalf("rollback: %v", err)
 	}

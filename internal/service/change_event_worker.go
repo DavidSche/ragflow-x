@@ -14,13 +14,15 @@ package service
 //
 //	upsert → the key's newest revision is `active` and `verified`  ⇒ published
 //	delete → the key's newest revision is `tombstone`              ⇒ published
-//	acl_update                                                     ⇒ dead letter (P1a)
+//	acl_update → the engine document's projection carries this event's snapshot hash
+//	             and is `active`                                   ⇒ published
 //
-// The last row is deliberate. An ACL event needs the permission projection, which this
-// release does not have (doc/340 S5 records the same boundary at the write path). Retrying
-// it five times would produce five identical failures and then a dead letter anyway; going
-// straight to the dead letter says the true thing once — "this operation is routed but not
-// projectable here" — and puts it where an operator looks.
+// The third row is doc/306 §11.8's fast channel, and its proof is a *hash* rather than a
+// state: the projection is written before the event (source_acl_update.go), so "the row
+// carries the hash this event announced" is the statement "the permission set this event
+// carries is the one retrieval is enforcing". A mismatch is not a stall to wait out — it
+// means another writer moved the permission set after this observation, and the event's
+// snapshot will never be the live one again.
 //
 // Nothing in this file publishes content. The connector scan uploads and the parse
 // verifies; the worker's contribution is that an event stops being open exactly when the
@@ -414,16 +416,78 @@ func (s *Service) changeEventIsLive(ctx context.Context, event *model.ChangeEven
 		}
 		return false, changeEventNotLive{reason: "the deletion has not been applied: the revision is still " + ledger.State}
 	case model.ChangeOpACLUpdate:
-		return false, changeEventNotLive{
-			reason:   "acl_update is not projectable in this release: the permission projection (P1a) has no consumer yet",
-			terminal: true,
-		}
+		return s.aclChangeEventIsLive(ctx, event)
 	default:
 		return false, changeEventNotLive{
 			reason:   "unknown change operation " + event.Op,
 			terminal: true,
 		}
 	}
+}
+
+// aclChangeEventIsLive answers the ACL stream's version of the same question: is the
+// permission set this event announced the one retrieval is enforcing right now?
+//
+// Three facts, in the order they can fail:
+//
+//  1. the source key still has a revision, so there is an engine document to protect;
+//  2. a projection exists for that document — a *missing* row is fail-closed in the
+//     retrieval gate (nobody can read), so this is genuinely not-yet-done work and the
+//     event waits rather than blaming anyone;
+//  3. the projection carries this event's `acl_hash` and is `active`. A different hash
+//     means another writer (a manual PUT, a later observation) moved the permission set
+//     after this one was recorded: waiting cannot make this event's snapshot live again,
+//     which is the same reasoning `changeEventCoversRevision` uses for a superseded
+//     revision, so it is terminal.
+//
+// A projection that exists but is not `active` (`outdated`/`unavailable`/`failed`) is
+// retryable, not terminal: those statuses mean the last read of the source ACL did not
+// answer, and the documented remedy is a refresh — the event is where that remedy becomes
+// visible.
+//
+// Note what this function does *not* check: `ledger_revision`. The engine document an ACL
+// event protects is the one its source key serves, and the source key's revision may have
+// moved on while the permission set stayed the same — that is not a superseded intent, it
+// is one permission snapshot applying to the newer document too (the write path projects
+// onto both the newest and the active revision for exactly this reason).
+func (s *Service) aclChangeEventIsLive(ctx context.Context, event *model.ChangeEvent) (bool, changeEventNotLive) {
+	ledger, err := s.Store.GetIncrementalLedger(ctx, event.TenantID, event.DatasetID, event.SourceKey)
+	if err != nil {
+		return false, changeEventNotLive{reason: fmt.Sprintf("read incremental ledger: %v", err), terminal: true}
+	}
+	if ledger == nil {
+		return false, changeEventNotLive{reason: "no revision for the source key: the document this permission set protects does not exist"}
+	}
+	if ledger.State == model.IncrementalStateDeleted {
+		return false, changeEventNotLive{
+			reason:   "the source key's engine document was deleted: a permission observation no longer protects anything",
+			terminal: true,
+		}
+	}
+	projection, err := s.Store.GetSourceACLProjection(ctx, event.TenantID, event.DatasetID, ledger.RAGFlowDocumentID)
+	if err != nil {
+		return false, changeEventNotLive{reason: fmt.Sprintf("read acl projection: %v", err), terminal: true}
+	}
+	if projection == nil {
+		return false, changeEventNotLive{
+			reason: "the acl projection for engine document " + ledger.RAGFlowDocumentID + " has not been written yet",
+		}
+	}
+	if projection.ACLStatus != model.ACLStatusActive {
+		return false, changeEventNotLive{
+			reason: "the acl projection is " + projection.ACLStatus + ": refresh it from the source",
+		}
+	}
+	if projection.ACLHash != event.SourceFingerprint {
+		return false, changeEventNotLive{
+			reason: fmt.Sprintf(
+				"the projection carries acl_hash %q but this event announced %q: the permission set moved on",
+				projection.ACLHash, event.SourceFingerprint,
+			),
+			terminal: true,
+		}
+	}
+	return true, changeEventNotLive{}
 }
 
 // changeEventCoversRevision reports whether the newest ledger row may be the revision the

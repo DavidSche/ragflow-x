@@ -415,3 +415,105 @@ type BatchTenantStatusEnvelope struct {
 	EnvelopeMeta
 	Data BatchTenantStatusResponse `json:"data"`
 }
+
+// --- source identity and ACL projections (doc/306 §11.7/§11.8, P1a) --------
+
+// SourceIdentityRegistrationEnvelope is the success envelope of
+// POST /api/v1/datasets/{id}/source-identities. `created` is the field that makes a
+// retrying scanner honest: the same key registered twice answers `created=false` with
+// the existing row instead of pretending to have written something.
+type SourceIdentityRegistrationEnvelope struct {
+	EnvelopeMeta
+	Data SourceIdentityRegistration `json:"data"`
+}
+
+// SourceIdentityLookupEnvelope is the success envelope of the resolve read.
+type SourceIdentityLookupEnvelope struct {
+	EnvelopeMeta
+	Data SourceIdentityLookup `json:"data"`
+}
+
+// SourceIdentityEnvelope is the success envelope of the confirm/disable writes.
+type SourceIdentityEnvelope struct {
+	EnvelopeMeta
+	Data *model.SourceIdentityMap `json:"data"`
+}
+
+// SourceIdentityPage carries one page of mappings. The key itself is included only as
+// troubleshooting text; every lookup is by hash, so a rendered page cannot be used to
+// "fix" identity by editing a string.
+type SourceIdentityPage struct {
+	response.Page
+	Items []model.SourceIdentityMap `json:"items"`
+}
+
+// SourceIdentityPageEnvelope is the success envelope of
+// GET /api/v1/datasets/{id}/source-identities.
+type SourceIdentityPageEnvelope struct {
+	EnvelopeMeta
+	Data SourceIdentityPage `json:"data"`
+}
+
+// ConnectorACLPolicyEnvelope is the success envelope of
+// GET|PUT /api/v1/connectors/{id}/acl-policy. A binding with no stored row answers the
+// effective default (`restricted`, version 0) rather than 404: "never promised an ACL"
+// and "restricted" are the same permission state, and a 404 would invite the UI to
+// render it as an error.
+type ConnectorACLPolicyEnvelope struct {
+	EnvelopeMeta
+	Data *model.ConnectorACLPolicy `json:"data"`
+}
+
+// SourceACLProjectionEnvelope is the success envelope of the projection writes.
+type SourceACLProjectionEnvelope struct {
+	EnvelopeMeta
+	Data *model.SourceACLProjection `json:"data"`
+}
+
+// SourceACLProjectionList is the (unpaged) dataset projection set: one row per engine
+// document, which is bounded by the dataset, and paging it would hide exactly the rows
+// an operator is looking for.
+type SourceACLProjectionList struct {
+	Items []model.SourceACLProjection `json:"items"`
+}
+
+// SourceACLProjectionListEnvelope is the success envelope of
+// GET /api/v1/datasets/{id}/acl-projections.
+type SourceACLProjectionListEnvelope struct {
+	EnvelopeMeta
+	Data SourceACLProjectionList `json:"data"`
+}
+
+// SupersedeLogicalDocumentVersionEnvelope is the 200 payload of POST
+// /api/v1/logical-documents/{id}/supersede: the revision that is now online. The
+// 202 payload of the same route is `PublishIntentEnvelope` (P1b) — one route, two
+// honest answers, and the status code is what tells them apart.
+type SupersedeLogicalDocumentVersionEnvelope struct {
+	EnvelopeMeta
+	Data *service.VersionPublishResult `json:"data"`
+}
+
+// PublishQueueEnvelope is the success envelope of
+// GET /api/v1/datasets/{id}/publish-queue. `items` is a page, `totals` is the whole
+// queue: the two are different denominators and are drawn as two numbers, never one.
+type PublishQueueEnvelope struct {
+	EnvelopeMeta
+	Data service.PublishQueue `json:"data"`
+}
+
+// PublishIntentEnvelope is the 202 payload of POST
+// /api/v1/logical-documents/{id}/supersede: the intent the gate recorded. It is a
+// different answer than the 200 body on purpose — one says "online now", the other
+// says "waiting, here is why".
+type PublishIntentEnvelope struct {
+	EnvelopeMeta
+	Data model.VersionPublishAttempt `json:"data"`
+}
+
+// PublishIntentDecisionEnvelope is the success envelope of
+// POST /api/v1/logical-documents/{id}/publish-intents/{intentId}/decision: the
+// closed intent, plus the publish result when approving released it.
+type PublishIntentDecisionEnvelope struct {
+	EnvelopeMeta
+	Data service.PublishIntentDecision `json:"data"`
+}

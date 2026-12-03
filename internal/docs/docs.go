@@ -1485,6 +1485,45 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_model.ConnectorACLPolicy": {
+                "properties": {
+                    "connector_id": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "max_stale_seconds": {
+                        "description": "MaxStaleSeconds is measured from ` + "`" + `acl_observed_at` + "`" + ` — the last *successful\nread* — not from the source's own modification time (doc/306 §11.8). A\nsource that never changes its ACL still needs a fresh observation, otherwise\na healthy document is judged stale forever.",
+                        "type": "integer"
+                    },
+                    "mode": {
+                        "description": "Mode defaults to ` + "`" + `restricted` + "`" + `. A binding that never had an ACL source keeps\nbehaving exactly as it does today (dataset members only); defaulting to\n` + "`" + `inherit` + "`" + ` would fail closed on every existing dataset and read as an outage.",
+                        "type": "string"
+                    },
+                    "policy_version": {
+                        "description": "PolicyVersion is the ACL generation a cache key must include. Bumping it on\nevery policy change is what makes a cached answer uncacheable after a\ntightening.",
+                        "type": "integer"
+                    },
+                    "public_evidence": {
+                        "description": "PublicEvidence is required for ` + "`" + `mode=public` + "`" + `: an API field name, a policy id\nor an approval ticket. Empty evidence cannot be read as \"public\".",
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "updated_by": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_model.ConnectorRun": {
                 "properties": {
                     "added": {
@@ -1702,6 +1741,131 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_model.DocumentChunkDiff": {
+                "properties": {
+                    "added": {
+                        "type": "integer"
+                    },
+                    "added_samples": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSample"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "current": {
+                        "type": "integer"
+                    },
+                    "empty": {
+                        "description": "Empty counts current-side chunks whose text is empty after normalization\n(doc/306 §8.4 「无空 chunk」). It is counted here rather than in the gate so\nthe stored evidence and the judgement about it cannot disagree, and it is\ncounted on *both* diff statuses: a first revision with three blank chunks has\nthree blank chunks whether or not there was an earlier revision.",
+                        "type": "integer"
+                    },
+                    "modified": {
+                        "type": "integer"
+                    },
+                    "modified_samples": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSample"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "previous": {
+                        "type": "integer"
+                    },
+                    "removed": {
+                        "type": "integer"
+                    },
+                    "removed_samples": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSample"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "samples_truncated": {
+                        "type": "boolean"
+                    },
+                    "unchanged": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSample": {
+                "properties": {
+                    "chunk_id": {
+                        "type": "string"
+                    },
+                    "excerpt": {
+                        "type": "string"
+                    },
+                    "previous_chunk_id": {
+                        "type": "string"
+                    },
+                    "similarity": {
+                        "description": "Similarity is set only for ` + "`" + `modified` + "`" + `: it is the evidence that lets a reader\ndisagree with the classification.",
+                        "type": "number"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSummary": {
+                "properties": {
+                    "chunks": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentChunkDiff"
+                    },
+                    "computed_at": {
+                        "type": "string"
+                    },
+                    "new_version": {
+                        "type": "integer"
+                    },
+                    "new_version_id": {
+                        "type": "string"
+                    },
+                    "previous_version": {
+                        "type": "integer"
+                    },
+                    "previous_version_id": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.DocumentGateCheck": {
+                "properties": {
+                    "detail": {
+                        "description": "Detail is the sentence the operator reads. It is required for every status\nexcept ` + "`" + `passed` + "`" + `, because \"skipped\" without a reason is indistinguishable from\na bug.",
+                        "type": "string"
+                    },
+                    "key": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.DocumentGateReport": {
+                "properties": {
+                    "checks": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentGateCheck"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_model.DocumentGovernance": {
                 "properties": {
                     "approval_state": {
@@ -1759,10 +1923,16 @@ const docTemplate = `{
             },
             "github_com_ragflow-x_ragflow-x_internal_model.DocumentVersion": {
                 "properties": {
+                    "approval_id": {
+                        "type": "string"
+                    },
                     "change_summary": {
                         "type": "string"
                     },
                     "content_hash": {
+                        "type": "string"
+                    },
+                    "content_snapshot_path": {
                         "type": "string"
                     },
                     "created_at": {
@@ -1771,22 +1941,105 @@ const docTemplate = `{
                     "created_by": {
                         "type": "string"
                     },
+                    "diff_summary_json": {
+                        "type": "string"
+                    },
                     "effective_from": {
                         "type": "string"
                     },
                     "effective_to": {
                         "type": "string"
                     },
+                    "embedding_model_version": {
+                        "type": "string"
+                    },
+                    "eval_run_id": {
+                        "type": "string"
+                    },
                     "id": {
+                        "type": "string"
+                    },
+                    "indexed_at": {
+                        "type": "string"
+                    },
+                    "knowledge_model_version": {
+                        "type": "integer"
+                    },
+                    "last_source_event_id": {
                         "type": "string"
                     },
                     "logical_document_id": {
                         "type": "string"
                     },
+                    "mapping_version": {
+                        "type": "integer"
+                    },
+                    "model_config_snapshot_json": {
+                        "type": "string"
+                    },
+                    "observed_at": {
+                        "type": "string"
+                    },
+                    "parser_policy_hash": {
+                        "type": "string"
+                    },
+                    "processing_stage": {
+                        "type": "string"
+                    },
+                    "product_blocked_reason": {
+                        "description": "ProductBlockedReason is the gate's closed-set reason beside the projected\nword (P1b). It is empty unless ` + "`" + `product_status == blocked` + "`" + `, and it is the\nonly field a client may use to decide whether a decision can settle the row:\nre-deriving \"is this overridable\" from the word ` + "`" + `blocked` + "`" + ` would be the panel\nguessing what the service knows.",
+                        "type": "string"
+                    },
+                    "product_status": {
+                        "description": "ProductStatus is computed on read (doc/306 §5.3). ` + "`" + `gorm:\"-\"` + "`" + ` keeps it out of\nthe table: a stored projection is a second truth that can go stale.",
+                        "type": "string"
+                    },
+                    "published_at": {
+                        "type": "string"
+                    },
                     "ragflow_document_id": {
                         "type": "string"
                     },
+                    "renderer_version": {
+                        "type": "string"
+                    },
+                    "retain_until": {
+                        "type": "string"
+                    },
+                    "retention_class": {
+                        "type": "string"
+                    },
+                    "review_due_at": {
+                        "type": "string"
+                    },
+                    "reviewed_at": {
+                        "type": "string"
+                    },
+                    "reviewed_by": {
+                        "type": "string"
+                    },
+                    "source_event_id": {
+                        "description": "SourceEventID is the event that first created this revision; it survives\ncontent reuse (A→B→A) unchanged. LastSourceEventID is the newest event that\ndrove a publish or restore of it. Keeping both is what lets an audit answer\n\"why does this revision exist\" and \"why is it online now\" separately.",
+                        "type": "string"
+                    },
+                    "source_fingerprint": {
+                        "type": "string"
+                    },
+                    "source_schema_version": {
+                        "description": "Provenance snapshots. ` + "`" + `model_config_snapshot_json` + "`" + ` is what makes a revision\nreproducible after the strategy or the embedding model has moved on.",
+                        "type": "string"
+                    },
+                    "source_updated_at": {
+                        "description": "The six timestamps of doc/306 §5.4 A. None of them can stand in for\nanother: source→observed is detection lag, staged→indexed is parsing lag,\nindexed→verified is verification lag, verified→published is approval lag.",
+                        "type": "string"
+                    },
+                    "staged_at": {
+                        "type": "string"
+                    },
                     "status": {
+                        "type": "string"
+                    },
+                    "superseded_at": {
                         "type": "string"
                     },
                     "supersedes_version": {
@@ -1796,6 +2049,16 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "updated_at": {
+                        "type": "string"
+                    },
+                    "valid_from": {
+                        "description": "ValidFrom/ValidUntil describe the *content's* validity window, not the\nrevision's lifetime. Empty means unknown; a retention job must not read an\nempty ` + "`" + `valid_until` + "`" + ` as \"expired\".",
+                        "type": "string"
+                    },
+                    "valid_until": {
+                        "type": "string"
+                    },
+                    "verified_at": {
                         "type": "string"
                     },
                     "version": {
@@ -6010,6 +6273,135 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_model.SourceACLProjection": {
+                "properties": {
+                    "acl_effective_at": {
+                        "type": "string"
+                    },
+                    "acl_hash": {
+                        "description": "ACLHash is the normalized snapshot hash of the source ACL. ` + "`" + `acl_update` + "`" + `\nevents carry the same hash as ` + "`" + `source_fingerprint` + "`" + `, which is how a\nprojection write can be proven to belong to the event that caused it.",
+                        "type": "string"
+                    },
+                    "acl_observed_at": {
+                        "type": "string"
+                    },
+                    "acl_projected_at": {
+                        "type": "string"
+                    },
+                    "acl_source_updated_at": {
+                        "description": "Four timestamps with a required order:\n  acl_source_updated_at \u003c= acl_observed_at \u003c= acl_projected_at \u003c= acl_effective_at\nThe source time may be absent (source does not provide it); the other three\nare stamped by us and must never be inferred from each other.",
+                        "type": "string"
+                    },
+                    "acl_status": {
+                        "type": "string"
+                    },
+                    "allow_principals": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "dataset_id": {
+                        "type": "string"
+                    },
+                    "deny_principals": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "logical_document_id": {
+                        "type": "string"
+                    },
+                    "mode": {
+                        "type": "string"
+                    },
+                    "policy_version": {
+                        "description": "PolicyVersion is the generation that was in force when this row was written.",
+                        "type": "integer"
+                    },
+                    "public_evidence": {
+                        "description": "PublicEvidence is copied from the binding policy at projection time. A\ncopy, not a join: the evidence that justified *this* projection must not\nchange retroactively when the policy is edited.",
+                        "type": "string"
+                    },
+                    "ragflow_document_id": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "description": "Reason records why a projection was written by hand or why it is failed.",
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "description": "TenantID and DatasetID are in the unique key together with the engine\ndocument id: the same engine document id can only live in one dataset, but\nthe tenant boundary must still be explicit so no read can cross it.",
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.SourceIdentityMap": {
+                "properties": {
+                    "binding_id": {
+                        "type": "string"
+                    },
+                    "confidence": {
+                        "type": "string"
+                    },
+                    "confirmed_at": {
+                        "type": "string"
+                    },
+                    "confirmed_by": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "created_by": {
+                        "type": "string"
+                    },
+                    "dataset_id": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "logical_document_id": {
+                        "type": "string"
+                    },
+                    "mapping_origin": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "description": "Reason is the audit sentence for a confirmation, a conflict or a disable.\n` + "`" + `status` + "`" + ` without a reason is a verdict nobody can review later.",
+                        "type": "string"
+                    },
+                    "source_key": {
+                        "description": "SourceKey is the raw key including its connector namespace; it is display\nand debugging only.",
+                        "type": "string"
+                    },
+                    "source_key_hash": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "description": "TenantID and DatasetID are both in the unique key: the same source key may\nlegitimately appear in two workspaces, and a dataset-level duplicate would\notherwise be registrable twice inside one tenant.",
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_model.SourceRoutingRule": {
                 "properties": {
                     "active": {
@@ -6565,6 +6957,13 @@ const docTemplate = `{
                     "attempts": {
                         "type": "integer"
                     },
+                    "blocked_detail": {
+                        "type": "string"
+                    },
+                    "blocked_reason": {
+                        "description": "A blocked intent is a recorded *request*, not an attempt: ` + "`" + `blocked_reason` + "`" + `\nnon-empty means the gate refused it and no engine call was made. Four\nseparate columns instead of a JSON blob because the queue has to answer\n\"which reason, decided by whom, when\" in SQL, and a blob would make the\nreason set unenforceable at the boundary.",
+                        "type": "string"
+                    },
                     "claim_expires_at": {
                         "type": "string"
                     },
@@ -6572,6 +6971,12 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "created_at": {
+                        "type": "string"
+                    },
+                    "decided_at": {
+                        "type": "string"
+                    },
+                    "decided_by": {
                         "type": "string"
                     },
                     "desired_metadata": {
@@ -6590,6 +6995,9 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "previous_version_id": {
+                        "type": "string"
+                    },
+                    "requested_by": {
                         "type": "string"
                     },
                     "rollback_metadata": {
@@ -7843,6 +8251,78 @@ const docTemplate = `{
                         },
                         "type": "array",
                         "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ACLPolicyInput": {
+                "properties": {
+                    "max_stale_seconds": {
+                        "type": "integer"
+                    },
+                    "mode": {
+                        "type": "string"
+                    },
+                    "public_evidence": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "mode"
+                ],
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ACLProjectionInput": {
+                "properties": {
+                    "acl_hash": {
+                        "type": "string"
+                    },
+                    "acl_source_updated_at": {
+                        "type": "string"
+                    },
+                    "acl_status": {
+                        "type": "string"
+                    },
+                    "allow_principals": {
+                        "description": "Allow/Deny are optional; empty allow under ` + "`" + `inherit` + "`" + ` means \"nobody\" (see\naclDecision.allows), and ` + "`" + `*` + "`" + ` is the documented all-principals marker.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "deny_principals": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "logical_document_id": {
+                        "type": "string"
+                    },
+                    "mode": {
+                        "type": "string"
+                    },
+                    "public_evidence": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "mode"
+                ],
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ACLProjectionRefreshInput": {
+                "properties": {
+                    "acl_status": {
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -9586,6 +10066,10 @@ const docTemplate = `{
             },
             "github_com_ragflow-x_ragflow-x_internal_service.DatasetRetrievalTestResult": {
                 "properties": {
+                    "active_version": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeActiveFilter",
+                        "description": "ActiveVersion says whether superseded revisions were removed before the panel\ndisplayed the page, and how many rows that cost. Omitted on the history path."
+                    },
                     "chunks": {
                         "items": {
                             "additionalProperties": {},
@@ -9919,6 +10403,13 @@ const docTemplate = `{
                     "active_revision": {
                         "type": "integer"
                     },
+                    "blocked_detail": {
+                        "type": "string"
+                    },
+                    "blocked_reason": {
+                        "description": "BlockedReason carries the gate's closed-set reason when the open attempt is a\nrecorded refusal. It is the field the operator's decision screen reads to know\nwhether an approval is the cure or just a detour (P1b, doc/360 §3).",
+                        "type": "string"
+                    },
                     "last_publish_attempt_error": {
                         "type": "string"
                     },
@@ -9944,6 +10435,10 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "product_status": {
+                        "type": "string"
+                    },
+                    "publish_intent_requested_by": {
+                        "description": "RequestedBy names who asked for the blocked publish, so the queue is not\nanonymous: an intent nobody can attribute is an intent nobody can approve.",
                         "type": "string"
                     }
                 },
@@ -10749,6 +11244,10 @@ const docTemplate = `{
             },
             "github_com_ragflow-x_ragflow-x_internal_service.IncrementalSourceBatch": {
                 "properties": {
+                    "acl_updated": {
+                        "description": "ACLUpdated counts permission observations that were projected onto the\nengine documents serving the source key. It is separate from ` + "`" + `Changed` + "`" + ` on\npurpose: an ACL update never creates a content revision, so counting it as a\nchange would tell the caller knowledge was re-parsed when nothing was.",
+                        "type": "integer"
+                    },
                     "added": {
                         "type": "integer"
                     },
@@ -10809,6 +11308,38 @@ const docTemplate = `{
                     "source_key": {
                         "description": "SourceKey is this event's identity for the document it is about: the new key for\nupsert and for a move's destination side.",
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeActiveFilter": {
+                "properties": {
+                    "acl_dropped": {
+                        "description": "ACLDropped is the second half of the same page: rows the permission\nprojection removed. It is counted separately from Dropped because the two\nfacts need different answers — a superseded row is a versioning question, a\npermission row is an access-incident question — and summing them would make\nthe ACL half invisible in the audit trail.",
+                        "type": "integer"
+                    },
+                    "acl_policy_version": {
+                        "description": "ACLPolicyVersion is the generation of the ACL policies that this answer was\nfiltered by (doc/306 §8.5). Nothing here caches retrieval results today, so it\ntravels in the audit detail instead: an incident needs to know which permission\nrevision answered the query, and \"we read the table\" is not that number.",
+                        "type": "integer"
+                    },
+                    "applied": {
+                        "type": "boolean"
+                    },
+                    "degraded": {
+                        "type": "boolean"
+                    },
+                    "dropped": {
+                        "type": "integer"
+                    },
+                    "over_fetched": {
+                        "type": "boolean"
+                    },
+                    "partial": {
+                        "description": "Partial means the caller got a narrower page than it asked for *because*\nsuperseded rows were removed — doc/306 S45's \"不足时 partial=true\". It needs\nboth halves: a three-chunk dataset that returns three chunks is not partial,\nand a page that was refilled is not either. Without the ` + "`" + `dropped \u003e 0` + "`" + ` half,\nevery small corpus would be flagged as a filtering failure.",
+                        "type": "boolean"
+                    },
+                    "rounds": {
+                        "type": "integer"
                     }
                 },
                 "type": "object"
@@ -10992,6 +11523,9 @@ const docTemplate = `{
             },
             "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeStrategyExecution": {
                 "properties": {
+                    "active_version": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeActiveFilter"
+                    },
                     "chunks": {
                         "items": {
                             "additionalProperties": {},
@@ -11795,6 +12329,255 @@ const docTemplate = `{
                         "type": "integer"
                     },
                     "up_to_date": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.PublishIntentDecision": {
+                "properties": {
+                    "decision": {
+                        "type": "string"
+                    },
+                    "diff": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSummary"
+                    },
+                    "gate": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentGateReport",
+                        "description": "Gate is the structural report recomputed at approval time — the checks the\napprover's decision was actually made against, not the preview the queue showed."
+                    },
+                    "intent": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.VersionPublishAttempt"
+                    },
+                    "published": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.VersionPublishResult"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.PublishIntentDecisionInput": {
+                "properties": {
+                    "decision": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "decision",
+                    "reason"
+                ],
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.PublishQueue": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.PublishQueueItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "totals": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.PublishQueueTotals"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.PublishQueueItem": {
+                "properties": {
+                    "approval_id": {
+                        "type": "string"
+                    },
+                    "blocked": {
+                        "type": "boolean"
+                    },
+                    "blocked_detail": {
+                        "type": "string"
+                    },
+                    "blocked_reason": {
+                        "type": "string"
+                    },
+                    "can_decide": {
+                        "type": "boolean"
+                    },
+                    "can_publish": {
+                        "type": "boolean"
+                    },
+                    "change_summary": {
+                        "type": "string"
+                    },
+                    "content_hash": {
+                        "type": "string"
+                    },
+                    "content_snapshot_path": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "created_by": {
+                        "type": "string"
+                    },
+                    "decide_refusal": {
+                        "type": "string"
+                    },
+                    "diff": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSummary",
+                        "description": "Diff is the stored change summary (P1c). It is parsed here rather than left as\nthe raw column string so the panel cannot render a diff it has not validated:\na summary about another revision is dropped, and ` + "`" + `unavailable` + "`" + ` is the only\nthing that reads as \"no evidence\" — never as \"no changes\"."
+                    },
+                    "diff_summary_json": {
+                        "type": "string"
+                    },
+                    "document_name": {
+                        "type": "string"
+                    },
+                    "effective_from": {
+                        "type": "string"
+                    },
+                    "effective_to": {
+                        "type": "string"
+                    },
+                    "embedding_model_version": {
+                        "type": "string"
+                    },
+                    "eval_run_id": {
+                        "type": "string"
+                    },
+                    "gate": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentGateReport",
+                        "description": "Gate is the structural half of the evaluation gate (doc/306 §8.4, P1c slice 2),\nderived from the same summary. It is a *preview*: the approval path recomputes\nboth the diff and this report, because a re-parse can change the chunk counts\nwithout changing the version id."
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "indexed_at": {
+                        "type": "string"
+                    },
+                    "knowledge_model_version": {
+                        "type": "integer"
+                    },
+                    "last_source_event_id": {
+                        "type": "string"
+                    },
+                    "logical_document_id": {
+                        "type": "string"
+                    },
+                    "mapping_version": {
+                        "type": "integer"
+                    },
+                    "model_config_snapshot_json": {
+                        "type": "string"
+                    },
+                    "observed_at": {
+                        "type": "string"
+                    },
+                    "parser_policy_hash": {
+                        "type": "string"
+                    },
+                    "processing_stage": {
+                        "type": "string"
+                    },
+                    "product_blocked_reason": {
+                        "description": "ProductBlockedReason is the gate's closed-set reason beside the projected\nword (P1b). It is empty unless ` + "`" + `product_status == blocked` + "`" + `, and it is the\nonly field a client may use to decide whether a decision can settle the row:\nre-deriving \"is this overridable\" from the word ` + "`" + `blocked` + "`" + ` would be the panel\nguessing what the service knows.",
+                        "type": "string"
+                    },
+                    "product_status": {
+                        "description": "ProductStatus is computed on read (doc/306 §5.3). ` + "`" + `gorm:\"-\"` + "`" + ` keeps it out of\nthe table: a stored projection is a second truth that can go stale.",
+                        "type": "string"
+                    },
+                    "publish_intent_id": {
+                        "type": "string"
+                    },
+                    "publish_intent_requested_by": {
+                        "type": "string"
+                    },
+                    "published_at": {
+                        "type": "string"
+                    },
+                    "ragflow_document_id": {
+                        "type": "string"
+                    },
+                    "renderer_version": {
+                        "type": "string"
+                    },
+                    "retain_until": {
+                        "type": "string"
+                    },
+                    "retention_class": {
+                        "type": "string"
+                    },
+                    "review_due_at": {
+                        "type": "string"
+                    },
+                    "reviewed_at": {
+                        "type": "string"
+                    },
+                    "reviewed_by": {
+                        "type": "string"
+                    },
+                    "source_event_id": {
+                        "description": "SourceEventID is the event that first created this revision; it survives\ncontent reuse (A→B→A) unchanged. LastSourceEventID is the newest event that\ndrove a publish or restore of it. Keeping both is what lets an audit answer\n\"why does this revision exist\" and \"why is it online now\" separately.",
+                        "type": "string"
+                    },
+                    "source_fingerprint": {
+                        "type": "string"
+                    },
+                    "source_schema_version": {
+                        "description": "Provenance snapshots. ` + "`" + `model_config_snapshot_json` + "`" + ` is what makes a revision\nreproducible after the strategy or the embedding model has moved on.",
+                        "type": "string"
+                    },
+                    "source_updated_at": {
+                        "description": "The six timestamps of doc/306 §5.4 A. None of them can stand in for\nanother: source→observed is detection lag, staged→indexed is parsing lag,\nindexed→verified is verification lag, verified→published is approval lag.",
+                        "type": "string"
+                    },
+                    "staged_at": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "superseded_at": {
+                        "type": "string"
+                    },
+                    "supersedes_version": {
+                        "type": "integer"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "valid_from": {
+                        "description": "ValidFrom/ValidUntil describe the *content's* validity window, not the\nrevision's lifetime. Empty means unknown; a retention job must not read an\nempty ` + "`" + `valid_until` + "`" + ` as \"expired\".",
+                        "type": "string"
+                    },
+                    "valid_until": {
+                        "type": "string"
+                    },
+                    "verified_at": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.PublishQueueTotals": {
+                "properties": {
+                    "blocked": {
+                        "type": "integer"
+                    },
+                    "decisions": {
+                        "type": "integer"
+                    },
+                    "ready": {
+                        "type": "integer"
+                    },
+                    "total": {
                         "type": "integer"
                     }
                 },
@@ -13858,6 +14641,22 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.RestoreIncrementalSourceResult": {
+                "properties": {
+                    "ledger": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.IncrementalLedger"
+                    },
+                    "published_version": {
+                        "description": "PublishedVersion is the revision number this call put back online, or 0 when it\nonly repaired the switch.",
+                        "type": "integer"
+                    },
+                    "revision_restored": {
+                        "description": "RevisionRestored is true only when this call re-published the revision.",
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.RetryReportSectionResult": {
                 "properties": {
                     "job": {
@@ -15376,6 +16175,56 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.SourceIdentityConfirmInput": {
+                "properties": {
+                    "logical_document_id": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "logical_document_id",
+                    "reason"
+                ],
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.SourceIdentityDisableInput": {
+                "properties": {
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "reason"
+                ],
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.SourceIdentityInput": {
+                "properties": {
+                    "binding_id": {
+                        "type": "string"
+                    },
+                    "confidence": {
+                        "type": "string"
+                    },
+                    "logical_document_id": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "source_key": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "logical_document_id",
+                    "source_key"
+                ],
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.Start": {
                 "properties": {
                     "from": {
@@ -15385,6 +16234,21 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.SupersedeDocumentVersionInput": {
+                "properties": {
+                    "reason": {
+                        "type": "string"
+                    },
+                    "version_id": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "reason",
+                    "version_id"
+                ],
                 "type": "object"
             },
             "github_com_ragflow-x_ragflow-x_internal_service.SyncHealthCounts": {
@@ -15877,6 +16741,10 @@ const docTemplate = `{
             },
             "github_com_ragflow-x_ragflow-x_internal_service.TombstonePurgeResult": {
                 "properties": {
+                    "archived": {
+                        "description": "Archived counts the revisions this purge moved to ` + "`" + `archived` + "`" + `. It is reported\nseparately from ` + "`" + `purged` + "`" + ` because the two are different objects and only one of\nthem is gone: the ledger row stopped claiming the source, and the revision row\nwas kept as the record of what used to be online (doc/306 §8.6 keeps revision\nrows forever; physical cleanup never deletes them).",
+                        "type": "integer"
+                    },
                     "failed": {
                         "items": {
                             "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.TombstonePurgeFailure"
@@ -16113,6 +16981,10 @@ const docTemplate = `{
             },
             "github_com_ragflow-x_ragflow-x_internal_service.TrialRunSummary": {
                 "properties": {
+                    "active_version": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeActiveFilter",
+                        "description": "ActiveVersion says whether the run answered from the current revision and how\nmany superseded rows that cost. A trial whose guard could not read its facts\nmust not look like a trial that passed the guard: ` + "`" + `degraded` + "`" + ` is the difference\nbetween \"no old revision was retrieved\" and \"we did not check\"."
+                    },
                     "cases": {
                         "type": "integer"
                     },
@@ -16552,6 +17424,17 @@ const docTemplate = `{
             },
             "github_com_ragflow-x_ragflow-x_internal_service.reportEvidencePreview": {
                 "properties": {
+                    "acl_dropped": {
+                        "type": "integer"
+                    },
+                    "active_degraded": {
+                        "description": "ActiveDegraded says the preview could not read which revision is current and\ntherefore was *not* filtered to it. The preview is still usable (fail-open), so\nthis is not a ` + "`" + `note` + "`" + `: the dialog must not tell a reviewer \"no evidence\" when the\ntruth is \"evidence was not filtered\". A separate flag keeps both statements\ntrue at once.",
+                        "type": "boolean"
+                    },
+                    "active_dropped": {
+                        "description": "ActiveDropped and ACLDropped are the two halves of \"the page this section will\nactually write from\". Reported separately for the same reason the audit row\ndoes: a superseded row and a permission-filtered row are different findings.",
+                        "type": "integer"
+                    },
                     "conflict_count": {
                         "description": "ConflictCount and ConflictLabels are R13's P1 addition (doc/288 §9.6「P1 加支持度\n与冲突提示」): the previewed sources disagree about the same keyed fact. It is\nthe same detector the written section uses (` + "`" + `reportEvidenceSignals` + "`" + `), run early\nenough that the reviewer can unbind a dataset before paying for the run.\n\nIt is *not* a verdict about the section: a conflict found in the preview may\nnever reach the body (the writer cites what it uses). ` + "`" + `0` + "`" + ` means \"no conflict\namong the chunks we looked at\", which is not \"no conflict in the corpus\".",
                         "type": "integer"
@@ -17871,6 +18754,23 @@ const docTemplate = `{
                     },
                     "data": {
                         "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConfirmReportOutlineResult"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.ConnectorACLPolicyEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.ConnectorACLPolicy"
                     },
                     "message": {
                         "type": "string"
@@ -26926,6 +27826,57 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.PublishIntentDecisionEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.PublishIntentDecision"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.PublishIntentEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.VersionPublishAttempt"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.PublishQueueEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.PublishQueue"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.PublishReportTemplateEnvelope": {
                 "properties": {
                     "code": {
@@ -28572,6 +29523,160 @@ const docTemplate = `{
                     },
                     "data": {
                         "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.SetupStatus"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.SourceACLProjectionEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.SourceACLProjection"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.SourceACLProjectionList": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.SourceACLProjection"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.SourceACLProjectionListEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.SourceACLProjectionList"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.SourceIdentityEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.SourceIdentityMap"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.SourceIdentityLookup": {
+                "properties": {
+                    "identity": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.SourceIdentityMap"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.SourceIdentityLookupEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.SourceIdentityLookup"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.SourceIdentityPage": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.SourceIdentityMap"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "page_size": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.SourceIdentityPageEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.SourceIdentityPage"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.SourceIdentityRegistration": {
+                "properties": {
+                    "created": {
+                        "type": "boolean"
+                    },
+                    "identity": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.SourceIdentityMap"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.SourceIdentityRegistrationEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.SourceIdentityRegistration"
                     },
                     "message": {
                         "type": "string"
@@ -31028,6 +32133,17 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.incrementalRestoreRequest": {
+                "properties": {
+                    "reason": {
+                        "type": "string"
+                    },
+                    "source_key": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.incrementalScanRequest": {
                 "properties": {
                     "events": {
@@ -31036,6 +32152,10 @@ const docTemplate = `{
                         },
                         "type": "array",
                         "uniqueItems": false
+                    },
+                    "mass_removal_approved": {
+                        "description": "MassRemovalApproved is the second confirmation for a snapshot that would retire\nmore than 20% (or more than 100) of the dataset's live sources. Without it the\nbatch is refused before anything is written (doc/306 §8.6).",
+                        "type": "boolean"
                     },
                     "snapshot": {
                         "type": "boolean"
@@ -42190,6 +43310,127 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/v1/connectors/{id}/acl-policy": {
+            "get": {
+                "description": "doc/306 §11.8：未配置过的绑定返回有效默认值（` + "`" + `restricted` + "`" + `、` + "`" + `policy_version=0` + "`" + `、` + "`" + `max_stale_seconds=86400` + "`" + `），而不是 404——「从未承诺 ACL」与「仅数据集成员可见」是同一个权限状态。` + "`" + `policy_version` + "`" + ` 每次有效修改自增，缓存键必须包含它。",
+                "operationId": "getConnectorACLPolicy",
+                "x-ragflow-permission": "read:connector",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "连接器 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.ConnectorACLPolicyEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "连接器不存在或不可见"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取绑定的 ACL 策略（只读）",
+                "tags": [
+                    "connector"
+                ]
+            },
+            "put": {
+                "description": "doc/306 §11.8：` + "`" + `public` + "`" + ` 必须带 ` + "`" + `public_evidence` + "`" + `——没有事实背书的公开授权与笔误无法区分。` + "`" + `inherit` + "`" + ` 在读取失败时 fail-closed：证明不了可读就是不可读。模式改变时必须给理由，理由进审计。收紧在内容 revision 发布完成之前就生效，这是独立于发布的快通道。",
+                "operationId": "putConnectorACLPolicy",
+                "x-ragflow-permission": "manage:connector",
+                "x-error-codes": ["40090"],
+                "parameters": [
+                    {
+                        "description": "连接器 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ACLPolicyInput",
+                                "summary": "body",
+                                "description": "模式、最大陈旧秒数与公开依据"
+                            }
+                        }
+                    },
+                    "description": "模式、最大陈旧秒数与公开依据",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.ConnectorACLPolicyEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40090（模式不在闭集、public 缺依据、模式变更缺理由）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "连接器不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "写入绑定的 ACL 策略",
+                "tags": [
+                    "connector"
+                ]
+            }
+        },
         "/api/v1/connectors/{id}/disable": {
             "post": {
                 "description": "SetConnectorEnabled handles both POST /enable and POST /disable; the router registers the shared handler under both paths.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SetConnectorEnabledResponse。声明了 3 个业务错误码：40305(403)、40330(404)、50000(500)（括号内是 HTTP 状态）",
@@ -44974,6 +46215,219 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/v1/datasets/{id}/acl-projections": {
+            "get": {
+                "description": "doc/306 §11.8：每个引擎文档一行，含四个 ACL 时间戳（来源修改 / 观测 / 投影 / 生效）、` + "`" + `acl_status` + "`" + `、允许与拒绝主体，以及投影时拷贝的公开依据。时间戳原样存储不派生：` + "`" + `acl_effective_at` + "`" + ` 是重放「当时这个 chunk 是否可读」的唯一依据。",
+                "operationId": "listSourceACLProjections",
+                "x-ragflow-permission": "read:dataset",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.SourceACLProjectionListEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "数据集不存在或不可见"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "列出数据集的 ACL 投影（只读）",
+                "tags": [
+                    "dataset"
+                ]
+            }
+        },
+        "/api/v1/datasets/{id}/acl-projections/{documentId}": {
+            "put": {
+                "description": "doc/306 §11.8：投影按引擎文档 id 建键，换引擎文档时旧行必须删除，否则旧行会给引擎已不再服务的文档授权。` + "`" + `inherit` + "`" + ` 的空允许列表表示「没有人」而不是「所有人」；` + "`" + `acl_source_updated_at` + "`" + ` 不能晚于当前时间。",
+                "operationId": "putSourceACLProjection",
+                "x-ragflow-permission": "manage:dataset",
+                "x-error-codes": ["40090"],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "引擎文档 ID",
+                        "in": "path",
+                        "name": "documentId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ACLProjectionInput",
+                                "summary": "body",
+                                "description": "模式、主体列表、来源时间与状态"
+                            }
+                        }
+                    },
+                    "description": "模式、主体列表、来源时间与状态",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.SourceACLProjectionEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40090（模式或状态不在闭集、public 缺依据、时间在未来）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "数据集或逻辑文档不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "写入一个引擎文档的 ACL 投影",
+                "tags": [
+                    "dataset"
+                ]
+            }
+        },
+        "/api/v1/datasets/{id}/acl-projections/{documentId}/refresh": {
+            "post": {
+                "description": "doc/306 §11.8：陈旧度从「最后一次成功观测」起算，因此一次读到相同 ACL 的成功检查也必须推进时钟——否则一个健康的文档会永远被判为过期。` + "`" + `acl_status` + "`" + ` 缺省为 ` + "`" + `active` + "`" + `。",
+                "operationId": "refreshSourceACLProjection",
+                "x-ragflow-permission": "manage:dataset",
+                "x-error-codes": ["40090"],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "引擎文档 ID",
+                        "in": "path",
+                        "name": "documentId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ACLProjectionRefreshInput",
+                                "summary": "body",
+                                "description": "本次观测得到的 ACL 状态（缺省 active）；不传 body 等价于传 {}"
+                            }
+                        }
+                    },
+                    "description": "本次观测得到的 ACL 状态（缺省 active）；不传 body 等价于传 {}"
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.SourceACLProjectionEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40090（状态不在闭集）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "数据集或投影不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "刷新投影的观测时间（内容未变）",
+                "tags": [
+                    "dataset"
+                ]
+            }
+        },
         "/api/v1/datasets/{id}/artifacts": {
             "get": {
                 "description": "需要权限 read:compilation（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ArtifactProjection",
@@ -45053,7 +46507,7 @@ const docTemplate = `{
                 "description": "doc/306 P0b 的运维读：一个来源键一次变更一条事件，按观测时间倒序。` + "`" + `status` + "`" + ` 缺省或 ` + "`" + `open` + "`" + ` 给出未走完的队列（pending/staged/failed——死信仍持有 open 槽，默认视图必须包含它，否则「有东西在等人」正好被藏起来），点名一个状态就是那个状态的视图。` + "`" + `truncated` + "`" + ` 如实报告本次被截断，表在读者翻页时仍在增删，因此这里不给 ` + "`" + `total` + "`" + `，也不承诺稳定分页。` + "`" + `can_requeue` + "`" + ` 由模型唯一定义（只有 ` + "`" + `failed` + "`" + ` 为真），前端据此决定是否显示重投按钮，而不是自己再写一遍状态判断。",
                 "operationId": "listDatasetChangeEvents",
                 "x-ragflow-permission": "read:dataset",
-                "x-error-codes": [],
+                "x-error-codes": ["40025"],
                 "parameters": [
                     {
                         "description": "数据集 ID",
@@ -45100,7 +46554,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "status 不是已知状态"
+                        "description": "错误码 40025（status 不是已知状态）"
                     },
                     "404": {
                         "content": {
@@ -45139,7 +46593,7 @@ const docTemplate = `{
                 "description": "doc/306 P0b 唯一的队列写操作：` + "`" + `failed → pending` + "`" + `，把重试预算清零、清掉租约与 claim 时间，但保留 ` + "`" + `last_error` + "`" + `。` + "`" + `reason` + "`" + ` 是必填的：Worker 自己已经重试满 5 次，所以由人下令的第 6 次必须说出人知道而 Worker 不知道的事，否则审计行里它与无人值守的重试循环无法区分——预算约束的是无人值守的重试，人看一眼正是预算在等的输入，而失败原因就是操作员读完才决定重投的那句话，此刻擦掉等于删证据。该操作不读写 source head（槽已由事件持有），也不带 Worker 的租约围栏：它不是 Worker 完成自己 claim 的工作，而是人覆盖队列裁决。返回 200 与事件的新样子，而不是 204，避免客户端必须二次读取才能显示正确状态。只有失败态可以重投，其余状态是 409 + 46002；不追加审计以外的事实，也不清 ` + "`" + `open_dedupe_key` + "`" + `。",
                 "operationId": "requeueDatasetChangeEvent",
                 "x-ragflow-permission": "execute:document",
-                "x-error-codes": ["46002"],
+                "x-error-codes": ["40000", "46002"],
                 "parameters": [
                     {
                         "description": "数据集 ID",
@@ -45192,7 +46646,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "缺少 reason"
+                        "description": "错误码 40000（缺少 reason）"
                     },
                     "404": {
                         "content": {
@@ -48460,12 +49914,105 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/v1/datasets/{id}/incremental/restore": {
+            "post": {
+                "description": "doc/306 §8.6：恢复走普通发布路径，所以门禁会再跑一遍——恢复不是「绕过 tombstone」，而是同一份内容重新获得一次上线决策，` + "`" + `revision_restored=true` + "`" + ` 与 ` + "`" + `published_version` + "`" + ` 说明这次是真的发布了。观察期已过、或引擎文档已被清理，返回 41174：这两件事都是「重扫」才能解决，恢复一个窗口已经关掉的源只会让下一轮扫描再把它删一次。源当前不是 tombstone（active/needs_review/replaced）、或它的 revision 不处于可上线的状态，返回 41176：这不是可以重试的瞬时错误。` + "`" + `revision_restored=false` + "`" + ` 且 ` + "`" + `published_version=0` + "`" + ` 表示上一次尝试已经把 revision 发布好了、只差把引擎文档重新打开，这次调用只补完那一半——重试因此是安全的。",
+                "operationId": "restoreIncrementalSource",
+                "x-ragflow-permission": "execute:document",
+                "x-error-codes": ["40000", "40090", "40295", "40995", "41174", "41176", "41194", "50330"],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.incrementalRestoreRequest",
+                                "summary": "body",
+                                "description": "源键与原因"
+                            }
+                        }
+                    },
+                    "description": "源键与原因",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.RestoreIncrementalSourceResult"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000 / 40090（原因为空或超长）/ 40295（缺少 source_key）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "数据集或源不存在"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 41174（观察期已过或已清理）/ 41176（不是 tombstone 或 revision 不可上线）/ 41194（发布门禁仍然拦住它）/ 40995（状态转换不允许）"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50330（重新打开引擎文档失败，可以重试）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "把已下线的源在观察期内恢复上线（不重新解析）",
+                "tags": [
+                    "dataset"
+                ]
+            }
+        },
         "/api/v1/datasets/{id}/incremental/scan": {
             "post": {
-                "description": "ApplyIncrementalSourceBatch accepts a bounded connector snapshot. The batch can add/change documents and tombstone sources absent from the snapshot.。需要权限 execute:document（由 accessRules 强制）。请求体类型 incrementalScanRequest。成功返回 *service.IncrementalSourceBatch。声明了 14 个业务错误码：40000(400)、40295(400)、40297(400)、40298(409)、40299(409)、40305(403)、50201(502)、50202(502)、50206(502)、50211(502)、50212(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）",
+                "description": "ApplyIncrementalSourceBatch accepts a bounded connector snapshot. The batch can add/change documents and tombstone sources absent from the snapshot.。需要权限 execute:document（由 accessRules 强制）。请求体类型 incrementalScanRequest。成功返回 *service.IncrementalSourceBatch。声明了 15 个业务错误码：40000(400)、40090(400)、40295(400)、40297(400)、40298(409)、40299(409)、40305(403)、50201(502)、50202(502)、50206(502)、50211(502)、50212(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）",
                 "operationId": "applyIncrementalSourceBatch",
                 "x-ragflow-permission": "execute:document",
-                "x-error-codes": ["40000", "40295", "40297", "40298", "40299", "40305", "50201", "50202", "50206", "50211", "50212", "50296", "50297", "50298"],
+                "x-error-codes": ["40000", "40090", "40295", "40297", "40298", "40299", "40305", "50201", "50202", "50206", "50211", "50212", "50296", "50297", "50298"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -48525,7 +50072,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40295 / 40297"
+                        "description": "错误码 40000 / 40090 / 40295 / 40297"
                     },
                     "401": {
                         "content": {
@@ -49249,6 +50796,106 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/v1/datasets/{id}/publish-queue": {
+            "get": {
+                "description": "doc/306 §11.4：` + "`" + `items` + "`" + ` 是当前页，` + "`" + `totals` + "`" + ` 是过滤之前的整个队列，两者分母不同、必须分开读：` + "`" + `ready + blocked == total` + "`" + `，而 ` + "`" + `decisions` + "`" + ` 是 ` + "`" + `blocked` + "`" + ` 的子集（原因可被人决策越过的那部分），不是第三个桶。每行的 ` + "`" + `can_publish` + "`" + `/` + "`" + `can_decide` + "`" + ` 由服务端算好，客户端不得从 ` + "`" + `product_status` + "`" + ` 反推；` + "`" + `decide_refusal` + "`" + ` 说明为什么这一行不该给按钮。` + "`" + `blocked` + "`" + ` 过滤参数缺省表示不过滤，` + "`" + `stage` + "`" + `/` + "`" + `reason` + "`" + ` 只接受闭集，未知值回 400 而不是空页。",
+                "operationId": "listDocumentPublishQueue",
+                "x-ragflow-permission": "read:dataset",
+                "x-error-codes": ["40090"],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "页码（默认 1）",
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "每页条数（默认 20，上限 200）",
+                        "in": "query",
+                        "name": "page_size",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "只看被拦住的（true）或只看可发布的（false），缺省为全部",
+                        "in": "query",
+                        "name": "blocked",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按处理阶段过滤（` + "`" + `model.DocumentStages()` + "`" + ` 闭集）",
+                        "in": "query",
+                        "name": "stage",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按阻塞原因过滤（` + "`" + `model.PublishBlockedReasons()` + "`" + ` 闭集）",
+                        "in": "query",
+                        "name": "reason",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.PublishQueueEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40090（过滤参数不在闭集）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "数据集不存在或不可见"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "待发布队列：这个数据集里还等着上线的 revision",
+                "tags": [
+                    "dataset"
+                ]
+            }
+        },
         "/api/v1/datasets/{id}/retrieval-test": {
             "post": {
                 "description": "TestDatasetRetrieval runs a one-shot interactive retrieval against one dataset (C2 retrieval-test panel, 221 §5.4). Read-path: read dataset + resolved tenant scope; every execution is recorded as a knowledge-ops event inside the service layer.。需要权限 read:dataset（由 accessRules 强制）。请求体类型 service.DatasetRetrievalTestInput。成功返回 *service.DatasetRetrievalTestResult。声明了 2 个业务错误码：40120(400)、40305(403)（括号内是 HTTP 状态）",
@@ -49353,6 +51000,400 @@ const docTemplate = `{
                     }
                 ],
                 "summary": "TestDatasetRetrieval runs a one-shot interactive retrieval against one dataset (C2 retrieval-test panel, 221 §5.4)",
+                "tags": [
+                    "dataset"
+                ]
+            }
+        },
+        "/api/v1/datasets/{id}/source-identities": {
+            "get": {
+                "description": "doc/306 §11.7：一条来源键最多映射到一个逻辑文档，映射键是 ` + "`" + `(tenant_id, dataset_id, source_key_hash)` + "`" + `。` + "`" + `status` + "`" + ` 是闭集（active/pending/conflict/disabled）：只有 ` + "`" + `active` + "`" + ` 会把后续扫描路由到该文档，` + "`" + `pending` + "`" + ` 与 ` + "`" + `conflict` + "`" + ` 必须由人确认。` + "`" + `source_key` + "`" + ` 只作排障展示，查询一律走 hash。",
+                "operationId": "listSourceIdentities",
+                "x-ragflow-permission": "read:dataset",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按状态过滤：active / pending / conflict / disabled",
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "只看映射到该逻辑文档的行",
+                        "in": "query",
+                        "name": "logical_document_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按来源键子串模糊查找（排障用）",
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "页码，从 1 开始（默认 1）",
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "每页条数（默认 20，上限 200）",
+                        "in": "query",
+                        "name": "page_size",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.SourceIdentityPageEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "数据集不存在或不可见"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "列出数据集的来源身份映射（只读）",
+                "tags": [
+                    "dataset"
+                ]
+            },
+            "post": {
+                "description": "doc/306 §11.7：同一个来源键重复登记不会改变已有映射，而是返回 ` + "`" + `created=false` + "`" + ` 与原行——扫描器的重试因此不能把一条键改指到另一个文档。改指向必须走确认接口。` + "`" + `confidence=derived` + "`" + ` 落库为 ` + "`" + `pending` + "`" + `：机器猜出来的映射不允许自己开始路由。",
+                "operationId": "registerSourceIdentity",
+                "x-ragflow-permission": "manage:dataset",
+                "x-error-codes": ["40090"],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.SourceIdentityInput",
+                                "summary": "body",
+                                "description": "来源键与目标逻辑文档（必须属于同一数据集）"
+                            }
+                        }
+                    },
+                    "description": "来源键与目标逻辑文档（必须属于同一数据集）",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.SourceIdentityRegistrationEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40090（来源键为空或过长、confidence 不在闭集、逻辑文档不属于该数据集）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "数据集或逻辑文档不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "登记来源身份映射",
+                "tags": [
+                    "dataset"
+                ]
+            }
+        },
+        "/api/v1/datasets/{id}/source-identities/lookup": {
+            "get": {
+                "description": "doc/306 §11.7：只返回 ` + "`" + `status=active` + "`" + ` 的映射；` + "`" + `pending` + "`" + `/` + "`" + `conflict` + "`" + `/` + "`" + `disabled` + "`" + ` 与未知键一样返回 ` + "`" + `identity: null` + "`" + `——「这个来源需要人来决定」是结果而不是错误，用 404 会让排障的人去查错地方。",
+                "operationId": "lookupSourceIdentity",
+                "x-ragflow-permission": "read:dataset",
+                "x-error-codes": ["40090"],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "来源键（与登记时同一个字符串；服务端按 hash 查询）",
+                        "in": "query",
+                        "name": "source_key",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.SourceIdentityLookupEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40090（source_key 为空）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "数据集不存在或不可见"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "按来源键查询当前生效的身份映射",
+                "tags": [
+                    "dataset"
+                ]
+            }
+        },
+        "/api/v1/datasets/{id}/source-identities/{identityId}/confirm": {
+            "post": {
+                "description": "doc/306 §11.7：确认把映射置为 ` + "`" + `active` + "`" + `、置信度升级为 ` + "`" + `exact` + "`" + `，并记录确认人。` + "`" + `logical_document_id` + "`" + ` 必填——不写目标的「确认」没有做任何决定，却会让一条冲突看起来被处理过。",
+                "operationId": "confirmSourceIdentity",
+                "x-ragflow-permission": "manage:dataset",
+                "x-error-codes": ["40090"],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "身份映射 ID",
+                        "in": "path",
+                        "name": "identityId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.SourceIdentityConfirmInput",
+                                "summary": "body",
+                                "description": "目标逻辑文档（同一数据集）与确认理由"
+                            }
+                        }
+                    },
+                    "description": "目标逻辑文档（同一数据集）与确认理由",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.SourceIdentityEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40090（理由缺失或超长、目标不属于该数据集）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "映射或逻辑文档不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "人工确认（或改指向）一条身份映射",
+                "tags": [
+                    "dataset"
+                ]
+            }
+        },
+        "/api/v1/datasets/{id}/source-identities/{identityId}/disable": {
+            "post": {
+                "description": "doc/306 §11.7：停用只停止路由，不删除行——「这条来源曾经属于那个文档」是审计需要的事实，删掉它会让下一次扫描把同一条键当成全新的映射。理由必填。",
+                "operationId": "disableSourceIdentity",
+                "x-ragflow-permission": "manage:dataset",
+                "x-error-codes": ["40090"],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "身份映射 ID",
+                        "in": "path",
+                        "name": "identityId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.SourceIdentityDisableInput",
+                                "summary": "body",
+                                "description": "停用理由"
+                            }
+                        }
+                    },
+                    "description": "停用理由",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.SourceIdentityEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40090（理由缺失或超长）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "映射不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "停用一条身份映射",
                 "tags": [
                     "dataset"
                 ]
@@ -58405,12 +60446,104 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/v1/logical-documents/{id}/publish-intents/{intentId}/decision": {
+            "post": {
+                "description": "doc/306 §11.4：只有 ` + "`" + `blocked_reason=needs_review` + "`" + ` 的意图能被人批准越过——其余三个原因由「工作完成」解决，给操作员一个批准按钮只会让审计记录一次没有发生的越过，所以走 41194。批准时服务端会重新跑一遍门禁（ACL 可能在排队期间变陈旧），仍然被拦则同样 41194，不会带着无法证明可读的授权上线。意图已不处于阻塞态（已执行、已失败或被更新的意图取代）返回 41195：这不是错误的重试，而是「没有可决策的东西」。",
+                "operationId": "decidePublishIntent",
+                "x-ragflow-permission": "execute:logical-document",
+                "x-error-codes": ["40090", "40995", "40997", "41194", "41195"],
+                "parameters": [
+                    {
+                        "description": "逻辑文档 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "发布意图 ID",
+                        "in": "path",
+                        "name": "intentId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.PublishIntentDecisionInput",
+                                "summary": "body",
+                                "description": "approve/reject 与理由"
+                            }
+                        }
+                    },
+                    "description": "approve/reject 与理由",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.PublishIntentDecisionEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40090（decision 不在闭集，或理由为空/超长）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "逻辑文档或意图不存在"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 41194（原因不可越过或仍未解除）/ 41195（意图不在阻塞态）/ 40995（批准后状态转换不允许）/ 40997（批准时已有别的开放意图）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "决定一条被拦住的发布意图（批准上线 / 拒绝）",
+                "tags": [
+                    "logical-document"
+                ]
+            }
+        },
         "/api/v1/logical-documents/{id}/restore": {
             "post": {
-                "description": "需要权限 execute:logical-document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.VersionPublishResult。声明了 3 个业务错误码：40090(400)、40995(409)、40997(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:logical-document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.VersionPublishResult。声明了 5 个业务错误码：40090(400)、40995(409)、40997(409)、41194(409)、50330(502)（括号内是 HTTP 状态）",
                 "operationId": "restoreLogicalDocumentVersion",
                 "x-ragflow-permission": "execute:logical-document",
-                "x-error-codes": ["40090", "40995", "40997"],
+                "x-error-codes": ["40090", "40995", "40997", "41194", "50330"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -58477,7 +60610,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40995 / 40997"
+                        "description": "错误码 40995 / 40997 / 41194"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50330"
                     }
                 },
                 "security": [
@@ -58553,13 +60696,13 @@ const docTemplate = `{
         },
         "/api/v1/logical-documents/{id}/supersede": {
             "post": {
-                "description": "需要权限 execute:logical-document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.VersionPublishResult。声明了 3 个业务错误码：40090(400)、40995(409)、40997(409)（括号内是 HTTP 状态）",
+                "description": "doc/306 §11.4：这是唯一的发布请求入口，也是唯一会登记「被拦住的发布意图」的地方。发布门禁先看该引擎文档继承的 ACL 投影是否可证明为当前（` + "`" + `inherit` + "`" + ` 且 ` + "`" + `acl_status != active` + "`" + ` 视为不可证明），再看 revision 的处理阶段（` + "`" + `needs_review` + "`" + ` / ` + "`" + `failed` + "`" + ` / 其他未完成阶段都会被拦）；阶段为 ` + "`" + `ready` + "`" + `（或空）以及 ` + "`" + `needs_review` + "`" + ` 时还会读拒绝证据里的结构评估门（§8.4：解析产生 0 个 chunk、存在空 chunk 为阻断；chunk 数量相对上一版变动超过 3× 为提示人工确认）。门禁放行时返回 200 和发布结果；门禁拒绝时返回 202、` + "`" + `Location` + "`" + ` 指向可决策的意图，且在事务里写入一条 ` + "`" + `state=blocked` + "`" + ` 的意图行（` + "`" + `blocked_reason` + "`" + ` 取闭集 ` + "`" + `stage_not_ready` + "`" + `/` + "`" + `needs_review` + "`" + `/` + "`" + `stage_failed` + "`" + `/` + "`" + `acl_not_ready` + "`" + `/` + "`" + `parse_integrity` + "`" + `）——202 不是失败，是「已受理、未上线」。同一文档已有开放意图时返回 409（同一 revision 重复提交则幂等返回既有意图）。",
                 "operationId": "supersedeLogicalDocumentVersion",
                 "x-ragflow-permission": "execute:logical-document",
                 "x-error-codes": ["40090", "40995", "40997"],
                 "parameters": [
                     {
-                        "description": "路径参数 id",
+                        "description": "逻辑文档 ID",
                         "in": "path",
                         "name": "id",
                         "required": true,
@@ -58572,17 +60715,14 @@ const docTemplate = `{
                     "content": {
                         "application/json": {
                             "schema": {
-                                "type": "object"
-                            }
-                        },
-                        "text/plain": {
-                            "schema": {
-                                "title": "body",
-                                "type": "object"
+                                "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.SupersedeDocumentVersionInput",
+                                "summary": "body",
+                                "description": "要发布的 revision 与理由"
                             }
                         }
                     },
-                    "description": "本接口不接受请求体"
+                    "description": "要发布的 revision 与理由",
+                    "required": true
                 },
                 "responses": {
                     "200": {
@@ -58593,7 +60733,25 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "OK"
+                        "description": "门禁放行，revision 已上线"
+                    },
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.PublishIntentEnvelope"
+                                }
+                            }
+                        },
+                        "description": "门禁拒绝，意图已登记（Location 指向决策端点）",
+                        "headers": {
+                            "Location": {
+                                "description": "被拦住的发布意图的资源路径",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
                     },
                     "400": {
                         "content": {
@@ -58603,7 +60761,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40090"
+                        "description": "错误码 40090（理由为空或超长）"
                     },
                     "404": {
                         "content": {
@@ -58613,7 +60771,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 404"
+                        "description": "逻辑文档或 revision 不存在"
                     },
                     "409": {
                         "content": {
@@ -58623,7 +60781,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40995 / 40997"
+                        "description": "错误码 40995（状态转换不允许）/ 40997（已有开放意图）"
                     }
                 },
                 "security": [
@@ -58631,7 +60789,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "summary": "supersede Logical Document Version",
+                "summary": "请求把某个 revision 发布上线（可选：先登记待发布意图）",
                 "tags": [
                     "logical-document"
                 ]
