@@ -3991,6 +3991,121 @@ var migrations = []Migration{
 				}).Error
 		},
 	},
+	{
+		Version: 198,
+		Name:    "document_version_provenance",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/306 §11.4 (P1a): a revision has to answer "when did this become
+			// available, how was it produced, and what did it come from" — questions
+			// that `created_at`/`updated_at` cannot answer. The six timestamps are
+			// deliberately separate columns (doc/306 §5.4 A): a source that has not
+			// changed for five years still needs a fresh observation, and a source
+			// that changed this morning may still be unpublished. Collapsing them
+			// into one "freshness" field produces the two lies that section names.
+			//
+			// `processing_stage` is new rather than a second use of `status`, because
+			// `publishing` (a lifecycle) and `parsing` (a stage) are different axes:
+			// the lifecycle says what may be retrieved, the stage says where the work
+			// is stuck. `published` is absent from the stage set on purpose —
+			// `status=active` is the only online fact.
+			//
+			// Every column is nullable or defaulted and nothing is backfilled: a
+			// historical row genuinely has no `indexed_at`, and inventing one from
+			// `created_at` would turn "never parsed" into "parsed instantly" — a
+			// measurement that can never be corrected. A re-run is a no-op.
+			return tx.AutoMigrate(&model.DocumentVersion{})
+		},
+	},
+	{
+		Version: 199,
+		Name:    "source_identity_map",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/306 §11.7 (P1a): explicit identity. The unique key is
+			// (tenant_id, dataset_id, source_key_hash) and *not* (binding_id,
+			// source_key): a manual upload has no binding, and SQL unique indexes
+			// skip NULLs, so a NULL binding would let the same upload key be
+			// registered twice while the constraint still looked present.
+			//
+			// `source_key` is kept beside the hash but stays out of the index: it is
+			// display text, and index width is not free. `logical_document_id` is
+			// indexed but not unique — one asset may arrive from two sources, and
+			// doc/306 §11.7 explicitly allows that. What may not happen is one source
+			// key pointing at two logical documents, which the unique key enforces.
+			//
+			// No backfill: a legacy 1:1 mapping is a decision with an owner, not a
+			// migration. Fabricating `legacy` rows would make "confirmed by a human"
+			// and "guessed from the old schema" indistinguishable in the UI.
+			if err := tx.AutoMigrate(&model.SourceIdentityMap{}); err != nil {
+				return err
+			}
+			if !tx.Migrator().HasIndex(&model.SourceIdentityMap{}, "idx_rgx_source_identity_map_document") {
+				return tx.Exec(`CREATE INDEX idx_rgx_source_identity_map_document
+					ON rgx_source_identity_map (tenant_id, logical_document_id)`).Error
+			}
+			return nil
+		},
+	},
+	{
+		Version: 200,
+		Name:    "source_acl_projection",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/306 §11.8 (P1a): the ACL fast channel. A tightening has to block
+			// retrieval before the content revision finishes publishing, so the
+			// projection lives beside the revision rather than on it.
+			//
+			// `rgx_connector_acl_policy` is a separate table instead of new columns on
+			// `rgx_connector` because the policy has its own generation counter: an
+			// ACL change must invalidate cached answers without touching the
+			// connector's scheduling or credential columns. Its `mode` defaults to
+			// `restricted` — the behaviour every existing binding already has
+			// (dataset members only). Defaulting to `inherit` would fail closed on
+			// every dataset in the product and look like an outage.
+			//
+			// The four ACL timestamps are stored, not derived: `acl_effective_at` is
+			// what a replay needs to answer "was this chunk readable at the time",
+			// and a value computed from `updated_at` would move whenever the row is
+			// touched. No backfill: an existing engine document has no projection,
+			// and an absent projection is a fact retrieval must handle, not a gap to
+			// paper over.
+			if err := tx.AutoMigrate(&model.ConnectorACLPolicy{}, &model.SourceACLProjection{}); err != nil {
+				return err
+			}
+			// Retrieval loads a whole dataset's projections in one query, ordered by
+			// document id so the index is the read path.
+			if !tx.Migrator().HasIndex(&model.SourceACLProjection{}, "idx_rgx_source_acl_projection_dataset") {
+				return tx.Exec(`CREATE INDEX idx_rgx_source_acl_projection_dataset
+					ON rgx_source_acl_projection (tenant_id, dataset_id, ragflow_document_id)`).Error
+			}
+			return nil
+		},
+	},
+	{
+		Version: 201,
+		Name:    "version_publish_intent_blocked",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/306 §11.4 (P1b): an intent the publication gate refuses must be
+			// *recorded*, because "someone asked to publish this and the gate said no"
+			// is the only fact that can settle `blocked` in §5.3 — a product status
+			// computed from a stage alone cannot tell a revision that is parsing from
+			// one that is finished and refused. The four columns are additive and
+			// nullable/defaulted: existing attempts keep `blocked_reason = ''`, which
+			// reads as "not blocked", the truth for rows written before this gate.
+			if err := tx.AutoMigrate(&model.VersionPublishAttempt{}); err != nil {
+				return err
+			}
+			// The open-intent uniqueness has to grow with the state set. Leaving the
+			// partial index at ('preparing','ragflow_updated') would let a blocked
+			// intent and a fresh request both exist, and the second one would then
+			// claim the version while the operator's decision still points at the
+			// first. Drop-and-recreate is safe on both backends (no data change).
+			if err := tx.Exec(`DROP INDEX IF EXISTS uq_rgx_version_publish_attempt_open`).Error; err != nil {
+				return err
+			}
+			return tx.Exec(`CREATE UNIQUE INDEX uq_rgx_version_publish_attempt_open
+				ON rgx_version_publish_attempt (tenant_id, logical_document_id)
+				WHERE state IN ('preparing', 'ragflow_updated', 'blocked')`).Error
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`
@@ -4949,6 +5064,21 @@ func migrationTargetExists(target int64) bool {
 // LatestMigrationVersion returns the version encoded by the frozen migration list.
 func LatestMigrationVersion() int64 {
 	return migrations[len(migrations)-1].Version
+}
+
+// migrationByName returns the migration a guard is about.
+//
+// A test that reads `migrations[len(migrations)-1]` is asking "is this migration the newest
+// one in the repository", not "does this migration do what it claims". The two come apart
+// the first time anyone appends a migration, and the repair guard then fails on a change
+// that never touched it (doc/358 §9).
+func migrationByName(name string) (Migration, bool) {
+	for _, m := range migrations {
+		if m.Name == name {
+			return m, true
+		}
+	}
+	return Migration{}, false
 }
 
 func lockMigrations(db *gorm.DB) (func(), error) {

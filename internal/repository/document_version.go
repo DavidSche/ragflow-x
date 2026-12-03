@@ -25,6 +25,10 @@ type DocumentVersionRepo interface {
 	CreateLogicalDocument(ctx context.Context, document *model.LogicalDocument) error
 	GetLogicalDocument(ctx context.Context, tenantID, id string) (*model.LogicalDocument, error)
 	ListLogicalDocuments(ctx context.Context, tenantID string, filter DocumentVersionFilter, page, pageSize int) ([]model.LogicalDocument, int64, error)
+	// ListLogicalDocumentsByIDs is the label read behind the staging queue: one
+	// query for the names of the documents whose revisions are waiting, instead of
+	// one query per row.
+	ListLogicalDocumentsByIDs(ctx context.Context, tenantID string, ids []string) ([]model.LogicalDocument, error)
 	UpdateLogicalDocument(ctx context.Context, document *model.LogicalDocument) error
 	DeleteLogicalDocument(ctx context.Context, tenantID, id string) error
 
@@ -45,6 +49,23 @@ type DocumentVersionRepo interface {
 	CountDocumentVersions(ctx context.Context, tenantID, logicalDocumentID string) (int64, error)
 	NextDocumentVersionNo(ctx context.Context, tenantID, logicalDocumentID string) (int64, error)
 	ListGovernanceDocumentVersions(ctx context.Context, tenantID, logicalDocumentID string) ([]model.DocumentVersion, error)
+	// ListDocumentVersionsByDataset answers one question for a whole dataset: which
+	// engine document ids are governed, and which of them are the active revision.
+	// The default retrieval path needs that answer once per query, not once per chunk
+	// (doc/306 P1a: "召回 → Active → ACL → Rerank → 上下文 → LLM"). Every status is
+	// returned on purpose: a draft revision that already has an engine id must be
+	// recognized as governed so the filter can drop it, not mistaken for legacy content.
+	ListDocumentVersionsByDataset(ctx context.Context, tenantID, datasetID string) ([]model.DocumentVersion, error)
+	// ListDraftDocumentVersionsByDataset is the staging queue (doc/306 §11.4 P1b):
+	// "what is waiting to publish here". Only `draft` rows — `publishing` is in
+	// flight, `active` is online, `superseded`/`archived` are neither. Filtering in
+	// SQL keeps the gate's cost proportional to the queue instead of to the
+	// dataset's revision history.
+	ListDraftDocumentVersionsByDataset(ctx context.Context, tenantID, datasetID string) ([]model.DocumentVersion, error)
+	// ListOpenVersionPublishAttempts returns the open (or blocked) attempts for a
+	// set of logical documents in one query, so the queue can say "this revision
+	// already has a recorded intent" without an N+1 read.
+	ListOpenVersionPublishAttempts(ctx context.Context, tenantID string, logicalDocumentIDs []string) (map[string]model.VersionPublishAttempt, error)
 	UpdateDocumentVersion(ctx context.Context, version *model.DocumentVersion) error
 	UpdateDocumentVersionStatus(ctx context.Context, tenantID, id, from, to string) (bool, error)
 
@@ -71,6 +92,23 @@ type DocumentVersionRepo interface {
 		buildResult func(affected int64) (string, error),
 	) (int64, bool, error)
 	RetryOutboxEvent(ctx context.Context, id string, attempts int, nextRetryAt time.Time, lastError string) error
+
+	// Source identity mapping (doc/306 §11.7). Lookup is by hash, never by name.
+	CreateSourceIdentityMap(ctx context.Context, row *model.SourceIdentityMap) error
+	GetSourceIdentityMap(ctx context.Context, tenantID, id string) (*model.SourceIdentityMap, error)
+	GetSourceIdentityMapByKey(ctx context.Context, tenantID, datasetID, sourceKeyHash string) (*model.SourceIdentityMap, error)
+	ListSourceIdentityMaps(ctx context.Context, tenantID, datasetID string, filter SourceIdentityFilter, page, pageSize int) ([]model.SourceIdentityMap, int64, error)
+	UpdateSourceIdentityMap(ctx context.Context, row *model.SourceIdentityMap) error
+
+	// Source ACL projection and its per-binding policy (doc/306 §11.8). The
+	// projection is the fast channel: it can block a retrieval without a revision.
+	GetConnectorACLPolicy(ctx context.Context, tenantID, connectorID string) (*model.ConnectorACLPolicy, error)
+	UpsertConnectorACLPolicy(ctx context.Context, row *model.ConnectorACLPolicy) error
+	ListConnectorACLPolicyByDataset(ctx context.Context, tenantID string, datasetIDs []string) ([]model.ConnectorACLPolicy, error)
+	GetSourceACLProjection(ctx context.Context, tenantID, datasetID, ragflowDocumentID string) (*model.SourceACLProjection, error)
+	ListSourceACLProjections(ctx context.Context, tenantID, datasetID string) ([]model.SourceACLProjection, error)
+	UpsertSourceACLProjection(ctx context.Context, row *model.SourceACLProjection) error
+	DeleteSourceACLProjection(ctx context.Context, tenantID, datasetID, ragflowDocumentID string) error
 }
 
 const (
@@ -159,6 +197,15 @@ func (s *store) ListLogicalDocuments(ctx context.Context, tenantID string, filte
 		args = append(args, filter.DatasetID)
 	}
 	return listTenantPage(ctx, s.DB, &[]model.LogicalDocument{}, query, "created_at DESC, id DESC", page, pageSize, args...)
+}
+
+func (s *store) ListLogicalDocumentsByIDs(ctx context.Context, tenantID string, ids []string) ([]model.LogicalDocument, error) {
+	rows := make([]model.LogicalDocument, 0, len(ids))
+	if len(ids) == 0 {
+		return rows, nil
+	}
+	err := s.WithContext(ctx).Where("tenant_id = ? AND id IN ?", tenantID, ids).Find(&rows).Error
+	return rows, err
 }
 
 func (s *store) UpdateLogicalDocument(ctx context.Context, document *model.LogicalDocument) error {
@@ -265,6 +312,50 @@ func (s *store) ListGovernanceDocumentVersions(ctx context.Context, tenantID, lo
 	return versions, err
 }
 
+func (s *store) ListDocumentVersionsByDataset(ctx context.Context, tenantID, datasetID string) ([]model.DocumentVersion, error) {
+	versions := make([]model.DocumentVersion, 0)
+	err := s.WithContext(ctx).
+		Table("rgx_document_version AS v").
+		Select("v.*").
+		Joins("JOIN rgx_logical_document AS d ON d.id = v.logical_document_id AND d.tenant_id = v.tenant_id").
+		Where("v.tenant_id = ? AND d.dataset_id = ?", tenantID, datasetID).
+		Order("v.logical_document_id, v.version").
+		Find(&versions).Error
+	return versions, err
+}
+
+func (s *store) ListOpenVersionPublishAttempts(ctx context.Context, tenantID string, logicalDocumentIDs []string) (map[string]model.VersionPublishAttempt, error) {
+	open := make(map[string]model.VersionPublishAttempt, len(logicalDocumentIDs))
+	if len(logicalDocumentIDs) == 0 {
+		return open, nil
+	}
+	rows := make([]model.VersionPublishAttempt, 0, len(logicalDocumentIDs))
+	if err := s.WithContext(ctx).Where(
+		"tenant_id = ? AND logical_document_id IN ? AND state IN (?)",
+		tenantID, logicalDocumentIDs, model.OpenVersionPublishStates(),
+	).Order("created_at DESC, id DESC").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if _, seen := open[row.LogicalDocumentID]; !seen {
+			open[row.LogicalDocumentID] = row
+		}
+	}
+	return open, nil
+}
+
+func (s *store) ListDraftDocumentVersionsByDataset(ctx context.Context, tenantID, datasetID string) ([]model.DocumentVersion, error) {
+	versions := make([]model.DocumentVersion, 0)
+	err := s.WithContext(ctx).
+		Table("rgx_document_version AS v").
+		Select("v.*").
+		Joins("JOIN rgx_logical_document AS d ON d.id = v.logical_document_id AND d.tenant_id = v.tenant_id").
+		Where("v.tenant_id = ? AND d.dataset_id = ? AND v.status = ?", tenantID, datasetID, model.DocumentVersionDraft).
+		Order("v.created_at ASC, v.id ASC").
+		Find(&versions).Error
+	return versions, err
+}
+
 func (s *store) UpdateDocumentVersion(ctx context.Context, version *model.DocumentVersion) error {
 	return s.WithContext(ctx).Save(version).Error
 }
@@ -337,8 +428,7 @@ func (s *store) GetOpenVersionPublishAttempt(ctx context.Context, tenantID, logi
 	var attempt model.VersionPublishAttempt
 	err := s.WithContext(ctx).Where(
 		"tenant_id = ? AND logical_document_id = ? AND state IN (?)",
-		tenantID, logicalDocumentID,
-		[]string{model.VersionPublishPreparing, model.VersionPublishRAGFlowUpdate, model.VersionPublishManualReview},
+		tenantID, logicalDocumentID, model.OpenVersionPublishStates(),
 	).First(&attempt).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -375,7 +465,7 @@ func (s *store) ClaimDueVersionPublishAttempts(ctx context.Context, limit int, n
 	err := s.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var ids []string
 		if err := tx.Model(&model.VersionPublishAttempt{}).
-			Where("state IN (?) AND (claim_expires_at IS NULL OR claim_expires_at <= ?) AND updated_at <= ?",
+			Where("state IN (?) AND blocked_reason = '' AND (claim_expires_at IS NULL OR claim_expires_at <= ?) AND updated_at <= ?",
 				[]string{model.VersionPublishPreparing, model.VersionPublishRAGFlowUpdate},
 				now, now.Add(-idleFor),
 			).
@@ -391,7 +481,7 @@ func (s *store) ClaimDueVersionPublishAttempts(ctx context.Context, limit int, n
 		claimedIDs := make([]string, 0, len(ids))
 		for _, attemptID := range ids {
 			result := tx.Model(&model.VersionPublishAttempt{}).
-				Where("id = ? AND state IN (?) AND (claim_expires_at IS NULL OR claim_expires_at <= ?)",
+				Where("id = ? AND state IN (?) AND blocked_reason = '' AND (claim_expires_at IS NULL OR claim_expires_at <= ?)",
 					attemptID,
 					[]string{model.VersionPublishPreparing, model.VersionPublishRAGFlowUpdate},
 					now,

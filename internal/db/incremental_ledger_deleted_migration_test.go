@@ -57,9 +57,9 @@ func TestIncrementalLedgerDeletedStateMigrationRepairsCompletedDeletions(t *test
 			t.Fatal(err)
 		}
 	}
-	migration := migrations[len(migrations)-1]
-	if migration.Name != "incremental_ledger_deleted_state" {
-		t.Fatalf("last migration is %q, expected the deleted-state repair", migration.Name)
+	migration, ok := migrationByName("incremental_ledger_deleted_state")
+	if !ok {
+		t.Fatal("the deleted-state repair migration is gone")
 	}
 	if err := migration.Migrate(gdb); err != nil {
 		t.Fatalf("run repair: %v", err)

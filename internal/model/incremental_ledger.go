@@ -53,3 +53,45 @@ type IncrementalLedger struct {
 }
 
 func (IncrementalLedger) TableName() string { return "rgx_incremental_ledger" }
+
+// Restore refusal reasons (doc/306 §8.6). The set is closed because the words are
+// carried to a client that has to render one sentence and must not re-derive the
+// verdict from `state` on its own: a panel that re-derives "can this be restored"
+// from the state string is a second answer to a question the ledger already
+// answered, and the two drift the first time a state is added.
+const (
+	IncrementalRestoreBlockedNotTombstone = "not_a_tombstone"
+	IncrementalRestoreBlockedWindowClosed = "restore_window_closed"
+	IncrementalRestoreBlockedPurged       = "already_purged"
+)
+
+// RestoreBlocker reports why a row cannot be switched back on *right now*, or the
+// empty string when it can. It is a pure function of the row and the clock, so the
+// service and any reader that needs the same sentence call it once instead of
+// copying the rules.
+//
+// Why a closed window is a refusal rather than a warning: past `purge_after_at` the
+// row is a purge candidate, and purging it deletes the engine document. Re-enabling
+// content that maintenance may physically delete a minute later would answer
+// "restored" to a request whose knowledge is about to stop existing; the honest
+// repair past the window is a re-scan, which creates a revision that the window no
+// longer covers.
+//
+// A tombstone with no deadline is restorable: an older release could write one, no
+// purge can ever select it (`purge_after_at IS NULL` is never expired), and the
+// content behind it is therefore still there.
+func (l *IncrementalLedger) RestoreBlocker(now time.Time) string {
+	switch l.State {
+	case IncrementalStateTombstone:
+		if l.PurgeAfterAt != nil && !l.PurgeAfterAt.After(now) {
+			return IncrementalRestoreBlockedWindowClosed
+		}
+		return ""
+	case IncrementalStateDeleted:
+		// `deleted` is terminal, not a tombstone: a human already confirmed the
+		// deletion, so there is no document left to switch back on.
+		return IncrementalRestoreBlockedPurged
+	default:
+		return IncrementalRestoreBlockedNotTombstone
+	}
+}
