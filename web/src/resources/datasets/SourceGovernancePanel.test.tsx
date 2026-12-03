@@ -1,0 +1,190 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SourceGovernancePanel } from "./SourceGovernancePanel";
+
+const mocks = vi.hoisted(() => ({
+  apiGet: vi.fn(),
+  apiPost: vi.fn(),
+  apiPut: vi.fn(),
+  notify: vi.fn(),
+}));
+
+const translate = (key: string) => key;
+
+vi.mock("ra-core", () => ({
+  useRecordContext: () => ({ id: "ds-1" }),
+  useNotify: () => mocks.notify,
+  useTranslate: () => translate,
+}));
+
+vi.mock("@/lib/api", () => ({
+  api: { get: mocks.apiGet, post: mocks.apiPost, put: mocks.apiPut },
+  ApiError: class ApiError extends Error {
+    status = 400;
+    displayMessage = "boom";
+  },
+  unwrap: (promise: Promise<{ data: { data: unknown } }>) =>
+    promise.then((response) => response.data.data),
+}));
+
+type Payload = { identities?: unknown[]; projections?: unknown[]; connectors?: unknown[] };
+
+const respond = ({ identities = [], projections = [], connectors = [] }: Payload) => {
+  mocks.apiGet.mockImplementation((url: string) => {
+    if (url.endsWith("/source-identities")) {
+      return Promise.resolve({ data: { data: { items: identities, total: identities.length } } });
+    }
+    if (url.endsWith("/acl-projections")) {
+      return Promise.resolve({ data: { data: { items: projections } } });
+    }
+    if (url === "/connectors") {
+      return Promise.resolve({ data: { data: { items: connectors, total: connectors.length } } });
+    }
+    return Promise.reject(new Error(`unexpected GET ${url}`));
+  });
+};
+
+const identity = (overrides: Record<string, unknown> = {}) => ({
+  id: "ident-1",
+  logical_document_id: "doc-1",
+  source_key: "s3:hr/handbook.docx",
+  status: "pending",
+  origin: "connector",
+  confidence: "derived",
+  ...overrides,
+});
+
+describe("SourceGovernancePanel", () => {
+  beforeEach(() => {
+    mocks.apiGet.mockReset();
+    mocks.apiPost.mockReset();
+    mocks.apiPut.mockReset();
+    mocks.notify.mockReset();
+  });
+
+  it("prints a pending mapping as pending instead of painting it active", async () => {
+    respond({ identities: [identity()] });
+    render(<SourceGovernancePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("source-identity-row")).toBeInTheDocument());
+    const row = screen.getByTestId("source-identity-row");
+    expect(row.getAttribute("data-status")).toBe("pending");
+    expect(screen.getByTestId("source-identity-status").textContent).toBe(
+      "datasets.identity_status_pending",
+    );
+    expect(screen.queryByText("datasets.identity_status_active")).not.toBeInTheDocument();
+  });
+
+  it("refuses to submit a confirm without a destination and a reason", async () => {
+    respond({ identities: [identity()] });
+    render(<SourceGovernancePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("source-identity-row")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("source-identity-select-ident-1"));
+    const submit = screen.getByTestId("source-identity-confirm-submit") as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+
+    fireEvent.change(screen.getByTestId("source-identity-confirm-reason"), {
+      target: { value: "two sources, one document" },
+    });
+    // The target is prefilled from the row, so reason alone is enough to be a decision.
+    expect(submit.disabled).toBe(false);
+
+    fireEvent.change(screen.getByTestId("source-identity-confirm-target"), { target: { value: "" } });
+    expect(submit.disabled).toBe(true);
+    expect(mocks.apiPost).not.toHaveBeenCalled();
+  });
+
+  it("posts a confirm with the named destination and never deletes the mapping", async () => {
+    respond({ identities: [identity()] });
+    mocks.apiPost.mockImplementation(() =>
+      Promise.resolve({ data: { data: { id: "ident-1", status: "active" } } }),
+    );
+    render(<SourceGovernancePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("source-identity-row")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("source-identity-select-ident-1"));
+    fireEvent.change(screen.getByTestId("source-identity-confirm-reason"), {
+      target: { value: "confirmed by hand" },
+    });
+    fireEvent.click(screen.getByTestId("source-identity-confirm-submit"));
+
+    await waitFor(() => expect(mocks.apiPost).toHaveBeenCalled());
+    const [url, body] = mocks.apiPost.mock.calls[0];
+    expect(url).toBe("/datasets/ds-1/source-identities/ident-1/confirm");
+    expect(body).toEqual({ logical_document_id: "doc-1", reason: "confirmed by hand" });
+    // Disable is a POST, never a DELETE: the fact that this source belonged to the
+    // document is what the next scan needs in order not to re-register it as new.
+    for (const call of mocks.apiPost.mock.calls) {
+      expect(String(call[0])).not.toContain("delete");
+    }
+  });
+
+  it("says `public` needs evidence before the backend has to refuse it", async () => {
+    respond({ connectors: [{ id: "conn-1", name: "S3 HR" }] });
+    mocks.apiGet.mockImplementation((url: string) => {
+      if (url === "/connectors/conn-1/acl-policy") {
+        return Promise.resolve({
+          data: {
+            data: {
+              connector_id: "conn-1",
+              mode: "restricted",
+              public_evidence: "",
+              max_stale_seconds: 86400,
+              policy_version: 3,
+            },
+          },
+        });
+      }
+      if (url === "/connectors") {
+        return Promise.resolve({ data: { data: { items: [{ id: "conn-1", name: "S3 HR" }] } } });
+      }
+      if (url.endsWith("/source-identities")) {
+        return Promise.resolve({ data: { data: { items: [] } } });
+      }
+      return Promise.resolve({ data: { data: { items: [] } } });
+    });
+    render(<SourceGovernancePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("acl-policy-connector")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("acl-policy-connector"), { target: { value: "conn-1" } });
+    await waitFor(() => expect(screen.getByTestId("acl-policy-mode")).toHaveValue("restricted"));
+
+    fireEvent.change(screen.getByTestId("acl-policy-mode"), { target: { value: "public" } });
+    const save = screen.getByTestId("acl-policy-save") as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(screen.getByTestId("acl-policy-evidence-required")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("acl-policy-evidence"), {
+      target: { value: "website:about" },
+    });
+    expect(save.disabled).toBe(false);
+  });
+
+  it("never draws an outdated projection as healthy and offers a refresh", async () => {
+    respond({
+      projections: [
+        {
+          id: "proj-1",
+          ragflow_document_id: "rf-9",
+          mode: "inherit",
+          acl_status: "outdated",
+          acl_observed_at: null,
+        },
+      ],
+    });
+    mocks.apiPost.mockImplementation(() => Promise.resolve({ data: { data: {} } }));
+    render(<SourceGovernancePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("acl-projection-row")).toBeInTheDocument());
+    const row = screen.getByTestId("acl-projection-row");
+    expect(row.getAttribute("data-status")).toBe("outdated");
+    expect(screen.getByTestId("acl-projection-status").textContent).toBe("datasets.acl_status_outdated");
+    // A projection with no observation says "never observed" rather than an empty cell.
+    expect(row.textContent).toContain("datasets.acl_projection_never");
+
+    fireEvent.click(screen.getByTestId("acl-projection-refresh"));
+    await waitFor(() => expect(mocks.apiPost).toHaveBeenCalled());
+    expect(mocks.apiPost.mock.calls[0][0]).toBe("/datasets/ds-1/acl-projections/rf-9/refresh");
+  });
+});

@@ -1,0 +1,452 @@
+/**
+ * Guards for PublishQueuePanel (doc/306 §11.4/§11.8, P1b).
+ *
+ * Each test below exists because the panel could be written the other way and still look
+ * right on screen:
+ *
+ *  * `can_decide` vs `blocked_reason === "needs_review"` — only a counterfactual pair (a
+ *    `needs_review` row that is NOT decidable, and a `stage_not_ready` row that IS) tells the
+ *    two implementations apart; a fixture where the field and the reason always agree passes
+ *    both.
+ *  * "re-read after a decision" vs "patch the row from the response" — the decision endpoint
+ *    answers with the closed intent, not the queue row, so the panel is asserted to issue a
+ *    second GET. An implementation that patched would render a row it invented.
+ *  * "41195/41194 means re-read" — the refusal path is the only place a second GET is correct
+ *    besides the success path.
+ *  * "the route's gate is the button's gate" — with `logical-document:execute` denied the row
+ *    keeps its `can_decide: true` and still shows no button.
+ *  * "the reason is required" — submit stays disabled without a sentence, because the audit row
+ *    needs one and 「确定/取消」 would send nothing worth reading.
+ */
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PublishQueuePanel } from "./PublishQueuePanel";
+import type { PublishQueue, PublishQueueItem } from "./publish-queue-types";
+
+const mocks = vi.hoisted(() => ({
+  apiGet: vi.fn(),
+  apiPost: vi.fn(),
+  notify: vi.fn(),
+  canAccess: true,
+  isPending: false,
+}));
+
+const translate = (key: string, options?: Record<string, unknown>) => {
+  const template = key;
+  if (!options) return template;
+  return Object.entries(options).reduce(
+    (text, [name, value]) => (name === "_" ? text : text.replace(`%{${name}}`, String(value))),
+    template,
+  );
+};
+
+vi.mock("ra-core", () => ({
+  useNotify: () => mocks.notify,
+  useRecordContext: () => ({ id: "dataset-1" }),
+  useTranslate: () => translate,
+  useCanAccess: () => ({ canAccess: mocks.canAccess, isPending: mocks.isPending }),
+}));
+
+vi.mock("@/lib/api", () => ({
+  api: { get: mocks.apiGet, post: mocks.apiPost },
+  ApiError: class ApiError extends Error {
+    readonly status: number;
+    readonly code: number;
+    readonly displayMessage: string;
+    constructor(status: number, code: number, message: string, displayMessage?: string) {
+      super(message);
+      this.status = status;
+      this.code = code;
+      this.displayMessage = displayMessage ?? message;
+    }
+  },
+  unwrap: (promise: Promise<{ data: { data: unknown } }>) =>
+    promise.then((response) => response.data.data),
+}));
+
+// Imported after the mock so `instanceof` in the panel sees the mocked class.
+const { ApiError } = await import("@/lib/api");
+
+const row = (overrides: Partial<PublishQueueItem> = {}): PublishQueueItem => ({
+  id: "ver-1",
+  logical_document_id: "doc-1",
+  ragflow_document_id: "engine-1",
+  document_name: "policy.md",
+  version: 3,
+  status: "draft",
+  processing_stage: "needs_review",
+  product_status: "review",
+  blocked: true,
+  blocked_reason: "needs_review",
+  blocked_detail: "the review window has not been signed off",
+  publish_intent_id: "intent-1",
+  publish_intent_requested_by: "alice",
+  can_publish: false,
+  can_decide: true,
+  verified_at: "2026-12-01T10:00:00Z",
+  ...overrides,
+});
+
+const queue = (items: PublishQueueItem[], overrides: Partial<PublishQueue["totals"]> = {}): PublishQueue => ({
+  items,
+  totals: {
+    total: items.length,
+    ready: items.filter((item) => !item.blocked).length,
+    blocked: items.filter((item) => item.blocked).length,
+    decisions: items.filter((item) => item.blocked && item.can_decide).length,
+    ...overrides,
+  },
+});
+
+const respondGet = (payload: unknown) => mocks.apiGet.mockResolvedValue({ data: { data: payload } });
+const respondPost = (payload: unknown) => mocks.apiPost.mockResolvedValue({ data: { data: payload } });
+
+/** Rows are scoped by their document name: the same screen holds several revisions. */
+const rowOf = (name: string) => {
+  const label = screen.getAllByTestId("publish-queue-document").find((node) => node.textContent === name);
+  if (!label) throw new Error(`no row for ${name}`);
+  return label.closest('[data-testid="publish-queue-row"]') as HTMLElement;
+};
+
+beforeEach(() => {
+  mocks.apiGet.mockReset();
+  mocks.apiPost.mockReset();
+  mocks.notify.mockReset();
+  mocks.canAccess = true;
+  mocks.isPending = false;
+});
+
+describe("PublishQueuePanel", () => {
+  it("prints the stage, the product word and the refusal the backend sent", async () => {
+    respondGet(
+      queue([
+        row({ id: "v1", document_name: "review.md" }),
+        row({
+          id: "v2",
+          document_name: "ready.md",
+          blocked: false,
+          blocked_reason: undefined,
+          blocked_detail: undefined,
+          publish_intent_id: undefined,
+          processing_stage: "ready",
+          product_status: "publishing",
+          can_publish: true,
+          can_decide: false,
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(2));
+    const reviewed = rowOf("review.md");
+    expect(within(reviewed).getByTestId("publish-queue-revision").textContent).toBe("rev 3");
+    expect(within(reviewed).getByTestId("publish-queue-stage").textContent).toBe(
+      "logical_documents.stage_needs_review",
+    );
+    // The reason is a translated word, and the detail is the service's own sentence.
+    expect(within(reviewed).getByText("datasets.publish_queue_reason_needs_review")).toBeTruthy();
+    expect(within(reviewed).getByTestId("publish-queue-blocked-detail").textContent).toBe(
+      "the review window has not been signed off",
+    );
+    expect(within(reviewed).getByTestId("publish-queue-intent-by").textContent).toBe(
+      "datasets.publish_queue_intent_by",
+    );
+    // A row that is not blocked says so instead of showing an unnamed reason.
+    const ready = rowOf("ready.md");
+    expect(within(ready).getByText("datasets.publish_queue_ready")).toBeTruthy();
+    expect(within(ready).queryByTestId("publish-queue-blocked-detail")).toBeNull();
+  });
+
+  it("offers a decision from can_decide, not from the blocked reason", async () => {
+    respondGet(
+      queue([
+        // The pair that separates the two implementations: the field disagrees with the reason.
+        row({ id: "v1", document_name: "review-but-locked.md", blocked_reason: "needs_review", can_decide: false }),
+        row({ id: "v2", document_name: "stage-but-decidable.md", blocked_reason: "stage_not_ready", can_decide: true }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(2));
+    expect(within(rowOf("review-but-locked.md")).queryByTestId("publish-queue-decide")).toBeNull();
+    expect(within(rowOf("stage-but-decidable.md")).getByTestId("publish-queue-decide")).toBeTruthy();
+  });
+
+  it("keeps submit disabled until the decision carries a reason", async () => {
+    respondGet(queue([row({ id: "v1", document_name: "review.md" })]));
+
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    await userEvent.click(screen.getByTestId("publish-queue-decide"));
+
+    const approve = screen.getByTestId("publish-queue-approve-submit") as HTMLButtonElement;
+    const reject = screen.getByTestId("publish-queue-reject-submit") as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    expect(reject.disabled).toBe(true);
+
+    await userEvent.type(screen.getByTestId("publish-queue-reason"), "   ");
+    expect(approve.disabled).toBe(true);
+
+    await userEvent.type(screen.getByTestId("publish-queue-reason"), "legal signed off on ticket 4711");
+    expect(approve.disabled).toBe(false);
+    expect(mocks.apiPost).not.toHaveBeenCalled();
+  });
+
+  it("posts the verb that was pressed with the reason, then re-reads the queue", async () => {
+    respondGet(queue([row({ id: "v1", document_name: "review.md" })]));
+    respondPost({ decision: "approve", intent: { id: "intent-1", state: "closed" } });
+
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    expect(mocks.apiGet).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByTestId("publish-queue-decide"));
+    await userEvent.type(screen.getByTestId("publish-queue-reason"), "legal signed off on ticket 4711");
+
+    // The second read must answer with the settled queue, or the re-read assertion below would
+    // pass on the stale payload by accident.
+    respondGet(queue([row({ id: "v1", document_name: "review.md", blocked: false, blocked_reason: undefined, can_decide: false })]));
+    await userEvent.click(screen.getByTestId("publish-queue-approve-submit"));
+
+    await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledTimes(1));
+    const [path, body] = mocks.apiPost.mock.calls[0];
+    expect(path).toBe("/logical-documents/doc-1/publish-intents/intent-1/decision");
+    expect(body).toEqual({ decision: "approve", reason: "legal signed off on ticket 4711" });
+    // c: the decision's 200 carries the intent, not the queue row, so the panel re-reads.
+    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByText("datasets.publish_queue_ready")).toBeTruthy());
+  });
+
+  it("re-reads on 41195 instead of leaving a row nobody can support", async () => {
+    respondGet(queue([row({ id: "v1", document_name: "review.md" })]));
+    mocks.apiPost.mockRejectedValue(
+      new ApiError(409, 41195, "this publish intent is not blocked; there is nothing to decide", "意图已不在阻塞态，刷新后查看"),
+    );
+
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+
+    await userEvent.click(screen.getByTestId("publish-queue-decide"));
+    await userEvent.type(screen.getByTestId("publish-queue-reason"), "trying anyway");
+    await userEvent.click(screen.getByTestId("publish-queue-reject-submit"));
+
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith("意图已不在阻塞态，刷新后查看", { type: "error" }));
+    // d: a stale row is re-read, not patched.
+    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(2));
+  });
+
+  it("prints the four counts with their denominators, never a bare delta", async () => {
+    respondGet(
+      queue([
+        row({
+          id: "v1",
+          document_name: "changed.md",
+          diff: {
+            status: "computed",
+            new_version_id: "v1",
+            previous_version_id: "v0",
+            chunks: {
+              empty: 0,
+              previous: 41,
+              current: 42,
+              modified: 2,
+              added: 1,
+              removed: 0,
+              unchanged: 39,
+              modified_samples: [{ chunk_id: "c9", previous_chunk_id: "c8", excerpt: "Retention is ninety days.", similarity: 0.78 }],
+            },
+          },
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const changed = rowOf("changed.md");
+    expect(within(changed).getByTestId("publish-queue-diff").dataset.diffStatus).toBe("computed");
+    // "1 added" means nothing without "of 42": both are printed.
+    expect(within(changed).getByTestId("publish-queue-diff-total").textContent).toBe("datasets.publish_queue_diff_total");
+    expect(within(changed).getByTestId("publish-queue-diff-added").textContent).toBe("datasets.publish_queue_diff_added");
+    expect(within(changed).getByTestId("publish-queue-diff-removed").textContent).toBe("datasets.publish_queue_diff_removed");
+    expect(within(changed).getByTestId("publish-queue-diff-modified").textContent).toBe(
+      "datasets.publish_queue_diff_modified",
+    );
+    // The pairing's evidence travels with the excerpt, so a reader can disagree with it.
+    const sample = within(changed).getByTestId("publish-queue-diff-sample");
+    expect(sample.textContent).toBe("78% · Retention is ninety days.");
+  });
+
+  it("says a first revision had nothing to compare instead of printing zeros", async () => {
+    respondGet(
+      queue([
+        row({
+          id: "v1",
+          document_name: "first.md",
+          diff: { status: "no_previous", new_version_id: "v1", chunks: { empty: 0, previous: 0, current: 5, added: 0, removed: 0, modified: 0, unchanged: 0 } },
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const first = rowOf("first.md");
+    expect(within(first).getByTestId("publish-queue-diff").dataset.diffStatus).toBe("no_previous");
+    // A zeros row would claim a comparison happened and found the two sides identical.
+    expect(within(first).queryByTestId("publish-queue-diff-added")).toBeNull();
+    expect(within(first).queryByTestId("publish-queue-diff-total")).toBeNull();
+    expect(within(first).getByTestId("publish-queue-diff").textContent).toContain(
+      "datasets.publish_queue_diff_no_previous",
+    );
+  });
+
+  it("names the reason an unavailable diff blocks approval, and keeps the refusal in the backend", async () => {
+    respondGet(
+      queue([
+        row({
+          id: "v1",
+          document_name: "blind.md",
+          diff: { status: "unavailable", reason: "could not read previous revision chunks: 502", new_version_id: "v1", chunks: { empty: 0, previous: 0, current: 0, added: 0, removed: 0, modified: 0, unchanged: 0 } },
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const blind = rowOf("blind.md");
+    expect(within(blind).getByTestId("publish-queue-diff").dataset.diffStatus).toBe("unavailable");
+    expect(within(blind).getByTestId("publish-queue-diff-reason").textContent).toBe(
+      "could not read previous revision chunks: 502",
+    );
+    expect(within(blind).getByTestId("publish-queue-diff").textContent).toContain(
+      "datasets.publish_queue_diff_blocks_approval",
+    );
+    // The panel warns but does not disable: `can_decide` is the backend's answer, and the
+    // authoritative refusal is 409/41195 from the approve call.
+    expect(within(blind).getByTestId("publish-queue-decide")).toBeTruthy();
+  });
+
+  it("keeps a row from before the diff feature distinguishable from a row with no changes", async () => {
+    respondGet(queue([row({ id: "v1", document_name: "old.md", diff: undefined })]));
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const old = rowOf("old.md");
+    expect(within(old).getByTestId("publish-queue-diff").dataset.diffStatus).toBe("absent");
+    expect(within(old).getByTestId("publish-queue-diff").textContent).toBe("datasets.publish_queue_diff_absent");
+  });
+
+  it("hides the buttons while the permission answer is pending or denied", async () => {
+    respondGet(queue([row({ id: "v1", document_name: "review.md", can_decide: true })]));
+
+    mocks.canAccess = false;
+    const { unmount } = render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    expect(screen.queryByTestId("publish-queue-decide")).toBeNull();
+    unmount();
+
+    // isPending is the third state: no answer yet is not the same answer as "no".
+    mocks.canAccess = true;
+    mocks.isPending = true;
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    expect(screen.queryByTestId("publish-queue-decide")).toBeNull();
+  });
+
+  it("distinguishes an empty queue from an empty filter and from inconsistent totals", async () => {
+    respondGet(queue([]));
+    const { unmount } = render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getByTestId("publish-queue-empty")).toBeTruthy());
+    expect(screen.getByTestId("publish-queue-empty").textContent).toBe("datasets.publish_queue_empty");
+    expect(screen.queryByTestId("publish-queue-totals-inconsistent")).toBeNull();
+    unmount();
+
+    // totals nobody can reconcile: printed, not repaired.
+    respondGet(queue([row({ id: "v1", document_name: "review.md" })], { ready: 0, blocked: 0, total: 1 }));
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getByTestId("publish-queue-totals-inconsistent")).toBeTruthy());
+    expect(screen.getByTestId("publish-queue-totals-total").textContent).toBe("datasets.publish_queue_totals_total");
+  });
+
+  // The gate's fourth status is the one a panel gets wrong: "not measured" rendered with the
+  // same styling and the same word as "passed" turns every unmeasured revision into a green one.
+  it("prints a skipped check as not measured, never as a pass", async () => {
+    respondGet(
+      queue([
+        row({
+          id: "v1",
+          document_name: "first.md",
+          gate: {
+            checks: [
+              { key: "parse_integrity", status: "passed", detail: "5 chunks, none empty" },
+              { key: "volume_anomaly", status: "skipped", detail: "this is the document's first revision" },
+            ],
+          },
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const first = rowOf("first.md");
+    const checks = within(first).getAllByTestId("publish-queue-gate-check");
+    expect(checks).toHaveLength(2);
+    const volume = checks.find((check) => check.dataset.check === "volume_anomaly");
+    expect(volume?.dataset.status).toBe("skipped");
+    expect(volume?.querySelector('[data-testid="publish-queue-gate-status"]')?.textContent).toBe(
+      "datasets.publish_queue_gate_status_skipped",
+    );
+    // The reason travels with the status: "not measured" without a reason is a bug.
+    expect(within(first).getAllByTestId("publish-queue-gate-detail").map((node) => node.textContent)).toContain(
+      "this is the document's first revision",
+    );
+  });
+
+  it("marks a blocking check as not a person's to settle, and still leaves the refusal to the backend", async () => {
+    respondGet(
+      queue([
+        row({
+          id: "v1",
+          document_name: "empty-parse.md",
+          blocked_reason: "parse_integrity",
+          gate: {
+            checks: [
+              { key: "parse_integrity", status: "blocking", detail: "the parse produced no chunks" },
+              { key: "volume_anomaly", status: "skipped", detail: "the chunk sets could not be compared" },
+            ],
+          },
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const blocked = rowOf("empty-parse.md");
+    const parse = within(blocked)
+      .getAllByTestId("publish-queue-gate-check")
+      .find((check) => check.dataset.check === "parse_integrity");
+    expect(parse?.dataset.status).toBe("blocking");
+    expect(parse?.querySelector('[data-testid="publish-queue-gate-status"]')?.className).toContain("text-destructive");
+    // `can_decide` is the backend's answer; the panel warns and does not invent a disable.
+    expect(within(blocked).getByTestId("publish-queue-decide")).toBeTruthy();
+  });
+
+  it("keeps a row with no gate report distinguishable from a row whose checks all passed", async () => {
+    respondGet(queue([row({ id: "v1", document_name: "old.md", gate: undefined })]));
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const old = rowOf("old.md");
+    expect(within(old).getByTestId("publish-queue-gate").dataset.gate).toBe("absent");
+    expect(within(old).queryAllByTestId("publish-queue-gate-check")).toHaveLength(0);
+  });
+});

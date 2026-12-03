@@ -12,7 +12,9 @@ import { ConfigurationPanel } from "./ConfigurationPanel";
 import { DocumentsPanel } from "./DocumentsPanel";
 import { DatasetConnectorsPanel } from "./DatasetConnectorsPanel";
 import { DatasetChangeEventsPanel } from "./DatasetChangeEventsPanel";
+import { PublishQueuePanel } from "./PublishQueuePanel";
 import { DatasetFreshnessPanel } from "./DatasetFreshnessPanel";
+import { SourceGovernancePanel } from "./SourceGovernancePanel";
 import { KnowledgeCompilationPanel } from "./KnowledgeCompilationPanel";
 import { KnowledgeGraphPanel } from "./KnowledgeGraphPanel";
 import { RetrievalTestPanel } from "./RetrievalTestPanel";
@@ -37,7 +39,11 @@ const DatasetDetail = () => {
       <DocumentsPanel />
       <DatasetConnectorsPanel />
       <DatasetChangeEventsPanel />
+      {/* Staging gate: what is waiting to be published, and who may settle a refusal (§11.4). */}
+      <PublishQueuePanel />
       <DatasetFreshnessPanel />
+      {/* Identity + ACL: the two surfaces that decide what retrieval may answer (§11.7/§11.8). */}
+      <SourceGovernancePanel />
       <RetrievalTestPanel />
       <ConfigurationPanel />
       <KnowledgeGraphPanel />

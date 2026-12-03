@@ -1,0 +1,116 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DocumentVersionTimeline } from "./DocumentVersionTimeline";
+import type { DocumentVersionRow } from "./document-version-types";
+
+const mocks = vi.hoisted(() => ({
+  apiGet: vi.fn(),
+  notify: vi.fn(),
+}));
+
+const translate = (key: string) => key;
+
+vi.mock("ra-core", () => ({
+  useNotify: () => mocks.notify,
+  useParams: () => ({ id: "doc-1" }),
+  useTranslate: () => translate,
+}));
+
+vi.mock("@/lib/api", () => ({
+  api: { get: mocks.apiGet },
+  ApiError: class ApiError extends Error {
+    displayMessage = "boom";
+  },
+  unwrap: (promise: Promise<{ data: { data: unknown } }>) =>
+    promise.then((response) => response.data.data),
+}));
+
+const row = (overrides: Partial<DocumentVersionRow> = {}): DocumentVersionRow => ({
+  id: "ver-1",
+  logical_document_id: "doc-1",
+  ragflow_document_id: "rf-1",
+  version: 2,
+  status: "draft",
+  effective_from: "2026-12-01T00:00:00Z",
+  content_hash: "h2",
+  change_summary: "updated",
+  created_by: "admin",
+  created_at: "2026-12-01T00:00:00Z",
+  updated_at: "2026-12-01T00:00:00Z",
+  ...overrides,
+});
+
+const mockRows = (rows: DocumentVersionRow[]) => {
+  mocks.apiGet.mockImplementation(() =>
+    Promise.resolve({ data: { code: 0, message: "ok", data: { items: rows, total: rows.length } } }),
+  );
+};
+
+const renderPanel = () =>
+  render(
+    <MemoryRouter>
+      <DocumentVersionTimeline logicalDocumentID="doc-1" />
+    </MemoryRouter>,
+  );
+
+describe("DocumentVersionTimeline", () => {
+  beforeEach(() => {
+    mocks.apiGet.mockReset();
+    mocks.notify.mockReset();
+  });
+
+  it("prints the product status the backend projected instead of deriving one", async () => {
+    // `status=draft` with `processing_stage=needs_review` would tempt a UI to write
+    // "review"; the backend said `published`, and that is what must be shown.
+    mockRows([
+      row({ status: "active", processing_stage: "needs_review", product_status: "published" }),
+    ]);
+    renderPanel();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("logical-document-version-product-status")).toBeInTheDocument(),
+    );
+    const badge = screen.getByTestId("logical-document-version-product-status");
+    expect(badge.getAttribute("data-state")).toBe("published");
+    expect(badge.textContent).toBe("logical_documents.product_status_published");
+  });
+
+  it("keeps a missing timestamp missing and does not substitute another one", async () => {
+    mockRows([row({ product_status: "staging", processing_stage: "staged", staged_at: "2026-12-02T00:00:00Z" })]);
+    renderPanel();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("logical-document-version-indexed_at")).toBeInTheDocument(),
+    );
+    const indexed = screen.getByTestId("logical-document-version-indexed_at");
+    expect(indexed.getAttribute("data-produced")).toBe("false");
+    expect(indexed.textContent).toBe("logical_documents.not_produced");
+    const staged = screen.getByTestId("logical-document-version-staged_at");
+    expect(staged.getAttribute("data-produced")).toBe("true");
+    expect(staged.textContent).toBe("2026-12-02T00:00:00Z");
+  });
+
+  it("says a stage was never recorded rather than guessing unpublished", async () => {
+    mockRows([row({ product_status: "unpublished" })]);
+    renderPanel();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("logical-document-version-stage")).toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("logical-document-version-stage").textContent).toBe(
+      "logical_documents.version_stage_not_recorded",
+    );
+  });
+
+  it("shows an unknown product status verbatim and no empty state over real rows", async () => {
+    mockRows([row({ product_status: "quarantined" })]);
+    renderPanel();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("logical-document-version-product-status")).toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("logical-document-version-product-status").textContent).toBe("quarantined");
+    expect(screen.queryByTestId("logical-document-versions-empty")).not.toBeInTheDocument();
+  });
+});

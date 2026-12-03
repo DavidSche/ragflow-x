@@ -201,6 +201,29 @@ describe("OutlineEditor", () => {
     expect(screen.queryAllByTestId("outline-evidence-thin")).toHaveLength(0);
   });
 
+  it("says when the hit count was not filtered to the current revision", () => {
+    setup({
+      previews: {
+        exec_summary: {
+          hit_chunks: 2,
+          top_sources: ["制度汇编.md"],
+          insufficient: false,
+          active_degraded: true,
+        },
+        appendix: { hit_chunks: 1, top_sources: [], insufficient: false },
+      },
+    });
+    // The count is still a real retrieval, so the hits line must stay — a second,
+    // qualified statement, not a replacement. Otherwise the reviewer loses the
+    // number that is still the best available one.
+    const unfiltered = screen.getAllByTestId("outline-evidence-unfiltered");
+    expect(unfiltered).toHaveLength(1);
+    expect(unfiltered[0]).toHaveTextContent(
+      "conversationCenter.report_outline_evidence_preview_unfiltered",
+    );
+    expect(screen.getAllByTestId("outline-evidence-hits")).toHaveLength(2);
+  });
+
   it("keeps the preview a preview: the notice says it is not a sufficiency verdict", () => {
     setup({ previews: {} });
     expect(screen.getByTestId("outline-evidence-notice")).toHaveTextContent(

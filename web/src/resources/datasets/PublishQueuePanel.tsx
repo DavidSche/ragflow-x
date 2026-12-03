@@ -1,0 +1,633 @@
+/**
+ * PublishQueuePanel – the operator surface of the staging queue (doc/306 §11.4, P1b).
+ *
+ * Reads one endpoint and, for a refused intent, writes one:
+ *   GET  /datasets/:id/publish-queue?blocked=…&reason=…&page=…&page_size=…
+ *   POST /logical-documents/:id/publish-intents/:intentId/decision   { decision, reason }
+ *
+ * Why this panel exists: P1b gave the publication gate a *queue* and a *decision*, and the only
+ * way to use either was curl. A revision that stopped at `needs_review` showed up in the
+ * change-event queue as one published event with nothing next to it — the same shape doc/339 §1
+ * named for the freshness surface ("the backend was green and the product was 0").
+ *
+ * Six rules, each with a test in PublishQueuePanel.test.tsx:
+ *
+ *   a. the buttons come from `can_decide`, never from `blocked_reason === "needs_review"`. The
+ *      service owns the definition of "a decision can settle this" (`publicationOverrideVerdict`,
+ *      re-derived per read); a console that re-derived it would agree until the day the
+ *      overridable set changes, and the symptom is a button that answers 409/41194.
+ *   b. the reason box is not a confirm dialog. `reason` is required by the API, and
+ *      「确定/取消」 would satisfy it by sending nothing worth reading. The audit row needs the
+ *      sentence a person knows and the gate did not, so the control is a text field and submit
+ *      stays disabled until it has one. The chosen verb is shown in the button label, so the
+ *      sentence is never ambiguous about which way it went.
+ *   c. after a successful decision the panel **re-reads**, and that is the one place it
+ *      deliberately differs from the change-event panel. The requeue endpoint answers 200 with
+ *      the updated row; this decision endpoint answers 200 with the closed *intent* and the
+ *      publish result. A queue row is a projection of the revision, the open attempt and the
+ *      dataset's ACL policy — three facts the response does not carry — so patching the row from
+ *      it would mean inventing the two that are missing. One extra GET is the honest price.
+ *   d. 41194 and 41195 are re-reads too, and they are not the same error. 41195 ("there is
+ *      nothing open to decide") means the row moved while this request was in flight; 41194
+ *      ("still blocked") means the gate re-ran on approval and refused again — usually an ACL
+ *      that went stale in the queue. Either way the row on screen is now a claim nobody can
+ *      support, so the panel refreshes instead of leaving it there.
+ *   e. the buttons' gate is the routes' gate (`execute` on `logical-document` for the decision,
+ *      internal/router/access.go). While the permission answer is pending there are no buttons:
+ *      a control that appears and then disappears teaches the operator to distrust the screen.
+ *   f. empty, failed and "everything is ready" are three different sentences, and the totals are
+ *      the queue's while the rows are the page's. `ready + blocked != total` is reported rather
+ *      than repaired — it means the totals and the page were read at different moments.
+ *
+ * Deliberately absent: a "publish all ready" button (every publish owes its own gate run and its
+ * own audit row), a create-intent action (there is no such route on purpose — `POST
+ * /logical-documents/:id/supersede` *is* the request, and it answers 202 with the recorded intent
+ * when the gate refuses), and any timer (the queue is not self-driving; a person is the point).
+ */
+import { useCallback, useEffect, useState } from "react";
+import { useCanAccess, useNotify, useRecordContext, useTranslate } from "ra-core";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { CircleAlert, ListChecks, RefreshCw } from "lucide-react";
+import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
+import {
+  PUBLISH_BLOCKED_REASONS,
+  PUBLISH_QUEUE_FILTERS,
+  blockedReasonLabelKey,
+  decidable,
+  diffShowsSomething,
+  diffStatusLabelKey,
+  gateCheckLabelKey,
+  gateChecks,
+  gateStatusLabelKey,
+  revisionText,
+  stageLabelKey,
+  totalsConsistent,
+  type DocumentDiffSample,
+  type DocumentDiffSummary,
+  type DocumentGateReport,
+  type PublishDecision,
+  type PublishIntentDecision,
+  type PublishQueue,
+  type PublishQueueFilterValue,
+  type PublishQueueItem,
+} from "./publish-queue-types";
+
+/** Boundary of one read: the backend caps `page_size` at 200 and defaults to 20. */
+const PAGE_SIZE = 50;
+
+/** 41195 – "there is nothing open to decide"; the row is stale by definition. */
+const CODE_INTENT_NOT_OPEN = 41195;
+/** 41194 – "the refusal cannot be overridden, or the gate refused again on approval". */
+const CODE_INTENT_BLOCKED = 41194;
+
+const formatTime = (value: string | undefined): string => {
+  if (!value) return "-";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? "-" : parsed.toLocaleString();
+};
+
+const ProductStatusBadge = ({ item }: { item: PublishQueueItem }) => {
+  const t = useTranslate();
+  if (!item.product_status) return <span className="text-muted-foreground">{t("datasets.publish_queue_not_projected")}</span>;
+  return (
+    <Badge variant={item.product_status === "blocked" ? "destructive" : "secondary"} data-status={item.product_status}>
+      {t(`logical_documents.product_status_${item.product_status}`, { _: item.product_status })}
+    </Badge>
+  );
+};
+
+const BlockedBadge = ({ item }: { item: PublishQueueItem }) => {
+  const t = useTranslate();
+  if (!item.blocked) {
+    return (
+      <Badge variant="outline" data-blocked="false">
+        {t("datasets.publish_queue_ready")}
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="destructive" data-blocked="true" data-reason={item.blocked_reason ?? ""}>
+      {item.blocked_reason
+        ? t(blockedReasonLabelKey(item.blocked_reason), { _: item.blocked_reason })
+        : t("datasets.publish_queue_blocked_unnamed")}
+    </Badge>
+  );
+};
+
+/**
+ * The diff (P1c, doc/306 §8.3). This is the panel's answer to "what am I approving", and the
+ * three statuses are three different sentences on purpose:
+ *
+ *   - `computed` prints the four counts and up to three excerpts per kind. The denominators are
+ *     always printed beside the deltas, because "1 added" means nothing without "of 42".
+ *   - `no_previous` says there was nothing to compare. It does not print zeros: zeros would
+ *     claim a comparison and report it as "nothing changed".
+ *   - `unavailable` names the reason and says the approval will be refused. The refusal itself
+ *     stays in the backend (409/41195) — the panel only stops the operator from being surprised
+ *     by it after writing a reason.
+ *
+ * Absent diff (`diff === undefined`) is its own sentence: a row from before P1c, or a column
+ * the service could not parse.
+ */
+const DiffSamples = ({ samples }: { samples: DocumentDiffSample[] | undefined }) => {
+  if (!samples || samples.length === 0) return null;
+  return (
+    <ul className="mt-1 space-y-0.5 text-muted-foreground">
+      {samples.map((sample, index) => (
+        <li key={`${sample.chunk_id ?? sample.previous_chunk_id ?? "sample"}-${index}`} data-testid="publish-queue-diff-sample">
+          {sample.similarity === undefined ? "" : `${Math.round(sample.similarity * 100)}% · `}
+          {sample.excerpt}
+        </li>
+      ))}
+    </ul>
+  );
+};
+
+const DiffSummaryBlock = ({ diff }: { diff: DocumentDiffSummary | undefined }) => {
+  const t = useTranslate();
+  if (!diff) {
+    return (
+      <div className="mt-1 text-muted-foreground" data-testid="publish-queue-diff" data-diff-status="absent">
+        {t("datasets.publish_queue_diff_absent")}
+      </div>
+    );
+  }
+  if (!diffShowsSomething(diff)) {
+    return (
+      <div className="mt-1" data-testid="publish-queue-diff" data-diff-status={diff.status}>
+        <span className="text-destructive">{t(diffStatusLabelKey(diff.status), { _: diff.status })}</span>
+        <div className="text-muted-foreground" data-testid="publish-queue-diff-reason">
+          {diff.reason || t("datasets.publish_queue_diff_no_reason")}
+        </div>
+        <div className="text-muted-foreground">{t("datasets.publish_queue_diff_blocks_approval")}</div>
+      </div>
+    );
+  }
+  if (diff.status === "no_previous") {
+    return (
+      <div className="mt-1 text-muted-foreground" data-testid="publish-queue-diff" data-diff-status="no_previous">
+        {t("datasets.publish_queue_diff_no_previous", { chunks: diff.chunks.current })}
+      </div>
+    );
+  }
+  const counts = diff.chunks;
+  return (
+    <div className="mt-1 space-y-1" data-testid="publish-queue-diff" data-diff-status="computed">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">{t("datasets.publish_queue_diff_title")}</span>
+        <span data-testid="publish-queue-diff-total">
+          {t("datasets.publish_queue_diff_total", { previous: counts.previous, current: counts.current })}
+        </span>
+        <span data-testid="publish-queue-diff-modified">
+          {t("datasets.publish_queue_diff_modified", { count: counts.modified })}
+        </span>
+        <span data-testid="publish-queue-diff-added">
+          {t("datasets.publish_queue_diff_added", { count: counts.added })}
+        </span>
+        <span data-testid="publish-queue-diff-removed">
+          {t("datasets.publish_queue_diff_removed", { count: counts.removed })}
+        </span>
+        <span className="text-muted-foreground" data-testid="publish-queue-diff-unchanged">
+          {t("datasets.publish_queue_diff_unchanged", { count: counts.unchanged })}
+        </span>
+        {counts.samples_truncated && (
+          <span className="text-muted-foreground">{t("datasets.publish_queue_diff_truncated")}</span>
+        )}
+      </div>
+      <DiffSamples samples={counts.modified_samples} />
+      <DiffSamples samples={counts.added_samples} />
+      <DiffSamples samples={counts.removed_samples} />
+    </div>
+  );
+};
+
+/**
+ * The structural gate (P1c, doc/306 §8.4). Two checks are implemented, four statuses, and the
+ * panel's job is to stop the fourth from being read as the third:
+ *
+ *   - `skipped` is printed with its reason and never styled like `passed`. A report that hides
+ *     what it did not measure is worse than no report, because it reads as a green one.
+ *   - `blocking` is red and says the refusal is not a person's to settle. The authoritative
+ *     refusal stays in the backend (`parse_integrity` in `blocked_reason`); this is the evidence
+ *     beside it.
+ *   - `advisory` says a human is being asked — which is exactly why the row can reach
+ *     `needs_review` and be settled by a decision below.
+ *
+ * An absent report is its own sentence (a row from before this release, or a column the service
+ * could not parse) — same discipline as the diff.
+ */
+const GateBlock = ({ gate }: { gate: DocumentGateReport | undefined }) => {
+  const t = useTranslate();
+  if (!gate) {
+    return (
+      <div className="mt-1 text-muted-foreground" data-testid="publish-queue-gate" data-gate="absent">
+        {t("datasets.publish_queue_gate_absent")}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-1 space-y-0.5" data-testid="publish-queue-gate" data-gate="present">
+      <span className="text-muted-foreground">{t("datasets.publish_queue_gate_title")}</span>
+      <ul className="space-y-0.5">
+        {gateChecks(gate).map((check) => (
+          <li
+            key={check.key}
+            className="flex flex-wrap items-baseline gap-1"
+            data-testid="publish-queue-gate-check"
+            data-check={check.key}
+            data-status={check.status}
+          >
+            <span>{t(gateCheckLabelKey(check.key), { _: check.key })}</span>
+            <span
+              className={check.status === "blocking" ? "text-destructive" : "text-muted-foreground"}
+              data-testid="publish-queue-gate-status"
+            >
+              {t(gateStatusLabelKey(check.status), { _: check.status })}
+            </span>
+            {check.detail && (
+              <span className="text-muted-foreground" data-testid="publish-queue-gate-detail">
+                {check.detail}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
+/**
+ * The decision form. One text box for both verbs: the sentence a person types is the same
+ * evidence whether they let the revision through or stopped it, and `decision` travels in the
+ * body as the verb the button named.
+ */
+const DecisionForm = ({
+  logicalDocumentID,
+  item,
+  onDone,
+}: {
+  logicalDocumentID: string;
+  item: PublishQueueItem;
+  onDone: (refreshed: boolean) => void;
+}) => {
+  const t = useTranslate();
+  const notify = useNotify();
+  const [reason, setReason] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const submit = async (verb: PublishDecision) => {
+    const trimmed = reason.trim();
+    // The server refuses an empty reason too (400/40090). Checking here is not a duplicate of
+    // that rule, it is the reason the rule is never exercised from this screen: a form that lets
+    // you send a request it already knows is invalid teaches the refusal by round trip.
+    if (!trimmed || submitting) return;
+    if (!item.publish_intent_id) return;
+    setSubmitting(true);
+    try {
+      await unwrap(
+        api.post<ApiEnvelope<PublishIntentDecision>>(
+          `/logical-documents/${encodeURIComponent(logicalDocumentID)}/publish-intents/${encodeURIComponent(item.publish_intent_id)}/decision`,
+          { decision: verb, reason: trimmed },
+        ),
+      );
+      notify(
+        verb === "approve" ? t("datasets.publish_queue_approved") : t("datasets.publish_queue_rejected"),
+        { type: "success" },
+      );
+      onDone(true);
+    } catch (error) {
+      // d: both codes mean the row we hold no longer supports the sentence it carries.
+      if (error instanceof ApiError && (error.code === CODE_INTENT_NOT_OPEN || error.code === CODE_INTENT_BLOCKED)) {
+        notify(error.displayMessage, { type: "error" });
+        onDone(true);
+        return;
+      }
+      notify(
+        error instanceof ApiError ? error.displayMessage : t("datasets.publish_queue_decide_failed"),
+        { type: "error" },
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const disabled = !reason.trim() || submitting;
+
+  return (
+    <div className="mt-1 space-y-1" data-testid="publish-queue-decision-form">
+      <label className="text-xs text-muted-foreground" htmlFor={`publish-queue-reason-${item.id}`}>
+        {t("datasets.publish_queue_reason_label")}
+      </label>
+      <Textarea
+        id={`publish-queue-reason-${item.id}`}
+        value={reason}
+        rows={2}
+        className="text-xs"
+        placeholder={t("datasets.publish_queue_reason_placeholder")}
+        onChange={(event) => setReason(event.target.value)}
+        data-testid="publish-queue-reason"
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          disabled={disabled}
+          onClick={() => void submit("approve")}
+          data-testid="publish-queue-approve-submit"
+        >
+          {t("datasets.publish_queue_approve_submit")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="destructive"
+          disabled={disabled}
+          onClick={() => void submit("reject")}
+          data-testid="publish-queue-reject-submit"
+        >
+          {t("datasets.publish_queue_reject_submit")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => onDone(false)}
+          data-testid="publish-queue-decision-cancel"
+        >
+          {t("datasets.publish_queue_decision_cancel")}
+        </Button>
+        <span className="text-xs text-muted-foreground">{t("datasets.publish_queue_reason_hint")}</span>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * `datasetId` travels as a prop rather than being read from the row: the endpoint is already
+ * scoped, and a module-level "current dataset" would make two panels on one page write to
+ * whichever rendered last.
+ */
+const QueueRow = ({
+  item,
+  canDecide,
+  onSettled,
+}: {
+  item: PublishQueueItem;
+  canDecide: boolean;
+  onSettled: (refreshed: boolean) => void;
+}) => {
+  const t = useTranslate();
+  const [open, setOpen] = useState(false);
+  const stage = item.processing_stage?.trim() ?? "";
+  return (
+    <div className="rounded-md border p-2 text-xs" data-testid="publish-queue-row" data-blocked={String(item.blocked)}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium" data-testid="publish-queue-document">
+          {item.document_name || item.logical_document_id}
+        </span>
+        <span className="text-muted-foreground" data-testid="publish-queue-revision">
+          {revisionText(item)}
+        </span>
+        <span className="text-muted-foreground" data-testid="publish-queue-stage" data-stage={stage}>
+          {stage ? t(stageLabelKey(stage), { _: stage }) : t("logical_documents.version_stage_not_recorded")}
+        </span>
+        <ProductStatusBadge item={item} />
+        <BlockedBadge item={item} />
+        <span className="text-muted-foreground" data-testid="publish-queue-verified-at">
+          {t("datasets.publish_queue_verified_at", { time: formatTime(item.verified_at) })}
+        </span>
+        {item.publish_intent_requested_by && (
+          <span className="text-muted-foreground" data-testid="publish-queue-intent-by">
+            {t("datasets.publish_queue_intent_by", { user: item.publish_intent_requested_by })}
+          </span>
+        )}
+        {canDecide && decidable(item) && !open && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setOpen(true)}
+            data-testid="publish-queue-decide"
+          >
+            {t("datasets.publish_queue_decide")}
+          </Button>
+        )}
+      </div>
+      {item.blocked_detail && (
+        <div className="mt-1 text-muted-foreground" data-testid="publish-queue-blocked-detail">
+          {item.blocked_detail}
+        </div>
+      )}
+      <DiffSummaryBlock diff={item.diff} />
+      <GateBlock gate={item.gate} />
+      {item.decide_refusal && (
+        <div className="mt-1 text-destructive" data-testid="publish-queue-decide-refusal">
+          {item.decide_refusal}
+        </div>
+      )}
+      {open && (
+        <DecisionForm
+          logicalDocumentID={item.logical_document_id}
+          item={item}
+          onDone={(refreshed) => {
+            setOpen(false);
+            // c/d: false means "the operator cancelled" — nothing changed, so nothing is re-read.
+            if (refreshed) onSettled(true);
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+export const PublishQueuePanel = () => {
+  const record = useRecordContext<{ id?: string }>();
+  const datasetId = record?.id;
+  const t = useTranslate();
+  const notify = useNotify();
+  // The decision route is `execute` on `logical-document` (internal/router/access.go); asking the
+  // same question here is what keeps the button and the endpoint from disagreeing.
+  const { canAccess, isPending } = useCanAccess({ resource: "logical-document", action: "execute" });
+
+  const [filter, setFilter] = useState<PublishQueueFilterValue>("");
+  const [reason, setReason] = useState("");
+  const [queue, setQueue] = useState<PublishQueue | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const load = useCallback(async () => {
+    if (!datasetId) return;
+    setLoading(true);
+    setFailed(false);
+    try {
+      const blocked = filter === "blocked" ? true : filter === "ready" ? false : undefined;
+      const next = await unwrap(
+        api.get<ApiEnvelope<PublishQueue>>(`/datasets/${encodeURIComponent(datasetId)}/publish-queue`, {
+          params: {
+            page: 1,
+            page_size: PAGE_SIZE,
+            ...(blocked === undefined ? {} : { blocked }),
+            ...(reason ? { reason } : {}),
+          },
+        }),
+      );
+      setQueue(next);
+    } catch (error) {
+      setFailed(true);
+      setQueue(null);
+      notify(error instanceof ApiError ? error.displayMessage : t("datasets.publish_queue_load_failed"), {
+        type: "error",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [datasetId, filter, notify, reason, t]);
+
+  useEffect(() => {
+    void load();
+  }, [load, reloadTick]);
+
+  const header = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        <ListChecks className="size-4" aria-hidden />
+        <span className="font-medium">{t("datasets.publish_queue_title")}</span>
+        <span className="text-xs text-muted-foreground">{t("datasets.publish_queue_subtitle")}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="text-xs text-muted-foreground" htmlFor="publish-queue-filter">
+          {t("datasets.publish_queue_filter")}
+        </label>
+        <select
+          id="publish-queue-filter"
+          className="h-7 rounded-md border bg-background px-1 text-xs"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value as PublishQueueFilterValue)}
+          data-testid="publish-queue-filter"
+        >
+          {PUBLISH_QUEUE_FILTERS.map((value) => (
+            <option key={value || "all"} value={value}>
+              {t(value === "" ? "datasets.publish_queue_filter_all" : `datasets.publish_queue_filter_${value}`, {
+                _: value,
+              })}
+            </option>
+          ))}
+        </select>
+        <label className="text-xs text-muted-foreground" htmlFor="publish-queue-reason-filter">
+          {t("datasets.publish_queue_reason_filter")}
+        </label>
+        <select
+          id="publish-queue-reason-filter"
+          className="h-7 rounded-md border bg-background px-1 text-xs"
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          data-testid="publish-queue-reason-filter"
+        >
+          <option value="">{t("datasets.publish_queue_reason_filter_all")}</option>
+          {PUBLISH_BLOCKED_REASONS.map((value) => (
+            <option key={value} value={value}>
+              {t(blockedReasonLabelKey(value), { _: value })}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          onClick={() => setReloadTick((tick) => tick + 1)}
+          aria-label={t("datasets.publish_queue_refresh")}
+          data-testid="publish-queue-refresh"
+        >
+          <RefreshCw className="size-3" aria-hidden />
+          {t("datasets.publish_queue_refresh")}
+        </button>
+      </div>
+    </div>
+  );
+
+  if (loading && !queue) {
+    return (
+      <Card data-testid="publish-queue-panel">
+        <CardHeader>{header}</CardHeader>
+        <CardContent>
+          <Skeleton className="h-16 w-full" data-testid="publish-queue-loading" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (failed) {
+    return (
+      <Card data-testid="publish-queue-panel">
+        <CardHeader>{header}</CardHeader>
+        <CardContent>
+          <div className="text-xs text-destructive" data-testid="publish-queue-error">
+            {t("datasets.publish_queue_load_failed")}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const items = queue?.items ?? [];
+  const totals = queue?.totals ?? { total: 0, ready: 0, blocked: 0, decisions: 0 };
+  const mayDecide = canAccess === true && !isPending;
+  const consistent = totalsConsistent(totals);
+  const filtered = filter !== "" || reason !== "";
+  // f: three sentences, because "nothing is waiting", "nothing matches your filter" and "all of
+  // it is ready to publish" are three different states of the world.
+  const emptyKey = filtered
+    ? "datasets.publish_queue_empty_filtered"
+    : totals.total === 0
+      ? "datasets.publish_queue_empty"
+      : "datasets.publish_queue_empty_ready";
+
+  return (
+    <Card data-testid="publish-queue-panel">
+      <CardHeader>{header}</CardHeader>
+      <CardContent className="space-y-2">
+        {/* f: the denominator is the queue's, the rows are this page's. Printing both is the point. */}
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground" data-testid="publish-queue-totals">
+          <span data-testid="publish-queue-totals-total">
+            {t("datasets.publish_queue_totals_total", { count: totals.total })}
+          </span>
+          <span data-testid="publish-queue-totals-ready">
+            {t("datasets.publish_queue_totals_ready", { count: totals.ready })}
+          </span>
+          <span data-testid="publish-queue-totals-blocked">
+            {t("datasets.publish_queue_totals_blocked", { count: totals.blocked })}
+          </span>
+          <span data-testid="publish-queue-totals-decisions">
+            {t("datasets.publish_queue_totals_decisions", { count: totals.decisions })}
+          </span>
+        </div>
+        {!consistent && (
+          <div className="flex items-start gap-1 text-xs text-destructive" data-testid="publish-queue-totals-inconsistent">
+            <CircleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
+            <span>{t("datasets.publish_queue_totals_inconsistent")}</span>
+          </div>
+        )}
+        {items.length === 0 ? (
+          <div className="text-xs text-muted-foreground" data-testid="publish-queue-empty">
+            {t(emptyKey)}
+          </div>
+        ) : (
+          <div className="space-y-1" data-testid="publish-queue-list">
+            {items.map((item) => (
+              <QueueRow
+                key={item.id}
+                item={item}
+                canDecide={mayDecide}
+                onSettled={() => setReloadTick((tick) => tick + 1)}
+              />
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+};

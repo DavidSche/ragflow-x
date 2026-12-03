@@ -108,6 +108,13 @@ export interface ReportEvidencePreview {
   top_sources: string[];
   insufficient: boolean | null;
   note?: string;
+  /**
+   * The preview could not read which revision is current, so it was not filtered
+   * to it (doc/355). Separate from `note`: the preview is still a real retrieval,
+   * it just counts every revision the engine returned. The dialog must say so
+   * instead of quietly presenting a number that may include superseded content.
+   */
+  active_degraded?: boolean;
 }
 
 export interface ReportSectionSnapshot {

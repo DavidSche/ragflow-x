@@ -25,6 +25,7 @@ import {
   type FreshnessDimension,
   type StateWithReason,
 } from "../datasets/freshness-types";
+import { DocumentVersionTimeline } from "./DocumentVersionTimeline";
 import {
   TIMELINE_ROWS,
   lagText,
@@ -327,6 +328,10 @@ export const LogicalDocumentStatusShow = () => {
           <TimelineTable status={status} />
         </CardContent>
       </Card>
+
+      {/* The revisions, not just the newest one: "published an hour ago" must not hide a
+          staging revision waiting on a human (doc/306 §11.4). */}
+      <DocumentVersionTimeline logicalDocumentID={status.logical_document_id} />
 
       <Card>
         <CardHeader className="pb-2">

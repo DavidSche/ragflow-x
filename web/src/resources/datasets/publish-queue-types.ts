@@ -1,0 +1,330 @@
+/**
+ * publish-queue-types.ts – the staging queue as the API sends it (doc/306 §11.4/§11.8, P1b).
+ *
+ * The payloads mirror `internal/service/publication_gate.go` verbatim. Three rules this file
+ * exists to keep true, because a panel that gets any of them wrong still looks correct:
+ *
+ * 1. **`can_decide` is a reading, not a derivation.** The service owns the definition of "a
+ *    person may settle this refusal" (`publicationOverrideVerdict`, which re-derives it from
+ *    `PublishBlockedReasons` on every read). A console that re-derived it from
+ *    `blocked_reason === "needs_review"` would agree with the server until the day the
+ *    overridable set changes — and the symptom is an approve button that answers 409/41194.
+ *    `decidable()` therefore refuses to invent the answer.
+ * 2. **Three words, three facts.** `status` is the lifecycle (`active` is the only online one),
+ *    `processing_stage` is where the pipeline stopped, and `blocked` is "an intent exists and
+ *    the gate refused". `blocked` is not a stage and not a status; the product word lives in
+ *    `product_status`, projected by the backend (§5.3). Nothing here maps one to another.
+ * 3. **Totals are the queue's, the rows are the page's.** `totals` is computed before the
+ *    filter is applied, so a counter that disagrees with the visible rows is correct and
+ *    informative — the panel prints both rather than reconciling them.
+ */
+import type { ApiSchemas } from "@/types/api";
+
+/** Closed set, mirroring `model.PublishBlockedReasons()`. */
+export const PUBLISH_BLOCKED_REASONS = [
+  "needs_review",
+  "stage_not_ready",
+  "stage_failed",
+  "acl_not_ready",
+  /**
+   * The parse produced nothing, contains blank chunks, or could not be read (doc/306 §8.4).
+   * Its own reason and not `stage_failed`: the stage column is written by the pipeline, and a
+   * revision whose stage says `ready` can still have a parse nobody looked at.
+   */
+  "parse_integrity",
+] as const;
+
+export type PublishBlockedReason = (typeof PUBLISH_BLOCKED_REASONS)[number];
+
+/** Closed set, mirroring `service.PublishDecisions()`. */
+export const PUBLISH_DECISIONS = ["approve", "reject"] as const;
+
+export type PublishDecision = (typeof PUBLISH_DECISIONS)[number];
+
+/**
+ * The filter values the blocked dropdown offers. `""` is "both kinds", which is what a queue
+ * page should open on: a screen that hides ready rows by default answers "what is stuck" and
+ * silently refuses to answer "what can I publish".
+ */
+export const PUBLISH_QUEUE_FILTERS = ["", "blocked", "ready"] as const;
+
+export type PublishQueueFilterValue = (typeof PUBLISH_QUEUE_FILTERS)[number];
+
+/**
+ * One row, mirroring `service.PublishQueueItem` (which embeds `model.DocumentVersion`).
+ *
+ * Only the fields the panel reads are named. The embedded revision carries ~40 more; listing
+ * them here would duplicate `document-version-types.ts` and give the same column two spellings
+ * the day one of them changes.
+ */
+export interface PublishQueueItem {
+  /** The document *version* id — the row is a revision, not a logical document. */
+  id: string;
+  logical_document_id: string;
+  ragflow_document_id: string;
+  /** The logical document's display name, resolved by the queue query. */
+  document_name: string;
+  version: number;
+  status: string;
+  processing_stage?: string;
+  /** Computed by the backend on read (doc/306 §5.3). Printed, never derived. */
+  product_status?: string;
+  product_blocked_reason?: string;
+  blocked: boolean;
+  blocked_reason?: string;
+  blocked_detail?: string;
+  publish_intent_id?: string;
+  publish_intent_requested_by?: string;
+  can_publish: boolean;
+  /** The backend's answer to "may a person settle this". Never re-derive it. */
+  can_decide: boolean;
+  /** Why a decision would be refused anyway, when the backend already knows. */
+  decide_refusal?: string;
+  /**
+   * The stored change summary (P1c). Absent when the row predates P1c or the column could not be
+   * parsed — never present-and-empty, so "no diff" and "no changes" stay distinguishable.
+   */
+  diff?: DocumentDiffSummary;
+  /**
+   * The structural gate derived from the same summary (§8.4). A *preview*: the approval path
+   * recomputes it, because a re-parse can change the chunk counts under the same version id.
+   */
+  gate?: DocumentGateReport;
+  observed_at?: string;
+  staged_at?: string;
+  indexed_at?: string;
+  verified_at?: string;
+  published_at?: string;
+  updated_at?: string;
+}
+
+/** The unfiltered denominator. `ready + blocked == total`, and `decisions` is a subset. */
+export interface PublishQueueTotals {
+  total: number;
+  ready: number;
+  blocked: number;
+  /** Blocked rows whose reason a decision can settle — never added to `blocked`. */
+  decisions: number;
+}
+
+/** One page plus the totals, mirroring `service.PublishQueue`. */
+export interface PublishQueue {
+  items: PublishQueueItem[];
+  totals: PublishQueueTotals;
+}
+
+/**
+ * The change summary the approval acts on (doc/306 §8.3, P1c), mirroring
+ * `model.DocumentDiffSummary`.
+ *
+ * Three statuses, and the panel must keep all three apart:
+ *
+ *  - `computed` — two complete chunk sets were compared; the counts mean what they say.
+ *  - `no_previous` — this is the document's first revision. It is *not* "0 changed": there was
+ *    nothing to compare, and printing "0 added / 0 removed" would claim a comparison happened.
+ *  - `unavailable` — the engine could not be read, so there are no counts at all. The backend
+ *    refuses an approval on this one, which is why the panel warns instead of showing an
+ *    approve button that would answer 409/41195.
+ */
+export const DOCUMENT_DIFF_STATUSES = ["computed", "no_previous", "unavailable"] as const;
+
+export type DocumentDiffStatus = (typeof DOCUMENT_DIFF_STATUSES)[number];
+
+export interface DocumentDiffSample {
+  chunk_id?: string;
+  previous_chunk_id?: string;
+  excerpt: string;
+  /** Only set for `modified`: the number that explains why two chunks were paired. */
+  similarity?: number;
+}
+
+export interface DocumentChunkDiff {
+  previous: number;
+  current: number;
+  added: number;
+  removed: number;
+  modified: number;
+  unchanged: number;
+  added_samples?: DocumentDiffSample[];
+  removed_samples?: DocumentDiffSample[];
+  modified_samples?: DocumentDiffSample[];
+  /** Excerpts were truncated; the counts never are. */
+  samples_truncated?: boolean;
+  /** Current-side chunks whose text is empty after normalization (§8.4 「无空 chunk」). */
+  empty: number;
+}
+
+export interface DocumentDiffSummary {
+  status: string;
+  reason?: string;
+  previous_version_id?: string;
+  previous_version?: number;
+  new_version_id?: string;
+  new_version?: number;
+  chunks: DocumentChunkDiff;
+  computed_at?: string;
+}
+
+/**
+ * The structural half of the evaluation gate (doc/306 §8.4, P1c), mirroring
+ * `model.DocumentGateReport`.
+ *
+ * Four statuses, and the panel keeps all four apart because three would force one of the two
+ * collapses this file exists to prevent:
+ *
+ *  - `blocking` — measured, failed, and the refusal is nobody's to approve.
+ *  - `advisory` — measured, past a threshold, and a human must confirm (it surfaces as
+ *    `needs_review`).
+ *  - `passed` — measured and cleared the bar.
+ *  - `skipped` — **not measured**, for a named reason. Never rendered as a pass.
+ */
+export const DOCUMENT_GATE_STATUSES = ["passed", "blocking", "advisory", "skipped"] as const;
+
+export type DocumentGateStatus = (typeof DOCUMENT_GATE_STATUSES)[number];
+
+/** Closed set, mirroring `model.DocumentGateChecks()` — the only checks this build runs. */
+export const DOCUMENT_GATE_CHECKS = ["parse_integrity", "volume_anomaly"] as const;
+
+export type DocumentGateCheckKey = (typeof DOCUMENT_GATE_CHECKS)[number];
+
+export interface DocumentGateCheck {
+  key: string;
+  status: string;
+  /** The sentence the operator reads. Required for every status except `passed`. */
+  detail?: string;
+}
+
+export interface DocumentGateReport {
+  checks: DocumentGateCheck[];
+}
+
+/** What a decision answers, mirroring `service.PublishIntentDecision`. */
+export interface PublishIntentDecision {
+  decision: string;
+  intent: { id: string; state: string; blocked_reason?: string };
+  /** Present only when the decision released the intent and it published. */
+  published?: unknown;
+  /** The diff the approval acted on, recomputed at decision time. */
+  diff?: DocumentDiffSummary;
+  /** The gate the approval acted on, recomputed at decision time. */
+  gate?: DocumentGateReport;
+}
+
+/**
+ * The one thing this file decides about the buttons: it is allowed to *ask the row*.
+ *
+ * A function rather than an inline `item.can_decide` so the test that flips the field has one
+ * place to look, and so a future reader cannot "simplify" it into a `blocked_reason` comparison
+ * without deleting a named thing.
+ */
+export function decidable(item: Pick<PublishQueueItem, "can_decide">): boolean {
+  return item.can_decide === true;
+}
+
+/** The label key of a blocked reason, falling back to the raw value. */
+export function blockedReasonLabelKey(reason: string): string {
+  return `datasets.publish_queue_reason_${reason}`;
+}
+
+/** The stage word. Reuses the timeline's closed-set labels (`logical_documents.stage_*`). */
+export function stageLabelKey(stage: string): string {
+  return `logical_documents.stage_${stage}`;
+}
+
+/**
+ * `rev 7` — a queue row is always a revision, so there is no "unassociated" case here (unlike
+ * the change-event queue, where `ledger_revision: null` is a real state).
+ */
+export function revisionText(item: Pick<PublishQueueItem, "version">): string {
+  return `rev ${item.version}`;
+}
+
+/**
+ * The queue's own sentence about its shape: `ready + blocked == total` is the invariant, and a
+ * page where it does not hold means the totals were computed from different rows than the ones
+ * being shown (a dataset deleted mid-read). The panel prints the totals either way and says so
+ * only when it is broken.
+ */
+export function totalsConsistent(totals: PublishQueueTotals): boolean {
+  return totals.ready + totals.blocked === totals.total;
+}
+
+/**
+ * Whether a person may approve on this summary.
+ *
+ * This is *not* a copy of the backend's rule (`DocumentDiffUsable`): the backend also checks
+ * that the summary names the revision being approved, which the panel cannot see from the row.
+ * It answers the weaker question the screen needs — "is there anything to show here" — and the
+ * authoritative refusal stays where it belongs, in the approve call.
+ */
+export function diffShowsSomething(diff: DocumentDiffSummary | undefined): boolean {
+  if (!diff) return false;
+  return diff.status === "computed" || diff.status === "no_previous";
+}
+
+/** Label key for a diff status, falling back to the raw value like `blockedReasonLabelKey`. */
+export function diffStatusLabelKey(status: string): string {
+  return `datasets.publish_queue_diff_status_${status}`;
+}
+
+/** Label key for one gate check, falling back to the raw key. */
+export function gateCheckLabelKey(key: string): string {
+  return `datasets.publish_queue_gate_check_${key}`;
+}
+
+/** Label key for a gate status, falling back to the raw value. */
+export function gateStatusLabelKey(status: string): string {
+  return `datasets.publish_queue_gate_status_${status}`;
+}
+
+/**
+ * Whether the report contains a check a person cannot settle. The panel uses it to explain the
+ * `parse_integrity` refusal without re-deriving it: the *reason* still comes from the row.
+ */
+export function gateBlocks(gate: DocumentGateReport | undefined): boolean {
+  return (gate?.checks ?? []).some((check) => check.status === "blocking");
+}
+
+/**
+ * The checks worth printing. `skipped` rows are shown too — that is the point: a report that hid
+ * its unmeasured checks would look like a report where everything passed.
+ */
+export function gateChecks(gate: DocumentGateReport | undefined): DocumentGateCheck[] {
+  return gate?.checks ?? [];
+}
+
+/**
+ * Compile-time drift guard against the generated contract (same rule as
+ * `change-event-types.ts`: the generated file is a build artifact, not an import source, so a
+ * field the backend starts sending would reach the screen as `undefined`).
+ *
+ * `PublishQueueItem` is not guarded field-by-field here: it embeds `model.DocumentVersion`, so
+ * the guard would fail on every provenance column this panel deliberately does not read. Its
+ * keys are covered by `document-version-types.ts` through the timeline, and the two queue-level
+ * shapes — the denominator and the decision — are guarded below.
+ */
+type ApiQueue = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_service.PublishQueue"];
+type ApiTotals = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_service.PublishQueueTotals"];
+type ApiDecision = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_service.PublishIntentDecision"];
+type ApiDiff = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSummary"];
+type ApiChunkDiff = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_model.DocumentChunkDiff"];
+type ApiGate = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_model.DocumentGateReport"];
+type ApiGateCheck = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_model.DocumentGateCheck"];
+
+type QueueKeysMissing = Exclude<keyof ApiQueue, keyof PublishQueue>;
+type TotalsKeysMissing = Exclude<keyof ApiTotals, keyof PublishQueueTotals>;
+type DecisionKeysMissing = Exclude<keyof ApiDecision, keyof PublishIntentDecision>;
+type DiffKeysMissing = Exclude<keyof ApiDiff, keyof DocumentDiffSummary>;
+type ChunkDiffKeysMissing = Exclude<keyof ApiChunkDiff, keyof DocumentChunkDiff>;
+type GateKeysMissing = Exclude<keyof ApiGate, keyof DocumentGateReport>;
+type GateCheckKeysMissing = Exclude<keyof ApiGateCheck, keyof DocumentGateCheck>;
+
+export const publishQueueTypesCoverTheApi: [
+  QueueKeysMissing extends never ? true : QueueKeysMissing,
+  TotalsKeysMissing extends never ? true : TotalsKeysMissing,
+  DecisionKeysMissing extends never ? true : DecisionKeysMissing,
+  DiffKeysMissing extends never ? true : DiffKeysMissing,
+  ChunkDiffKeysMissing extends never ? true : ChunkDiffKeysMissing,
+  GateKeysMissing extends never ? true : GateKeysMissing,
+  GateCheckKeysMissing extends never ? true : GateCheckKeysMissing,
+] = [true, true, true, true, true, true, true];

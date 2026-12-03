@@ -26,6 +26,20 @@ interface RetrievalTestChunk {
   document_id?: string;
 }
 
+interface RetrievalTestActiveFilter {
+  applied: boolean;
+  degraded: boolean;
+  dropped: number;
+  /**
+   * doc/306 S45: the over-fetch widened the page and the current revision still did
+   * not fill it. Separate from `dropped` — a dropped count alone cannot tell "we
+   * refilled it" from "this is all there is".
+   */
+  partial?: boolean;
+  over_fetched: boolean;
+  rounds: number;
+}
+
 interface RetrievalTestResponse {
   question: string;
   total: number;
@@ -33,6 +47,10 @@ interface RetrievalTestResponse {
   similarity_threshold: number;
   vector_similarity_weight: number;
   chunks: RetrievalTestChunk[];
+  // Present only on the default path. A retrieval test that silently kept a
+  // superseded revision would let an operator "prove" a regression no real query
+  // can reproduce, so the panel shows what the guard removed.
+  active_version?: RetrievalTestActiveFilter;
 }
 
 const MAX_PAGE_SIZE = 30;
@@ -204,9 +222,33 @@ export const RetrievalTestPanel = () => {
                 {t("datasets.retrieval_test_weight")}: {result.vector_similarity_weight}
               </span>
               <span>{result.duration_ms} ms</span>
+              {result.active_version?.degraded ? (
+                <Badge variant="destructive">{t("datasets.retrieval_test_active_degraded")}</Badge>
+              ) : result.active_version?.dropped ? (
+                <>
+                  <Badge variant="outline">
+                    {t("datasets.retrieval_test_active_filtered", {
+                      count: result.active_version.dropped,
+                    })}
+                  </Badge>
+                  {result.active_version.partial ? (
+                    <Badge
+                      variant="outline"
+                      className="text-amber-600 dark:text-amber-400"
+                      data-testid="retrieval-test-partial"
+                    >
+                      {t("datasets.retrieval_test_active_partial")}
+                    </Badge>
+                  ) : null}
+                </>
+              ) : null}
             </div>
             {result.chunks.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("datasets.retrieval_test_empty")}</p>
+              <p className="text-sm text-muted-foreground">
+                {result.active_version?.dropped
+                  ? t("datasets.retrieval_test_only_superseded")
+                  : t("datasets.retrieval_test_empty")}
+              </p>
             ) : (
               <ol className="space-y-2">
                 {result.chunks.map((chunk, index) => (

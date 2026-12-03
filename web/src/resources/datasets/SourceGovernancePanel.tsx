@@ -1,0 +1,532 @@
+/**
+ * SourceGovernancePanel – the two P1a surfaces that decide what a query may answer
+ * (doc/306 §11.7 identity mappings, §11.8 ACL policies and projections).
+ *
+ * Both endpoints are dataset/connector-scoped, so everything here is read for the dataset
+ * on screen. Four rules, each with a test in SourceGovernancePanel.test.tsx:
+ *
+ * 1. `status` is printed, never inferred. `pending`/`conflict` are exactly the rows a human
+ *    has to settle; a UI that paints them like `active` would route scans to a guess.
+ * 2. A confirm always names its destination and a reason. The button is disabled until both
+ *    are present, because "confirm" without a target changes nothing while looking done.
+ * 3. `public` cannot be saved without evidence, and the form says so before the request:
+ *    the backend refuses it (400), and a button that always fails is a lie about capability.
+ * 4. Nothing is deleted here. Disable stops routing and keeps the fact; the row stays.
+ */
+import { useCallback, useEffect, useState } from "react";
+import { useNotify, useRecordContext, useTranslate } from "ra-core";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
+
+type GovernanceEnvelope<T> = ApiEnvelope<T>;
+
+interface SourceIdentityRow {
+  id: string;
+  logical_document_id: string;
+  source_key: string;
+  status: string;
+  origin: string;
+  confidence: string;
+  seen_count?: number;
+  last_seen_at?: string | null;
+  confirmed_by?: string;
+  reason?: string;
+}
+
+/** A row of `GET /connectors?dataset_id=…`; only the identity fields are used here. */
+interface DatasetConnector {
+  id: string;
+  name?: string;
+  connector_id?: string;
+}
+
+interface ConnectorPolicy {
+  connector_id: string;
+  mode: string;
+  public_evidence: string;
+  max_stale_seconds: number;
+  policy_version: number;
+  updated_by?: string;
+}
+
+interface ACLProjection {
+  id: string;
+  ragflow_document_id: string;
+  logical_document_id?: string;
+  mode: string;
+  acl_status: string;
+  allow_principals?: string[];
+  deny_principals?: string[];
+  acl_observed_at?: string | null;
+  acl_effective_at?: string | null;
+  public_evidence?: string;
+  policy_version?: number;
+}
+
+const ACL_MODES = ["inherit", "public", "restricted"] as const;
+
+function itemsOf<T>(data: unknown): T[] {
+  if (Array.isArray(data)) return data as T[];
+  const items = (data as { items?: T[] | null } | null)?.items;
+  return items ?? [];
+}
+
+function identityTone(status: string): "default" | "secondary" | "destructive" | "outline" {
+  switch (status) {
+    case "active":
+      return "default";
+    case "pending":
+      return "secondary";
+    case "conflict":
+      return "destructive";
+    default:
+      return "outline";
+  }
+}
+
+export function SourceGovernancePanel() {
+  const record = useRecordContext<{ id?: string }>();
+  const t = useTranslate();
+  const notify = useNotify();
+  const datasetID = record?.id ?? "";
+
+  const [identities, setIdentities] = useState<SourceIdentityRow[]>([]);
+  const [projections, setProjections] = useState<ACLProjection[]>([]);
+  const [connectors, setConnectors] = useState<DatasetConnector[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const [lookupKey, setLookupKey] = useState("");
+  const [lookupResult, setLookupResult] = useState<"idle" | "resolved" | "unsettled">("idle");
+
+  const [confirmTarget, setConfirmTarget] = useState("");
+  const [confirmReason, setConfirmReason] = useState("");
+  const [disableReason, setDisableReason] = useState("");
+  const [selectedIdentity, setSelectedIdentity] = useState("");
+
+  const [policyConnector, setPolicyConnector] = useState("");
+  const [policyMode, setPolicyMode] = useState<string>("restricted");
+  const [policyEvidence, setPolicyEvidence] = useState("");
+  const [policyMaxStale, setPolicyMaxStale] = useState(86400);
+  const [policyReason, setPolicyReason] = useState("");
+
+  const load = useCallback(async () => {
+    if (!datasetID) return;
+    setFailed(false);
+    try {
+      const [identityData, projectionData, connectorData] = await Promise.all([
+        unwrap(
+          api.get<GovernanceEnvelope<unknown>>(
+            `/datasets/${encodeURIComponent(datasetID)}/source-identities`,
+            { params: { page: 1, page_size: 50 } },
+          ),
+        ),
+        unwrap<unknown>(
+          api.get(`/datasets/${encodeURIComponent(datasetID)}/acl-projections`),
+        ),
+        unwrap<unknown>(api.get("/connectors", { params: { dataset_id: datasetID, page: 1, page_size: 20 } })),
+      ]);
+      setIdentities(itemsOf<SourceIdentityRow>(identityData));
+      setProjections(itemsOf<ACLProjection>(projectionData));
+      setConnectors(itemsOf<DatasetConnector>(connectorData));
+    } catch (error) {
+      setFailed(true);
+      if (error instanceof ApiError && error.status !== 403) {
+        notify(error.displayMessage, { type: "error" });
+      }
+    }
+  }, [datasetID, notify]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await work();
+    } catch (error) {
+      if (error instanceof ApiError) {
+        notify(error.displayMessage, { type: "error" });
+      } else {
+        notify("datasets.governance_action_failed", { type: "error" });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const lookup = () =>
+    run(async () => {
+      const data = await unwrap<unknown>(
+        api.get(`/datasets/${encodeURIComponent(datasetID)}/source-identities/lookup`, {
+          params: { source_key: lookupKey },
+        }),
+      );
+      // `identity: null` means "no human has settled this key" — not "no such key".
+      setLookupResult((data as { identity?: unknown }).identity ? "resolved" : "unsettled");
+    });
+
+  const confirm = (identityID: string) =>
+    run(async () => {
+      await unwrap<unknown>(
+        api.post(
+          `/datasets/${encodeURIComponent(datasetID)}/source-identities/${encodeURIComponent(identityID)}/confirm`,
+          { logical_document_id: confirmTarget, reason: confirmReason },
+        ),
+      );
+      setConfirmTarget("");
+      setConfirmReason("");
+      await load();
+    });
+
+  const disable = (identityID: string) =>
+    run(async () => {
+      await unwrap<unknown>(
+        api.post(
+          `/datasets/${encodeURIComponent(datasetID)}/source-identities/${encodeURIComponent(identityID)}/disable`,
+          { reason: disableReason },
+        ),
+      );
+      setDisableReason("");
+      await load();
+    });
+
+  const readPolicy = (connectorID: string) =>
+    run(async () => {
+      const data = await unwrap<ConnectorPolicy>(
+        api.get(`/connectors/${encodeURIComponent(connectorID)}/acl-policy`),
+      );
+      setPolicyConnector(connectorID);
+      setPolicyMode(data.mode);
+      setPolicyEvidence(data.public_evidence ?? "");
+      setPolicyMaxStale(data.max_stale_seconds || 86400);
+    });
+
+  const savePolicy = () =>
+    run(async () => {
+      await unwrap<ConnectorPolicy>(
+        api.put(`/connectors/${encodeURIComponent(policyConnector)}/acl-policy`, {
+          mode: policyMode,
+          public_evidence: policyEvidence,
+          max_stale_seconds: policyMaxStale,
+          reason: policyReason,
+        }),
+      );
+      setPolicyReason("");
+      await load();
+    });
+
+  const refreshProjection = (documentID: string) =>
+    run(async () => {
+      await unwrap<ACLProjection>(
+        api.post(
+          `/datasets/${encodeURIComponent(datasetID)}/acl-projections/${encodeURIComponent(documentID)}/refresh`,
+          {},
+        ),
+      );
+      await load();
+    });
+
+  if (!datasetID) return null;
+
+  const publicNeedsEvidence = policyMode === "public" && policyEvidence.trim() === "";
+  const confirmReady = confirmTarget.trim() !== "" && confirmReason.trim() !== "";
+
+  return (
+    <div className="space-y-2" data-testid="source-governance-panel">
+      {failed && (
+        <div className="text-xs text-destructive" data-testid="source-governance-error">
+          {t("datasets.governance_load_failed")}
+        </div>
+      )}
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm">{t("datasets.source_identities")}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 text-xs">
+          {identities.length === 0 ? (
+            <div className="text-muted-foreground" data-testid="source-identities-empty">
+              {t("datasets.source_identities_empty")}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th className="py-1 pr-3 font-medium">{t("datasets.identity_source_key")}</th>
+                    <th className="py-1 pr-3 font-medium">{t("datasets.identity_status")}</th>
+                    <th className="py-1 pr-3 font-medium">{t("datasets.identity_confidence")}</th>
+                    <th className="py-1 pr-3 font-medium">{t("datasets.identity_document")}</th>
+                    <th className="py-1 font-medium">{t("datasets.identity_select")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {identities.map((row) => (
+                    <tr key={row.id} data-testid="source-identity-row" data-status={row.status}>
+                      <td className="py-1 pr-3 font-mono">{row.source_key}</td>
+                      <td className="py-1 pr-3">
+                        <Badge variant={identityTone(row.status)} data-testid="source-identity-status">
+                          {t(`datasets.identity_status_${row.status}`, { _: row.status })}
+                        </Badge>
+                      </td>
+                      <td className="py-1 pr-3">{row.confidence}</td>
+                      <td className="py-1 pr-3 font-mono">{row.logical_document_id || "—"}</td>
+                      <td className="py-1">
+                        <input
+                          type="radio"
+                          name="source-identity-selected"
+                          aria-label={row.source_key}
+                          data-testid={`source-identity-select-${row.id}`}
+                          checked={selectedIdentity === row.id}
+                          onChange={() => {
+                            setSelectedIdentity(row.id);
+                            setConfirmTarget(row.logical_document_id);
+                          }}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-end gap-2 border-t pt-2">
+            <label className="flex flex-col gap-1">
+              <span className="text-muted-foreground">{t("datasets.identity_lookup_key")}</span>
+              <input
+                className="w-64 rounded border px-2 py-1 font-mono"
+                value={lookupKey}
+                onChange={(event) => {
+                  setLookupKey(event.target.value);
+                  setLookupResult("idle");
+                }}
+                data-testid="source-identity-lookup-input"
+              />
+            </label>
+            <button
+              type="button"
+              className="rounded border px-2 py-1"
+              onClick={() => void lookup()}
+              disabled={busy || lookupKey.trim() === ""}
+              data-testid="source-identity-lookup-button"
+            >
+              {t("datasets.identity_lookup")}
+            </button>
+            {lookupResult !== "idle" && (
+              <span
+                className="text-muted-foreground"
+                data-testid="source-identity-lookup-result"
+                data-result={lookupResult}
+              >
+                {lookupResult === "resolved"
+                  ? t("datasets.identity_lookup_resolved")
+                  : t("datasets.identity_lookup_unsettled")}
+              </span>
+            )}
+          </div>
+
+          {selectedIdentity && (
+            <div className="space-y-2 border-t pt-2" data-testid="source-identity-confirm-form">
+              <label className="flex flex-col gap-1">
+                <span className="text-muted-foreground">{t("datasets.identity_confirm_target")}</span>
+                <input
+                  className="w-64 rounded border px-2 py-1 font-mono"
+                  value={confirmTarget}
+                  onChange={(event) => setConfirmTarget(event.target.value)}
+                  data-testid="source-identity-confirm-target"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-muted-foreground">{t("datasets.governance_reason")}</span>
+                <input
+                  className="w-64 rounded border px-2 py-1"
+                  value={confirmReason}
+                  onChange={(event) => setConfirmReason(event.target.value)}
+                  data-testid="source-identity-confirm-reason"
+                />
+              </label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="rounded border px-2 py-1"
+                  // A confirm without a destination or a reason does not change the fact and
+                  // cannot be audited; the button stays off instead of 400-ing.
+                  disabled={busy || !confirmReady}
+                  onClick={() => void confirm(selectedIdentity)}
+                  data-testid="source-identity-confirm-submit"
+                >
+                  {t("datasets.identity_confirm")}
+                </button>
+                <button
+                  type="button"
+                  className="rounded border px-2 py-1"
+                  disabled={busy || disableReason.trim() === ""}
+                  onClick={() => void disable(selectedIdentity)}
+                  data-testid="source-identity-disable-submit"
+                >
+                  {t("datasets.identity_disable")}
+                </button>
+                <input
+                  className="w-56 rounded border px-2 py-1"
+                  placeholder={t("datasets.identity_disable_reason")}
+                  value={disableReason}
+                  onChange={(event) => setDisableReason(event.target.value)}
+                  data-testid="source-identity-disable-reason"
+                />
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm">{t("datasets.acl_policy")}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 text-xs">
+          {connectors.length === 0 ? (
+            <div className="text-muted-foreground" data-testid="acl-policy-empty">
+              {t("datasets.acl_policy_empty")}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                className="rounded border px-2 py-1"
+                value={policyConnector}
+                onChange={(event) => {
+                  setPolicyConnector(event.target.value);
+                  if (event.target.value) void readPolicy(event.target.value);
+                }}
+                data-testid="acl-policy-connector"
+              >
+                <option value="">{t("datasets.acl_policy_choose_connector")}</option>
+                {connectors.map((connector) => (
+                  <option key={connector.id} value={connector.id}>
+                    {connector.name || connector.id}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="rounded border px-2 py-1"
+                value={policyMode}
+                onChange={(event) => setPolicyMode(event.target.value)}
+                data-testid="acl-policy-mode"
+              >
+                {ACL_MODES.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {t(`datasets.acl_mode_${mode}`)}
+                  </option>
+                ))}
+              </select>
+              <label className="flex items-center gap-1">
+                <span className="text-muted-foreground">{t("datasets.acl_max_stale")}</span>
+                <input
+                  type="number"
+                  className="w-24 rounded border px-2 py-1"
+                  value={policyMaxStale}
+                  onChange={(event) => setPolicyMaxStale(Number(event.target.value))}
+                  data-testid="acl-policy-max-stale"
+                />
+              </label>
+              {policyMode === "public" && (
+                <input
+                  className="w-64 rounded border px-2 py-1"
+                  placeholder={t("datasets.acl_public_evidence")}
+                  value={policyEvidence}
+                  onChange={(event) => setPolicyEvidence(event.target.value)}
+                  data-testid="acl-policy-evidence"
+                />
+              )}
+              <input
+                className="w-56 rounded border px-2 py-1"
+                placeholder={t("datasets.governance_reason")}
+                value={policyReason}
+                onChange={(event) => setPolicyReason(event.target.value)}
+                data-testid="acl-policy-reason"
+              />
+              <button
+                type="button"
+                className="rounded border px-2 py-1"
+                // `public` without evidence is refused by the backend; the button says so
+                // before the round-trip instead of always failing.
+                disabled={busy || policyConnector === "" || publicNeedsEvidence}
+                onClick={() => void savePolicy()}
+                data-testid="acl-policy-save"
+              >
+                {t("datasets.acl_policy_save")}
+              </button>
+              {publicNeedsEvidence && (
+                <span className="text-muted-foreground" data-testid="acl-policy-evidence-required">
+                  {t("datasets.acl_public_evidence_required")}
+                </span>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm">{t("datasets.acl_projections")}</CardTitle>
+        </CardHeader>
+        <CardContent className="text-xs">
+          {projections.length === 0 ? (
+            <div className="text-muted-foreground" data-testid="acl-projections-empty">
+              {t("datasets.acl_projections_empty")}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th className="py-1 pr-3 font-medium">{t("datasets.acl_projection_document")}</th>
+                    <th className="py-1 pr-3 font-medium">{t("datasets.acl_projection_mode")}</th>
+                    <th className="py-1 pr-3 font-medium">{t("datasets.acl_projection_status")}</th>
+                    <th className="py-1 pr-3 font-medium">{t("datasets.acl_projection_observed")}</th>
+                    <th className="py-1 font-medium">{t("datasets.acl_projection_refresh")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {projections.map((row) => (
+                    <tr key={row.id} data-testid="acl-projection-row" data-status={row.acl_status}>
+                      <td className="py-1 pr-3 font-mono">{row.ragflow_document_id}</td>
+                      <td className="py-1 pr-3">{t(`datasets.acl_mode_${row.mode}`, { _: row.mode })}</td>
+                      <td className="py-1 pr-3">
+                        {/* `outdated`/`unavailable` are not failures of the read; a stale
+                            projection fails closed, so the row must not look healthy. */}
+                        <Badge
+                          variant={row.acl_status === "active" ? "default" : "destructive"}
+                          data-testid="acl-projection-status"
+                        >
+                          {t(`datasets.acl_status_${row.acl_status}`, { _: row.acl_status })}
+                        </Badge>
+                      </td>
+                      <td className="py-1 pr-3 font-mono">
+                        {row.acl_observed_at || t("datasets.acl_projection_never")}
+                      </td>
+                      <td className="py-1">
+                        <button
+                          type="button"
+                          className="rounded border px-2 py-0.5"
+                          disabled={busy}
+                          onClick={() => void refreshProjection(row.ragflow_document_id)}
+                          data-testid="acl-projection-refresh"
+                        >
+                          {t("datasets.acl_projection_refresh")}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

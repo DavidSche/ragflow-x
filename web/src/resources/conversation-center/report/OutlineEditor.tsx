@@ -304,6 +304,14 @@ function OutlineEvidencePreviewLine({
           {t("conversationCenter.report_outline_evidence_preview_unjudged")}
         </span>
       )}
+      {preview.active_degraded && (
+        <span
+          className="ml-1 text-amber-600 dark:text-amber-400"
+          data-testid="outline-evidence-unfiltered"
+        >
+          {t("conversationCenter.report_outline_evidence_preview_unfiltered")}
+        </span>
+      )}
     </span>
   );
 }
