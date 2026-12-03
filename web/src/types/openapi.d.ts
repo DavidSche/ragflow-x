@@ -12873,6 +12873,17 @@ export type components = {
             decided_at?: string;
             decided_by?: string;
             desired_metadata?: string;
+            /**
+             * @description EnginePhase is the last publish step that touched the engine (see
+             *     VersionPublishSteps). It is deliberately independent of `state`: a committed
+             *     attempt with `old_cleanup_pending` says "the new revision is online, the old
+             *     engine document may still be enabled, and the reconciler still owes one
+             *     `SetDocumentsStatus(previous, false)`". Without this column the only way to
+             *     record that debt was `manual_review`, which doc/306 §8.5 forbids for this case
+             *     because it both lies about the publish failing and keeps the open-attempt
+             *     index occupied.
+             */
+            engine_phase?: string;
             id?: string;
             last_error?: string;
             logical_document_id?: string;
@@ -17150,6 +17161,15 @@ export type components = {
             effective_from?: string;
             logical_document_id?: string;
             new_ragflow_document_id?: string;
+            /**
+             * @description OldCleanupPending is true when the publish is final but the previous engine
+             *     document could not be disabled yet (doc/306 §8.5 step 5). It is part of the
+             *     success payload on purpose: the revision *is* online, and a client that read
+             *     this as a failure would retry a publish that already happened. The debt lives
+             *     on the attempt (`engine_phase=old_cleanup_pending`) and is retried by the
+             *     reconciler sweep.
+             */
+            old_cleanup_pending?: boolean;
             previous_ragflow_document_id?: string;
             previous_version?: number;
             publish_attempt_id?: string;
