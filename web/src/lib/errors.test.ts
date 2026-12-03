@@ -196,3 +196,25 @@ describe("getLoginErrorMessage", () => {
     expect(getLoginErrorMessage(12345, 403, "login denied")).toBe("login denied");
   });
 });
+
+// doc/develop/364 §2/§3: the two publish-engine refusals are the only place a user
+// learns that a publish was *held* rather than lost. `50331` says the engine never
+// confirmed the target is on (so a retry is not the next action), `50330` says the
+// revision did publish but the re-enable did not land. Both are 502 and both would
+// otherwise surface as the backend's English sentence — the code map is the reader.
+describe("publish-engine refusals", () => {
+  test("both engine phases speak Chinese instead of the raw 502 detail", () => {
+    expect(getErrorMessage(50331, 502, "enabling the target document failed")).toBe(
+      "引擎未确认目标文档已启用，发布已暂停；系统会自行核对，请勿重复提交发布",
+    );
+    expect(getErrorMessage(50330, 502, "re-enable restored document failed")).toBe(
+      "恢复成功，但引擎未接受重新启用该文档；请检查文档状态后再决定是否重试",
+    );
+  });
+
+  test("a neighbouring 502 keeps its own sentence", () => {
+    // The guard against a copy-paste that points two codes at one sentence: 50259 is a
+    // write-lock failure and must not inherit the publish wording.
+    expect(getErrorMessage(50259, 502, "write lock failed")).toBe("写锁执行失败，请稍后重试");
+  });
+});
