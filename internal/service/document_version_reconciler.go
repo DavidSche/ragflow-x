@@ -50,6 +50,12 @@ func (s *Service) ProcessVersionPublishReconciler(ctx context.Context, limit int
 			processErrs = append(processErrs, err)
 		}
 	}
+	// One publish can leave two debts behind: an open attempt needs a decision, and a
+	// committed one may still owe the old document's disable. They are different rows
+	// with different predicates, so they are two sweeps, not two branches.
+	if err := s.ProcessVersionPublishCleanup(ctx, limit); err != nil {
+		processErrs = append(processErrs, err)
+	}
 	return errors.Join(processErrs...)
 }
 
@@ -123,7 +129,29 @@ func (s *Service) reconcileVersionPublishAttempt(ctx context.Context, attempt *m
 			ctx, attempt, logical, datasetLink, newVersion, previous, snapshot, observed, now,
 		)
 	}
-	return s.commitReconciledVersionPublish(ctx, attempt, logical, newVersion, previous, now)
+	// Metadata matching the desired snapshot is not enough to commit any more: the
+	// publish also has to leave the target *enabled* (doc/306 §8.5 step 3). Only
+	// attempts written by the publisher that records engine steps are asked for this
+	// proof — a legacy row never promised to write the flag, and demanding it
+	// retroactively would turn an upgrade into a queue full of manual reviews.
+	if attempt.EnginePhase != "" {
+		enabled, found, enableErr := s.engineDocumentEnabled(ctx, datasetLink.RAGFlowDatasetID, newVersion.RAGFlowDocumentID)
+		if enableErr != nil {
+			return s.retryVersionPublishAttempt(ctx, attempt, fmt.Errorf("read target document status: %w", enableErr), now)
+		}
+		if !found {
+			return s.reviewVersionPublishAttempt(ctx, attempt, errors.New("target RAGFlow document no longer exists"), now)
+		}
+		if !enabled {
+			// Retry through the normal budget instead of committing or compensating: the
+			// engine is verifiably *not* serving the new revision, so nothing is online
+			// yet, and the honest move is to try the enable again (a fleet hiccup is the
+			// common cause). If the budget runs out, the phase is not provably "untouched",
+			// so the attempt is held open rather than released.
+			return s.retryVersionPublishAttempt(ctx, attempt, errors.New("target RAGFlow document is not enabled"), now)
+		}
+	}
+	return s.commitReconciledVersionPublish(ctx, attempt, logical, datasetLink, newVersion, previous, now)
 }
 
 func (s *Service) rollbackPartialVersionPublish(
@@ -215,6 +243,7 @@ func (s *Service) commitReconciledVersionPublish(
 	ctx context.Context,
 	attempt *model.VersionPublishAttempt,
 	logical *model.LogicalDocument,
+	datasetLink *model.DatasetLink,
 	newVersion, previous *model.DocumentVersion,
 	now time.Time,
 ) error {
@@ -228,6 +257,10 @@ func (s *Service) commitReconciledVersionPublish(
 		previous.UpdatedAt = committedAt
 	}
 	attempt.State = model.VersionPublishCommitted
+	// A reconciled commit reaches the same step as a direct one; recording it keeps
+	// `engine_phase` a fact about the engine instead of a fact about which code path
+	// happened to run.
+	attempt.EnginePhase = model.VersionPublishStepActiveCommitted
 	attempt.LastError = ""
 	attempt.ClaimedAt = nil
 	attempt.ClaimExpiresAt = nil
@@ -303,6 +336,11 @@ func (s *Service) commitReconciledVersionPublish(
 		})
 	})
 	if err == nil {
+		// Same post-commit cleanup as the request path (doc/306 §8.5 step 5). The
+		// reconciler used to stop at the control-plane commit, which left the replaced
+		// engine document enabled forever whenever recovery — not the request — was the
+		// one that finished the publish.
+		s.settlePreviousDocumentAfterPublish(ctx, attempt.TenantID, attempt, datasetLink.RAGFlowDatasetID, previous)
 		return nil
 	}
 	attempt.State = originalState

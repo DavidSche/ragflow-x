@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/notify"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/logger"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/strutil"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
@@ -55,6 +57,13 @@ type VersionPublishResult struct {
 	ContentHash               string    `json:"content_hash"`
 	PublishAttemptID          string    `json:"publish_attempt_id"`
 	PublishedAt               time.Time `json:"published_at"`
+	// OldCleanupPending is true when the publish is final but the previous engine
+	// document could not be disabled yet (doc/306 §8.5 step 5). It is part of the
+	// success payload on purpose: the revision *is* online, and a client that read
+	// this as a failure would retry a publish that already happened. The debt lives
+	// on the attempt (`engine_phase=old_cleanup_pending`) and is retried by the
+	// reconciler sweep.
+	OldCleanupPending bool `json:"old_cleanup_pending"`
 }
 
 type DocumentVersionPublishedPayload struct {
@@ -523,6 +532,53 @@ func (s *Service) publishDocumentVersion(
 		_ = s.Store.UpdateVersionPublishAttempt(ctx, createdAttempt)
 		return nil, errors.Join(err, rollbackErr)
 	}
+	// Step 3 of doc/306 §8.5: the engine has to serve the revision *before* the
+	// database points at it. The metadata above only labels the document; the flag
+	// this writes is what retrieval actually respects. Doing it in the other order
+	// would publish a revision the engine refuses to return.
+	if enableErr := s.ensurePublishTargetEnabled(ctx, datasetLink.RAGFlowDatasetID, newVersion); enableErr != nil {
+		// The flag may or may not have flipped (a timeout is not a refusal), so this
+		// is the "result uncertain" row of §8.5's compensation table: keep the attempt
+		// open with `compensation_required`, leave the revision `publishing`, and let
+		// the reconciler decide with evidence instead of rolling back on a guess. The
+		// retry budget is not spent, because no retry of *this* request can help —
+		// what is missing is a fact about the engine.
+		createdAttempt.State = model.VersionPublishPreparing
+		createdAttempt.EnginePhase = model.VersionPublishStepCompensationRequired
+		createdAttempt.LastError = truncatePublishError(enableErr)
+		createdAttempt.ClaimedAt = nil
+		createdAttempt.ClaimExpiresAt = nil
+		createdAttempt.UpdatedAt = time.Now().UTC()
+		if updateErr := s.Store.UpdateVersionPublishAttempt(ctx, createdAttempt); updateErr != nil {
+			return nil, errors.Join(enableErr, updateErr)
+		}
+		if alertErr := s.RecordAlert(ctx, notify.Event{
+			ID: id.New(), Title: "Version publish could not enable the target document", Severity: "warn",
+			Type: "document_version.publish.engine_enable_failed", TenantID: tenantID,
+			Resource: "document-version", ResourceID: newVersion.ID,
+			Detail: "The engine flag on the revision that was about to go active could not be set, so the publish is held. " +
+				"Nothing was rolled back: whether the engine already serves this document is unknown, and the reconciler will decide from evidence.",
+			OccurredAt: time.Now().UTC(),
+			Fields: map[string]string{
+				"logical_document_id": logical.ID,
+				"publish_attempt_id":  createdAttempt.ID,
+				"new_version_id":      newVersion.ID,
+			},
+		}); alertErr != nil {
+			logger.Warn("failed to record version publish enable alert", "attempt_id", createdAttempt.ID, "error", alertErr)
+		}
+		return nil, enableErr
+	}
+	createdAttempt.EnginePhase = model.VersionPublishStepNewEnabled
+	createdAttempt.UpdatedAt = time.Now().UTC()
+	if updateErr := s.Store.UpdateVersionPublishAttempt(ctx, createdAttempt); updateErr != nil {
+		// A step nobody recorded is a step the reconciler has to guess about; treat it
+		// as the same uncertain state rather than continuing to a commit.
+		createdAttempt.EnginePhase = model.VersionPublishStepCompensationRequired
+		createdAttempt.LastError = truncatePublishError(updateErr)
+		_ = s.Store.UpdateVersionPublishAttempt(ctx, createdAttempt)
+		return nil, updateErr
+	}
 	if err == nil {
 		newVersion.Status = model.DocumentVersionActive
 		newVersion.UpdatedAt = time.Now().UTC()
@@ -533,6 +589,7 @@ func (s *Service) publishDocumentVersion(
 			previous.UpdatedAt = committedAt
 		}
 		createdAttempt.State = model.VersionPublishCommitted
+		createdAttempt.EnginePhase = model.VersionPublishStepActiveCommitted
 		createdAttempt.UpdatedAt = committedAt
 		err = s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
 			if previous != nil {
@@ -607,11 +664,16 @@ func (s *Service) publishDocumentVersion(
 			return nil, errors.Join(err, rollbackErr)
 		}
 	}
+	// Step 5 of doc/306 §8.5: disabling the previous engine document is cleanup that
+	// runs *after* the commit (see settlePreviousDocumentAfterPublish for the two
+	// properties this path must preserve).
+	oldCleanupPending := s.settlePreviousDocumentAfterPublish(ctx, tenantID, createdAttempt, datasetLink.RAGFlowDatasetID, previous)
 	return &VersionPublishResult{
 		LogicalDocumentID: logical.ID, PreviousVersion: previousVersionNo(previous), PublishedVersion: newVersion.Version,
 		PreviousRAGFlowDocumentID: previousRAGFlowDocumentID(previous), NewRAGFlowDocumentID: newVersion.RAGFlowDocumentID,
 		EffectiveFrom: newVersion.EffectiveFrom, ContentHash: newVersion.ContentHash,
 		PublishAttemptID: createdAttempt.ID, PublishedAt: newVersion.UpdatedAt,
+		OldCleanupPending: oldCleanupPending,
 	}, nil
 }
 
