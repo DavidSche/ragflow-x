@@ -37,16 +37,20 @@ CASE_DIRS=()
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 
-# make_report <dir> <verdict> <releasable> <rev> <version> <finished_at> [check_status]
+# make_report <dir> <verdict> <releasable> <rev> <version> <finished_at> [check_status] [leaf]
 #
 # `check_status` (optional) adds one required static row with that status. It exists so
 # the hook can be asked about a status the gate itself only writes under `--ci` (N/A):
 # a report is a JSON file, and the question "what if a partial run were dressed up as a
 # release run" deserves an answer that is a test rather than an argument.
+#
+# `leaf` (optional) is the `tmp/release-gate-*` directory name. One release can leave
+# several reports behind (v0.7.1 and v0.7.0 were both pushed the same night), so the
+# multi-tag cases need more than one directory under the same fake cwd.
 make_report() {
-  local dir="$1" verdict="$2" releasable="$3" rev="$4" version="$5" finished="$6" check="${7:-}"
-  mkdir -p "$dir/tmp/release-gate-selftest"
-  "$PY" - "$dir/tmp/release-gate-selftest/summary.json" "$verdict" "$releasable" "$rev" "$version" "$finished" "$check" <<'PY'
+  local dir="$1" verdict="$2" releasable="$3" rev="$4" version="$5" finished="$6" check="${7:-}" leaf="${8:-release-gate-selftest}"
+  mkdir -p "$dir/tmp/$leaf"
+  "$PY" - "$dir/tmp/$leaf/summary.json" "$verdict" "$releasable" "$rev" "$version" "$finished" "$check" <<'PY'
 import json, sys
 path, verdict, releasable, rev, version, finished, check = sys.argv[1:8]
 doc = {
@@ -142,17 +146,44 @@ PYMUT
     echo "OK    mutant hook 'no peel' was caught: $(grep -c '^FAIL' "$MUT/hook-no-peel.log" || true) case(s) went red"
   fi
 
+  # 6th mutant: the (version, rev) filter. With it removed the hook is back to "newest file
+  # wins", which is green on every single-report case above and only 8d can see it — the
+  # same shape as E188 itself: one release, two tags, no report was wrong.
+  cp "$ROOT/scripts/git-hooks/pre-push" "$MUT/hook.sh"
+  "$PY" - "$MUT/hook.sh" <<'PYMUT'
+import io, sys
+path = sys.argv[1]
+s = io.open(path, encoding="utf-8").read()
+old = 'if d.get("version") == tag and (d.get("git") or {}).get("rev") == sha'
+if s.count(old) != 1:
+    sys.exit("report-selection filter not found exactly once")
+io.open(path, "w", encoding="utf-8", newline=chr(10)).write(s.replace(old, "if True"))
+PYMUT
+  if [ $? -ne 0 ]; then
+    FAIL=$((FAIL + 1)); echo "FAIL  mutant 'the report-selection filter' could not be built"
+  elif HOOK_OVERRIDE="$MUT/hook.sh" GATE_OVERRIDE="$GATE" bash "$0" >"$MUT/hook-any-tag.log" 2>&1; then
+    FAIL=$((FAIL + 1)); echo "FAIL  mutant hook 'any tag report' still passed the suite"
+    sed 's/^/      /' "$MUT/hook-any-tag.log" | tail -5
+  else
+    KILLED=$((KILLED + 1))
+    echo "OK    mutant hook 'any tag report' was caught: $(grep -c '^FAIL' "$MUT/hook-any-tag.log" || true) case(s) went red"
+  fi
+
   echo
-  if [ "$KILLED" -eq 5 ] && [ "$FAIL" -eq 0 ]; then
-    echo "SELFTEST OK: 5 mutants refused (4 gate rules + the pre-push peel)"
+  if [ "$KILLED" -eq 6 ] && [ "$FAIL" -eq 0 ]; then
+    echo "SELFTEST OK: 6 mutants refused (4 gate rules + the pre-push peel + the report-selection filter)"
     exit 0
   fi
-  echo "SELFTEST FAIL: $KILLED of 5 mutants caught, $FAIL failure(s)"
+  echo "SELFTEST FAIL: $KILLED of 6 mutants caught, $FAIL failure(s)"
   exit 1
 fi
 
 NOW=$("$PY" -c 'import datetime;print(datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))')
 STALE=$("$PY" -c 'import datetime;print((datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(hours=100)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
+# Two hours old but inside the max-age window: young enough to be allowed, old enough to
+# lose a tie against NOW. The multi-tag cases need both a "which report" and a "which is
+# newer" order, and they must not accidentally lean on file mtime.
+OLDER=$("$PY" -c 'import datetime;print((datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
 
 # 1. nothing has been run: a tag push must not leave.
 d="$WORK/no-report"; mkdir -p "$d"
@@ -212,6 +243,48 @@ else
   make_report "$peel" PASS true "$tag_parent" "$TAG" "$NOW"
   expect "an annotated tag, peeled to another commit: refused" 1 "$peel" "refs/tags/$TAG" "$tag_obj"
 fi
+
+# 8d–8f. One release, several tags. 2026-12-01 pushed v0.7.1 and then v0.7.0 in the same
+# night; the hook read `ls -1t | head -1`, so the second push was refused with "report was
+# written for commit ca57083" while 964e318's own PASS report sat in tmp/ (doc/304 §4 E188).
+# A report speaks for exactly one (version, git.rev); time only breaks ties *among those*.
+#
+# Every case below pins mtime explicitly instead of relying on creation order (two files
+# written in the same second have no stable `ls -t` order on every filesystem), so the old
+# "newest file" reading is what actually gets exercised.
+set_mtime() {  # set_mtime <path> <seconds-since-epoch>
+  "$PY" -c 'import os,sys; os.utime(sys.argv[1], (float(sys.argv[2]), float(sys.argv[2])))' "$1" "$2"
+}
+
+# 8d. This tag's report is the OLDER one on disk; the newer file belongs to another tag.
+# Filtering by (version, rev) must still find it: this is the exact shape that blocked
+# v0.7.0. Removing the filter (the mutant below) picks v9.9.8's newer report and refuses.
+multi="$WORK/two-tags"; mkdir -p "$multi"
+make_report "$multi" PASS true "$SHA" "$TAG" "$OLDER" "" release-gate-20261201-010000
+make_report "$multi" PASS true "$SHA" "v9.9.8" "$NOW" "" release-gate-20261201-230000
+set_mtime "$multi/tmp/release-gate-20261201-010000/summary.json" 1700000000
+set_mtime "$multi/tmp/release-gate-20261201-230000/summary.json" 1700000100
+expect "two tags on disk, this tag's report is older: allowed" 0 "$multi" "refs/tags/$TAG"
+
+# 8e. The mirror image: this tag's report is also the newest file. Both readings agree, so
+# a hook that sorted by time and happened to be right must not start refusing here.
+multi2="$WORK/two-tags-newest"; mkdir -p "$multi2"
+make_report "$multi2" PASS true "$SHA" "v9.9.8" "$OLDER" "" release-gate-20261201-010000
+make_report "$multi2" PASS true "$SHA" "$TAG" "$NOW" "" release-gate-20261201-230000
+set_mtime "$multi2/tmp/release-gate-20261201-010000/summary.json" 1700000000
+set_mtime "$multi2/tmp/release-gate-20261201-230000/summary.json" 1700000100
+expect "two tags on disk, this tag's report is newest: allowed" 0 "$multi2" "refs/tags/$TAG"
+
+# 8f. Two reports for the same tag happen when a release is rerun. The newer one is the
+# verdict that stands: if it is FAIL, the tag must not leave even though an older PASS for
+# the same tag and commit is still on disk. This is the "filter first, then newest" rule
+# applied inside one identity instead of across identities.
+dup="$WORK/same-tag-twice"; mkdir -p "$dup"
+make_report "$dup" PASS true "$SHA" "$TAG" "$OLDER" "" release-gate-20261201-010000
+make_report "$dup" FAIL false "$SHA" "$TAG" "$NOW" "" release-gate-20261201-230000
+set_mtime "$dup/tmp/release-gate-20261201-010000/summary.json" 1700000000
+set_mtime "$dup/tmp/release-gate-20261201-230000/summary.json" 1700000100
+expect "same tag twice, newer report is FAIL: refused" 1 "$dup" "refs/tags/$TAG"
 
 # 9. a report whose required row is N/A (the status a `--ci` run uses when the tree
 # carries no doc/) must not become a release report by being renamed, hand-edited, or

@@ -11,7 +11,9 @@
 # is a fact about a file, not a claim in a PR description.
 #
 # What is enforced for refs/tags/v*:
-#   - the newest tmp/release-gate-*/summary.json says verdict=PASS;
+#   - a tmp/release-gate-*/summary.json whose (version, git.rev) matches *this* tag and
+#     commit says verdict=PASS — the newest one among those, not simply the newest file
+#     (one release can push several tags; see the 2026-12-01 block below);
 #   - releasable=true (tier=all, profile=release, clean tree, built == served);
 #   - git.rev equals the commit the tag points at (the tag object is peeled first: an
 #     annotated tag's sha is not the commit's — see the 2026-11-25 block below);
@@ -38,13 +40,19 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     continue
   fi
 
-  report=""
-  for cand in $(ls -1t tmp/release-gate-*/summary.json 2>/dev/null); do
-    report="$cand"
-    break
+  # A report is not interchangeable with another report. 2026-12-01: the release pushed
+  # v0.7.1 and then v0.7.0; the hook read `ls -1t | head -1`, so the v0.7.0 push was refused
+  # with "report was written for commit ca57083" while 964e318's own PASS report was sitting
+  # in tmp/ (doc/304 §4 E188). "Newest" answered a question nobody asked: the only report
+  # allowed to speak for a tag is the one that names that tag *and* that commit. So hand
+  # every candidate to the reader below and let it filter before it looks at time.
+  reports=""
+  for cand in tmp/release-gate-*/summary.json; do
+    [ -f "$cand" ] || continue
+    reports="$reports $cand"
   done
 
-  if [ -z "$report" ]; then
+  if [ -z "$reports" ]; then
     echo "pre-push: BLOCKED no release-gate report found (tmp/release-gate-*/summary.json)." >&2
     echo "          Run: scripts/release-gate.sh --tier all --version $tag" >&2
     status=1
@@ -71,17 +79,42 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   # keeps the old behaviour there and can never match a report written for a real commit.
   commit=$(git rev-parse -q --verify "$local_sha^{commit}" 2>/dev/null) || commit="$local_sha"
 
-  "$py" - "$report" "$tag" "$commit" "${RGX_GATE_MAX_AGE_HOURS:-72}" <<'PY' || status=1
-import json, os, sys
+  # shellcheck disable=SC2086 # gate report paths are generated names and contain no spaces
+  "$py" - "$tag" "$commit" "${RGX_GATE_MAX_AGE_HOURS:-72}" $reports <<'PY' || status=1
+import json, sys
 from datetime import datetime, timezone
 
-report, tag, sha, max_age = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
-try:
-    with open(report, encoding="utf-8") as fh:
-        doc = json.load(fh)
-except Exception as exc:  # noqa: BLE001 - any unreadable report is a block
-    print("pre-push: BLOCKED cannot read %s: %s" % (report, exc), file=sys.stderr)
+tag, sha, max_age = sys.argv[1], sys.argv[2], float(sys.argv[3])
+paths = sys.argv[4:]
+
+def load(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception as exc:  # noqa: BLE001 - an unreadable file is not a matching report
+        print("pre-push: ignoring unreadable report %s: %s" % (path, exc), file=sys.stderr)
+        return None
+
+reports = [(p, d) for p, d in ((p, load(p)) for p in paths) if isinstance(d, dict)]
+
+# Filter by identity first: a report speaks for exactly one (version, git.rev). Choosing the
+# newest file first is how v0.7.0 was refused by v0.7.1's report on 2026-12-01 (E188).
+matching = [
+    (p, d) for p, d in reports
+    if d.get("version") == tag and (d.get("git") or {}).get("rev") == sha
+]
+if not matching:
+    found = ", ".join(
+        "%s[%s@%s]" % (p, d.get("version"), ((d.get("git") or {}).get("rev") or "<none>")[:12])
+        for p, d in reports
+    ) or "none"
+    print("pre-push: BLOCKED no report names %s at commit %s" % (tag, sha[:12]), file=sys.stderr)
+    print("          reports found: %s" % found, file=sys.stderr)
+    print("          rerun:  scripts/release-gate.sh --tier all --version %s" % tag, file=sys.stderr)
     sys.exit(1)
+
+matching.sort(key=lambda pair: pair[1].get("finished_at") or "", reverse=True)
+report, doc = matching[0]
 
 def block(msg):
     print("pre-push: BLOCKED %s" % msg, file=sys.stderr)

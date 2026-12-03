@@ -99,20 +99,43 @@ jobs:
   # ------------------------------------------------------------------
   # Go Build & Unit Test — cross-platform (excl. PostgreSQL tests)
   # ------------------------------------------------------------------
+  # ------------------------------------------------------------------
+  # go-build matrix — computed, not hardcoded.
+  #
+  # The macOS leg runs on pull requests, tags and manual dispatch, and NOT on a
+  # push to main. The reason is cost, not coverage: main pushes are the most
+  # frequent event and macOS is the slowest runner, while the branch that is
+  # about to become main is already covered by the PR that produced it. A job-level
+  # `if:` cannot see `matrix` (it is evaluated before the matrix expands), so the
+  # decision lives here and `go-build` consumes the result. Splitting `go-build`
+  # into two duplicated jobs would have made the two step lists drift apart.
+  # ------------------------------------------------------------------
+  go-build-matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      include: ${{ steps.pick.outputs.include }}
+    steps:
+      - id: pick
+        shell: bash
+        run: |
+          ubuntu='{"os":"ubuntu-latest","test_timeout":"30m"}'
+          # The Windows runner spends roughly twice the Linux time on the same
+          # suite (slower file I/O for the SQLite fixtures); at 30m the package
+          # timeout fired mid-suite and the log showed an unrelated running test.
+          windows='{"os":"windows-latest","test_timeout":"50m"}'
+          macos='{"os":"macos-latest","test_timeout":"30m"}'
+          if [ "${{ github.event_name }}" = push ] && [ "${{ github.ref }}" = refs/heads/main ]; then
+            echo "include=[$ubuntu,$windows]" >> "$GITHUB_OUTPUT"
+          else
+            echo "include=[$ubuntu,$windows,$macos]" >> "$GITHUB_OUTPUT"
+          fi
+
   go-build:
-    needs: [go-lint]
+    needs: [go-lint, go-build-matrix]
     strategy:
       matrix:
-        include:
-          - os: ubuntu-latest
-            test_timeout: 30m
-          - os: windows-latest
-            # The Windows runner spends roughly twice the Linux time on the same
-            # suite (slower file I/O for the SQLite fixtures); at 30m the package
-            # timeout fired mid-suite and the log showed an unrelated running test.
-            test_timeout: 50m
-          - os: macos-latest
-            test_timeout: 30m
+        include: ${{ fromJSON(needs.go-build-matrix.outputs.include) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
