@@ -22,6 +22,8 @@ package httperr
 //	41120-41129  dataset reference and model capability
 //	41130-41139  approval workflow
 //	41140-41149  upstream (RAGFlow) business rejection
+//	41170-41172  offline route evaluation (M2.5)
+//	41173-41179  knowledge-source deletion closure (tombstone, restore, mass removal)
 //
 // Every code in the block is declared once below and registered in Declared();
 // codes_test.go fails if a code is added, duplicated or placed outside the
@@ -112,7 +114,7 @@ const (
 	// different codes rather than a shared sentence.
 	CodeApprovalWorkflowDisabled = 41167 // the operation needs the approval workflow, which is disabled
 
-	// M2.5 offline route evaluation (41170-41179). Three refusals about a request whose
+	// M2.5 offline route evaluation (41170-41172). Three refusals about a request whose
 	// shape is wrong, each with a different remedy (add cases / fill the question /
 	// choose a supported kind). They used to share two numeric codes with two other
 	// domains: 40101 also meant "invalid username or password" at 401 — so a missing
@@ -122,6 +124,21 @@ const (
 	CodeEvaluationCasesRequired       = 41170 // route evaluation request carries no cases
 	CodeEvaluationQuestionRequired    = 41171 // route evaluation case has no question text
 	CodeEvaluationExpectedKindInvalid = 41172 // route evaluation expected_kind is not chat/agent
+
+	// Knowledge-source deletion closure (41173-41179, doc/363 and doc/371). Three refusals
+	// about a source that is leaving or coming back, each with a different remedy. They
+	// used to be bare `httperr.New(409, 4117x, …)` literals: the number reached the client,
+	// but this registry — and therefore the client's sentence table — never heard of it, so
+	// the console could only print the server's English while translating every other
+	// refusal in this block. A bare literal is also invisible to codes_producer_test.go,
+	// which asks whether a declared code can be produced at all.
+	//
+	// 41175 is deliberately unused: there are two writers (the mass-removal guard and the
+	// restore path) and three meanings, and minting a fourth code for a feature nobody has
+	// written is the `evidence_expired` shape this file exists to prevent.
+	CodeIncrementalMassRemovalApproval  = 41173 // a snapshot would retire more live sources than the guard allows
+	CodeIncrementalRestoreRefused       = 41174 // the observation window closed, or the engine document was already purged
+	CodeIncrementalRestoreNotApplicable = 41176 // not a removed source, or its revision cannot go back online
 
 	// Object state and release state (41190-41199). Four sites used to answer with a status
 	// their bucket did not mean: a preflight veto arrived as a 400 ("check your input"), a
@@ -143,6 +160,16 @@ const (
 	// screen, which is what doc/333's four-code split was about.
 	CodePublishIntentBlocked = 41194 // the intent is blocked for a reason a decision cannot override
 	CodePublishIntentNotOpen = 41195 // the intent is not blocked (already executed, failed or replaced)
+	// Admin release of a publish attempt (41196-41197, D2). A `manual_review` attempt
+	// and a spent retry budget with an unproven engine are both dead ends: the worker
+	// will not claim them and no request can retry them, so doc/306 §11.4 (line 1909)
+	// requires a human release that is audited and that verifies the engine first.
+	// The two refusals are separate because the remedies differ — 41196 says "this
+	// row is not waiting for you" (decide the blocked intent, or let the reconciler
+	// finish), 41197 says "the engine does not show what you just declared", which is
+	// fixed by looking at RAGFlow again, not by pressing the other button.
+	CodePublishAttemptNotResolvable  = 41196 // the attempt is not a held row; nothing may be released
+	CodePublishAttemptEngineMismatch = 41197 // the engine does not prove the outcome the release declared
 )
 
 // Declaration documents one code: what it means and who may emit it.
@@ -190,10 +217,15 @@ var Declared = []Declaration{
 	{CodeEvaluationCasesRequired, "evaluation_cases_required", "路由评测请求没有携带任何用例"},
 	{CodeEvaluationQuestionRequired, "evaluation_question_required", "路由评测用例缺少问题文本"},
 	{CodeEvaluationExpectedKindInvalid, "evaluation_expected_kind_invalid", "路由评测用例的 expected_kind 只能是 chat 或 agent"},
+	{CodeIncrementalMassRemovalApproval, "incremental_mass_removal_approval", "快照会退休超过阈值的活跃源，需要显式确认后才执行"},
+	{CodeIncrementalRestoreRefused, "incremental_restore_refused", "观察期已过或引擎文档已被清理，恢复只能通过重扫"},
+	{CodeIncrementalRestoreNotApplicable, "incremental_restore_not_applicable", "该源不是被删除的源，或它的 revision 不在可上线状态"},
 	{CodeReleasePreflightBlocked, "release_preflight_blocked", "生产发布被引擎版本预检否决，需先重新演练版本带"},
 	{CodeConnectorSourceBound, "connector_source_bound", "该数据源已被本工作区另一个连接器占用"},
 	{CodeKnowledgeTaskTransition, "knowledge_task_transition", "知识任务当前状态不允许迁移到请求的状态"},
 	{CodeMCPExecutionNotAvailable, "mcp_execution_not_available", "本次发布未开放 MCP 工具执行"},
 	{CodePublishIntentBlocked, "publish_intent_blocked", "发布意图仍被阻塞，且阻塞原因不能由人工批准越过"},
 	{CodePublishIntentNotOpen, "publish_intent_not_open", "该发布意图不是阻塞态（已执行、已失败或被更新的意图取代）"},
+	{CodePublishAttemptNotResolvable, "publish_attempt_not_resolvable", "该发布尝试不在等待人工释放的状态（被拦住的意图走决策端点，在飞的留下由对账器处理）"},
+	{CodePublishAttemptEngineMismatch, "publish_attempt_engine_mismatch", "引擎实际状态不支持你声明的结论（请重新核对 RAGFlow 元数据与启用位）"},
 }

@@ -468,8 +468,11 @@ func TestReconcilerWillNotCommitUntilTheTargetIsEnabled(t *testing.T) {
 	if attempt == nil || attempt.Attempts == 0 {
 		t.Fatalf("the attempt must stay open with a spent retry, got %+v", attempt)
 	}
-	if !strings.Contains(attempt.LastError, "not enabled") {
-		t.Fatalf("retry reason = %q, want the missing engine flag", attempt.LastError)
+	// The sentence is the shared verdict's, not a local one: the reconciler and a human
+	// release read the same `publishEnabledVerdict`, so the reason an operator sees after
+	// a crash is the reason a worker wrote (doc/366 §4).
+	if !strings.Contains(attempt.LastError, "nothing is being served") {
+		t.Fatalf("retry reason = %q, want the verdict's sentence about the missing flag", attempt.LastError)
 	}
 }
 

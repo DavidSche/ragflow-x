@@ -29,6 +29,7 @@ import {
   TEMPLATE_THRESHOLD_POLICIES,
   TEMPLATE_UNSUPPORTED_CLAIMS,
 } from "../resources/report-center/template-editor";
+import { WEBHOOK_REFUSAL_REASONS } from "../resources/agents/webhook-outlet-types";
 import en from "./en";
 import zh from "./zh";
 
@@ -51,6 +52,149 @@ function leaves(value: unknown, path = ""): { path: string; value: unknown }[] {
     leaves(child, path ? `${path}.${key}` : key),
   );
 }
+
+describe("publish attempt i18n (doc/366, D4)", () => {
+  /**
+   * The panel's own vocabulary is one closed set (three provable phases, four open states,
+   * three filter words). A key that exists in one locale and not the other renders the raw key
+   * in the other language, which is the failure `used-keys.test.ts` cannot see (it only walks
+   * `zh`). Pinning the set here also pins that the three phase words stay three *different*
+   * sentences: collapsing `unknown` into `not_applied` would be a lie, not a translation.
+   */
+  const KEYS = [
+    "publish_attempt_title",
+    "publish_attempt_subtitle",
+    "publish_attempt_refresh",
+    "publish_attempt_load_failed",
+    "publish_attempt_filter_state",
+    "publish_attempt_filter_state_all",
+    "publish_attempt_state_preparing",
+    "publish_attempt_state_ragflow_updated",
+    "publish_attempt_state_blocked",
+    "publish_attempt_state_manual_review",
+    "publish_attempt_state_missing",
+    "publish_attempt_filter_resolvable",
+    "publish_attempt_filter_resolvable_all",
+    "publish_attempt_filter_resolvable_true",
+    "publish_attempt_filter_resolvable_false",
+    "publish_attempt_totals_open",
+    "publish_attempt_totals_resolvable",
+    "publish_attempt_totals_blocked",
+    "publish_attempt_totals_reconciling",
+    "publish_attempt_totals_inconsistent",
+    "publish_attempt_document_missing",
+    "publish_attempt_revision_missing",
+    "publish_attempt_previous_revision",
+    "publish_attempt_attempts",
+    "publish_attempt_requested_by",
+    "publish_attempt_updated_at",
+    "publish_attempt_phase_applied",
+    "publish_attempt_phase_not_applied",
+    "publish_attempt_phase_unknown",
+    "publish_attempt_engine_phase_recorded",
+    "publish_attempt_waiting",
+    "publish_attempt_not_waiting",
+    "publish_attempt_waiting_hint",
+    "publish_attempt_last_error",
+    "publish_attempt_empty_open",
+    "publish_attempt_empty_filtered",
+    "publish_attempt_page_range",
+    "publish_attempt_page_range_filtered",
+    "publish_attempt_page_size",
+    "publish_attempt_prev",
+    "publish_attempt_next",
+    "publish_attempt_page_past_end",
+    "publish_attempt_page_first",
+  ] as const;
+
+  it("defines every panel key in both locales", () => {
+    for (const key of KEYS) {
+      expect(typeof (zh.datasets as Record<string, unknown>)[key], `${key} (zh)`).toBe("string");
+      expect(typeof (en.datasets as Record<string, unknown>)[key], `${key} (en)`).toBe("string");
+    }
+    const zhOnly = Object.keys(zh.datasets).filter((key) => key.startsWith("publish_attempt_"));
+    const enOnly = Object.keys(en.datasets).filter((key) => key.startsWith("publish_attempt_"));
+    expect(zhOnly.sort()).toEqual(enOnly.sort());
+  });
+
+  it("keeps the three provable phases three different sentences", () => {
+    const zhWords = ["applied", "not_applied", "unknown"].map(
+      (phase) => (zh.datasets as Record<string, string>)[`publish_attempt_phase_${phase}`],
+    );
+    const enWords = ["applied", "not_applied", "unknown"].map(
+      (phase) => (en.datasets as Record<string, string>)[`publish_attempt_phase_${phase}`],
+    );
+    expect(new Set(zhWords).size).toBe(3);
+    expect(new Set(enWords).size).toBe(3);
+  });
+});
+
+describe("publish attempt release i18n (doc/366, D5)", () => {
+  /**
+   * The release form's vocabulary is the sentence a person reads *before* writing to an engine,
+   * so two of these keys must never be swapped or merged: the two declarations explain two
+   * different worlds (`applied` = the engine holds the new revision, `not_applied` = it never
+   * was written). A form whose two options read the same is a coin flip wearing a radio button.
+   */
+  const KEYS = [
+    "publish_attempt_release",
+    "publish_attempt_release_intro",
+    "publish_attempt_release_choice_legend",
+    "publish_attempt_release_choice_applied",
+    "publish_attempt_release_choice_not_applied",
+    "publish_attempt_release_explain_applied",
+    "publish_attempt_release_explain_not_applied",
+    "publish_attempt_release_reason",
+    "publish_attempt_release_reason_placeholder",
+    "publish_attempt_release_reason_hint",
+    "publish_attempt_release_reason_too_long",
+    "publish_attempt_release_submit",
+    "publish_attempt_release_submitting",
+    "publish_attempt_release_cancel",
+    "publish_attempt_release_failed",
+    "publish_attempt_release_refused_not_yours",
+    "publish_attempt_release_refused_engine_mismatch",
+    "publish_attempt_release_refused_read_failed",
+    "publish_attempt_release_success",
+    "publish_attempt_release_receipt_title",
+    "publish_attempt_release_receipt_resolution",
+    "publish_attempt_release_receipt_phase",
+    "publish_attempt_release_receipt_attempt_state",
+    "publish_attempt_release_receipt_signature",
+    "publish_attempt_release_receipt_revision_restored",
+    "publish_attempt_release_receipt_revision_note",
+    "publish_attempt_release_receipt_revision_published",
+    "publish_attempt_release_receipt_dismiss",
+    "publish_attempt_release_needs_permission",
+    "publish_attempt_release_permission_unknown",
+  ] as const;
+
+  it("defines every release key in both locales", () => {
+    for (const key of KEYS) {
+      expect(typeof (zh.datasets as Record<string, unknown>)[key], `${key} (zh)`).toBe("string");
+      expect(typeof (en.datasets as Record<string, unknown>)[key], `${key} (en)`).toBe("string");
+    }
+  });
+
+  it("explains the two declarations differently, in both languages", () => {
+    for (const locale of [zh.datasets, en.datasets] as Record<string, string>[]) {
+      const explains = ["applied", "not_applied"].map((word) => locale[`publish_attempt_release_explain_${word}`]);
+      expect(new Set(explains).size).toBe(2);
+      const choices = ["applied", "not_applied"].map((word) => locale[`publish_attempt_release_choice_${word}`]);
+      expect(new Set(choices).size).toBe(2);
+    }
+  });
+
+  it("keeps the three refusal sentences three different remedies", () => {
+    // not_yours re-reads, engine_mismatch sends the person to RAGFlow, read_failed retries.
+    for (const locale of [zh.datasets, en.datasets] as Record<string, string>[]) {
+      const branches = ["not_yours", "engine_mismatch", "read_failed"].map(
+        (branch) => locale[`publish_attempt_release_refused_${branch}`],
+      );
+      expect(new Set(branches).size).toBe(3);
+    }
+  });
+});
 
 describe("i18n connectors namespace", () => {
   it("keeps the connectors keys in sync between zh and en", () => {
@@ -279,5 +423,26 @@ describe("agents i18n", () => {
     });
     expect(zh.agents.canvas_connect_rejected).toBeTruthy();
     expect(en.agents.canvas_connect_rejected).toBeTruthy();
+  });
+
+  it("gives every webhook refusal gate its own sentence in both locales", () => {
+    // The outlet panel renders these through a template key (`…_reason_${reason}`), which the
+    // source-literal gate in used-keys.test.ts cannot see. A gate without a sentence would print
+    // the key name at the operator at the exact moment they are asking "why was my call refused",
+    // so the closed set is pinned here instead.
+    for (const reason of WEBHOOK_REFUSAL_REASONS) {
+      const key = `webhook_outlet_reason_${reason}`;
+      const zhSentence = (zh.agents as Record<string, string>)[key];
+      const enSentence = (en.agents as Record<string, string>)[key];
+      expect(typeof zhSentence, `${key} (zh)`).toBe("string");
+      expect(typeof enSentence, `${key} (en)`).toBe("string");
+      expect(zhSentence).toMatch(CJK);
+      // Two gates must not share a sentence: "the method is wrong" and "security said no" are
+      // different fixes, and a copy that drifts into one another stops being advice.
+      const identical = WEBHOOK_REFUSAL_REASONS.filter(
+        (other) => other !== reason && (zh.agents as Record<string, string>)[`webhook_outlet_reason_${other}`] === zhSentence,
+      );
+      expect(identical, `${key} duplicates ${identical.join(",")}`).toEqual([]);
+    }
   });
 });

@@ -212,6 +212,33 @@ describe("publish-engine refusals", () => {
     );
   });
 
+  // doc/develop/366 §5: the two manual-release refusals. They are one word apart in the
+  // backend ("not waiting for you" vs "the engine does not support your claim") and the
+  // next action differs, so the client must be able to tell them apart without parsing
+  // the English detail.
+  test("the two release refusals say what to do next", () => {
+    expect(getErrorMessage(41196, 409, "this publish attempt is not waiting for a release"))
+      .toContain("决策端点");
+    expect(getErrorMessage(41197, 409, "the engine does not hold this revision: x"))
+      .toContain("启用位");
+    expect(getErrorMessage(41196, 409, "x")).not.toBe(getErrorMessage(41197, 409, "x"));
+  });
+
+  // B-2 (doc/371 §2): the deletion-closure codes were raw literals in the service — the server
+  // wrote numbers the client's table had never heard of, so the operator read RAGFlow-X's English
+  // in a Chinese console. Three codes, three sentences, and the two restore refusals must not
+  // collapse into one: 41174's remedy is a re-scan, 41176's is "this row was never eligible".
+  test("the deletion-closure refusals say which remedy is left", () => {
+    expect(getErrorMessage(41174, 409, "the observation window for this removed source has closed")).toContain(
+      "重新扫描",
+    );
+    expect(getErrorMessage(41176, 409, "only a removed source can be restored")).toContain("不适用");
+    expect(getErrorMessage(41174, 409, "x")).not.toBe(getErrorMessage(41176, 409, "x"));
+    // 41173 is not a restore refusal at all: it is the scanner refusing a mass removal, and its
+    // sentence has to name the threshold the operator just crossed.
+    expect(getErrorMessage(41173, 409, "too many sources would be removed at once")).toContain("20%");
+  });
+
   test("a neighbouring 502 keeps its own sentence", () => {
     // The guard against a copy-paste that points two codes at one sentence: 50259 is a
     // write-lock failure and must not inherit the publish wording.

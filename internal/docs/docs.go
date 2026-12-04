@@ -12338,6 +12338,172 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptItem": {
+                "properties": {
+                    "attempts": {
+                        "type": "integer"
+                    },
+                    "blocked_detail": {
+                        "type": "string"
+                    },
+                    "blocked_reason": {
+                        "description": "A blocked intent is a recorded *request*, not an attempt: ` + "`" + `blocked_reason` + "`" + `\nnon-empty means the gate refused it and no engine call was made. Four\nseparate columns instead of a JSON blob because the queue has to answer\n\"which reason, decided by whom, when\" in SQL, and a blob would make the\nreason set unenforceable at the boundary.",
+                        "type": "string"
+                    },
+                    "can_resolve": {
+                        "type": "boolean"
+                    },
+                    "claim_expires_at": {
+                        "type": "string"
+                    },
+                    "claimed_at": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "decided_at": {
+                        "type": "string"
+                    },
+                    "decided_by": {
+                        "type": "string"
+                    },
+                    "desired_metadata": {
+                        "type": "string"
+                    },
+                    "document_name": {
+                        "type": "string"
+                    },
+                    "engine_phase": {
+                        "description": "EnginePhase is the last publish step that touched the engine (see\nVersionPublishSteps). It is deliberately independent of ` + "`" + `state` + "`" + `: a committed\nattempt with ` + "`" + `old_cleanup_pending` + "`" + ` says \"the new revision is online, the old\nengine document may still be enabled, and the reconciler still owes one\n` + "`" + `SetDocumentsStatus(previous, false)` + "`" + `\". Without this column the only way to\nrecord that debt was ` + "`" + `manual_review` + "`" + `, which doc/306 §8.5 forbids for this case\nbecause it both lies about the publish failing and keeps the open-attempt\nindex occupied.",
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "last_error": {
+                        "type": "string"
+                    },
+                    "logical_document_id": {
+                        "type": "string"
+                    },
+                    "new_version_id": {
+                        "type": "string"
+                    },
+                    "previous_version": {
+                        "type": "integer"
+                    },
+                    "previous_version_id": {
+                        "type": "string"
+                    },
+                    "provable_phase": {
+                        "description": "ProvablePhase is what this row can prove about the engine *on its own*\n(model.VersionPublishEnginePhase). The stored ` + "`" + `engine_phase` + "`" + ` is what the writer\nclaimed at the time; this is the pessimistic read-side answer, and a list cannot\ndo better without one metadata read per row.",
+                        "type": "string"
+                    },
+                    "requested_by": {
+                        "type": "string"
+                    },
+                    "resolve_refusal": {
+                        "type": "string"
+                    },
+                    "rollback_metadata": {
+                        "type": "string"
+                    },
+                    "source_status": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "description": "Version/PreviousVersion are the revision numbers the attempt names; 0 means the\nrow points at nothing (a deleted revision), which the panel must not render as\n\"revision 0\".",
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptList": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "page_size": {
+                        "type": "integer"
+                    },
+                    "totals": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptTotals"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptResolution": {
+                "properties": {
+                    "attempt": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.VersionPublishAttempt"
+                    },
+                    "observed_engine_phase": {
+                        "type": "string"
+                    },
+                    "released_by": {
+                        "description": "ReleasedBy is the actor the audit row was actually signed with, echoed back so the\noperator reads the name the system recorded rather than the one the console believes\nit is. The two differ exactly when a proxy or an impersonating session is in play,\nand that difference is the thing an audit exists to make visible.",
+                        "type": "string"
+                    },
+                    "resolution": {
+                        "type": "string"
+                    },
+                    "resolved_at": {
+                        "type": "string"
+                    },
+                    "revision_note": {
+                        "type": "string"
+                    },
+                    "revision_status_restored": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptResolutionInput": {
+                "properties": {
+                    "reason": {
+                        "type": "string"
+                    },
+                    "resolution": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptTotals": {
+                "properties": {
+                    "blocked": {
+                        "type": "integer"
+                    },
+                    "open": {
+                        "type": "integer"
+                    },
+                    "reconciling": {
+                        "type": "integer"
+                    },
+                    "resolvable": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.PublishIntentDecision": {
                 "properties": {
                     "decision": {
@@ -12809,6 +12975,77 @@ const docTemplate = `{
                     },
                     "overall_state": {
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.RemovedSourceList": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.RemovedSourceSummary"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "totals": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.RemovedSourceTotals"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.RemovedSourceSummary": {
+                "properties": {
+                    "can_restore": {
+                        "type": "boolean"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "purge_after_at": {
+                        "type": "string"
+                    },
+                    "ragflow_document_id": {
+                        "type": "string"
+                    },
+                    "restorable_version": {
+                        "type": "integer"
+                    },
+                    "restore_action": {
+                        "type": "string"
+                    },
+                    "restore_detail": {
+                        "type": "string"
+                    },
+                    "restore_refusal": {
+                        "description": "RestoreRefusal is empty exactly when CanRestore is true. It is a closed set\n(` + "`" + `model.IncrementalRestoreBlocked*` + "`" + ` + this file's two), so the client may branch on\nit; the human-readable half is RestoreDetail.",
+                        "type": "string"
+                    },
+                    "revision": {
+                        "type": "integer"
+                    },
+                    "source_key": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "tombstoned_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.RemovedSourceTotals": {
+                "properties": {
+                    "expired": {
+                        "type": "integer"
+                    },
+                    "removed": {
+                        "type": "integer"
+                    },
+                    "restorable": {
+                        "type": "integer"
                     }
                 },
                 "type": "object"
@@ -27834,6 +28071,40 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.PublishAttemptListEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptList"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.PublishAttemptResolutionEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptResolution"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.PublishIntentDecisionEnvelope": {
                 "properties": {
                     "code": {
@@ -28317,6 +28588,23 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "user_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.RemovedSourceListEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.RemovedSourceList"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
                         "type": "string"
                     }
                 },
@@ -34817,6 +35105,1294 @@ const docTemplate = `{
                     }
                 ],
                 "summary": "RollbackAgentVersion restores an agent's DSL from a saved version",
+                "tags": [
+                    "agent"
+                ]
+            }
+        },
+        "/api/v1/agents/{id}/webhook": {
+            "delete": {
+                "description": "doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 ` + "`" + `?credential=` + "`" + ` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 ` + "`" + `1e3` + "`" + ` 会变成 ` + "`" + `1000` + "`" + `），查询串整体透传（` + "`" + `credential` + "`" + ` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——` + "`" + `Immediately` + "`" + ` 模式下这三样都由画布的 ` + "`" + `response` + "`" + ` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。` + "`" + `Controller/enablePrologue` + "`" + ` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。",
+                "operationId": "agentWebhookTriggerDelete",
+                "x-error-codes": ["40000", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录",
+                        "in": "query",
+                        "name": "credential",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表）"
+                    },
+                    "400": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来）"
+                    },
+                    "502": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开）"
+                    }
+                },
+                "summary": "外部系统触发 Webhook 画布（DELETE）",
+                "tags": [
+                    "agent"
+                ]
+            },
+            "get": {
+                "description": "doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 ` + "`" + `?credential=` + "`" + ` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 ` + "`" + `1e3` + "`" + ` 会变成 ` + "`" + `1000` + "`" + `），查询串整体透传（` + "`" + `credential` + "`" + ` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——` + "`" + `Immediately` + "`" + ` 模式下这三样都由画布的 ` + "`" + `response` + "`" + ` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。` + "`" + `Controller/enablePrologue` + "`" + ` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。",
+                "operationId": "agentWebhookTriggerGet",
+                "x-error-codes": ["40000", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录",
+                        "in": "query",
+                        "name": "credential",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表）"
+                    },
+                    "400": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来）"
+                    },
+                    "502": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开）"
+                    }
+                },
+                "summary": "外部系统触发 Webhook 画布（GET）",
+                "tags": [
+                    "agent"
+                ]
+            },
+            "head": {
+                "description": "doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 ` + "`" + `?credential=` + "`" + ` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 ` + "`" + `1e3` + "`" + ` 会变成 ` + "`" + `1000` + "`" + `），查询串整体透传（` + "`" + `credential` + "`" + ` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——` + "`" + `Immediately` + "`" + ` 模式下这三样都由画布的 ` + "`" + `response` + "`" + ` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。` + "`" + `Controller/enablePrologue` + "`" + ` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。",
+                "operationId": "agentWebhookTriggerHead",
+                "x-error-codes": ["40000", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录",
+                        "in": "query",
+                        "name": "credential",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表）"
+                    },
+                    "400": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来）"
+                    },
+                    "502": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开）"
+                    }
+                },
+                "summary": "外部系统触发 Webhook 画布（HEAD（只要响应头））",
+                "tags": [
+                    "agent"
+                ]
+            },
+            "patch": {
+                "description": "doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 ` + "`" + `?credential=` + "`" + ` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 ` + "`" + `1e3` + "`" + ` 会变成 ` + "`" + `1000` + "`" + `），查询串整体透传（` + "`" + `credential` + "`" + ` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——` + "`" + `Immediately` + "`" + ` 模式下这三样都由画布的 ` + "`" + `response` + "`" + ` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。` + "`" + `Controller/enablePrologue` + "`" + ` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。",
+                "operationId": "agentWebhookTriggerPatch",
+                "x-error-codes": ["40000", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录",
+                        "in": "query",
+                        "name": "credential",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        },
+                        "text/plain": {
+                            "schema": {
+                                "title": "body",
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "Webhook 载荷：网关不解析，按字节转发；字段由画布 Begin 的 schema 决定（引擎会先校验它是合法 JSON）",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表）"
+                    },
+                    "400": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来）"
+                    },
+                    "502": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开）"
+                    }
+                },
+                "summary": "外部系统触发 Webhook 画布（PATCH）",
+                "tags": [
+                    "agent"
+                ]
+            },
+            "post": {
+                "description": "doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 ` + "`" + `?credential=` + "`" + ` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 ` + "`" + `1e3` + "`" + ` 会变成 ` + "`" + `1000` + "`" + `），查询串整体透传（` + "`" + `credential` + "`" + ` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——` + "`" + `Immediately` + "`" + ` 模式下这三样都由画布的 ` + "`" + `response` + "`" + ` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。` + "`" + `Controller/enablePrologue` + "`" + ` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。",
+                "operationId": "agentWebhookTriggerPost",
+                "x-error-codes": ["40000", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录",
+                        "in": "query",
+                        "name": "credential",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        },
+                        "text/plain": {
+                            "schema": {
+                                "title": "body",
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "Webhook 载荷：网关不解析，按字节转发；字段由画布 Begin 的 schema 决定（引擎会先校验它是合法 JSON）",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表）"
+                    },
+                    "400": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来）"
+                    },
+                    "502": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开）"
+                    }
+                },
+                "summary": "外部系统触发 Webhook 画布（POST）",
+                "tags": [
+                    "agent"
+                ]
+            },
+            "put": {
+                "description": "doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 ` + "`" + `?credential=` + "`" + ` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 ` + "`" + `1e3` + "`" + ` 会变成 ` + "`" + `1000` + "`" + `），查询串整体透传（` + "`" + `credential` + "`" + ` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——` + "`" + `Immediately` + "`" + ` 模式下这三样都由画布的 ` + "`" + `response` + "`" + ` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。` + "`" + `Controller/enablePrologue` + "`" + ` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。",
+                "operationId": "agentWebhookTriggerPut",
+                "x-error-codes": ["40000", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录",
+                        "in": "query",
+                        "name": "credential",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        },
+                        "text/plain": {
+                            "schema": {
+                                "title": "body",
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "Webhook 载荷：网关不解析，按字节转发；字段由画布 Begin 的 schema 决定（引擎会先校验它是合法 JSON）",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表）"
+                    },
+                    "400": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来）"
+                    },
+                    "502": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开）"
+                    }
+                },
+                "summary": "外部系统触发 Webhook 画布（PUT）",
+                "tags": [
+                    "agent"
+                ]
+            }
+        },
+        "/api/v1/agents/{id}/webhook/credentials": {
+            "delete": {
+                "description": "doc/370 §7.4：吊销调用方自己的凭据。吊销语义在引擎里，网关不缓存任何凭据，所以这里只是转发 + 审计；已经吊销过的凭据再吊销一次，返回的是引擎自己的回答（可重试）。",
+                "operationId": "revokeAgentWebhookCredential",
+                "x-ragflow-permission": "manage:agent",
+                "x-error-codes": ["40000", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.FreeFormObject"
+                                }
+                            }
+                        },
+                        "description": "data 为 true；引擎的回答原样返回"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "缺少 agent 的 manage 权限：handler 里的 Authorize 自己拒；RBAC 中间件更早拒绝时用的是它自己的权限码"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "智能体不存在或不在可见范围内"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "吊销当前用户的 Webhook 凭据",
+                "tags": [
+                    "agent"
+                ]
+            },
+            "post": {
+                "description": "doc/370 §7.4：每用户凭据**只出现这一次**，ragflow-x 不留副本（留了就有第二个真相，而吊销发生在引擎，撤销后的凭据会在平台侧继续显得有效）。引擎把 ` + "`" + `webhook_url` + "`" + ` 写成它自己的路径，这里改写成调用方实际能访问的网关地址，路径与 query（也就是凭据本身）不动。引擎以 200 + 非零 code 拒绝时，这里返回 41140 的错误信封而不是 200：凭据只有一次机会，「拿到了」不能用成功状态配一个空的 data 来表示。",
+                "operationId": "createAgentWebhookCredential",
+                "x-ragflow-permission": "manage:agent",
+                "x-error-codes": ["40000", "41140", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        },
+                        "text/plain": {
+                            "schema": {
+                                "title": "body",
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "本接口不接受请求体（引擎忽略它）"
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.FreeFormObject"
+                                }
+                            }
+                        },
+                        "description": "data 至少含 credential（明文，只此一次）与 webhook_url（已改写为网关地址）；引擎多返回的字段原样带出"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法）/ 41140（引擎以 200 + 非零 code 拒绝）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "缺少 agent 的 manage 权限：handler 里的 Authorize 自己拒；RBAC 中间件更早拒绝时用的是它自己的权限码"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "智能体不存在或不在可见范围内"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达，或引擎返回了没有 credential 的「成功」）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "签发（或轮换）当前用户的 Webhook 凭据：明文只返回一次",
+                "tags": [
+                    "agent"
+                ]
+            }
+        },
+        "/api/v1/agents/{id}/webhook/logs": {
+            "get": {
+                "description": "doc/370 §7.4：读一次触发的事件游标。` + "`" + `since_ts` + "`" + ` 省略时引擎返回空游标（不读 Redis），带上上次的 ` + "`" + `next_since_ts` + "`" + ` 就能增量拉；` + "`" + `webhook_id` + "`" + ` 用来只看某一次触发。游标与 ` + "`" + `finished` + "`" + ` 都由引擎算，网关只转发——轮询的终止条件是引擎说完成，不是网关猜测。",
+                "operationId": "agentWebhookLogs",
+                "x-ragflow-permission": "read:agent",
+                "x-error-codes": ["40000", "40305", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "只返回这个时间戳之后的事件；省略时引擎不读存储，直接回一个空游标",
+                        "in": "query",
+                        "name": "since_ts",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "description": "只看某一次触发；省略时把最近一次触发的事件按时间合并",
+                        "in": "query",
+                        "name": "webhook_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.UpstreamPassthrough"
+                                }
+                            }
+                        },
+                        "description": "webhook_id / events[] / next_since_ts / finished"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305（缺少 agent 的 read 权限）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "智能体不存在或不在可见范围内"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "轮询一次 Webhook 触发的事件游标",
+                "tags": [
+                    "agent"
+                ]
+            }
+        },
+        "/api/v1/agents/{id}/webhook/test": {
+            "delete": {
+                "description": "doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（` + "`" + `execute:agent` + "`" + `），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 ` + "`" + `registerAnyMethod` + "`" + ` 对齐——画布的 ` + "`" + `methods` + "`" + ` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。",
+                "operationId": "agentWebhookTestDelete",
+                "x-error-codes": ["40000", "40305", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.UpstreamPassthrough"
+                                }
+                            }
+                        },
+                        "description": "引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法或请求体不可读）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305（缺少 agent 的 execute 权限）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围）"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "在工作区里试跑一次 Webhook 画布并返回 trace（DELETE）",
+                "tags": [
+                    "agent"
+                ]
+            },
+            "get": {
+                "description": "doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（` + "`" + `execute:agent` + "`" + `），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 ` + "`" + `registerAnyMethod` + "`" + ` 对齐——画布的 ` + "`" + `methods` + "`" + ` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。",
+                "operationId": "agentWebhookTestGet",
+                "x-error-codes": ["40000", "40305", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.UpstreamPassthrough"
+                                }
+                            }
+                        },
+                        "description": "引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法或请求体不可读）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305（缺少 agent 的 execute 权限）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围）"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "在工作区里试跑一次 Webhook 画布并返回 trace（GET）",
+                "tags": [
+                    "agent"
+                ]
+            },
+            "head": {
+                "description": "doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（` + "`" + `execute:agent` + "`" + `），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 ` + "`" + `registerAnyMethod` + "`" + ` 对齐——画布的 ` + "`" + `methods` + "`" + ` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。",
+                "operationId": "agentWebhookTestHead",
+                "x-error-codes": ["40000", "40305", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.UpstreamPassthrough"
+                                }
+                            }
+                        },
+                        "description": "引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法或请求体不可读）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305（缺少 agent 的 execute 权限）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围）"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "在工作区里试跑一次 Webhook 画布并返回 trace（HEAD（只要响应头））",
+                "tags": [
+                    "agent"
+                ]
+            },
+            "patch": {
+                "description": "doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（` + "`" + `execute:agent` + "`" + `），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 ` + "`" + `registerAnyMethod` + "`" + ` 对齐——画布的 ` + "`" + `methods` + "`" + ` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。",
+                "operationId": "agentWebhookTestPatch",
+                "x-error-codes": ["40000", "40305", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        },
+                        "text/plain": {
+                            "schema": {
+                                "title": "body",
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "试跑载荷：与生产触发同一份转发路径，字段由画布 schema 决定",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.UpstreamPassthrough"
+                                }
+                            }
+                        },
+                        "description": "引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法或请求体不可读）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305（缺少 agent 的 execute 权限）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围）"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "在工作区里试跑一次 Webhook 画布并返回 trace（PATCH）",
+                "tags": [
+                    "agent"
+                ]
+            },
+            "post": {
+                "description": "doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（` + "`" + `execute:agent` + "`" + `），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 ` + "`" + `registerAnyMethod` + "`" + ` 对齐——画布的 ` + "`" + `methods` + "`" + ` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。",
+                "operationId": "agentWebhookTestPost",
+                "x-error-codes": ["40000", "40305", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        },
+                        "text/plain": {
+                            "schema": {
+                                "title": "body",
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "试跑载荷：与生产触发同一份转发路径，字段由画布 schema 决定",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.UpstreamPassthrough"
+                                }
+                            }
+                        },
+                        "description": "引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法或请求体不可读）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305（缺少 agent 的 execute 权限）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围）"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "在工作区里试跑一次 Webhook 画布并返回 trace（POST）",
+                "tags": [
+                    "agent"
+                ]
+            },
+            "put": {
+                "description": "doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（` + "`" + `execute:agent` + "`" + `），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 ` + "`" + `registerAnyMethod` + "`" + ` 对齐——画布的 ` + "`" + `methods` + "`" + ` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。",
+                "operationId": "agentWebhookTestPut",
+                "x-error-codes": ["40000", "40305", "50266"],
+                "parameters": [
+                    {
+                        "description": "智能体 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        },
+                        "text/plain": {
+                            "schema": {
+                                "title": "body",
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "试跑载荷：与生产触发同一份转发路径，字段由画布 schema 决定",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.UpstreamPassthrough"
+                                }
+                            }
+                        },
+                        "description": "引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000（agent id 不合法或请求体不可读）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305（缺少 agent 的 execute 权限）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围）"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50266（引擎不可达）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "在工作区里试跑一次 Webhook 画布并返回 trace（PUT）",
                 "tags": [
                     "agent"
                 ]
@@ -49922,12 +51498,72 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/v1/datasets/{id}/incremental/removed": {
+            "get": {
+                "description": "doc/371（B-2）：扫描把一个源判为 tombstone 之后，恢复入口 ` + "`" + `POST /incremental/restore` + "`" + ` 一直只有 curl 能到——操作者得先从引擎里翻出 ` + "`" + `source_key` + "`" + `，再手写理由。这条读端点补的是那一步：` + "`" + `items` + "`" + ` 是当前所有被移除的源（` + "`" + `tombstone` + "`" + ` 与 ` + "`" + `deleted` + "`" + `），每行的 ` + "`" + `can_restore` + "`" + `/` + "`" + `restore_refusal` + "`" + `/` + "`" + `restore_action` + "`" + ` 由服务端算好，和写端点用同一个判定（` + "`" + `planIncrementalRestore` + "`" + `，doc/371 §2），所以「面板给了按钮却回 409」这件事在结构上不可能发生。` + "`" + `restore_action` + "`" + ` 只有两个词：` + "`" + `republish` + "`" + `（恢复会重新走一遍发布门禁，把 ` + "`" + `superseded` + "`" + ` 的 revision 重新上线，` + "`" + `restorable_version` + "`" + ` 是它会发布的版本号）与 ` + "`" + `reenable` + "`" + `（上一次已经把 revision 发布好了、只差把引擎文档重新打开，重试因此安全）。` + "`" + `restore_refusal` + "`" + ` 是闭集：观察期已过（` + "`" + `restore_window_closed` + "`" + `）、已被清理（` + "`" + `already_purged` + "`" + `）、这行不是被删除的源（` + "`" + `not_a_tombstone` + "`" + `）、没有可恢复的 revision（` + "`" + `revision_missing` + "`" + `）、revision 不在可上线状态（` + "`" + `revision_not_restorable` + "`" + `）；` + "`" + `restore_detail` + "`" + ` 是给操作者看的那句话。` + "`" + `totals` + "`" + ` 在筛选之前统计整个数据集：` + "`" + `restorable` + "`" + ` 是现在就能按的那些，` + "`" + `expired` + "`" + ` 是只能重扫的那些——后一个数字是「别在这页上找了」的唯一证据。列表不分页：tombstone 被观察期和「同一 source_key 反复 tombstone 只更新同一行」双重约束，条数是「最近七天被删掉的源数」，不是数据集文档数。",
+                "operationId": "listRemovedIncrementalSources",
+                "x-ragflow-permission": "read:document",
+                "x-error-codes": ["40305"],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.RemovedSourceListEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40305 缺少 document 的 read 权限（RBAC 拒绝，不是数据集不存在）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "数据集不存在或不可见"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "已删除的源：哪些还能恢复上线，哪些只剩重扫这条路",
+                "tags": [
+                    "dataset"
+                ]
+            }
+        },
         "/api/v1/datasets/{id}/incremental/restore": {
             "post": {
                 "description": "doc/306 §8.6：恢复走普通发布路径，所以门禁会再跑一遍——恢复不是「绕过 tombstone」，而是同一份内容重新获得一次上线决策，` + "`" + `revision_restored=true` + "`" + ` 与 ` + "`" + `published_version` + "`" + ` 说明这次是真的发布了。观察期已过、或引擎文档已被清理，返回 41174：这两件事都是「重扫」才能解决，恢复一个窗口已经关掉的源只会让下一轮扫描再把它删一次。源当前不是 tombstone（active/needs_review/replaced）、或它的 revision 不处于可上线的状态，返回 41176：这不是可以重试的瞬时错误。` + "`" + `revision_restored=false` + "`" + ` 且 ` + "`" + `published_version=0` + "`" + ` 表示上一次尝试已经把 revision 发布好了、只差把引擎文档重新打开，这次调用只补完那一半——重试因此是安全的。",
                 "operationId": "restoreIncrementalSource",
                 "x-ragflow-permission": "execute:document",
-                "x-error-codes": ["40000", "40090", "40295", "40995", "41174", "41176", "41194", "50330"],
+                "x-error-codes": ["40000", "40090", "40295", "40305", "40995", "41174", "41176", "41194", "50330"],
                 "parameters": [
                     {
                         "description": "数据集 ID",
@@ -49972,6 +51608,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40000 / 40090（原因为空或超长）/ 40295（缺少 source_key）"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305（当前操作者没有 ` + "`" + `document` + "`" + ` 的 ` + "`" + `execute` + "`" + ` 权限：恢复是一次发布决策，不是读）"
                     },
                     "404": {
                         "content": {
@@ -50799,6 +52445,98 @@ const docTemplate = `{
                     }
                 ],
                 "summary": "BindDatasetProject assigns a dataset to a tenant project",
+                "tags": [
+                    "dataset"
+                ]
+            }
+        },
+        "/api/v1/datasets/{id}/publish-attempts": {
+            "get": {
+                "description": "doc/366（D2）：与 ` + "`" + `GET /logical-documents/{id}/publish-attempts` + "`" + ` 回答的不是同一个问题——那条读「这篇文档经历过什么」，这条读「这个数据集里谁被卡住了、谁可以释放」。` + "`" + `items` + "`" + ` 是当前页，` + "`" + `totals` + "`" + ` 是过滤之前的整个数据集：` + "`" + `resolvable + blocked + reconciling == open` + "`" + `，三个桶互斥且覆盖全部开放行，读的人可以自己验算而不是相信合计。每行的 ` + "`" + `can_resolve` + "`" + `/` + "`" + `resolve_refusal` + "`" + ` 由服务端算好（` + "`" + `PublishAttemptResolveRefusal` + "`" + ` 是唯一推导，释放端点用同一个判定），` + "`" + `provable_phase` + "`" + ` 是这一行**自己**能证明的引擎阶段（` + "`" + `model.VersionPublishEnginePhase` + "`" + `，只看 state、不含实时引擎读），` + "`" + `engine_phase` + "`" + ` 才是写入方当时的记录。被拦住的意图不在此列可释放：它的出口是决策端点。",
+                "operationId": "listDatasetPublishAttempts",
+                "x-ragflow-permission": "read:dataset",
+                "x-error-codes": ["40090"],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "页码（默认 1）",
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "每页条数（默认 20，上限 200）",
+                        "in": "query",
+                        "name": "page_size",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "只看等待人工释放的（true）或只看对账器仍在处理的（false），缺省为全部开放行",
+                        "in": "query",
+                        "name": "resolvable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按开放状态过滤（` + "`" + `model.OpenVersionPublishStates()` + "`" + ` 闭集）",
+                        "in": "query",
+                        "name": "state",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.PublishAttemptListEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40090（resolvable 或 state 不在闭集）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "数据集不存在或不可见"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "发布尝试：这个数据集里还有谁在等人工释放，以及这一行能证明什么",
                 "tags": [
                     "dataset"
                 ]
@@ -60449,6 +62187,108 @@ const docTemplate = `{
                     }
                 ],
                 "summary": "list Logical Document Publish Attempts",
+                "tags": [
+                    "logical-document"
+                ]
+            }
+        },
+        "/api/v1/logical-documents/{id}/publish-attempts/{attemptId}/resolution": {
+            "post": {
+                "description": "doc/366（D2）：发布尝试可能停在 ` + "`" + `manual_review` + "`" + `、或预算耗尽而引擎状态无法证明——工人不再动它、请求也重试不了、revision 再也发布不出去，而它在部分唯一索引里一直占着这个文档的发布位。这条端点就是 doc/306 §11.4 要求的那个审计过的出口：操作者**声明**引擎现在是什么样（` + "`" + `applied` + "`" + ` = 引擎已持有新 revision；` + "`" + `not_applied` + "`" + ` = 引擎没被动过），服务端用对账器同一套证据核对（两份持久化快照的真实元数据 + 目标文档启用位），证明不了就回 41197 并且什么都不写。` + "`" + `applied` + "`" + ` 走与对账器同一个提交函数（revision→active、旧版→superseded、事件、审计、旧文档停用债务），` + "`" + `not_applied` + "`" + ` 走同一个补偿函数（revision 恢复 ` + "`" + `source_status` + "`" + `、尝试置 ` + "`" + `compensated` + "`" + `）。行不在等待人工释放的状态回 41196：被拦住的意图走决策端点，在飞的留下由对账器处理，已关闭的行没有可释放的东西。审计记录操作者本人（不是 system）、` + "`" + `resolution` + "`" + `、理由与核对到的引擎阶段，响应把审计真正署上的那个执行者回声回来（` + "`" + `released_by` + "`" + ` / ` + "`" + `resolved_at` + "`" + `）：控制台应当印它记下的名字，而不是自己以为的名字。",
+                "operationId": "resolveVersionPublishAttempt",
+                "x-ragflow-permission": "execute:logical-document",
+                "x-error-codes": ["40090", "40995", "41196", "41197", "50200"],
+                "parameters": [
+                    {
+                        "description": "逻辑文档 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "发布尝试 ID",
+                        "in": "path",
+                        "name": "attemptId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptResolutionInput",
+                                "summary": "body",
+                                "description": "resolution（applied/not_applied）与理由"
+                            }
+                        }
+                    },
+                    "description": "resolution（applied/not_applied）与理由",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.PublishAttemptResolutionEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40090（resolution 不在闭集，或理由为空/超长）"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "逻辑文档、发布尝试、revision 或数据集不存在"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 41196（这一行不在等待人工释放）/ 41197（引擎不支持你声明的结论）/ 40995（revision 状态在核对之后被改过）"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50200（读不到 RAGFlow 元数据，可以重试）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "人工释放一条被卡住的发布尝试（先核对引擎，再写入）",
                 "tags": [
                     "logical-document"
                 ]

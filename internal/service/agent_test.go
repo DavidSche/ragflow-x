@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
@@ -63,7 +64,7 @@ func TestAgentTenantIsolation(t *testing.T) {
 	if _, err := svc.PublishAgent(ctx, tb.ID, agent.ID, false, false); err == nil {
 		t.Fatal("tenant B must not publish/unpublish tenant A's agent")
 	}
-	if err := svc.DeleteAgent(ctx, tb.ID, agent.ID, false); err == nil {
+	if _, err := svc.DeleteAgent(ctx, tb.ID, agent.ID, false); err == nil {
 		t.Fatal("tenant B must not delete tenant A's agent")
 	}
 	if _, err := svc.ListAgentVersions(ctx, tb.ID, agent.ID, false); err == nil {
@@ -162,5 +163,119 @@ func TestAgentUploadOwnership(t *testing.T) {
 	}
 	if _, err := svc.UploadAgentFile(ctx, tb.ID, agent.ID, "user-b", "notes.txt", []byte("agent attachment")); err == nil {
 		t.Fatal("tenant B must not upload to tenant A's agent")
+	}
+}
+
+// deleteFailingClient answers DELETE /agents/{id} with the given error while
+// every other call goes to the real client, so a test can put one specific
+// failure in front of the delete without a fake engine.
+type deleteFailingClient struct {
+	ragflow.Client
+	err error
+}
+
+func (c *deleteFailingClient) DeleteAgent(context.Context, string) error { return c.err }
+
+// TestDeleteAgentFinishesWhenTheEngineAlreadyLostTheCanvas pins the shape a
+// delete must never have: a row nobody can remove.
+//
+// The engine can lose the canvas first — deleted in RAGFlow's own UI, or a
+// delete whose engine leg succeeded and whose local leg then failed. Before
+// this, DeleteAgent returned at the engine error, so the ownership row stayed
+// in the list forever: reading it answered 50283, and the only endpoint that
+// could remove it was the one that failed. The row is a pointer, and a pointer
+// whose target is gone is not ownership.
+func TestDeleteAgentFinishesWhenTheEngineAlreadyLostTheCanvas(t *testing.T) {
+	ctx := context.Background()
+	svc := newAuthzSvc(t)
+	tenant, err := svc.CreateTenant(ctx, "TenantGone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, err := svc.CreateAgent(ctx, tenant.ID, "orphan-candidate", map[string]any{"x": 1}, true, "agent_canvas")
+	if err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+
+	// The canvas disappears on the engine side, not through this platform.
+	if err := svc.RAGFlow.DeleteAgent(ctx, agent.ID); err != nil {
+		t.Fatalf("engine delete: %v", err)
+	}
+	// GetAgentDetail reads the canvas from the engine, so it is the call that
+	// notices the canvas is gone.
+	if _, err := svc.GetAgentDetail(ctx, tenant.ID, agent.ID, false); err == nil {
+		t.Fatal("precondition: the engine must already have lost the canvas")
+	}
+
+	outcome, err := svc.DeleteAgent(ctx, tenant.ID, agent.ID, false)
+	if err != nil {
+		t.Fatalf("delete must finish the local cleanup, got %v", err)
+	}
+	if !outcome.EngineRefused {
+		t.Fatal("the outcome must say the engine refused, or the audit has no way to record the drift")
+	}
+	if outcome.EngineMessage == "" {
+		t.Fatal("the outcome must carry the engine's own sentence")
+	}
+	if shadow, err := svc.Store.GetAgentShadow(ctx, tenant.ID, agent.ID, false); err != nil || shadow != nil {
+		t.Fatalf("the ownership row must be gone: shadow=%+v err=%v", shadow, err)
+	}
+}
+
+// TestDeleteAgentKeepsTheRowWhenTheEngineDidNotAnswer is the other half of the
+// rule: only an *answer* proves the canvas is gone.
+//
+// A transport error, a timeout, a throttled request or a 5xx says nothing about
+// whether the canvas still exists. Removing the row on one of those would hand
+// away ownership over a network blip — and the engine would still hold the
+// canvas, now with no row pointing at it. The third case is the subtle one: an
+// engine 500 whose body happens to quote `code: 404` is a server failure that
+// mentioned 404, not a server saying the canvas is gone, so the decision reads
+// the provider's classification (business vs transport) rather than the number
+// in the body.
+func TestDeleteAgentKeepsTheRowWhenTheEngineDidNotAnswer(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+	}{
+		{
+			name: "unreachable",
+			err: &ragflow.Error{
+				Type:    ragflow.ErrorTypeTransport,
+				Message: "connection refused",
+				Cause:   errors.New("dial tcp 203.0.113.10:9380: connect: connection refused"),
+			},
+		},
+		{
+			name: "throttled",
+			err:  ragflow.NewErrorFromResponse(429, []byte(`{"code":429,"message":"too many requests"}`)),
+		},
+		{
+			name: "server failure quoting 404",
+			err:  ragflow.NewErrorFromResponse(500, []byte(`{"code":404,"message":"internal error while looking up canvas"}`)),
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			svc := newAuthzSvc(t)
+			tenant, err := svc.CreateTenant(ctx, "TenantBlip")
+			if err != nil {
+				t.Fatal(err)
+			}
+			agent, err := svc.CreateAgent(ctx, tenant.ID, "still-owned", map[string]any{"x": 1}, true, "agent_canvas")
+			if err != nil {
+				t.Fatalf("create agent: %v", err)
+			}
+			svc.RAGFlow = &deleteFailingClient{Client: svc.RAGFlow, err: tc.err}
+
+			if _, err := svc.DeleteAgent(ctx, tenant.ID, agent.ID, false); err == nil {
+				t.Fatal("a delete the engine did not answer must fail")
+			}
+			if shadow, err := svc.Store.GetAgentShadow(ctx, tenant.ID, agent.ID, false); err != nil || shadow == nil {
+				t.Fatalf("the ownership row must survive an unanswered delete: shadow=%+v err=%v", shadow, err)
+			}
+		})
 	}
 }

@@ -291,6 +291,8 @@ export function OperatorParamForm({ fields, values, disabled, onChange }: Props)
     for (const f of fields) {
       if (f.type === "jsonArray") {
         next[f.name] = JSON.stringify(values[f.name] ?? f.default ?? (f.name === "headers" ? {} : []), null, 2);
+      } else if (f.type === "objectJson") {
+        next[f.name] = JSON.stringify(values[f.name] ?? f.default ?? {}, null, 2);
       }
     }
     setJsonTexts(next);
@@ -416,6 +418,46 @@ export function OperatorParamForm({ fields, values, disabled, onChange }: Props)
               onChange={onChange}
               t={t}
             />
+          )}
+          {f.type === "multiselect" && (
+            <div className="flex flex-wrap gap-2" data-testid={`multiselect-${f.name}`}>
+              {(f.options ?? []).map((o) => {
+                const picked: string[] = Array.isArray(values[f.name])
+                  ? (values[f.name] as unknown[]).map((v) => String(v))
+                  : [];
+                const on = picked.includes(o.value);
+                return (
+                  <label key={o.value} className="flex items-center gap-1 text-xs">
+                    <input
+                      type="checkbox"
+                      className="size-3.5"
+                      checked={on}
+                      disabled={disabled}
+                      onChange={() =>
+                        onChange(
+                          f.name,
+                          on ? picked.filter((x) => x !== o.value) : [...picked, o.value],
+                        )
+                      }
+                    />
+                    {t(o.label)}
+                  </label>
+                );
+              })}
+            </div>
+          )}
+          {f.type === "objectJson" && (
+            <>
+              <textarea
+                data-testid={`object-json-${f.name}`}
+                className="min-h-24 w-full rounded border bg-background p-2 font-mono text-xs"
+                value={jsonTexts[f.name] ?? JSON.stringify(values[f.name] ?? f.default ?? {}, null, 2)}
+                disabled={disabled}
+                onChange={(e) => setJson(f, e.target.value)}
+                spellCheck={false}
+              />
+              {f.help ? <p className="text-xs text-muted-foreground">{t(f.help)}</p> : null}
+            </>
           )}
           {f.type === "jsonArray" && (
             <>

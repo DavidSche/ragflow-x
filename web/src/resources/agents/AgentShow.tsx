@@ -28,6 +28,7 @@ import {
   type AgentValidationReport,
 } from "./agentValidation";
 import { computeDslDiff } from "./dslDiff";
+import { WebhookOutletPanel } from "./WebhookOutletPanel";
 import { DiffView } from "./DiffView";
 import {
   AGENT_CANVAS_CATEGORY,
@@ -57,7 +58,7 @@ interface VersionLike {
 }
 
 type EditorTab = "canvas" | "json";
-type PageTab = "config" | "versions" | "sessions" | "run";
+type PageTab = "config" | "versions" | "sessions" | "run" | "webhook";
 
 /**
  * AgentValidationPanel renders the save-time report: what the engine would not
@@ -515,6 +516,11 @@ export const AgentShow = () => {
             {!isPipeline && (
               <TabsTrigger value="run" className="text-xs">{t("agents.tab_run")}</TabsTrigger>
             )}
+            {/* doc/372: a webhook canvas needs an address and a way to see whether the last
+                call worked. Both live in the engine; the panel is the only place they surface. */}
+            {!isPipeline && (
+              <TabsTrigger value="webhook" className="text-xs">{t("agents.tab_webhook")}</TabsTrigger>
+            )}
           </TabsList>
           <span
             className={`flex min-w-[72px] items-center gap-1.5 text-xs text-muted-foreground transition-opacity ${
@@ -792,6 +798,17 @@ export const AgentShow = () => {
                 createSession={chatNewSession}
                 messageListClassName="min-h-0 flex-1"
               />
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="webhook" className="m-0 mt-0 p-4 data-[state=inactive]:hidden">
+          <div className="flex h-full flex-col overflow-auto rounded border">
+            <div className="shrink-0 border-b px-4 py-2.5">
+              <h3 className="text-sm font-medium">{t("agents.tab_webhook")}</h3>
+            </div>
+            <div className="min-h-0 flex-1 p-4">
+              <WebhookOutletPanel agentId={id!} dsl={dslObj} />
             </div>
           </div>
         </TabsContent>

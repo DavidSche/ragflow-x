@@ -859,6 +859,60 @@ func contractListDocumentPublishQueue() {}
 // @Router /api/v1/logical-documents/{id}/publish-intents/{intentId}/decision [post]
 func contractDecidePublishIntent() {}
 
+// contractListDatasetPublishAttempts documents GET /api/v1/datasets/{id}/publish-attempts.
+//
+// @Summary 发布尝试：这个数据集里还有谁在等人工释放，以及这一行能证明什么
+// @Description doc/366（D2）：与 `GET /logical-documents/{id}/publish-attempts` 回答的不是同一个问题——那条读「这篇文档经历过什么」，这条读「这个数据集里谁被卡住了、谁可以释放」。`items` 是当前页，`totals` 是过滤之前的整个数据集：`resolvable + blocked + reconciling == open`，三个桶互斥且覆盖全部开放行，读的人可以自己验算而不是相信合计。每行的 `can_resolve`/`resolve_refusal` 由服务端算好（`PublishAttemptResolveRefusal` 是唯一推导，释放端点用同一个判定），`provable_phase` 是这一行**自己**能证明的引擎阶段（`model.VersionPublishEnginePhase`，只看 state、不含实时引擎读），`engine_phase` 才是写入方当时的记录。被拦住的意图不在此列可释放：它的出口是决策端点。
+// @Tags dataset
+// @ID listDatasetPublishAttempts
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param page query string false "页码（默认 1）"
+// @Param page_size query string false "每页条数（默认 20，上限 200）"
+// @Param resolvable query string false "只看等待人工释放的（true）或只看对账器仍在处理的（false），缺省为全部开放行"
+// @Param state query string false "按开放状态过滤（`model.OpenVersionPublishStates()` 闭集）"
+// @Success 200 {object} PublishAttemptListEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40090（resolvable 或 state 不在闭集）"
+// @Failure 404 {object} docs.Envelope "数据集不存在或不可见"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/publish-attempts [get]
+func contractListDatasetPublishAttempts() {}
+
+// contractResolveVersionPublishAttempt documents POST /api/v1/logical-documents/{id}/publish-attempts/{attemptId}/resolution.
+//
+// @Summary 人工释放一条被卡住的发布尝试（先核对引擎，再写入）
+// @Description doc/366（D2）：发布尝试可能停在 `manual_review`、或预算耗尽而引擎状态无法证明——工人不再动它、请求也重试不了、revision 再也发布不出去，而它在部分唯一索引里一直占着这个文档的发布位。这条端点就是 doc/306 §11.4 要求的那个审计过的出口：操作者**声明**引擎现在是什么样（`applied` = 引擎已持有新 revision；`not_applied` = 引擎没被动过），服务端用对账器同一套证据核对（两份持久化快照的真实元数据 + 目标文档启用位），证明不了就回 41197 并且什么都不写。`applied` 走与对账器同一个提交函数（revision→active、旧版→superseded、事件、审计、旧文档停用债务），`not_applied` 走同一个补偿函数（revision 恢复 `source_status`、尝试置 `compensated`）。行不在等待人工释放的状态回 41196：被拦住的意图走决策端点，在飞的留下由对账器处理，已关闭的行没有可释放的东西。审计记录操作者本人（不是 system）、`resolution`、理由与核对到的引擎阶段，响应把审计真正署上的那个执行者回声回来（`released_by` / `resolved_at`）：控制台应当印它记下的名字，而不是自己以为的名字。
+// @Tags logical-document
+// @ID resolveVersionPublishAttempt
+// @Accept json
+// @Produce json
+// @Param id path string true "逻辑文档 ID"
+// @Param attemptId path string true "发布尝试 ID"
+// @Param body body service.PublishAttemptResolutionInput true "resolution（applied/not_applied）与理由"
+// @Success 200 {object} PublishAttemptResolutionEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40090（resolution 不在闭集，或理由为空/超长）"
+// @Failure 404 {object} docs.Envelope "逻辑文档、发布尝试、revision 或数据集不存在"
+// @Failure 409 {object} docs.Envelope "错误码 41196（这一行不在等待人工释放）/ 41197（引擎不支持你声明的结论）/ 40995（revision 状态在核对之后被改过）"
+// @Failure 502 {object} docs.Envelope "错误码 50200（读不到 RAGFlow 元数据，可以重试）"
+// @Security BearerAuth
+// @Router /api/v1/logical-documents/{id}/publish-attempts/{attemptId}/resolution [post]
+func contractResolveVersionPublishAttempt() {}
+
+// contractListRemovedIncrementalSources documents GET /api/v1/datasets/{id}/incremental/removed.
+//
+// @Summary 已删除的源：哪些还能恢复上线，哪些只剩重扫这条路
+// @Description doc/371（B-2）：扫描把一个源判为 tombstone 之后，恢复入口 `POST /incremental/restore` 一直只有 curl 能到——操作者得先从引擎里翻出 `source_key`，再手写理由。这条读端点补的是那一步：`items` 是当前所有被移除的源（`tombstone` 与 `deleted`），每行的 `can_restore`/`restore_refusal`/`restore_action` 由服务端算好，和写端点用同一个判定（`planIncrementalRestore`，doc/371 §2），所以「面板给了按钮却回 409」这件事在结构上不可能发生。`restore_action` 只有两个词：`republish`（恢复会重新走一遍发布门禁，把 `superseded` 的 revision 重新上线，`restorable_version` 是它会发布的版本号）与 `reenable`（上一次已经把 revision 发布好了、只差把引擎文档重新打开，重试因此安全）。`restore_refusal` 是闭集：观察期已过（`restore_window_closed`）、已被清理（`already_purged`）、这行不是被删除的源（`not_a_tombstone`）、没有可恢复的 revision（`revision_missing`）、revision 不在可上线状态（`revision_not_restorable`）；`restore_detail` 是给操作者看的那句话。`totals` 在筛选之前统计整个数据集：`restorable` 是现在就能按的那些，`expired` 是只能重扫的那些——后一个数字是「别在这页上找了」的唯一证据。列表不分页：tombstone 被观察期和「同一 source_key 反复 tombstone 只更新同一行」双重约束，条数是「最近七天被删掉的源数」，不是数据集文档数。
+// @Tags dataset
+// @ID listRemovedIncrementalSources
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Success 200 {object} RemovedSourceListEnvelope
+// @Failure 403 {object} docs.Envelope "40305 缺少 document 的 read 权限（RBAC 拒绝，不是数据集不存在）"
+// @Failure 404 {object} docs.Envelope "数据集不存在或不可见"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/incremental/removed [get]
+func contractListRemovedIncrementalSources() {}
+
 // contractRestoreIncrementalSource documents POST /api/v1/datasets/{id}/incremental/restore.
 //
 // @Summary 把已下线的源在观察期内恢复上线（不重新解析）
@@ -871,12 +925,274 @@ func contractDecidePublishIntent() {}
 // @Param body body incrementalRestoreRequest true "源键与原因"
 // @Success 200 {object} service.RestoreIncrementalSourceResult
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40090（原因为空或超长）/ 40295（缺少 source_key）"
+// @Failure 403 {object} docs.Envelope "错误码 40305（当前操作者没有 `document` 的 `execute` 权限：恢复是一次发布决策，不是读）"
 // @Failure 404 {object} docs.Envelope "数据集或源不存在"
 // @Failure 409 {object} docs.Envelope "错误码 41174（观察期已过或已清理）/ 41176（不是 tombstone 或 revision 不可上线）/ 41194（发布门禁仍然拦住它）/ 40995（状态转换不允许）"
 // @Failure 502 {object} docs.Envelope "错误码 50330（重新打开引擎文档失败，可以重试）"
 // @Security BearerAuth
 // @Router /api/v1/datasets/{id}/incremental/restore [post]
 func contractRestoreIncrementalSource() {}
+
+// contractAgentWebhookTriggerGet documents GET /api/v1/agents/{id}/webhook.
+//
+// @Summary 外部系统触发 Webhook 画布（GET）
+// @Description doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 `?credential=` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 `1e3` 会变成 `1000`），查询串整体透传（`credential` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——`Immediately` 模式下这三样都由画布的 `response` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。`Controller/enablePrologue` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。
+// @Tags agent
+// @ID agentWebhookTriggerGet
+// @Param id path string true "智能体 ID"
+// @Param credential query string false "每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录"
+// @Produce plain
+// @Success 200 {string} string "引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表）"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来）"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开）"
+// @Router /api/v1/agents/{id}/webhook [get]
+func contractAgentWebhookTriggerGet() {}
+
+// contractAgentWebhookTriggerPost documents POST /api/v1/agents/{id}/webhook.
+//
+// @Summary 外部系统触发 Webhook 画布（POST）
+// @Description doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 `?credential=` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 `1e3` 会变成 `1000`），查询串整体透传（`credential` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——`Immediately` 模式下这三样都由画布的 `response` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。`Controller/enablePrologue` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。
+// @Tags agent
+// @ID agentWebhookTriggerPost
+// @Param id path string true "智能体 ID"
+// @Accept json
+// @Param body body object true "Webhook 载荷：网关不解析，按字节转发；字段由画布 Begin 的 schema 决定（引擎会先校验它是合法 JSON）"
+// @Param credential query string false "每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录"
+// @Produce plain
+// @Success 200 {string} string "引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表）"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来）"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开）"
+// @Router /api/v1/agents/{id}/webhook [post]
+func contractAgentWebhookTriggerPost() {}
+
+// contractAgentWebhookTriggerPut documents PUT /api/v1/agents/{id}/webhook.
+//
+// @Summary 外部系统触发 Webhook 画布（PUT）
+// @Description doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 `?credential=` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 `1e3` 会变成 `1000`），查询串整体透传（`credential` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——`Immediately` 模式下这三样都由画布的 `response` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。`Controller/enablePrologue` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。
+// @Tags agent
+// @ID agentWebhookTriggerPut
+// @Param id path string true "智能体 ID"
+// @Accept json
+// @Param body body object true "Webhook 载荷：网关不解析，按字节转发；字段由画布 Begin 的 schema 决定（引擎会先校验它是合法 JSON）"
+// @Param credential query string false "每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录"
+// @Produce plain
+// @Success 200 {string} string "引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表）"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来）"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开）"
+// @Router /api/v1/agents/{id}/webhook [put]
+func contractAgentWebhookTriggerPut() {}
+
+// contractAgentWebhookTriggerPatch documents PATCH /api/v1/agents/{id}/webhook.
+//
+// @Summary 外部系统触发 Webhook 画布（PATCH）
+// @Description doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 `?credential=` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 `1e3` 会变成 `1000`），查询串整体透传（`credential` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——`Immediately` 模式下这三样都由画布的 `response` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。`Controller/enablePrologue` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。
+// @Tags agent
+// @ID agentWebhookTriggerPatch
+// @Param id path string true "智能体 ID"
+// @Accept json
+// @Param body body object true "Webhook 载荷：网关不解析，按字节转发；字段由画布 Begin 的 schema 决定（引擎会先校验它是合法 JSON）"
+// @Param credential query string false "每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录"
+// @Produce plain
+// @Success 200 {string} string "引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表）"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来）"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开）"
+// @Router /api/v1/agents/{id}/webhook [patch]
+func contractAgentWebhookTriggerPatch() {}
+
+// contractAgentWebhookTriggerDelete documents DELETE /api/v1/agents/{id}/webhook.
+//
+// @Summary 外部系统触发 Webhook 画布（DELETE）
+// @Description doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 `?credential=` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 `1e3` 会变成 `1000`），查询串整体透传（`credential` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——`Immediately` 模式下这三样都由画布的 `response` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。`Controller/enablePrologue` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。
+// @Tags agent
+// @ID agentWebhookTriggerDelete
+// @Param id path string true "智能体 ID"
+// @Param credential query string false "每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录"
+// @Produce plain
+// @Success 200 {string} string "引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表）"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来）"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开）"
+// @Router /api/v1/agents/{id}/webhook [delete]
+func contractAgentWebhookTriggerDelete() {}
+
+// contractAgentWebhookTriggerHead documents HEAD /api/v1/agents/{id}/webhook.
+//
+// @Summary 外部系统触发 Webhook 画布（HEAD（只要响应头））
+// @Description doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 `?credential=` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 `1e3` 会变成 `1000`），查询串整体透传（`credential` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——`Immediately` 模式下这三样都由画布的 `response` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。`Controller/enablePrologue` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。
+// @Tags agent
+// @ID agentWebhookTriggerHead
+// @Param id path string true "智能体 ID"
+// @Param credential query string false "每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录"
+// @Produce plain
+// @Success 200 {string} string "引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表）"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来）"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开）"
+// @Router /api/v1/agents/{id}/webhook [head]
+func contractAgentWebhookTriggerHead() {}
+
+// contractAgentWebhookTestGet documents GET /api/v1/agents/{id}/webhook/test.
+//
+// @Summary 在工作区里试跑一次 Webhook 画布并返回 trace（GET）
+// @Description doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（`execute:agent`），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 `registerAnyMethod` 对齐——画布的 `methods` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。
+// @Tags agent
+// @ID agentWebhookTestGet
+// @Security BearerAuth
+// @Param id path string true "智能体 ID"
+// @Success 200 {object} docs.UpstreamPassthrough "引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法或请求体不可读）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "错误码 40305（缺少 agent 的 execute 权限）"
+// @Failure 404 {object} docs.Envelope "智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围）"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达）"
+// @Router /api/v1/agents/{id}/webhook/test [get]
+func contractAgentWebhookTestGet() {}
+
+// contractAgentWebhookTestPost documents POST /api/v1/agents/{id}/webhook/test.
+//
+// @Summary 在工作区里试跑一次 Webhook 画布并返回 trace（POST）
+// @Description doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（`execute:agent`），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 `registerAnyMethod` 对齐——画布的 `methods` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。
+// @Tags agent
+// @ID agentWebhookTestPost
+// @Security BearerAuth
+// @Param id path string true "智能体 ID"
+// @Accept json
+// @Param body body object true "试跑载荷：与生产触发同一份转发路径，字段由画布 schema 决定"
+// @Success 200 {object} docs.UpstreamPassthrough "引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法或请求体不可读）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "错误码 40305（缺少 agent 的 execute 权限）"
+// @Failure 404 {object} docs.Envelope "智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围）"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达）"
+// @Router /api/v1/agents/{id}/webhook/test [post]
+func contractAgentWebhookTestPost() {}
+
+// contractAgentWebhookTestPut documents PUT /api/v1/agents/{id}/webhook/test.
+//
+// @Summary 在工作区里试跑一次 Webhook 画布并返回 trace（PUT）
+// @Description doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（`execute:agent`），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 `registerAnyMethod` 对齐——画布的 `methods` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。
+// @Tags agent
+// @ID agentWebhookTestPut
+// @Security BearerAuth
+// @Param id path string true "智能体 ID"
+// @Accept json
+// @Param body body object true "试跑载荷：与生产触发同一份转发路径，字段由画布 schema 决定"
+// @Success 200 {object} docs.UpstreamPassthrough "引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法或请求体不可读）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "错误码 40305（缺少 agent 的 execute 权限）"
+// @Failure 404 {object} docs.Envelope "智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围）"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达）"
+// @Router /api/v1/agents/{id}/webhook/test [put]
+func contractAgentWebhookTestPut() {}
+
+// contractAgentWebhookTestPatch documents PATCH /api/v1/agents/{id}/webhook/test.
+//
+// @Summary 在工作区里试跑一次 Webhook 画布并返回 trace（PATCH）
+// @Description doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（`execute:agent`），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 `registerAnyMethod` 对齐——画布的 `methods` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。
+// @Tags agent
+// @ID agentWebhookTestPatch
+// @Security BearerAuth
+// @Param id path string true "智能体 ID"
+// @Accept json
+// @Param body body object true "试跑载荷：与生产触发同一份转发路径，字段由画布 schema 决定"
+// @Success 200 {object} docs.UpstreamPassthrough "引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法或请求体不可读）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "错误码 40305（缺少 agent 的 execute 权限）"
+// @Failure 404 {object} docs.Envelope "智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围）"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达）"
+// @Router /api/v1/agents/{id}/webhook/test [patch]
+func contractAgentWebhookTestPatch() {}
+
+// contractAgentWebhookTestDelete documents DELETE /api/v1/agents/{id}/webhook/test.
+//
+// @Summary 在工作区里试跑一次 Webhook 画布并返回 trace（DELETE）
+// @Description doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（`execute:agent`），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 `registerAnyMethod` 对齐——画布的 `methods` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。
+// @Tags agent
+// @ID agentWebhookTestDelete
+// @Security BearerAuth
+// @Param id path string true "智能体 ID"
+// @Success 200 {object} docs.UpstreamPassthrough "引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法或请求体不可读）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "错误码 40305（缺少 agent 的 execute 权限）"
+// @Failure 404 {object} docs.Envelope "智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围）"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达）"
+// @Router /api/v1/agents/{id}/webhook/test [delete]
+func contractAgentWebhookTestDelete() {}
+
+// contractAgentWebhookTestHead documents HEAD /api/v1/agents/{id}/webhook/test.
+//
+// @Summary 在工作区里试跑一次 Webhook 画布并返回 trace（HEAD（只要响应头））
+// @Description doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（`execute:agent`），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 `registerAnyMethod` 对齐——画布的 `methods` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。
+// @Tags agent
+// @ID agentWebhookTestHead
+// @Security BearerAuth
+// @Param id path string true "智能体 ID"
+// @Success 200 {object} docs.UpstreamPassthrough "引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法或请求体不可读）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "错误码 40305（缺少 agent 的 execute 权限）"
+// @Failure 404 {object} docs.Envelope "智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围）"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达）"
+// @Router /api/v1/agents/{id}/webhook/test [head]
+func contractAgentWebhookTestHead() {}
+
+// contractAgentWebhookLogs documents GET /api/v1/agents/{id}/webhook/logs.
+//
+// @Summary 轮询一次 Webhook 触发的事件游标
+// @Description doc/370 §7.4：读一次触发的事件游标。`since_ts` 省略时引擎返回空游标（不读 Redis），带上上次的 `next_since_ts` 就能增量拉；`webhook_id` 用来只看某一次触发。游标与 `finished` 都由引擎算，网关只转发——轮询的终止条件是引擎说完成，不是网关猜测。
+// @Tags agent
+// @ID agentWebhookLogs
+// @Security BearerAuth
+// @Param id path string true "智能体 ID"
+// @Param since_ts query number false "只返回这个时间戳之后的事件；省略时引擎不读存储，直接回一个空游标"
+// @Param webhook_id query string false "只看某一次触发；省略时把最近一次触发的事件按时间合并"
+// @Success 200 {object} docs.UpstreamPassthrough "webhook_id / events[] / next_since_ts / finished"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "错误码 40305（缺少 agent 的 read 权限）"
+// @Failure 404 {object} docs.Envelope "智能体不存在或不在可见范围内"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达）"
+// @Router /api/v1/agents/{id}/webhook/logs [get]
+func contractAgentWebhookLogs() {}
+
+// contractCreateAgentWebhookCredential documents POST /api/v1/agents/{id}/webhook/credentials.
+//
+// @Summary 签发（或轮换）当前用户的 Webhook 凭据：明文只返回一次
+// @Description doc/370 §7.4：每用户凭据**只出现这一次**，ragflow-x 不留副本（留了就有第二个真相，而吊销发生在引擎，撤销后的凭据会在平台侧继续显得有效）。引擎把 `webhook_url` 写成它自己的路径，这里改写成调用方实际能访问的网关地址，路径与 query（也就是凭据本身）不动。引擎以 200 + 非零 code 拒绝时，这里返回 41140 的错误信封而不是 200：凭据只有一次机会，「拿到了」不能用成功状态配一个空的 data 来表示。
+// @Tags agent
+// @ID createAgentWebhookCredential
+// @Security BearerAuth
+// @Param id path string true "智能体 ID"
+// @Accept json
+// @Param body body object false "本接口不接受请求体（引擎忽略它）"
+// @Produce json
+// @Success 200 {object} docs.FreeFormObject "data 至少含 credential（明文，只此一次）与 webhook_url（已改写为网关地址）；引擎多返回的字段原样带出"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法）/ 41140（引擎以 200 + 非零 code 拒绝）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "缺少 agent 的 manage 权限：handler 里的 Authorize 自己拒；RBAC 中间件更早拒绝时用的是它自己的权限码"
+// @Failure 404 {object} docs.Envelope "智能体不存在或不在可见范围内"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达，或引擎返回了没有 credential 的「成功」）"
+// @Router /api/v1/agents/{id}/webhook/credentials [post]
+func contractCreateAgentWebhookCredential() {}
+
+// contractRevokeAgentWebhookCredential documents DELETE /api/v1/agents/{id}/webhook/credentials.
+//
+// @Summary 吊销当前用户的 Webhook 凭据
+// @Description doc/370 §7.4：吊销调用方自己的凭据。吊销语义在引擎里，网关不缓存任何凭据，所以这里只是转发 + 审计；已经吊销过的凭据再吊销一次，返回的是引擎自己的回答（可重试）。
+// @Tags agent
+// @ID revokeAgentWebhookCredential
+// @Security BearerAuth
+// @Param id path string true "智能体 ID"
+// @Produce json
+// @Success 200 {object} docs.FreeFormObject "data 为 true；引擎的回答原样返回"
+// @Failure 400 {object} docs.Envelope "错误码 40000（agent id 不合法）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "缺少 agent 的 manage 权限：handler 里的 Authorize 自己拒；RBAC 中间件更早拒绝时用的是它自己的权限码"
+// @Failure 404 {object} docs.Envelope "智能体不存在或不在可见范围内"
+// @Failure 502 {object} docs.Envelope "错误码 50266（引擎不可达）"
+// @Router /api/v1/agents/{id}/webhook/credentials [delete]
+func contractRevokeAgentWebhookCredential() {}
 
 var (
 	_ = docs.Envelope{}
@@ -928,6 +1244,10 @@ var (
 	_ = SupersedeLogicalDocumentVersionEnvelope{}
 	_ = PublishQueueEnvelope{}
 	_ = PublishIntentEnvelope{}
+	_ = service.PublishAttemptList{}
+	_ = service.PublishAttemptResolutionInput{}
+	_ = PublishAttemptListEnvelope{}
+	_ = PublishAttemptResolutionEnvelope{}
 	_ = PublishIntentDecisionEnvelope{}
 	_ = incrementalRestoreRequest{}
 	_ = service.RestoreIncrementalSourceResult{}

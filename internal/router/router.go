@@ -103,6 +103,21 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 	dingtalk := api.Group("/im/dingtalk")
 	dingtalk.POST("/callback", middleware.RateLimit(limiter, middleware.ClientIPKey, 120, time.Minute), h.DingTalkCallback)
 
+	// Agent webhook trigger: every method, no ragflow-x auth.
+	//
+	// Deliberately outside the authenticated group. The engine authenticates a
+	// production webhook with the per-user capability in `?credential=` and puts
+	// the route outside its own auth middleware for exactly that reason; a
+	// session check here would answer 401 before the engine's credential was
+	// ever consulted, and no external system holds a ragflow-x session.
+	//
+	// Six verbs, matching the engine's `registerAnyMethod`; the canvas's own
+	// `methods` list is what decides which ones it accepts.
+	agentWebhook := api.Group("/agents")
+	for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"} {
+		agentWebhook.Handle(method, "/:id/webhook", h.AgentWebhookTrigger)
+	}
+
 	protected := api.Group("/")
 	protected.Use(middleware.DynamicCookieCSRF(func() []string {
 		return h.Service.CurrentSecurityConfig().AllowedOrigins
@@ -128,6 +143,7 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		handler.RegisterEvalCaseEvidenceRoutes(protected)
 		handler.RegisterLogicalDocumentRoutes(protected)
 		handler.RegisterPublishIntentRoutes(protected)
+		handler.RegisterPublishAttemptRoutes(protected)
 		handler.RegisterFreshnessRoutes(protected)
 		handler.RegisterChangeEventRoutes(protected)
 		handler.RegisterSourceIdentityRoutes(protected)
@@ -194,6 +210,7 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		protected.GET("/datasets/:id/documents", h.ListDocuments)
 		protected.POST("/datasets/:id/documents", h.UploadDocument)
 		protected.GET("/datasets/:id/incremental", h.ListIncrementalLedger)
+		protected.GET("/datasets/:id/incremental/removed", h.ListRemovedIncrementalSources)
 		protected.POST("/datasets/:id/incremental/scan", h.ApplyIncrementalSourceBatch)
 		// doc/306 §8.6: the tombstone's counterpart. Same execute/document permission as
 		// the scan that produced the tombstone — restoring is re-observing the source,
@@ -394,6 +411,15 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		protected.POST("/agents/:id/upload", h.UploadAgentFile)
 		protected.POST("/agents/:id/chat/completions", h.AgentChatCompletion)
 		protected.POST("/agents/:id/chat/completions/stream", h.StreamAgentChatCompletion)
+		// Webhook surfaces that stay behind login: the test trigger spends the
+		// workspace's tokens and returns a trace, and issuing or revoking a
+		// credential is an administrative act on the canvas.
+		protected.GET("/agents/:id/webhook/logs", h.AgentWebhookLogs)
+		protected.POST("/agents/:id/webhook/credentials", h.CreateAgentWebhookCredential)
+		protected.DELETE("/agents/:id/webhook/credentials", h.RevokeAgentWebhookCredential)
+		for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"} {
+			protected.Handle(method, "/agents/:id/webhook/test", h.AgentWebhookTestTrigger)
+		}
 		protected.PUT("/roles/:id/permissions", h.SetRolePermissions)
 		protected.GET("/answer-snapshots/:snapshotId", h.GetAnswerSnapshot)
 		protected.GET("/answer-snapshots/by-request/:requestId", h.GetAnswerSnapshotByRequest)

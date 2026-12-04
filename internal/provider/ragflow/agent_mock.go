@@ -31,10 +31,25 @@ func fromMockAgent(a *mockAgent) Agent {
 	}
 }
 
+// agentMgr returns the mock agent or the error the real engine would send.
+//
+// It used to return fmt.Errorf("agent not found"). That is not what the engine
+// sends, and the difference is load-bearing: the engine answers a missing
+// canvas with `code 103` over HTTP 200 (doc/develop/370 §5 records that 103
+// conflates "missing" and "not yours"), so a caller that classifies the answer
+// by its type saw a transport failure in tests and a business refusal in
+// production — exactly the gap a mock exists to close. The message stays
+// specific ("agent not found: <id>") because tests and logs read it; the code
+// is the engine's.
 func (m *Mock) agentMgr(agentID string) (*mockAgent, error) {
 	a := m.agents[agentID]
 	if a == nil {
-		return nil, fmt.Errorf("agent not found: %s", agentID)
+		return nil, &Error{
+			Code:       103,
+			Message:    fmt.Sprintf("agent not found: %s", agentID),
+			HTTPStatus: 200,
+			Type:       ErrorTypeBusiness,
+		}
 	}
 	return a, nil
 }

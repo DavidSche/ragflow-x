@@ -240,32 +240,58 @@ func (s *Service) ListDocumentVersions(ctx context.Context, tenantID, logicalDoc
 	// moves. The `blocked` bit is now the gate's recorded answer (P1b): only an
 	// intent row with `state=blocked` can set it, so the timeline cannot invent a
 	// refusal nobody made.
-	blocked, blockedReason, err := s.openPublishBlock(ctx, tenantID, logicalDocumentID)
+	//
+	// It belongs to **one** revision — the one the intent names — not to every draft of
+	// the document. The previous form asked `blocked && status == draft`, which put the
+	// word on a second, unrelated draft revision and hid a refusal recorded against a
+	// `superseded` one (a restore the gate refused): both are the same mistake, which is
+	// deriving the word from the *document* instead of from the revision the intent
+	// points at.
+	blockedVersionID, blockedReason, err := s.openPublishBlock(ctx, tenantID, logicalDocumentID)
 	if err != nil {
 		return nil, 0, err
 	}
 	for index := range items {
-		items[index].ProductStatus = items[index].ProjectProductStatus(blocked && items[index].Status == model.DocumentVersionDraft)
-		if blocked && items[index].Status == model.DocumentVersionDraft {
+		here := publishBlockAppliesTo(blockedVersionID, items[index].ID)
+		items[index].ProductStatus = items[index].ProjectProductStatus(here)
+		if here {
 			items[index].ProductBlockedReason = blockedReason
 		}
 	}
 	return items, total, nil
 }
 
-// openPublishBlock reports whether a document has a gate-blocked intent. It is a
-// separate read (not a join) because the list endpoint must keep working for a
-// release whose attempt table has no `blocked` rows at all — an empty answer is
-// the ordinary case and must not cost a second query shape.
-func (s *Service) openPublishBlock(ctx context.Context, tenantID, logicalDocumentID string) (bool, string, error) {
+// publishBlockVersion is the single derivation of "this attempt is a gate refusal,
+// and it is about this revision". Both readers ask it: the timeline asks whether the
+// revision it is printing is the one the intent names, and the status page asks
+// whether the document has a refusal at all. Neither re-reads `state` on its own,
+// which is what kept the two from agreeing before (doc/364 §8).
+func publishBlockVersion(attempt *model.VersionPublishAttempt) (string, string) {
+	if attempt == nil || attempt.State != model.VersionPublishBlocked {
+		return "", ""
+	}
+	return attempt.NewVersionID, attempt.BlockedReason
+}
+
+// publishBlockAppliesTo is the one predicate that decides whether a projected word
+// applies to a revision. An empty `blockedVersionID` means "no refusal" and matches
+// nothing — not even an empty version id, which is what a draft created without a
+// version number would carry.
+func publishBlockAppliesTo(blockedVersionID, versionID string) bool {
+	return blockedVersionID != "" && blockedVersionID == versionID
+}
+
+// openPublishBlock reports the revision a gate-blocked intent is about, and the
+// gate's reason. It is a separate read (not a join) because the list endpoint must
+// keep working for a release whose attempt table has no `blocked` rows at all — an
+// empty answer is the ordinary case and must not cost a second query shape.
+func (s *Service) openPublishBlock(ctx context.Context, tenantID, logicalDocumentID string) (string, string, error) {
 	open, err := s.Store.GetOpenVersionPublishAttempt(ctx, tenantID, logicalDocumentID)
 	if err != nil {
-		return false, "", err
+		return "", "", err
 	}
-	if open == nil || open.State != model.VersionPublishBlocked {
-		return false, "", nil
-	}
-	return true, open.BlockedReason, nil
+	versionID, reason := publishBlockVersion(open)
+	return versionID, reason, nil
 }
 
 func (s *Service) TransitionDocumentVersion(ctx context.Context, tenantID, userID, versionID, status, reason string) error {

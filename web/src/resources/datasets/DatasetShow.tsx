@@ -13,6 +13,8 @@ import { DocumentsPanel } from "./DocumentsPanel";
 import { DatasetConnectorsPanel } from "./DatasetConnectorsPanel";
 import { DatasetChangeEventsPanel } from "./DatasetChangeEventsPanel";
 import { PublishQueuePanel } from "./PublishQueuePanel";
+import { PublishAttemptPanel } from "./PublishAttemptPanel";
+import { RemovedSourcePanel } from "./RemovedSourcePanel";
 import { DatasetFreshnessPanel } from "./DatasetFreshnessPanel";
 import { SourceGovernancePanel } from "./SourceGovernancePanel";
 import { KnowledgeCompilationPanel } from "./KnowledgeCompilationPanel";
@@ -41,6 +43,8 @@ const DatasetDetail = () => {
       <DatasetChangeEventsPanel />
       {/* Staging gate: what is waiting to be published, and who may settle a refusal (§11.4). */}
       <PublishQueuePanel />
+      {/* Publish attempts: the rows stuck inside the system, with no exit until a human speaks (doc/366). */}
+      <PublishAttemptPanel />
       <DatasetFreshnessPanel />
       {/* Identity + ACL: the two surfaces that decide what retrieval may answer (§11.7/§11.8). */}
       <SourceGovernancePanel />

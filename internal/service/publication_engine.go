@@ -34,6 +34,72 @@ import (
 //     retried by the reconciler; it is never reported as a failed publish.
 const versionPublishCleanupBatch = 10
 
+// publishEngineVerdict is the closed answer to "does the engine already serve the
+// revision this attempt was going to publish?". It is derived in one place because
+// two very different callers ask it — the reconciler, on its own schedule, and a human
+// releasing a held row — and an operator's declaration must not be checked against a
+// weaker proof than the machine uses.
+type publishEngineVerdict struct {
+	Phase string
+	// Detail names the evidence. A refusal quotes it instead of saying "it did not
+	// match", which is the sentence that makes operators re-check everything.
+	Detail string
+	// Missing says the target engine document is gone. That is not a phase: a publish
+	// cannot be committed against an id the engine no longer has, and it cannot be
+	// compensated by guessing either.
+	Missing bool
+}
+
+// publishMetadataVerdict turns the metadata comparison into an answer. `unknown` covers
+// both "neither durable snapshot" and "the two snapshots disagree document by document"
+// — in each case someone else wrote the engine and no phase may be claimed.
+func publishMetadataVerdict(observedPhase string) publishEngineVerdict {
+	switch observedPhase {
+	case model.VersionPublishEngineApplied:
+		return publishEngineVerdict{
+			Phase:  model.VersionPublishEngineApplied,
+			Detail: "RAGFlow metadata matches the desired publish snapshot",
+		}
+	case model.VersionPublishEngineNotApplied:
+		return publishEngineVerdict{
+			Phase:  model.VersionPublishEngineNotApplied,
+			Detail: "RAGFlow metadata still matches the rollback snapshot",
+		}
+	default:
+		return publishEngineVerdict{
+			Phase:  model.VersionPublishEngineUnknown,
+			Detail: "RAGFlow metadata matches neither durable publish snapshot",
+		}
+	}
+}
+
+// publishEnabledVerdict refines a metadata verdict with the engine's enable flag
+// (doc/306 §8.5 step 3). Metadata that matches while the document is disabled means the
+// engine is *not* serving the revision, so `applied` would be a lie: the control plane
+// would point `active` at a document retrieval filters out.
+func publishEnabledVerdict(base publishEngineVerdict, enabled, found bool) publishEngineVerdict {
+	if base.Phase != model.VersionPublishEngineApplied {
+		return base
+	}
+	if !found {
+		return publishEngineVerdict{
+			Phase:   model.VersionPublishEngineUnknown,
+			Detail:  "target RAGFlow document no longer exists",
+			Missing: true,
+		}
+	}
+	if !enabled {
+		return publishEngineVerdict{
+			Phase:  model.VersionPublishEngineNotApplied,
+			Detail: "RAGFlow holds the new metadata but the document is disabled, so nothing is being served",
+		}
+	}
+	return publishEngineVerdict{
+		Phase:  model.VersionPublishEngineApplied,
+		Detail: "RAGFlow holds the new metadata and the document is enabled",
+	}
+}
+
 // engineDocumentEnabled asks the engine what it currently believes.
 //
 // `found=false` is a distinct answer from `enabled=false`: a document missing from

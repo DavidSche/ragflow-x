@@ -13,6 +13,10 @@
  *   40000   handler-level "invalid request" bucket (field-specific details)
  *   40060   gateway "invalid body" bucket
  *   404     one detail per entity (chat, dataset, agent, …)
+ *   50266   webhook-proxy "engine unreachable / unreadable answer" bucket (doc/372 §9:
+ *           at least three meanings — the credential answer did not arrive, was not an
+ *           envelope, or carried no credential — so the panel quotes the engine's own
+ *           `message` and the gateway's `trace_id` instead of one canned sentence)
  *
  * `40085` used to be in that group (18 unrelated messages on one code, see
  * doc/294) until the backend split it: 40085 is Role-only again and the
@@ -139,6 +143,20 @@ const ERROR_MESSAGES: Record<number, string> = {
   // 不是批准能解决的」（等解析完成，或去刷新 ACL），后者说「已经没有可决策的意图」。
   41194: "该发布意图仍被阻塞，且这个原因不能由人工批准越过，请先完成对应的工作（解析、重试或刷新 ACL）",
   41195: "该发布意图不是阻塞态（已执行、已失败或被更新的意图取代），无需决策",
+  // 41196-41197: 人工释放发布尝试的两个 409（D2，doc/366）。同样是「不行」，补救
+  // 完全不同：前者说「这一行现在不归你管」（被拦的意图走决策端点，在飞的留给
+  // 对账器），后者说「你声明的结论引擎不承认」——要么去核对 RAGFlow 的元数据与
+  // 启用位，要么等对账器把这一行交回给你。
+  41196: "该发布尝试不在等待人工释放的状态：被拦住的意图请走决策端点，仍在处理中的请等待对账器",
+  41197: "引擎实际状态不支持你声明的结论，请重新核对 RAGFlow 的元数据与文档启用位",
+  // 41173-41176: 知识源删除闭环的三个 409（B-2，doc/371 §2）。它们此前是裸字面量——
+  // 服务端写的是数字，客户端翻译表里没有它们，操作者只能看到服务端的英文原话。
+  // 41173 是「这次批量删除太大，需要人确认」，41174 与 41176 都发生在恢复入口：
+  // 前者说「观察期已过或引擎文档已被清理」（补救只有重扫），后者说「这行不是被删掉
+  // 的源，或它的 revision 不在可上线状态」（不是可重试的瞬时错误）。
+  41173: "本次扫描判定删除的源过多（超过在线源数量的 20%，或一次超过 100 个），已拒绝执行；确认无误后请分批重新扫描",
+  41174: "该源的观察期已过或引擎文档已被清理，恢复不再可能，请重新扫描该源",
+  41176: "该源当前不是被删除的状态，或它对应的版本不在可上线状态，恢复对它不适用",
 
   // 46xxx — 知识更新与新鲜度（doc/306 P0b，doc/develop/342 首次启用该段）。
   // 这一段此前是「已授予以便将来使用」的空段：队列里每一种拒绝都由 Worker 自己

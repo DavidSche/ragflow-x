@@ -517,3 +517,31 @@ type PublishIntentDecisionEnvelope struct {
 	EnvelopeMeta
 	Data service.PublishIntentDecision `json:"data"`
 }
+
+// PublishAttemptListEnvelope is the success envelope of
+// GET /api/v1/datasets/{id}/publish-attempts. `items` is a page and `totals` counts the
+// whole dataset, exactly like the publish queue: three disjoint buckets
+// (`resolvable`/`blocked`/`reconciling`) that add up to `open`, so a panel can show
+// "two of five are waiting for you" without a second request.
+type PublishAttemptListEnvelope struct {
+	EnvelopeMeta
+	Data service.PublishAttemptList `json:"data"`
+}
+
+// RemovedSourceListEnvelope is the success envelope of
+// GET /api/v1/datasets/{id}/incremental/removed. `items` carries the server's restore
+// verdict per row (`can_restore` / `restore_refusal` / `restore_action`) and `totals`
+// counts the whole dataset before any client-side filtering (doc/371 §2).
+type RemovedSourceListEnvelope struct {
+	EnvelopeMeta
+	Data service.RemovedSourceList `json:"data"`
+}
+
+// PublishAttemptResolutionEnvelope is the success envelope of
+// POST /api/v1/logical-documents/{id}/publish-attempts/{attemptId}/resolution: what the
+// release actually wrote, including the engine phase it verified and the revision status
+// it restored (empty when the row never recorded one).
+type PublishAttemptResolutionEnvelope struct {
+	EnvelopeMeta
+	Data service.PublishAttemptResolution `json:"data"`
+}

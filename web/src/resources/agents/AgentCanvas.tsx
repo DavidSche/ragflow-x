@@ -46,7 +46,13 @@ import {
   validateConnection,
 } from "./dslUtils";
 import { OperatorParamForm } from "./OperatorParamForm";
-import { defaultParams, operatorFormFor, type OperatorFormDef } from "./operatorForms";
+import {
+  defaultParams,
+  normalizeBeginMode,
+  operatorFormFor,
+  seedWebhookDefaults,
+  type OperatorFormDef,
+} from "./operatorForms";
 import { modelNameOf } from "./agentAuthoringOptions";
 import { AgentIcon } from "./agentIcons";
 import { PipelineOperatorForm, hasDedicatedPipelineForm } from "./PipelineForms";
@@ -366,6 +372,15 @@ function AgentCanvasInner({
       for (const k of Object.keys(existing)) {
         if (!(k in seed)) seed[k] = existing[k];
       }
+      // A Begin saved before this panel knew about webhooks carries the
+      // lowercase `mode` and none of the webhook parameters. Normalise the word
+      // and fill in the fields the panel is about to show, so what the operator
+      // sees is what "apply" writes: leaving `security` absent while rendering
+      // its default value is the same lie this slice is fixing, one layer up.
+      if (label === "Begin") {
+        seed.mode = normalizeBeginMode(seed.mode);
+        Object.assign(seed, seedWebhookDefaults(seed));
+      }
       setFormValues(seed);
       setTitleDraft(typeof node.data?.title === "string" ? node.data.title : label);
       setSelectedId(node.id);
@@ -602,7 +617,16 @@ function AgentCanvasInner({
                 fields={formDef?.fields ?? []}
                 values={formValues}
                 disabled={disabled}
-                onChange={(name, value) => setFormValues((p) => ({ ...p, [name]: value }))}
+                onChange={(name, value) =>
+                  setFormValues((p) => {
+                    const next = { ...p, [name]: value };
+                    // Switching to Webhook must produce a runnable canvas in one
+                    // action: the engine fail-closes an empty security block, so
+                    // a mode change that leaves the rest of the form untouched
+                    // would save an agent no external caller can reach.
+                    return name === "mode" ? seedWebhookDefaults(next) : next;
+                  })
+                }
               />
             )}
             <div className="grid grid-cols-2 gap-2">

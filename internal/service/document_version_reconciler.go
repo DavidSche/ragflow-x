@@ -122,7 +122,11 @@ func (s *Service) reconcileVersionPublishAttempt(ctx context.Context, attempt *m
 	}
 
 	if rollbackCount == len(observed) {
-		return s.compensateReconciledVersionPublish(ctx, attempt, logical, newVersion, previous, now, nil)
+		// The compensation has already decided whether it could restore a status; a
+		// refusal there turns the attempt into `manual_review`, so the reconciler only
+		// has to propagate the error.
+		_, compensateErr := s.compensateVersionPublish(ctx, attempt, logical, newVersion, previous, now, nil, systemPublishActor())
+		return compensateErr
 	}
 	if desiredCount > 0 && rollbackCount > 0 {
 		return s.rollbackPartialVersionPublish(
@@ -139,19 +143,20 @@ func (s *Service) reconcileVersionPublishAttempt(ctx context.Context, attempt *m
 		if enableErr != nil {
 			return s.retryVersionPublishAttempt(ctx, attempt, fmt.Errorf("read target document status: %w", enableErr), now)
 		}
-		if !found {
-			return s.reviewVersionPublishAttempt(ctx, attempt, errors.New("target RAGFlow document no longer exists"), now)
-		}
-		if !enabled {
+		verdict := publishEnabledVerdict(publishMetadataVerdict(model.VersionPublishEngineApplied), enabled, found)
+		switch {
+		case verdict.Missing:
+			return s.reviewVersionPublishAttempt(ctx, attempt, errors.New(verdict.Detail), now)
+		case verdict.Phase != model.VersionPublishEngineApplied:
 			// Retry through the normal budget instead of committing or compensating: the
 			// engine is verifiably *not* serving the new revision, so nothing is online
 			// yet, and the honest move is to try the enable again (a fleet hiccup is the
 			// common cause). If the budget runs out, the phase is not provably "untouched",
 			// so the attempt is held open rather than released.
-			return s.retryVersionPublishAttempt(ctx, attempt, errors.New("target RAGFlow document is not enabled"), now)
+			return s.retryVersionPublishAttempt(ctx, attempt, errors.New(verdict.Detail), now)
 		}
 	}
-	return s.commitReconciledVersionPublish(ctx, attempt, logical, datasetLink, newVersion, previous, now)
+	return s.commitFromReconciler(ctx, attempt, logical, datasetLink, newVersion, previous, now)
 }
 
 func (s *Service) rollbackPartialVersionPublish(
@@ -178,19 +183,64 @@ func (s *Service) rollbackPartialVersionPublish(
 			ctx, attempt, fmt.Errorf("rollback partially updated RAGFlow metadata: %w", rollbackErr), now,
 		)
 	}
-	return s.compensateReconciledVersionPublish(ctx, attempt, logical, newVersion, previous, now, nil)
+	_, compensateErr := s.compensateVersionPublish(ctx, attempt, logical, newVersion, previous, now, nil, systemPublishActor())
+	return compensateErr
 }
 
-func (s *Service) compensateReconciledVersionPublish(
+// publishActor is who finishes a publish attempt that outlived its request. There are
+// exactly two: the reconciler, a machine finishing what a crash interrupted, and a
+// human releasing a held row (doc/306 §11.4 line 1909 requires that release to be
+// audited and to verify the engine first). They share every write of the commit and
+// the compensation — the alternative is a second write path with its own ordering
+// bugs — and differ only in who the audit row names and in one policy.
+type publishActor struct {
+	userID string
+	// commitAction/compensateAction are audit actions, not HTTP routes. The release
+	// path names the human in `detail` as well, because the action alone cannot say
+	// which half of a two-part resolution the operator asked for.
+	commitAction     string
+	compensateAction string
+	detail           map[string]interface{}
+	// mayLeaveRevisionStatus lets a human release close a row whose pre-publish status
+	// the attempt never recorded, leaving the revision where it is and saying so in the
+	// answer. The reconciler may not: a status it invents is a second truth nobody
+	// signed. A human can still move the revision with the transition endpoint, and
+	// the response names that half explicitly (`revision_status_restored` is empty).
+	mayLeaveRevisionStatus bool
+}
+
+// systemPublishActor is the reconciler: no human, and every finish is recorded as a
+// reconciliation so an audit reader can tell recovery from a request.
+func systemPublishActor() publishActor {
+	return publishActor{
+		userID:           "system",
+		commitAction:     "document_version.publish",
+		compensateAction: "document_version.publish.reconciled",
+		detail:           map[string]interface{}{"reconciled": true},
+	}
+}
+
+func mergePublishActorDetail(base map[string]interface{}, actor publishActor) map[string]interface{} {
+	for key, value := range actor.detail {
+		base[key] = value
+	}
+	return base
+}
+
+// compensateVersionPublish closes an attempt as `compensated` and puts the revision
+// back where it was before the publish. `restoredStatus` is the status actually
+// written, which is empty when a human release declined to restore one.
+func (s *Service) compensateVersionPublish(
 	ctx context.Context,
 	attempt *model.VersionPublishAttempt,
 	logical *model.LogicalDocument,
 	newVersion, previous *model.DocumentVersion,
 	now time.Time,
 	rollbackErr error,
-) error {
+	actor publishActor,
+) (restoredStatus string, err error) {
 	sourceStatus, statusErr := inferVersionPublishSourceStatus(attempt, newVersion, previous)
-	if statusErr != nil {
+	if statusErr != nil && !actor.mayLeaveRevisionStatus {
 		// The caller has already proved the engine is back on the rollback snapshot, so
 		// nothing is pointed at the new revision — but the revision's own status cannot be
 		// restored without inventing one. Guessing `draft` (what this used to do) marks a
@@ -198,48 +248,69 @@ func (s *Service) compensateReconciledVersionPublish(
 		// would then be allowed to supersede nothing (doc/306 line 1160). Hand the row to
 		// a human with the reason instead; the revision stays `publishing`, which is the
 		// one status that says "nobody knows where this is".
-		return s.reviewVersionPublishAttempt(ctx, attempt, errors.Join(rollbackErr, statusErr), now)
+		if reviewErr := s.reviewVersionPublishAttempt(ctx, attempt, errors.Join(rollbackErr, statusErr), now); reviewErr != nil {
+			return "", reviewErr
+		}
+		return "", nil
+	}
+	if statusErr != nil {
+		sourceStatus = ""
 	}
 	attempt.State = model.VersionPublishCompensated
 	attempt.LastError = truncatePublishError(rollbackErr)
 	attempt.ClaimedAt = nil
 	attempt.ClaimExpiresAt = nil
 	attempt.UpdatedAt = now
-	err := s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
-		changed, updateErr := tx.UpdateDocumentVersionStatus(
-			ctx, attempt.TenantID, newVersion.ID, model.DocumentVersionPublishing, sourceStatus,
-		)
-		if updateErr != nil {
-			return updateErr
-		}
-		if !changed {
-			return httperr.New(409, 40995, "target document version changed during rollback")
+	err = s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
+		if sourceStatus != "" {
+			changed, updateErr := tx.UpdateDocumentVersionStatus(
+				ctx, attempt.TenantID, newVersion.ID, model.DocumentVersionPublishing, sourceStatus,
+			)
+			if updateErr != nil {
+				return updateErr
+			}
+			if !changed {
+				return httperr.New(409, 40995, "target document version changed during rollback")
+			}
 		}
 		if err := tx.UpdateVersionPublishAttempt(ctx, attempt); err != nil {
 			return err
 		}
-		detail := map[string]interface{}{
+		detail := mergePublishActorDetail(map[string]interface{}{
 			"logical_document_id": logical.ID,
 			"new_version_id":      newVersion.ID,
 			"publish_attempt_id":  attempt.ID,
 			"source_status":       sourceStatus,
 			"reason":              "rollback_state_recovered",
-		}
+		}, actor)
 		if rollbackErr != nil {
 			detail["reason"] = "metadata_rollback_failed"
 		}
+		if sourceStatus == "" {
+			// The half that did not happen is a fact of the audit too, and it is the only
+			// thing that explains why the revision is still `publishing` afterwards.
+			detail["revision_status_restored"] = false
+			detail["source_status_error"] = statusErr.Error()
+		}
 		return tx.CreateAudit(ctx, &model.AuditLog{
 			ID: id.New(), TenantID: attempt.TenantID, ActorTenantID: attempt.TenantID,
-			TargetTenantID: attempt.TenantID, UserID: "system",
-			Action: "document_version.publish.reconciled", Resource: "document-version",
+			TargetTenantID: attempt.TenantID, UserID: actor.userID,
+			Action: actor.compensateAction, Resource: "document-version",
 			ResourceID: newVersion.ID, DetailJSON: encodeAuditDetail(detail), At: now,
 			Result: "SUCCESS", AuthorizationDecision: "ALLOW", AuthorizationPolicyVersion: "explicit-rbac-v1",
 		})
 	})
-	return err
+	if err != nil {
+		return "", err
+	}
+	return sourceStatus, nil
 }
 
-func (s *Service) commitReconciledVersionPublish(
+// commitFromReconciler is the reconciler's wrapper around the shared commit: a failed
+// commit is retried inside the attempt's budget, and the retry decision stays here so
+// the release path can report the same failure to the human instead of hiding it
+// behind a lease.
+func (s *Service) commitFromReconciler(
 	ctx context.Context,
 	attempt *model.VersionPublishAttempt,
 	logical *model.LogicalDocument,
@@ -248,6 +319,25 @@ func (s *Service) commitReconciledVersionPublish(
 	now time.Time,
 ) error {
 	originalState := attempt.State
+	if _, err := s.commitVersionPublish(ctx, attempt, logical, datasetLink, newVersion, previous, now, systemPublishActor()); err != nil {
+		attempt.State = originalState
+		return s.retryVersionPublishAttempt(ctx, attempt, fmt.Errorf("commit reconciled version publish: %w", err), now)
+	}
+	return nil
+}
+
+// commitVersionPublish makes the revision active in the control plane and records the
+// publish event. It returns whether the replaced engine document still owes its
+// disable (doc/306 §8.5 step 5): a post-commit debt, not a reason to fail the publish.
+func (s *Service) commitVersionPublish(
+	ctx context.Context,
+	attempt *model.VersionPublishAttempt,
+	logical *model.LogicalDocument,
+	datasetLink *model.DatasetLink,
+	newVersion, previous *model.DocumentVersion,
+	now time.Time,
+	actor publishActor,
+) (bool, error) {
 	newVersion.Status = model.DocumentVersionActive
 	newVersion.UpdatedAt = now
 	committedAt := now
@@ -318,33 +408,30 @@ func (s *Service) commitReconciledVersionPublish(
 			return err
 		}
 		detailJSON := ""
-		if encoded, encodeErr := json.Marshal(map[string]interface{}{
+		if encoded, encodeErr := json.Marshal(mergePublishActorDetail(map[string]interface{}{
 			"logical_document_id": logical.ID,
 			"published_version":   newVersion.Version,
 			"previous_version":    previousVersionNo(previous),
 			"publish_attempt_id":  attempt.ID,
-			"reconciled":          true,
-		}); encodeErr == nil {
+		}, actor)); encodeErr == nil {
 			detailJSON = string(encoded)
 		}
 		return tx.CreateAudit(ctx, &model.AuditLog{
 			ID: id.New(), TenantID: attempt.TenantID, ActorTenantID: attempt.TenantID,
-			TargetTenantID: attempt.TenantID, UserID: "system",
-			Action: "document_version.publish", Resource: "document-version",
+			TargetTenantID: attempt.TenantID, UserID: actor.userID,
+			Action: actor.commitAction, Resource: "document-version",
 			ResourceID: newVersion.ID, DetailJSON: detailJSON, At: committedAt,
 			Result: "SUCCESS", AuthorizationDecision: "ALLOW", AuthorizationPolicyVersion: "explicit-rbac-v1",
 		})
 	})
-	if err == nil {
-		// Same post-commit cleanup as the request path (doc/306 §8.5 step 5). The
-		// reconciler used to stop at the control-plane commit, which left the replaced
-		// engine document enabled forever whenever recovery — not the request — was the
-		// one that finished the publish.
-		s.settlePreviousDocumentAfterPublish(ctx, attempt.TenantID, attempt, datasetLink.RAGFlowDatasetID, previous)
-		return nil
+	if err != nil {
+		return false, err
 	}
-	attempt.State = originalState
-	return s.retryVersionPublishAttempt(ctx, attempt, fmt.Errorf("commit reconciled version publish: %w", err), now)
+	// Same post-commit cleanup as the request path (doc/306 §8.5 step 5). The
+	// reconciler used to stop at the control-plane commit, which left the replaced
+	// engine document enabled forever whenever recovery — not the request — was the
+	// one that finished the publish.
+	return s.settlePreviousDocumentAfterPublish(ctx, attempt.TenantID, attempt, datasetLink.RAGFlowDatasetID, previous), nil
 }
 
 func (s *Service) retryVersionPublishAttempt(ctx context.Context, attempt *model.VersionPublishAttempt, cause error, now time.Time) error {

@@ -6,6 +6,10 @@ export type FieldType =
   | "select"
   | "switch"
   | "jsonArray"
+  /** Checkbox list over static `options` (value = string array). */
+  | "multiselect"
+  /** JSON textarea whose value is an object, seeded like a scalar. */
+  | "objectJson"
   /** Dropdown over the tenant model catalog (value = engine `name@provider`). */
   | "modelSelect"
   /** Checkbox list over a pickable resource (value = engine id array). */
@@ -30,6 +34,16 @@ export interface FieldDef {
   required?: boolean;
   /** Only show the field when another form value is one of `equals`. */
   visibleWhen?: { field: string; equals: string[] };
+  /**
+   * Seeded when the operator switches `mode` to Webhook, not on every new node.
+   *
+   * A conversational Begin with a `security` block would be pure noise in the
+   * version diff, and `defaultParams` runs long before the operator picks a
+   * mode. `seedWebhookDefaults` is the other half of the contract: whatever this
+   * flag keeps out of the initial form is written the moment the mode turns
+   * Webhook, so a saved canvas never trades a visible field for an absent one.
+   */
+  webhookOnly?: boolean;
 }
 
 export interface OperatorFormDef {
@@ -78,11 +92,33 @@ const KNOWLEDGE_FIELDS: FieldDef[] = [
   { name: "outputs", label: "agents.of_outputs", type: "jsonArray", default: {}, help: "agents.of_outputs_help" },
 ];
 
+/**
+ * `mode: "Webhook"` is not cosmetic: the engine finds the webhook Begin with a
+ * case-insensitive match on that word (`agent_webhook.go::findWebhookBegin`),
+ * and RAGFlow's panel stores it capitalised. The lowercase `webhook` this file
+ * used to write compiled fine and saved fine — the failure only appeared when an
+ * external caller arrived and the engine said "Webhook not configured".
+ */
+export const BEGIN_WEBHOOK_MODE = "Webhook";
+
+/**
+ * The eleven fields RAGFlow's Begin panel owns.
+ *
+ * The five webhook-only ones are hidden unless the mode is Webhook, but they are
+ * *not* optional in the definition: `defaultParams` seeds them on a new node so
+ * the very first save already carries a `security` block. Without it the engine
+ * fail-closes every external request (`agent_webhook_security.go`: an empty
+ * security block is not "no auth", it is "refuse").
+ *
+ * `content_types` deliberately omits `multipart/form-data`: the engine answers
+ * 501 for it until `FileService.upload_info` is ported, so offering the option
+ * would let the operator pick a type that cannot work.
+ */
 const BEGIN_FIELDS: FieldDef[] = [
   { name: "mode", label: "agents.of_mode", type: "select", default: "conversational", options: [
     { value: "conversational", label: "agents.of_opt_conversational" },
     { value: "task", label: "agents.of_opt_task" },
-    { value: "webhook", label: "Webhook" },
+    { value: BEGIN_WEBHOOK_MODE, label: "agents.of_opt_webhook" },
   ] },
   { name: "enablePrologue", label: "agents.of_enableprologue", type: "switch", default: false },
   { name: "prologue", label: "agents.of_prologue", type: "textarea", default: "" },
@@ -91,6 +127,33 @@ const BEGIN_FIELDS: FieldDef[] = [
     { value: "default", label: "agents.of_opt_default" },
   ] },
   { name: "inputs", label: "agents.of_inputs", type: "jsonArray", default: [], help: "agents.of_inputs_help" },
+  { name: "methods", webhookOnly: true, label: "agents.of_webhook_methods", type: "multiselect", default: ["POST"], help: "agents.of_webhook_methods_help",
+    options: ["POST", "GET", "PUT", "PATCH", "DELETE"].map((m) => ({ value: m, label: m })),
+    visibleWhen: { field: "mode", equals: [BEGIN_WEBHOOK_MODE] } },
+  { name: "content_types", webhookOnly: true, label: "agents.of_webhook_content_types", type: "select", default: "application/json", help: "agents.of_webhook_content_types_help",
+    options: [
+      { value: "application/json", label: "application/json" },
+      { value: "application/x-www-form-urlencoded", label: "application/x-www-form-urlencoded" },
+      { value: "text/plain", label: "text/plain" },
+      { value: "application/octet-stream", label: "application/octet-stream" },
+    ],
+    visibleWhen: { field: "mode", equals: [BEGIN_WEBHOOK_MODE] } },
+  { name: "schema", webhookOnly: true, label: "agents.of_webhook_schema", type: "objectJson",
+    default: { query: [], headers: [], body: [] }, help: "agents.of_webhook_schema_help",
+    visibleWhen: { field: "mode", equals: [BEGIN_WEBHOOK_MODE] } },
+  { name: "security", webhookOnly: true, label: "agents.of_webhook_security", type: "objectJson",
+    default: { auth_type: "none", allow_anonymous: true, max_body_size: "10MB", ip_whitelist: [], rate_limit: { limit: 1000, per: "minute" } },
+    help: "agents.of_webhook_security_help",
+    visibleWhen: { field: "mode", equals: [BEGIN_WEBHOOK_MODE] } },
+  { name: "execution_mode", webhookOnly: true, label: "agents.of_webhook_execution_mode", type: "select", default: "Streaming",
+    options: [
+      { value: "Streaming", label: "agents.of_webhook_streaming" },
+      { value: "Immediately", label: "agents.of_webhook_immediately" },
+    ],
+    visibleWhen: { field: "mode", equals: [BEGIN_WEBHOOK_MODE] } },
+  { name: "response", webhookOnly: true, label: "agents.of_webhook_response", type: "objectJson",
+    default: { status: 200, body_template: "" }, help: "agents.of_webhook_response_help",
+    visibleWhen: { field: "mode", equals: [BEGIN_WEBHOOK_MODE] } },
 ];
 
 const CHUNKER_FIELDS: FieldDef[] = [
@@ -286,6 +349,10 @@ export function defaultParams(label: string): Record<string, any> {
   const def = operatorFormFor(label);
   const out: Record<string, any> = {};
   for (const f of def?.fields ?? []) {
+    // Webhook-only fields are seeded by `seedWebhookDefaults` when the mode
+    // actually becomes Webhook; putting them on every conversational Begin
+    // would materialise a security block the operator never chose.
+    if (f.webhookOnly) continue;
     // Multi-value fields (jsonArray / resourceMulti) are seeded only when the
     // form definition carries a non-empty default: writing `"[]"` into a brand
     // new node would replace the engine's own default binding with an empty one.
@@ -295,4 +362,45 @@ export function defaultParams(label: string): Record<string, any> {
   return out;
 }
 
+/**
+ * The engine finds the webhook Begin by comparing `mode` with "Webhook"
+ * (`agent_webhook.go`: `mode == "Webhook"`, case-insensitively after the D8
+ * fix). Older ragflow-x canvases carry the lowercase `webhook` this panel used
+ * to write, so every reader normalises instead of trusting the stored value.
+ */
+export function normalizeBeginMode(value: unknown): string {
+  const raw = String(value ?? "");
+  return raw.toLowerCase() === "webhook" ? BEGIN_WEBHOOK_MODE : raw;
+}
 
+/**
+ * Fill in the webhook-only fields for a Begin node that is (or just became)
+ * Webhook mode.
+ *
+ * Two callers: switching the mode, and opening a canvas whose Begin is already
+ * `Webhook` but was saved by the old panel (no `security`, no `schema`). Both
+ * need the same thing — a form whose visible fields are the fields that will be
+ * saved — which is why this returns the full form rather than writing into it.
+ *
+ * Existing values always win: re-opening a configured node must not reset the
+ * operator's auth type to `none` or their body size to 10 MB.
+ */
+export function seedWebhookDefaults(form: Record<string, any>): Record<string, any> {
+  const def = operatorFormFor("Begin");
+  const out: Record<string, any> = { ...form };
+  const mode = normalizeBeginMode(out.mode);
+  if (mode !== BEGIN_WEBHOOK_MODE) return out;
+  // Return the normalised word too: a caller that only wanted the defaults
+  // should not still be holding the spelling the engine does not match.
+  out.mode = mode;
+  for (const f of def?.fields ?? []) {
+    if (!f.webhookOnly) continue;
+    if (out[f.name] === undefined || out[f.name] === null) out[f.name] = cloneValue(f.default);
+  }
+  return out;
+}
+
+function cloneValue<T>(value: T): T {
+  if (value === undefined || value === null || typeof value !== "object") return value;
+  return JSON.parse(JSON.stringify(value)) as T;
+}

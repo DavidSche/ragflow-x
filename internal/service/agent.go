@@ -347,22 +347,79 @@ func (s *Service) PublishAgent(ctx context.Context, tenantID, agentID string, re
 	return a, nil
 }
 
+// AgentDeleteOutcome records how the engine answered the delete, so the caller
+// can put it in the audit trail.
+//
+// A row removed while the engine had already lost the canvas is a drift
+// between the two systems: the row said "this tenant owns that canvas" and the
+// engine said "not mine". Deleting is still right — the row is a dangling
+// pointer that answered every later call with 50283 — but silent is not.
+type AgentDeleteOutcome struct {
+	// EngineRefused is true when the engine answered "not yours / not there"
+	// and the local rows were removed without it.
+	EngineRefused bool
+	// EngineMessage is the engine's own sentence, kept verbatim for the audit.
+	EngineMessage string
+}
+
+// engineSaysTheCanvasIsGone reports whether the engine answered the delete in a
+// way that means the canvas is no longer ours to delete.
+//
+// Only an answer counts, never a failure to ask: a transport/timeout/cancelled
+// error says nothing about whether the canvas exists, and removing the
+// ownership row on one of those would hand the row's ownership away over a
+// network blip. RAGFlow answers `code 103` ("Only the owner of the agent is
+// authorized for this operation.") for a canvas that is missing as well as for
+// one owned by someone else — doc/develop/370 §5 records that conflation as an
+// engine defect. Since the local row already proves this tenant owns the id,
+// both meanings end the same way here: the platform's pointer is stale.
+func engineSaysTheCanvasIsGone(err error) bool {
+	var re *ragflow.Error
+	if !errors.As(err, &re) {
+		return false
+	}
+	// Only a business answer is an answer. The provider classifies 401/403/408/
+	// 429/5xx as transport failures and a delivered envelope with a non-zero
+	// code as business; a 500 whose body happens to quote `code: 404` is a
+	// server failure that mentioned 404, not a server saying the canvas is
+	// gone. Deleting the row on that reading would drop ownership of a canvas
+	// that still exists.
+	if re.Type != ragflow.ErrorTypeBusiness {
+		return false
+	}
+	return re.HTTPStatus == http.StatusNotFound || re.Code == http.StatusNotFound || re.Code == 103
+}
+
 // DeleteAgent deletes an agent the caller owns.
-func (s *Service) DeleteAgent(ctx context.Context, tenantID, agentID string, scopeAll bool) error {
+//
+// The local rows are removed even when the engine says the canvas is gone
+// (see engineSaysTheCanvasIsGone). Before this, the row outlived its canvas
+// forever: a canvas deleted directly in RAGFlow's own UI, or a delete whose
+// engine leg succeeded and whose local leg failed, left an agent that list
+// still showed, whose every action answered 50283, and which the UI could not
+// remove — the one shape a "delete" must not have.
+func (s *Service) DeleteAgent(ctx context.Context, tenantID, agentID string, scopeAll bool) (AgentDeleteOutcome, error) {
+	var outcome AgentDeleteOutcome
 	a, err := s.Store.GetAgentShadow(ctx, tenantID, agentID, scopeAll)
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	if a == nil {
-		return httperr.NotFound("agent not found")
+		return outcome, httperr.NotFound("agent not found")
 	}
 	if err := s.RAGFlow.DeleteAgent(ctx, agentID); err != nil {
-		return agentUpstreamError(err, 50283, "ragflow delete agent failed", "agent not found")
+		if !engineSaysTheCanvasIsGone(err) {
+			return outcome, agentUpstreamError(err, 50283, "ragflow delete agent failed", "agent not found")
+		}
+		outcome.EngineRefused = true
+		outcome.EngineMessage = err.Error()
+		logger.Warn("agent canvas was already gone on the engine; removing the local ownership row",
+			"agent_id", agentID, "tenant_id", a.TenantID, "error", err)
 	}
 	if err := s.Store.DeleteAssistantCatalog(ctx, a.TenantID, model.AssistantKindAgent, agentID); err != nil {
-		return err
+		return outcome, err
 	}
-	return s.Store.DeleteAgentShadow(ctx, agentID)
+	return outcome, s.Store.DeleteAgentShadow(ctx, agentID)
 }
 
 // ListAgentVersions lists the versions of an owned agent.

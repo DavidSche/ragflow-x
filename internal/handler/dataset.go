@@ -552,6 +552,33 @@ func (h *Handler) ListIncrementalLedger(c *gin.Context) {
 	response.OK(c, rows)
 }
 
+// ListRemovedIncrementalSources lists the sources a scan removed and says, per row,
+// whether it can still be switched back on (B-2, doc/371 §2).
+//
+// The verdict travels in the payload (`can_restore` / `restore_refusal` /
+// `restore_action`) because the panel must not derive it from `state == "tombstone"`: the
+// write endpoint refuses more cases than the state string can see (a missing revision, a
+// revision that cannot go back online), and a button offered for a row that answers 409 is
+// the exact failure doc/366 §5 names.
+func (h *Handler) ListRemovedIncrementalSources(c *gin.Context) {
+	ctx := c.Request.Context()
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(ctx, userID, "read", "document"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	scope, ok := h.resolveGovernanceScope(c, "document")
+	if !ok {
+		return
+	}
+	list, err := h.Service.ListRemovedIncrementalSources(ctx, scope.CurrentTenantID(), c.Param("id"))
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, list)
+}
+
 type incrementalScanRequest struct {
 	Events   []service.IncrementalSourceEvent `json:"events"`
 	Snapshot bool                             `json:"snapshot"`

@@ -21,6 +21,7 @@
 // palette, and a layered auto-layout.
 
 import type { Edge, Node } from "@xyflow/react";
+import { normalizeBeginMode } from "./operatorForms";
 
 /** RAGFlow canvas category for a regular agent canvas. */
 export const AGENT_CANVAS_CATEGORY = "agent_canvas";
@@ -484,6 +485,133 @@ export function transformParserParams(params: Record<string, any>): Record<strin
   return { ...params, setups };
 }
 
+/** Header/query/body row shapes the webhook panel edits (`{key,type,required}`). */
+type WebhookRow = { key?: string; type?: string; required?: boolean };
+
+/**
+ * One request section: rows in the form, JSON-Schema on the wire.
+ *
+ * The engine never reads the rows. `applyWebhookSchema` reads
+ * `schema.body.properties.*` and `schema.body.required`, so a DSL that still
+ * carries `body: [{key: "order_id"}]` produces an *empty* `body` map — the
+ * `begin@body.order_id` reference then resolves to nothing and the run fails
+ * with `Can't find variable`, the same message a canvas with no payload at all
+ * produces. Two different defects, one symptom; this function is the half that
+ * belongs to the panel.
+ */
+function requestRowsToJsonSchema(rows: unknown): Record<string, any> | undefined {
+  if (!Array.isArray(rows)) return undefined;
+  const kept = (rows as WebhookRow[]).filter((row) => row && String(row.key ?? "").trim() !== "");
+  const properties: Record<string, any> = {};
+  for (const row of kept) {
+    properties[String(row.key)] = { type: row.type || "string" };
+  }
+  return {
+    type: "object",
+    required: kept.filter((row) => !!row.required).map((row) => String(row.key)),
+    properties,
+  };
+}
+
+/**
+ * `outputs` for variable suggestions, keyed `body.x` / `headers.x` / `query.x`
+ * exactly as RAGFlow's `transformRequestSchemaToOutput` does. It is an
+ * alignment item, not the fix for the 500: the runtime resolves
+ * `begin@body.x` through `state.Outputs`, which the Begin component fills at
+ * run time from the payload it received.
+ */
+function requestRowsToOutputs(schema: Record<string, any> | undefined): Record<string, any> {
+  const outputs: Record<string, any> = {};
+  for (const [section, rows] of Object.entries(schema ?? {})) {
+    if (!Array.isArray(rows)) continue;
+    for (const row of rows as WebhookRow[]) {
+      const key = String(row?.key ?? "").trim();
+      if (key) outputs[`${section}.${key}`] = { type: row.type || "string" };
+    }
+  }
+  return outputs;
+}
+
+/**
+ * Begin params before they reach the engine.
+ *
+ * Three conversions, each of which the engine treats as a hard requirement
+ * rather than a preference:
+ *
+ *  1. `mode` must be the word `Webhook`. It used to be written lowercase, which
+ *     compiles and saves without complaint and only fails when the first
+ *     external request arrives (`Webhook not configured for this agent.`).
+ *  2. `schema.<section>` must be JSON-Schema. Rows are a panel shape.
+ *  3. `security.allow_anonymous` may only survive under `auth_type: "none"`.
+ *     This is a security boundary, not formatting: leaving `true` behind on a
+ *     `token`/`basic`/`jwt` block would silently allow anonymous callers.
+ *
+ * It is idempotent: a DSL that already carries JSON-Schema and string arrays
+ * passes through unchanged, so re-saving an imported canvas cannot damage it.
+ */
+export function transformBeginParams(params: Record<string, any>): Record<string, any> {
+  const out: Record<string, any> = { ...params };
+  out.mode = normalizeBeginMode(out.mode);
+
+  // RAGFlow's engine reads `params.inputs` as an object keyed by field name;
+  // the panel edits rows. Convert only when rows are what arrived.
+  if (Array.isArray(out.inputs)) {
+    const inputs: Record<string, any> = {};
+    for (const row of out.inputs as WebhookRow[]) {
+      const key = String((row as any)?.key ?? "").trim();
+      if (!key) continue;
+      const { key: _key, ...rest } = row as any;
+      inputs[key] = rest;
+    }
+    out.inputs = inputs;
+  }
+
+  const schema = out.schema && typeof out.schema === "object" && !Array.isArray(out.schema)
+    ? (out.schema as Record<string, any>)
+    : undefined;
+  if (schema) {
+    const outputs = requestRowsToOutputs(schema);
+    const converted: Record<string, any> = { ...schema };
+    for (const section of ["query", "headers", "body"]) {
+      const jsonSchema = requestRowsToJsonSchema(schema[section]);
+      if (jsonSchema) converted[section] = jsonSchema;
+    }
+    out.schema = converted;
+    if (Object.keys(outputs).length > 0) out.outputs = { ...(out.outputs ?? {}), ...outputs };
+    else if (out.outputs === undefined) delete out.outputs;
+  }
+
+  if (out.security && typeof out.security === "object" && !Array.isArray(out.security)) {
+    const security: Record<string, any> = { ...(out.security as Record<string, any>) };
+    security.ip_whitelist = asStringList(security.ip_whitelist);
+    if (security.jwt && typeof security.jwt === "object") {
+      security.jwt = { ...security.jwt, required_claims: asStringList(security.jwt.required_claims) };
+    }
+    if (security.auth_type === "none" && security.allow_anonymous === true) {
+      security.allow_anonymous = true;
+    } else {
+      delete security.allow_anonymous;
+    }
+    out.security = security;
+  }
+
+  return out;
+}
+
+/**
+ * `["1.2.3.4"]` / `[{value:"1.2.3.4"}]` / `"1.2.3.4, 5.6.7.8"` -> string list.
+ *
+ * The panel used to edit these as rows of `{value}`; the engine reads a plain
+ * string array. Accepting all three shapes keeps an old canvas saveable.
+ */
+function asStringList(value: unknown): string[] {
+  const list = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
+  return list
+    .map((item) => (item && typeof item === "object" ? (item as any).value : item))
+    .map((item) => String(item ?? "").trim())
+    .filter(Boolean);
+}
+
 /**
  * Rebuild the engine topology (`components`) from the React-Flow `graph`.
  * Matches RAGFlow's `buildDslComponentsByGraph`:
@@ -510,7 +638,9 @@ export function buildDslComponentsFromGraph(
     let params = rawParams;
 
     // Operator-specific param transformations (aligned with ragflow buildDslComponentsByGraph)
-    if (label === "Parser") {
+    if (label === "Begin") {
+      params = transformBeginParams(JSON.parse(JSON.stringify(rawParams)));
+    } else if (label === "Parser") {
       params = transformParserParams(JSON.parse(JSON.stringify(rawParams)));
     } else if (label === "Categorize") {
       // Build category_description from items + edges (matches ragflow buildCategorize)

@@ -449,4 +449,164 @@ describe("PublishQueuePanel", () => {
     expect(within(old).getByTestId("publish-queue-gate").dataset.gate).toBe("absent");
     expect(within(old).queryAllByTestId("publish-queue-gate-check")).toHaveLength(0);
   });
+
+  /**
+   * Paging guards (doc/364 §8, D1-A7).
+   *
+   * The panel used to read `page: 1` on every render, so the queue silently became "the first
+   * fifty revisions and nothing else" the day a dataset held more. These tests hold the three
+   * sentences that fix it:
+   *
+   *  * the request carries the page the operator is on, and paging does not touch the counters;
+   *  * a page is walked in a fixed order, so a reload stays on the page instead of resetting it;
+   *  * the denominator is printed only when the panel can know it (the totals are computed
+   *    before the filter, so under a filter they are not the number of rows being paged).
+   */
+  it("asks for the page it is on and keeps the queue's counters separate from the page", async () => {
+    const firstPage = queue(
+      Array.from({ length: 50 }, (_, index) => row({ id: `v${index}`, document_name: `page1-${index}.md` })),
+      { total: 120, ready: 0, blocked: 120, decisions: 120 },
+    );
+    mocks.apiGet.mockResolvedValueOnce({ data: { data: firstPage } });
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(50));
+    expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({ params: { page: 1, page_size: 50 } });
+    // The range names the denominator because, unfiltered, the totals are the queue being paged.
+    expect(screen.getByTestId("publish-queue-page-range").textContent).toBe("datasets.publish_queue_page_range");
+    expect(screen.getByTestId("publish-queue-totals-total").textContent).toBe("datasets.publish_queue_totals_total");
+
+    mocks.apiGet.mockResolvedValueOnce({
+      data: { data: queue([row({ id: "v50", document_name: "page2-0.md" })], firstPage.totals) },
+    });
+    await userEvent.click(screen.getByTestId("publish-queue-next"));
+
+    await waitFor(() =>
+      expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({ params: { page: 2, page_size: 50 } }),
+    );
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    // Same counters, different rows: the two were never the same number.
+    expect(screen.getByTestId("publish-queue-totals-total").textContent).toBe("datasets.publish_queue_totals_total");
+    expect(screen.getByTestId("publish-queue-page-range").textContent).toBe("datasets.publish_queue_page_range");
+    // A short page is the only evidence of "no more rows" the server gives us.
+    expect((screen.getByTestId("publish-queue-next") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId("publish-queue-prev") as HTMLButtonElement).disabled).toBe(false);
+
+    await userEvent.click(screen.getByTestId("publish-queue-prev"));
+    await waitFor(() =>
+      expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({ params: { page: 1, page_size: 50 } }),
+    );
+  });
+
+  it("starts a new queue at the first page when a filter changes", async () => {
+    const fullPage = queue(
+      Array.from({ length: 50 }, (_, index) => row({ id: `v${index}`, document_name: `page1-${index}.md` })),
+      { total: 120, ready: 0, blocked: 120, decisions: 120 },
+    );
+    mocks.apiGet.mockResolvedValue({ data: { data: fullPage } });
+
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(50));
+
+    await userEvent.click(screen.getByTestId("publish-queue-next"));
+    await waitFor(() =>
+      expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({ params: { page: 2, page_size: 50 } }),
+    );
+
+    await userEvent.selectOptions(screen.getByTestId("publish-queue-reason-filter"), "needs_review");
+
+    // Page 3 of the old queue is not page 3 of the new one; carrying the offset over would
+    // show an empty page that reads as "nothing matches".
+    await waitFor(() =>
+      expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({
+        params: { page: 1, page_size: 50, reason: "needs_review" },
+      }),
+    );
+
+    // The other filter redefines the queue just as much, so it resets the offset too.
+    await userEvent.click(screen.getByTestId("publish-queue-next"));
+    await waitFor(() =>
+      expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({ params: { page: 2 } }),
+    );
+    await userEvent.selectOptions(screen.getByTestId("publish-queue-filter"), "blocked");
+    await waitFor(() =>
+      expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({
+        params: { page: 1, page_size: 50, reason: "needs_review", blocked: true },
+      }),
+    );
+  });
+
+  it("keeps the page across a reload", async () => {
+    const fullPage = queue(
+      Array.from({ length: 50 }, (_, index) => row({ id: `v${index}`, document_name: `page1-${index}.md` })),
+      { total: 120, ready: 0, blocked: 120, decisions: 120 },
+    );
+    mocks.apiGet.mockResolvedValue({ data: { data: fullPage } });
+
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(50));
+    await userEvent.click(screen.getByTestId("publish-queue-next"));
+    await waitFor(() =>
+      expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({ params: { page: 2 } }),
+    );
+
+    await userEvent.click(screen.getByTestId("publish-queue-refresh"));
+
+    // Settling a row reloads through the same path: being thrown back to page 1 after every
+    // decision would make a long queue unusable.
+    await waitFor(() =>
+      expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({ params: { page: 2, page_size: 50 } }),
+    );
+  });
+
+  it("does not print a denominator it cannot know under a filter", async () => {
+    respondGet(queue([row({ id: "v1", document_name: "review.md" })], { total: 9 }));
+
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+
+    await userEvent.selectOptions(screen.getByTestId("publish-queue-filter"), "blocked");
+
+    // `totals.total` (9) is every revision of the queue, not the ones matching the filter:
+    // printing it beside a page of filtered rows would be a wrong number in a right-looking place.
+    await waitFor(() =>
+      expect(screen.getByTestId("publish-queue-page-range").textContent).toBe(
+        "datasets.publish_queue_page_range_filtered",
+      ),
+    );
+    expect(screen.getByTestId("publish-queue-totals-total").textContent).toBe("datasets.publish_queue_totals_total");
+  });
+
+  it("says a page is past the end instead of blaming the filter for it", async () => {
+    const fullPage = queue(
+      Array.from({ length: 50 }, (_, index) => row({ id: `v${index}`, document_name: `page1-${index}.md` })),
+      { total: 51, ready: 0, blocked: 51, decisions: 51 },
+    );
+    mocks.apiGet.mockResolvedValueOnce({ data: { data: fullPage } });
+
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(50));
+
+    // The last row of page 1 was settled (or the queue shrank) between the two reads.
+    mocks.apiGet.mockResolvedValueOnce({
+      data: { data: queue([], { total: 50, ready: 0, blocked: 50, decisions: 50 }) },
+    });
+    await userEvent.click(screen.getByTestId("publish-queue-next"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("publish-queue-empty").textContent).toContain(
+        "datasets.publish_queue_page_past_end",
+      ),
+    );
+    expect(screen.getByTestId("publish-queue-empty").textContent).not.toContain(
+      "datasets.publish_queue_empty_filtered",
+    );
+
+    mocks.apiGet.mockResolvedValue({ data: { data: fullPage } });
+    await userEvent.click(screen.getByTestId("publish-queue-page-first"));
+    await waitFor(() =>
+      expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({ params: { page: 1 } }),
+    );
+  });
 });

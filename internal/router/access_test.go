@@ -222,6 +222,9 @@ func protectedRoutes() []string {
 		// Publication gate and staging queue (doc/306 P1b).
 		"GET /api/v1/datasets/:id/publish-queue",
 		"POST /api/v1/logical-documents/:id/publish-intents/:intentId/decision",
+		// Publish attempts: evidence and release (doc/366, D2).
+		"GET /api/v1/datasets/:id/publish-attempts",
+		"POST /api/v1/logical-documents/:id/publish-attempts/:attemptId/resolution",
 		// Freshness projections (doc/306 P0a, second slice).
 		"GET /api/v1/datasets/:id/freshness",
 		"GET /api/v1/datasets/:id/freshness/sources",
@@ -310,6 +313,15 @@ func protectedRoutes() []string {
 		"GET /api/v1/datasets/:id/documents/:docId/parse-quality-report",
 		"GET /api/v1/datasets/:id/documents/:docId/parse-quality-reports",
 		"GET /api/v1/datasets/:id/parse-quality-reports",
+		"GET /api/v1/agents/:id/webhook/logs",
+		"POST /api/v1/agents/:id/webhook/credentials",
+		"DELETE /api/v1/agents/:id/webhook/credentials",
+		"GET /api/v1/agents/:id/webhook/test",
+		"POST /api/v1/agents/:id/webhook/test",
+		"PUT /api/v1/agents/:id/webhook/test",
+		"PATCH /api/v1/agents/:id/webhook/test",
+		"DELETE /api/v1/agents/:id/webhook/test",
+		"HEAD /api/v1/agents/:id/webhook/test",
 	}
 }
 

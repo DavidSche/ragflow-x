@@ -5690,7 +5690,7 @@ func contractValidateAgentDSLEnvelope() {}
 // contractDeleteAgentEnvelope documents DELETE /api/v1/agents/{id}.
 //
 // @Summary DeleteAgent deletes an agent
-// @Description DeleteAgent deletes an agent.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentResponse。声明了 3 个业务错误码：40000(400)、40305(403)、41167(400)（括号内是 HTTP 状态）
+// @Description DeleteAgent deletes an agent. The platform's ownership row is removed even when the engine answers that the canvas is no longer the caller's to delete (doc/develop/370 §5: the engine says `code 103` for both "missing" and "not yours"). A row whose canvas is gone is a dangling pointer that answers every later call with 50283 and that no endpoint could remove; the audit detail records the engine's sentence when that happens. A delete the engine never answered (transport, timeout, 5xx) still fails and keeps the row.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentResponse。声明了 3 个业务错误码：40000(400)、40305(403)、41167(400)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID deleteAgent
 // @Security BearerAuth

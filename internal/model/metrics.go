@@ -19,6 +19,21 @@ const (
 	TaskStatusStopped = "stopped"
 )
 
+// OpenTaskStatuses is the set of statuses a task can still move out of. It lives
+// here, as one function, because two writers disagreed about it once (doc/369 §3):
+// one path could rewrite any row it found, the other only open ones, and the
+// disagreement was invisible because each rule was written inline. A terminal
+// status is a verdict — of the engine, of a human, or of the projection — and a
+// later scan may not overwrite it.
+func OpenTaskStatuses() []string {
+	return []string{TaskStatusQueued, TaskStatusRunning}
+}
+
+// IsOpenTaskStatus reports whether a row is still allowed to move.
+func IsOpenTaskStatus(status string) bool {
+	return status == TaskStatusQueued || status == TaskStatusRunning
+}
+
 // Task is an async operation tracked by the control plane. RAGFlow remains the
 // source of truth for engine-side progress; this table is the operator-facing
 // queue projection.

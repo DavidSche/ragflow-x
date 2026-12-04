@@ -66,6 +66,14 @@ type DocumentVersionRepo interface {
 	// set of logical documents in one query, so the queue can say "this revision
 	// already has a recorded intent" without an N+1 read.
 	ListOpenVersionPublishAttempts(ctx context.Context, tenantID string, logicalDocumentIDs []string) (map[string]model.VersionPublishAttempt, error)
+	// ListOpenVersionPublishAttemptsByDataset is the evidence read behind the
+	// publish-attempt panel (doc/306 §11.4): every attempt in this dataset that the
+	// worker will not close by itself. It returns *all* open states, `blocked`
+	// included, so the caller can bucket them with one predicate instead of
+	// re-deriving "who is stuck" in SQL as a second truth. The set is bounded by
+	// the dataset's logical documents, which is why it can be filtered and paged in
+	// the service rather than in the query.
+	ListOpenVersionPublishAttemptsByDataset(ctx context.Context, tenantID, datasetID string) ([]model.VersionPublishAttempt, error)
 	UpdateDocumentVersion(ctx context.Context, version *model.DocumentVersion) error
 	UpdateDocumentVersionStatus(ctx context.Context, tenantID, id, from, to string) (bool, error)
 
@@ -77,6 +85,15 @@ type DocumentVersionRepo interface {
 	GetOpenVersionPublishAttempt(ctx context.Context, tenantID, logicalDocumentID string) (*model.VersionPublishAttempt, error)
 	UpdateVersionPublishAttempt(ctx context.Context, attempt *model.VersionPublishAttempt) error
 	ListVersionPublishAttempts(ctx context.Context, tenantID, logicalDocumentID string, page, pageSize int) ([]model.VersionPublishAttempt, int64, error)
+	// ListDocumentVersionsByIDs is the label read behind the publish-attempt list:
+	// an attempt names revisions by id, and a panel that shows "revision 7 waits on
+	// revision 6" needs one query rather than one per row.
+	ListDocumentVersionsByIDs(ctx context.Context, tenantID string, ids []string) ([]model.DocumentVersion, error)
+	// ListDocumentVersionsByRAGFlowDocuments resolves engine document ids back to the
+	// revisions that published them, in one query. It is what lets the incremental
+	// debt sweep ask the release table "is this document retired?" once per scan
+	// instead of once per sibling (doc/366).
+	ListDocumentVersionsByRAGFlowDocuments(ctx context.Context, tenantID string, documentIDs []string) ([]model.DocumentVersion, error)
 	// ListVersionPublishAttemptsByEnginePhase is the post-commit cleanup read
 	// (doc/306 §8.5 step 5). It deliberately does NOT take a tenant: the debt is a
 	// property of the engine, and a publish that stopped halfway belongs to the
@@ -350,6 +367,18 @@ func (s *store) ListOpenVersionPublishAttempts(ctx context.Context, tenantID str
 	return open, nil
 }
 
+func (s *store) ListOpenVersionPublishAttemptsByDataset(ctx context.Context, tenantID, datasetID string) ([]model.VersionPublishAttempt, error) {
+	attempts := make([]model.VersionPublishAttempt, 0)
+	err := s.WithContext(ctx).
+		Table("rgx_version_publish_attempt AS a").
+		Select("a.*").
+		Joins("JOIN rgx_logical_document AS d ON d.id = a.logical_document_id AND d.tenant_id = a.tenant_id").
+		Where("a.tenant_id = ? AND d.dataset_id = ? AND a.state IN (?)", tenantID, datasetID, model.OpenVersionPublishStates()).
+		Order("a.updated_at ASC, a.id ASC").
+		Find(&attempts).Error
+	return attempts, err
+}
+
 func (s *store) ListDraftDocumentVersionsByDataset(ctx context.Context, tenantID, datasetID string) ([]model.DocumentVersion, error) {
 	versions := make([]model.DocumentVersion, 0)
 	err := s.WithContext(ctx).
@@ -447,6 +476,30 @@ func (s *store) GetOpenVersionPublishAttempt(ctx context.Context, tenantID, logi
 
 func (s *store) UpdateVersionPublishAttempt(ctx context.Context, attempt *model.VersionPublishAttempt) error {
 	return s.WithContext(ctx).Save(attempt).Error
+}
+
+func (s *store) ListDocumentVersionsByRAGFlowDocuments(ctx context.Context, tenantID string, documentIDs []string) ([]model.DocumentVersion, error) {
+	versions := make([]model.DocumentVersion, 0, len(documentIDs))
+	if len(documentIDs) == 0 {
+		return versions, nil
+	}
+	if err := s.WithContext(ctx).Where(
+		"tenant_id = ? AND ragflow_document_id IN ?", tenantID, documentIDs,
+	).Find(&versions).Error; err != nil {
+		return nil, err
+	}
+	return versions, nil
+}
+
+func (s *store) ListDocumentVersionsByIDs(ctx context.Context, tenantID string, ids []string) ([]model.DocumentVersion, error) {
+	versions := make([]model.DocumentVersion, 0, len(ids))
+	if len(ids) == 0 {
+		return versions, nil
+	}
+	if err := s.WithContext(ctx).Where("tenant_id = ? AND id IN ?", tenantID, ids).Find(&versions).Error; err != nil {
+		return nil, err
+	}
+	return versions, nil
 }
 
 func (s *store) ListVersionPublishAttempts(ctx context.Context, tenantID, logicalDocumentID string, page, pageSize int) ([]model.VersionPublishAttempt, int64, error) {

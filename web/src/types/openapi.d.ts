@@ -3163,6 +3163,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/datasets/{id}/incremental/removed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 已删除的源：哪些还能恢复上线，哪些只剩重扫这条路
+         * @description doc/371（B-2）：扫描把一个源判为 tombstone 之后，恢复入口 `POST /incremental/restore` 一直只有 curl 能到——操作者得先从引擎里翻出 `source_key`，再手写理由。这条读端点补的是那一步：`items` 是当前所有被移除的源（`tombstone` 与 `deleted`），每行的 `can_restore`/`restore_refusal`/`restore_action` 由服务端算好，和写端点用同一个判定（`planIncrementalRestore`，doc/371 §2），所以「面板给了按钮却回 409」这件事在结构上不可能发生。`restore_action` 只有两个词：`republish`（恢复会重新走一遍发布门禁，把 `superseded` 的 revision 重新上线，`restorable_version` 是它会发布的版本号）与 `reenable`（上一次已经把 revision 发布好了、只差把引擎文档重新打开，重试因此安全）。`restore_refusal` 是闭集：观察期已过（`restore_window_closed`）、已被清理（`already_purged`）、这行不是被删除的源（`not_a_tombstone`）、没有可恢复的 revision（`revision_missing`）、revision 不在可上线状态（`revision_not_restorable`）；`restore_detail` 是给操作者看的那句话。`totals` 在筛选之前统计整个数据集：`restorable` 是现在就能按的那些，`expired` 是只能重扫的那些——后一个数字是「别在这页上找了」的唯一证据。列表不分页：tombstone 被观察期和「同一 source_key 反复 tombstone 只更新同一行」双重约束，条数是「最近七天被删掉的源数」，不是数据集文档数。
+         */
+        get: operations["listRemovedIncrementalSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/datasets/{id}/incremental/restore": {
         parameters: {
             query?: never;
@@ -3300,6 +3320,26 @@ export type paths = {
          * @description BindDatasetProject assigns a dataset to a tenant project.。需要权限 manage:dataset（由 accessRules 强制）。请求体类型 BindDatasetProjectRequest。成功返回 BindDatasetProjectResponse。声明了 3 个业务错误码：40000(400)、40305(403)、41167(400)（括号内是 HTTP 状态）
          */
         put: operations["bindDatasetProject"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{id}/publish-attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 发布尝试：这个数据集里还有谁在等人工释放，以及这一行能证明什么
+         * @description doc/366（D2）：与 `GET /logical-documents/{id}/publish-attempts` 回答的不是同一个问题——那条读「这篇文档经历过什么」，这条读「这个数据集里谁被卡住了、谁可以释放」。`items` 是当前页，`totals` 是过滤之前的整个数据集：`resolvable + blocked + reconciling == open`，三个桶互斥且覆盖全部开放行，读的人可以自己验算而不是相信合计。每行的 `can_resolve`/`resolve_refusal` 由服务端算好（`PublishAttemptResolveRefusal` 是唯一推导，释放端点用同一个判定），`provable_phase` 是这一行**自己**能证明的引擎阶段（`model.VersionPublishEnginePhase`，只看 state、不含实时引擎读），`engine_phase` 才是写入方当时的记录。被拦住的意图不在此列可释放：它的出口是决策端点。
+         */
+        get: operations["listDatasetPublishAttempts"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -5298,6 +5338,26 @@ export type paths = {
         get: operations["listLogicalDocumentPublishAttempts"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logical-documents/{id}/publish-attempts/{attemptId}/resolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 人工释放一条被卡住的发布尝试（先核对引擎，再写入）
+         * @description doc/366（D2）：发布尝试可能停在 `manual_review`、或预算耗尽而引擎状态无法证明——工人不再动它、请求也重试不了、revision 再也发布不出去，而它在部分唯一索引里一直占着这个文档的发布位。这条端点就是 doc/306 §11.4 要求的那个审计过的出口：操作者**声明**引擎现在是什么样（`applied` = 引擎已持有新 revision；`not_applied` = 引擎没被动过），服务端用对账器同一套证据核对（两份持久化快照的真实元数据 + 目标文档启用位），证明不了就回 41197 并且什么都不写。`applied` 走与对账器同一个提交函数（revision→active、旧版→superseded、事件、审计、旧文档停用债务），`not_applied` 走同一个补偿函数（revision 恢复 `source_status`、尝试置 `compensated`）。行不在等待人工释放的状态回 41196：被拦住的意图走决策端点，在飞的留下由对账器处理，已关闭的行没有可释放的东西。审计记录操作者本人（不是 system）、`resolution`、理由与核对到的引擎阶段，响应把审计真正署上的那个执行者回声回来（`released_by` / `resolved_at`）：控制台应当印它记下的名字，而不是自己以为的名字。
+         */
+        post: operations["resolveVersionPublishAttempt"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14893,6 +14953,94 @@ export type components = {
             unknown?: number;
             up_to_date?: number;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptItem": {
+            attempts?: number;
+            blocked_detail?: string;
+            /**
+             * @description A blocked intent is a recorded *request*, not an attempt: `blocked_reason`
+             *     non-empty means the gate refused it and no engine call was made. Four
+             *     separate columns instead of a JSON blob because the queue has to answer
+             *     "which reason, decided by whom, when" in SQL, and a blob would make the
+             *     reason set unenforceable at the boundary.
+             */
+            blocked_reason?: string;
+            can_resolve?: boolean;
+            claim_expires_at?: string;
+            claimed_at?: string;
+            created_at?: string;
+            decided_at?: string;
+            decided_by?: string;
+            desired_metadata?: string;
+            document_name?: string;
+            /**
+             * @description EnginePhase is the last publish step that touched the engine (see
+             *     VersionPublishSteps). It is deliberately independent of `state`: a committed
+             *     attempt with `old_cleanup_pending` says "the new revision is online, the old
+             *     engine document may still be enabled, and the reconciler still owes one
+             *     `SetDocumentsStatus(previous, false)`". Without this column the only way to
+             *     record that debt was `manual_review`, which doc/306 §8.5 forbids for this case
+             *     because it both lies about the publish failing and keeps the open-attempt
+             *     index occupied.
+             */
+            engine_phase?: string;
+            id?: string;
+            last_error?: string;
+            logical_document_id?: string;
+            new_version_id?: string;
+            previous_version?: number;
+            previous_version_id?: string;
+            /**
+             * @description ProvablePhase is what this row can prove about the engine *on its own*
+             *     (model.VersionPublishEnginePhase). The stored `engine_phase` is what the writer
+             *     claimed at the time; this is the pessimistic read-side answer, and a list cannot
+             *     do better without one metadata read per row.
+             */
+            provable_phase?: string;
+            requested_by?: string;
+            resolve_refusal?: string;
+            rollback_metadata?: string;
+            source_status?: string;
+            state?: string;
+            tenant_id?: string;
+            updated_at?: string;
+            /**
+             * @description Version/PreviousVersion are the revision numbers the attempt names; 0 means the
+             *     row points at nothing (a deleted revision), which the panel must not render as
+             *     "revision 0".
+             */
+            version?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptList": {
+            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptItem"][];
+            page?: number;
+            page_size?: number;
+            totals?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptTotals"];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptResolution": {
+            attempt?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.VersionPublishAttempt"];
+            observed_engine_phase?: string;
+            /**
+             * @description ReleasedBy is the actor the audit row was actually signed with, echoed back so the
+             *     operator reads the name the system recorded rather than the one the console believes
+             *     it is. The two differ exactly when a proxy or an impersonating session is in play,
+             *     and that difference is the thing an audit exists to make visible.
+             */
+            released_by?: string;
+            resolution?: string;
+            resolved_at?: string;
+            revision_note?: string;
+            revision_status_restored?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptResolutionInput": {
+            reason?: string;
+            resolution?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptTotals": {
+            blocked?: number;
+            open?: number;
+            reconciling?: number;
+            resolvable?: number;
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.PublishIntentDecision": {
             decision?: string;
             diff?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSummary"];
@@ -15109,6 +15257,34 @@ export type components = {
             generated_at?: string;
             items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ReleaseGateEvidenceItem"][];
             overall_state?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.RemovedSourceList": {
+            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.RemovedSourceSummary"][];
+            totals?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.RemovedSourceTotals"];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.RemovedSourceSummary": {
+            can_restore?: boolean;
+            name?: string;
+            purge_after_at?: string;
+            ragflow_document_id?: string;
+            restorable_version?: number;
+            restore_action?: string;
+            restore_detail?: string;
+            /**
+             * @description RestoreRefusal is empty exactly when CanRestore is true. It is a closed set
+             *     (`model.IncrementalRestoreBlocked*` + this file's two), so the client may branch on
+             *     it; the human-readable half is RestoreDetail.
+             */
+            restore_refusal?: string;
+            revision?: number;
+            source_key?: string;
+            state?: string;
+            tombstoned_at?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.RemovedSourceTotals": {
+            expired?: number;
+            removed?: number;
+            restorable?: number;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.ReportAccessGrantee": {
             id?: string;
@@ -20896,6 +21072,18 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.PublishAttemptListEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptList"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.PublishAttemptResolutionEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptResolution"];
+            message?: string;
+            trace_id?: string;
+        };
         "internal_handler.PublishIntentDecisionEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.PublishIntentDecision"];
@@ -21047,6 +21235,12 @@ export type components = {
         "internal_handler.RelinkResourceSyncEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ResourceBinding"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.RemovedSourceListEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.RemovedSourceList"];
             message?: string;
             trace_id?: string;
         };
@@ -33675,6 +33869,47 @@ export interface operations {
             };
         };
     };
+    listRemovedIncrementalSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.RemovedSourceListEnvelope"];
+                };
+            };
+            /** @description 40305 缺少 document 的 read 权限（RBAC 拒绝，不是数据集不存在） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 数据集不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     restoreIncrementalSource: {
         parameters: {
             query?: never;
@@ -33703,6 +33938,15 @@ export interface operations {
             };
             /** @description 错误码 40000 / 40090（原因为空或超长）/ 40295（缺少 source_key） */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40305（当前操作者没有 `document` 的 `execute` 权限：恢复是一次发布决策，不是读） */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34260,6 +34504,56 @@ export interface operations {
                 };
             };
             /** @description 错误码 404 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    listDatasetPublishAttempts: {
+        parameters: {
+            query?: {
+                /** @description 页码（默认 1） */
+                page?: string;
+                /** @description 每页条数（默认 20，上限 200） */
+                page_size?: string;
+                /** @description 只看等待人工释放的（true）或只看对账器仍在处理的（false），缺省为全部开放行 */
+                resolvable?: string;
+                /** @description 按开放状态过滤（`model.OpenVersionPublishStates()` 闭集） */
+                state?: string;
+            };
+            header?: never;
+            path: {
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.PublishAttemptListEnvelope"];
+                };
+            };
+            /** @description 错误码 40090（resolvable 或 state 不在闭集） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 数据集不存在或不可见 */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -40418,6 +40712,72 @@ export interface operations {
             };
             /** @description 错误码 404 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    resolveVersionPublishAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 发布尝试 ID */
+                attemptId: string;
+                /** @description 逻辑文档 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description resolution（applied/not_applied）与理由 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.PublishAttemptResolutionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.PublishAttemptResolutionEnvelope"];
+                };
+            };
+            /** @description 错误码 40090（resolution 不在闭集，或理由为空/超长） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 逻辑文档、发布尝试、revision 或数据集不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41196（这一行不在等待人工释放）/ 41197（引擎不支持你声明的结论）/ 40995（revision 状态在核对之后被改过） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50200（读不到 RAGFlow 元数据，可以重试） */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

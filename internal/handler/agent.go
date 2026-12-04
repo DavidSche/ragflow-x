@@ -285,6 +285,14 @@ func (h *Handler) PublishAgent(c *gin.Context) {
 }
 
 // DeleteAgent deletes an agent.
+//
+// The platform's ownership row is removed even when the engine answers that the
+// canvas is no longer the caller's to delete (doc/develop/370 §5: the engine
+// says `code 103` for both "missing" and "not yours"). A row whose canvas is
+// gone is a dangling pointer that answers every later call with 50283 and that
+// no endpoint could remove; the audit detail records the engine's sentence when
+// that happens. A delete the engine never answered (transport, timeout, 5xx)
+// still fails and keeps the row.
 func (h *Handler) DeleteAgent(c *gin.Context) {
 	ctx := c.Request.Context()
 	scope, ok := h.resolveGovernanceWriteScope(c, "agent")
@@ -302,11 +310,21 @@ func (h *Handler) DeleteAgent(c *gin.Context) {
 	if h.approvalHoldForTenant(c, tenantID, crossTenant, model.ApprovalObjectAgent, model.ApprovalActionDelete, agentID, map[string]any{}) {
 		return
 	}
-	if err := h.Service.DeleteAgent(ctx, tenantID, agentID, false); err != nil {
+	outcome, err := h.Service.DeleteAgent(ctx, tenantID, agentID, false)
+	if err != nil {
 		response.Err(c, err)
 		return
 	}
-	h.RecordAudit(ctx, &model.AuditLog{TenantID: tenantID, UserID: userID, Action: "agent.delete", Resource: "agent", ResourceID: agentID, IP: c.ClientIP(), TraceID: c.GetString("request_id")})
+	// The engine's refusal is the audit's detail: a delete that finished
+	// without the engine is a drift between the two systems, and the row is
+	// gone afterwards, so this line is the only place the evidence can live.
+	detail := ""
+	if outcome.EngineRefused {
+		if encoded, mErr := json.Marshal(map[string]string{"engine_refused": outcome.EngineMessage}); mErr == nil {
+			detail = string(encoded)
+		}
+	}
+	h.RecordAudit(ctx, &model.AuditLog{TenantID: tenantID, UserID: userID, Action: "agent.delete", Resource: "agent", ResourceID: agentID, DetailJSON: detail, IP: c.ClientIP(), TraceID: c.GetString("request_id")})
 	response.OK(c, DeleteAgentResponse{ID: agentID})
 }
 

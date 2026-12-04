@@ -751,7 +751,11 @@ type TaskRepo interface {
 	ListTasksByIDs(ctx context.Context, tenantID string, ids []string) ([]model.Task, error)
 	ParseTaskStatusSummary(ctx context.Context, tenantID string) (model.KnowledgeParseTaskSummary, error)
 	DeleteTerminalTasks(ctx context.Context, tenantID string, ids []string) (int64, error)
-	SyncParseTask(ctx context.Context, docID, status string, progress int, detail string) error
+	// ListOpenParseTasksByDataset returns every parse row of one dataset that can
+	// still move. It replaces the old per-document UPDATE (doc/369 §3): the
+	// projection derives one verdict per row and writes it, so what it needs from
+	// here is the *rows*, not a way to overwrite them by document id.
+	ListOpenParseTasksByDataset(ctx context.Context, tenantID, datasetID string) ([]model.Task, error)
 }
 
 // QuotaRepo persists metered usage rows.
@@ -829,6 +833,11 @@ func (s *store) CreateTask(ctx context.Context, t *model.Task) error {
 	return s.WithContext(ctx).Create(t).Error
 }
 
+// UpdateTask writes the three columns a queue row is allowed to say. The stamp
+// comes from the model's autoUpdateTime, which is load-bearing rather than
+// incidental: `updated_at` is the only evidence an operator has that a row moved,
+// and TestSyncTaskProgressRewritesTheQueueOnlyWhenTheVerdictMoved fails if a write
+// stops moving it (doc/369 §3).
 func (s *store) UpdateTask(ctx context.Context, t *model.Task) error {
 	return s.WithContext(ctx).Model(&model.Task{}).Where("id = ?", t.ID).Select("status", "progress", "detail").Updates(t).Error
 }
@@ -881,10 +890,17 @@ func (s *store) listTasks(ctx context.Context, datasetID *string, tenantID strin
 	return list, total, err
 }
 
-func (s *store) SyncParseTask(ctx context.Context, docID, status string, progress int, detail string) error {
-	return s.WithContext(ctx).Model(&model.Task{}).
-		Where("task_type = ? AND doc_id = ? AND status IN ?", model.TaskTypeParse, docID, []string{model.TaskStatusQueued, model.TaskStatusRunning}).
-		Updates(map[string]interface{}{"status": status, "progress": progress, "detail": detail, "updated_at": time.Now().UTC()}).Error
+func (s *store) ListOpenParseTasksByDataset(ctx context.Context, tenantID, datasetID string) ([]model.Task, error) {
+	var list []model.Task
+	err := s.WithContext(ctx).
+		Where("tenant_id = ? AND dataset_id = ? AND task_type = ? AND status IN ?",
+			tenantID, datasetID, model.TaskTypeParse, model.OpenTaskStatuses()).
+		// Oldest first: the projection's reader is the worker, not the queue UI,
+		// and a row that has been waiting longest is the one its operator is
+		// most likely staring at.
+		Order("created_at ASC").
+		Find(&list).Error
+	return list, err
 }
 
 // DeleteTerminalTasks deletes selected task projections while preserving

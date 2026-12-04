@@ -383,7 +383,9 @@ func (s *Service) changeEventIsLive(ctx context.Context, event *model.ChangeEven
 			if ledger.VerifiedAt == nil {
 				return false, changeEventNotLive{reason: "the revision is active but unverified: the parse has not been sampled yet"}
 			}
-			return true, changeEventNotLive{}
+			// B-1: the ledger's `active` is the engine's word, not the release's. The
+			// event claims the release one (doc/371 §1).
+			return s.changeEventReleaseIsLive(ctx, event.TenantID, ledger)
 		case model.IncrementalStateParsing:
 			return false, changeEventNotLive{reason: "the revision is still parsing"}
 		case model.IncrementalStateFailed:

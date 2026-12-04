@@ -76,8 +76,14 @@ import {
   type PublishQueueItem,
 } from "./publish-queue-types";
 
-/** Boundary of one read: the backend caps `page_size` at 200 and defaults to 20. */
-const PAGE_SIZE = 50;
+/**
+ * Boundary of one read: the backend caps `page_size` at 200 and defaults to 20
+ * (`ListPublishQueue` in `publication_gate.go`). 50 is the page the panel opens on, and
+ * the sizes offered below are values the backend accepts as-is — nothing here offers a
+ * number it would silently clamp.
+ */
+const PAGE_SIZE_DEFAULT = 50;
+const PAGE_SIZES = [20, 50, 100, 200] as const;
 
 /** 41195 – "there is nothing open to decide"; the row is stale by definition. */
 const CODE_INTENT_NOT_OPEN = 41195;
@@ -455,6 +461,13 @@ export const PublishQueuePanel = () => {
 
   const [filter, setFilter] = useState<PublishQueueFilterValue>("");
   const [reason, setReason] = useState("");
+  // Paging is server-side, and the order it walks is stable (`created_at ASC, id ASC` in
+  // `ListDraftDocumentVersionsByDataset`), so a page is a window on a deterministic
+  // sequence rather than on "whatever the rows came back in". `page` is not reset by a
+  // decision — settling the fifth row of page 3 must not throw the operator back to page
+  // 1 — only by a change that redefines the queue (filter, reason, page size).
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(PAGE_SIZE_DEFAULT);
   const [queue, setQueue] = useState<PublishQueue | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -469,8 +482,8 @@ export const PublishQueuePanel = () => {
       const next = await unwrap(
         api.get<ApiEnvelope<PublishQueue>>(`/datasets/${encodeURIComponent(datasetId)}/publish-queue`, {
           params: {
-            page: 1,
-            page_size: PAGE_SIZE,
+            page,
+            page_size: pageSize,
             ...(blocked === undefined ? {} : { blocked }),
             ...(reason ? { reason } : {}),
           },
@@ -486,7 +499,7 @@ export const PublishQueuePanel = () => {
     } finally {
       setLoading(false);
     }
-  }, [datasetId, filter, notify, reason, t]);
+  }, [datasetId, filter, notify, page, pageSize, reason, t]);
 
   useEffect(() => {
     void load();
@@ -507,7 +520,12 @@ export const PublishQueuePanel = () => {
           id="publish-queue-filter"
           className="h-7 rounded-md border bg-background px-1 text-xs"
           value={filter}
-          onChange={(event) => setFilter(event.target.value as PublishQueueFilterValue)}
+          onChange={(event) => {
+            setFilter(event.target.value as PublishQueueFilterValue);
+            // A filter redefines the queue: page 3 of the old queue is not page 3 of the
+            // new one, and keeping it would show an empty page that reads as "no rows".
+            setPage(1);
+          }}
           data-testid="publish-queue-filter"
         >
           {PUBLISH_QUEUE_FILTERS.map((value) => (
@@ -525,7 +543,10 @@ export const PublishQueuePanel = () => {
           id="publish-queue-reason-filter"
           className="h-7 rounded-md border bg-background px-1 text-xs"
           value={reason}
-          onChange={(event) => setReason(event.target.value)}
+          onChange={(event) => {
+            setReason(event.target.value);
+            setPage(1);
+          }}
           data-testid="publish-queue-reason-filter"
         >
           <option value="">{t("datasets.publish_queue_reason_filter_all")}</option>
@@ -585,6 +606,30 @@ export const PublishQueuePanel = () => {
     : totals.total === 0
       ? "datasets.publish_queue_empty"
       : "datasets.publish_queue_empty_ready";
+  // Where this page sits in the queue. The two denominators are not interchangeable: the
+  // totals above are computed *before* the filter, so under a filter `totals.total` is not the
+  // number of rows being paged through and must not be printed as one.
+  const firstRowOfPage = items.length === 0 ? 0 : (page - 1) * pageSize + 1;
+  const lastRowOfPage = items.length === 0 ? 0 : firstRowOfPage + items.length - 1;
+  // "There is a next page" is a guess the server does not answer: it reports a page, not a page
+  // count. A full page is the only evidence available, so the button is enabled on exactly that
+  // evidence — and a short page is trusted to be the end of the queue.
+  const hasNextPage = items.length === pageSize;
+  // Page 4 of a queue that shrank to 3 pages (rows settled, or the dataset changed) must say so:
+  // an empty page rendered as "nothing matches your filter" blames the filter for a stale offset.
+  const pastTheEnd = items.length === 0 && page > 1;
+  const pageRangeText = filtered
+    ? t("datasets.publish_queue_page_range_filtered", {
+        page,
+        first: firstRowOfPage,
+        last: lastRowOfPage,
+      })
+    : t("datasets.publish_queue_page_range", {
+        page,
+        first: firstRowOfPage,
+        last: lastRowOfPage,
+        total: totals.total,
+      });
 
   return (
     <Card data-testid="publish-queue-panel">
@@ -612,8 +657,18 @@ export const PublishQueuePanel = () => {
           </div>
         )}
         {items.length === 0 ? (
-          <div className="text-xs text-muted-foreground" data-testid="publish-queue-empty">
-            {t(emptyKey)}
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="publish-queue-empty">
+            <span>{t(pastTheEnd ? "datasets.publish_queue_page_past_end" : emptyKey)}</span>
+            {pastTheEnd && (
+              <button
+                type="button"
+                className="underline hover:text-foreground"
+                onClick={() => setPage(1)}
+                data-testid="publish-queue-page-first"
+              >
+                {t("datasets.publish_queue_page_first")}
+              </button>
+            )}
           </div>
         ) : (
           <div className="space-y-1" data-testid="publish-queue-list">
@@ -625,6 +680,55 @@ export const PublishQueuePanel = () => {
                 onSettled={() => setReloadTick((tick) => tick + 1)}
               />
             ))}
+          </div>
+        )}
+        {(items.length > 0 || page > 1) && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-xs text-muted-foreground"
+            data-testid="publish-queue-pager"
+          >
+            <span data-testid="publish-queue-page-range">{pageRangeText}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="text-xs text-muted-foreground" htmlFor="publish-queue-page-size">
+                {t("datasets.publish_queue_page_size")}
+              </label>
+              <select
+                id="publish-queue-page-size"
+                className="h-7 rounded-md border bg-background px-1 text-xs"
+                value={pageSize}
+                onChange={(event) => {
+                  setPageSize(Number(event.target.value));
+                  // Same reasoning as the filters: a different page size makes page 3 a
+                  // different set of rows, so the offset starts over.
+                  setPage(1);
+                }}
+                data-testid="publish-queue-page-size"
+              >
+                {PAGE_SIZES.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="disabled:opacity-40"
+                disabled={page <= 1}
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                data-testid="publish-queue-prev"
+              >
+                {t("datasets.publish_queue_prev")}
+              </button>
+              <button
+                type="button"
+                className="disabled:opacity-40"
+                disabled={!hasNextPage}
+                onClick={() => setPage((current) => current + 1)}
+                data-testid="publish-queue-next"
+              >
+                {t("datasets.publish_queue_next")}
+              </button>
+            </div>
           </div>
         )}
       </CardContent>

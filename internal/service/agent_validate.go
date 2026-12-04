@@ -388,6 +388,13 @@ func agentStructuralIssues(graph agentGraph, catalog map[string]bool, category s
 			Message:  fmt.Sprintf("the canvas has %d Start nodes, only one is allowed", len(begins)),
 		})
 	}
+	// A webhook Start with a closed gate publishes fine and answers every call
+	// with 102. Say so at save time instead (doc/develop/372 §10.1).
+	for _, node := range begins {
+		if issue, ok := webhookBeginFailClosedIssue(node); ok {
+			issues = append(issues, issue)
+		}
+	}
 
 	// dangling references
 	for _, id := range graph.order {

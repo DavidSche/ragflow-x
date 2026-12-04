@@ -167,6 +167,19 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "POST", Path: "/api/v1/agents/:id/upload", Action: "execute", Resource: "agent"},
 		{Method: "POST", Path: "/api/v1/agents/:id/chat/completions", Action: "execute", Resource: "agent"},
 		{Method: "POST", Path: "/api/v1/agents/:id/chat/completions/stream", Action: "execute", Resource: "agent"},
+		// Agent webhook surfaces. The production trigger
+		// (`/api/v1/agents/:id/webhook`) is intentionally absent: it is registered
+		// outside the authenticated group because the engine's per-user
+		// capability in `?credential=` is the only authority it recognizes, and a
+		// rule here would describe a check that never runs.
+		//
+		// The three below are ordinary canvas operations. `logs` is `read` (the
+		// trace is evidence about a run the caller may already inspect), and the
+		// credential pair is `manage` — a capability that lets anyone call the
+		// canvas is an administrative grant, not a read.
+		{Method: "GET", Path: "/api/v1/agents/:id/webhook/logs", Action: "read", Resource: "agent"},
+		{Method: "POST", Path: "/api/v1/agents/:id/webhook/credentials", Action: "manage", Resource: "agent"},
+		{Method: "DELETE", Path: "/api/v1/agents/:id/webhook/credentials", Action: "manage", Resource: "agent"},
 		{Method: "POST", Path: "/api/v1/chats/batch-status", Action: "manage", Resource: "chat"},
 		{Method: "DELETE", Path: "/api/v1/chats", Action: "manage", Resource: "chat"},
 		{Method: "GET", Path: "/api/v1/chats/:id", Action: "read", Resource: "chat"},
@@ -253,6 +266,7 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "GET", Path: "/api/v1/datasets/:id/documents", Action: "read", Resource: "document"},
 		{Method: "POST", Path: "/api/v1/datasets/:id/documents", Action: "append", Resource: "document"},
 		{Method: "GET", Path: "/api/v1/datasets/:id/incremental", Action: "read", Resource: "document"},
+		{Method: "GET", Path: "/api/v1/datasets/:id/incremental/removed", Action: "read", Resource: "document"},
 		{Method: "POST", Path: "/api/v1/datasets/:id/incremental/scan", Action: "execute", Resource: "document"},
 		// The tombstone's counterpart (doc/306 §8.6). Restoring re-observes the source
 		// and republishes its revision, so it needs the same permission as the scan that
@@ -570,6 +584,12 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		// online — the same class of act as supersede, not an edit of the document row.
 		{Method: "GET", Path: "/api/v1/datasets/:id/publish-queue", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "POST", Path: "/api/v1/logical-documents/:id/publish-intents/:intentId/decision", Action: "execute", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
+		// D2: the evidence read and the admin release of a held publish (doc/366). The
+		// list is a dataset read for the same reason the queue is; the release is an
+		// `execute` on the document, because it finishes a publish — the same class of act
+		// as `supersede`, and it is audited with the caller's own user id.
+		{Method: "GET", Path: "/api/v1/datasets/:id/publish-attempts", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		{Method: "POST", Path: "/api/v1/logical-documents/:id/publish-attempts/:attemptId/resolution", Action: "execute", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		// Source identity and ACL projections (doc/306 §11.7/§11.8, P1a). Both resolve
 		// the dataset/connector first: an identity id alone must not be enough to reach
 		// another workspace's mapping, and the read/write split follows the existing
@@ -786,6 +806,15 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "GET", Path: "/api/v1/report-metrics/trend", Action: "read", Resource: "report"},
 		{Method: "GET", Path: "/api/v1/report-retention", Action: "read", Resource: "report"},
 		{Method: "PUT", Path: "/api/v1/report-retention", Action: "manage", Resource: "report"},
+	}
+	// The engine registers its test trigger on six verbs (`registerAnyMethod`),
+	// so a rule has to exist for each of them: an unregistered verb in the
+	// authenticated group is a 403 that reads like a permissions bug.
+	for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"} {
+		rules = append(rules, middleware.Rule{
+			Method: method, Path: "/api/v1/agents/:id/webhook/test",
+			Action: "execute", Resource: "agent",
+		})
 	}
 	return withRouteContracts(rules)
 }

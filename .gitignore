@@ -178,6 +178,11 @@ __pycache__/
 /blog/.tmp_*
 /blog/tmp-*
 /docs.zip
+# Tokenizer tables fetched into deps/ (deps/download_*; the same policy as the
+# native libs): present on a working copy, never committed. A missing table makes
+# the tiktoken-backed tests panic with "cl100k_base BPE table unavailable", so the
+# download step belongs in the setup script, not in git.
+deps/cl100k_base.tiktoken
 /sync-*.png
 /tmp-query/
 

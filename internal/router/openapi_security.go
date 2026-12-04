@@ -24,12 +24,28 @@ func OpenAPISecurity(path string) []string {
 	if path == "/api/v1/auth/me" {
 		return []string{"BearerAuth"}
 	}
+	if publicExactPaths[path] {
+		return nil
+	}
 	for _, prefix := range publicRoutePrefixes {
 		if path == prefix || strings.HasPrefix(path, prefix) {
 			return nil
 		}
 	}
 	return []string{"BearerAuth"}
+}
+
+// publicExactPaths are the unauthenticated routes whose public segment is not a
+// prefix, so the list below cannot describe them.
+//
+// The production webhook is the only such route: the engine authenticates it with
+// a per-user credential carried in the query string — that is why the engine keeps
+// the route outside its own auth middleware — while everything next to it under
+// `/api/v1/agents/{id}/webhook` (`…/test`, `…/logs`, `…/credentials`) is behind
+// `BearerAuth`. A prefix entry would make all four public, and this path ends a
+// prefix of the other three, so it must match exactly.
+var publicExactPaths = map[string]bool{
+	"/api/v1/agents/{id}/webhook": true,
 }
 
 // publicRoutePrefixes are the routes registered on the *unauthenticated* group in

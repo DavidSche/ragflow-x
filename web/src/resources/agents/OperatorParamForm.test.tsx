@@ -185,3 +185,53 @@ describe("OperatorParamForm defaults", () => {
     expect(seeded.retrieval_from).toBe("dataset");
   });
 });
+
+describe("OperatorParamForm webhook widgets", () => {
+  const beginFields = operatorFormFor("Begin")?.fields ?? [];
+  const values = {
+    mode: "Webhook",
+    methods: ["POST"],
+    security: { auth_type: "none", allow_anonymous: true, max_body_size: "10MB" },
+  };
+
+  // The engine fail-closes an empty security block; the block is only reachable
+  // if the form actually renders it, so the visibility gate is part of the fix.
+  it("shows the webhook block only in webhook mode", async () => {
+    stubOptions();
+    const { rerender } = render(
+      <OperatorParamForm fields={beginFields} values={{ mode: "conversational" }} onChange={vi.fn()} />,
+    );
+    expect(screen.queryByTestId("multiselect-methods")).toBeNull();
+    expect(screen.queryByTestId("object-json-security")).toBeNull();
+
+    rerender(<OperatorParamForm fields={beginFields} values={values} onChange={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId("multiselect-methods")).toBeTruthy());
+    expect(screen.getByTestId("object-json-security")).toBeTruthy();
+    expect(screen.getByTestId("object-json-schema")).toBeTruthy();
+  });
+
+  it("adds and removes a method instead of replacing the whole list", async () => {
+    stubOptions();
+    const onChange = vi.fn();
+    render(<OperatorParamForm fields={beginFields} values={values} onChange={onChange} />);
+    await waitFor(() => expect(screen.getByLabelText("PUT")).toBeTruthy());
+    fireEvent.click(screen.getByLabelText("PUT"));
+    expect(onChange).toHaveBeenCalledWith("methods", ["POST", "PUT"]);
+    fireEvent.click(screen.getByLabelText("POST"));
+    expect(onChange).toHaveBeenCalledWith("methods", []);
+  });
+
+  it("keeps an invalid security edit as text until it parses", async () => {
+    stubOptions();
+    const onChange = vi.fn();
+    render(<OperatorParamForm fields={beginFields} values={values} onChange={onChange} />);
+    const box = screen.getByTestId("object-json-security") as HTMLTextAreaElement;
+    await waitFor(() => expect(mocks.get).toHaveBeenCalled());
+    fireEvent.change(box, { target: { value: '{"auth_type": "tok' } });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(box.value).toBe('{"auth_type": "tok');
+
+    fireEvent.change(box, { target: { value: '{"auth_type": "token", "auth_token": "t"}' } });
+    expect(onChange).toHaveBeenCalledWith("security", { auth_type: "token", auth_token: "t" });
+  });
+});

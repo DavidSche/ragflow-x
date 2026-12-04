@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -366,7 +367,7 @@ func guardIncrementalMassRemoval(candidates, live int, approved bool) error {
 	if candidates <= threshold && candidates <= incrementalMassRemovalFloor {
 		return nil
 	}
-	return httperr.New(409, 41173, fmt.Sprintf(
+	return httperr.New(409, httperr.CodeIncrementalMassRemovalApproval, fmt.Sprintf(
 		"refusing to remove %d of %d live sources without confirmation; repeat the batch with mass_removal_approved",
 		candidates, live))
 }
@@ -768,45 +769,35 @@ func (s *Service) RestoreIncrementalSource(
 		return nil, httperr.NotFound("incremental source not found")
 	}
 	now := time.Now().UTC()
-	switch ledger.RestoreBlocker(now) {
-	case model.IncrementalRestoreBlockedPurged:
-		return nil, httperr.New(409, 41174,
-			"this source's document was already deleted; re-scan the source to create a new revision")
-	case model.IncrementalRestoreBlockedWindowClosed:
-		return nil, httperr.New(409, 41174,
-			"the observation window for this removed source has closed; re-scan the source instead of restoring it")
-	case model.IncrementalRestoreBlockedNotTombstone:
-		return nil, httperr.New(409, 41176, "only a removed source can be restored (state "+ledger.State+")")
-	}
 	version, err := s.Store.GetDocumentVersionByRAGFlowDocument(ctx, tenantID, ledger.RAGFlowDocumentID)
 	if err != nil {
 		return nil, err
 	}
-	if version == nil {
-		return nil, httperr.New(409, 41176,
-			"the removed source has no document revision to restore; re-scan the source instead")
+	// One derivation, two readers: the list endpoint decides whether to offer a button from
+	// this same plan (doc/371 §2), so a refused restore and an unoffered button can never
+	// disagree about the reason.
+	plan := planIncrementalRestore(ledger, version, now)
+	if !plan.canRestore() {
+		return nil, restoreRefusalError(plan)
 	}
 	result := &RestoreIncrementalSourceResult{}
-	switch version.Status {
-	case model.DocumentVersionSuperseded:
-		published, err := s.RestoreDocumentVersion(ctx, tenantID, userID, version.LogicalDocumentID, SupersedeDocumentVersionInput{
-			VersionID: version.ID, Reason: reason,
+	switch plan.action {
+	case RestoreActionRepublish:
+		published, err := s.RestoreDocumentVersion(ctx, tenantID, userID, plan.version.LogicalDocumentID, SupersedeDocumentVersionInput{
+			VersionID: plan.version.ID, Reason: reason,
 		})
 		if err != nil {
 			return nil, err
 		}
 		result.RevisionRestored = true
 		result.PublishedVersion = published.PublishedVersion
-	case model.DocumentVersionActive:
+	case RestoreActionReenable:
 		// A previous attempt published and then failed before switching the engine
 		// document or this row back on. The revision is already the live one, so the only
 		// question left is whether retrieval can see it.
 		if err := s.reEnableEngineDocument(ctx, tenantID, d.ID, ledger.RAGFlowDocumentID); err != nil {
 			return nil, err
 		}
-	default:
-		return nil, httperr.New(409, 41176,
-			"the removed source's revision is "+version.Status+" and cannot be put back online; re-scan the source instead")
 	}
 	ledger.State = model.IncrementalStateActive
 	ledger.TombstonedAt = nil
@@ -876,35 +867,59 @@ func (s *Service) archiveRevisionForEngineDocument(ctx context.Context, tenantID
 	return true
 }
 
-func (s *Service) syncIncrementalLedgerForDataset(ctx context.Context, tenantID string, dataset *model.DatasetLink, documents []ragflow.Document) error {
+// syncIncrementalLedgerForDataset converges the ledger of one dataset and returns
+// the rows it just wrote. The rows are the return value because the projection of
+// the operator queue reads them (doc/369 §3): a second read would answer with the
+// previous scan's verdict whenever a scan writes in between, and the whole point
+// of the convergence was to read one verdict once.
+func (s *Service) syncIncrementalLedgerForDataset(ctx context.Context, tenantID string, dataset *model.DatasetLink, documents []ragflow.Document) ([]model.IncrementalLedger, error) {
 	rows, err := s.Store.ListIncrementalLedger(ctx, tenantID, dataset.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(rows) == 0 {
-		return nil
+		return nil, nil
 	}
 	isMock := s.RAGFlow.Name() == "mock"
 	var config *ragflow.DatasetConfig
 	if !isMock {
 		if err := s.prepareDatasetParseReadiness(ctx, dataset); err != nil {
-			return err
+			return nil, err
 		}
 		config, err = s.RAGFlow.GetDatasetConfig(ctx, dataset.RAGFlowDatasetID)
 		if err != nil {
-			return httperr.New(502, 50296, "read dataset parse policy failed")
+			return nil, httperr.New(502, 50296, "read dataset parse policy failed")
 		}
 	}
 	docByID := make(map[string]ragflow.Document, len(documents))
 	for _, document := range documents {
 		docByID[document.ID] = document
 	}
+	// Identity first, projection second: everything below reads the ledger, and a
+	// document whose source key has no mapping cannot be described by the status page
+	// or routed by a restore. This is the producer doc/358 §187 recorded as missing.
+	s.registerIncrementalIdentities(ctx, tenantID, dataset, rows)
+	// One group per source key, built once: the settle of a source is a question about
+	// its *siblings*, and a per-row scan of the whole ledger would make the sweep
+	// quadratic in the number of revisions a dataset has accumulated.
+	bySourceKey := make(map[string][]*model.IncrementalLedger, len(rows))
+	for index := range rows {
+		bySourceKey[rows[index].SourceKey] = append(bySourceKey[rows[index].SourceKey], &rows[index])
+	}
+	// D2-a: the debt sweep asks the release table which engine documents are retired
+	// (incremental_governed.go). One read for the scan; an unreadable table makes the
+	// sweep stop rather than settle blind, but it must not cost the dataset its
+	// projection — so the error is reported and the rest of the scan continues.
+	governed, governedErr := s.loadGovernedReleases(ctx, tenantID, rows)
+	var failures []error
+	if governedErr != nil {
+		failures = append(failures, fmt.Errorf("read governed revisions for the settle: %w", governedErr))
+	}
 	for index := range rows {
 		row := &rows[index]
 		if row.State == model.IncrementalStateReplaced || row.State == model.IncrementalStateTombstone {
 			continue
 		}
-		wasActive := row.State == model.IncrementalStateActive
 		document, exists := docByID[row.RAGFlowDocumentID]
 		status, _, detail := mapRAGFlowDocument(document)
 		if !exists {
@@ -955,19 +970,29 @@ func (s *Service) syncIncrementalLedgerForDataset(ctx context.Context, tenantID 
 			row.State = model.IncrementalStateParsing
 		}
 		if err := s.Store.UpdateIncrementalLedger(ctx, row); err != nil {
-			return err
+			return nil, err
 		}
-		if row.State == model.IncrementalStateActive && !wasActive && status == model.TaskStatusDone {
-			if err := s.replacePreviousIncrementalRevisions(ctx, tenantID, dataset, rows, row); err != nil {
-				return err
-			}
-		}
-		s.syncIncrementalParseTask(ctx, tenantID, row, status, document)
 		if row.State == model.IncrementalStateActive && status == model.TaskStatusDone {
+			// Taking the older revisions offline is the *debt* of the write above, not
+			// part of it (doc/364 §3): this row is the commit, and the engine call that
+			// follows can fail without making the commit wrong. It therefore runs for
+			// every active source on every scan — see the function for why a one-shot
+			// call made the debt permanent.
+			if err := s.settleIncrementalSupersededRevisions(ctx, dataset, bySourceKey[row.SourceKey], row, docByID, governed); err != nil {
+				failures = append(failures, err)
+			}
 			s.recordIncrementalEvaluationImpact(ctx, tenantID, dataset, row.SourceKey, row.Revision)
 		}
+		// The queue row of this source is *not* written here: the projection reads
+		// the rows this function returns and derives the engine half itself
+		// (doc/369 §3). Writing it twice is what produced the three lies in the
+		// header of parse_task_projection.go.
 	}
-	return nil
+	// One failing source must not cost the rest of the dataset its scan: the loop
+	// already wrote everything it observed, so the remaining rows are still owed the
+	// same projection. The failures are joined and reported together, which is also
+	// what keeps a disable failure visible in the scheduler's task record.
+	return rows, errors.Join(failures...)
 }
 
 func (s *Service) verifyIncrementalChunkSample(ctx context.Context, dataset *model.DatasetLink, document *ragflow.Document) error {
@@ -983,35 +1008,6 @@ func (s *Service) verifyIncrementalChunkSample(ctx context.Context, dataset *mod
 		return fmt.Errorf("sample chunk is unavailable for document %s", document.ID)
 	}
 	return nil
-}
-
-func (s *Service) syncIncrementalParseTask(ctx context.Context, tenantID string, ledger *model.IncrementalLedger, status string, document ragflow.Document) {
-	if ledger.ParseTaskID == "" {
-		return
-	}
-	tasks, err := s.Store.ListTasksByIDs(ctx, tenantID, []string{ledger.ParseTaskID})
-	if err != nil || len(tasks) == 0 {
-		return
-	}
-	task := tasks[0]
-	progress := 100
-	if status != model.TaskStatusDone {
-		progress = int(document.Progress * 100)
-		if progress < 0 || progress > 100 {
-			progress = 0
-		}
-	}
-	task.Status = status
-	task.Progress = progress
-	task.Detail = strings.TrimSpace(document.ProgressMsg)
-	if ledger.State == model.IncrementalStateNeedsReview {
-		task.Detail = strings.TrimSpace("needs_review: run=done but chunk_count/token_count is zero")
-	} else if ledger.State == model.IncrementalStateFailed && ledger.FailureReason != "" {
-		task.Detail = ledger.FailureReason
-	}
-	if err := s.Store.UpdateTask(ctx, &task); err != nil {
-		logger.Warn("failed to sync incremental parse task", "task_id", task.ID, "error", err)
-	}
 }
 
 func (s *Service) markIncrementalLedgerDeleted(ctx context.Context, tenantID, datasetID string, documentIDs []string) {
@@ -1161,32 +1157,81 @@ func (s *Service) affectedSearchAppIDs(ctx context.Context, tenantID string, dat
 	return searchAppDatasetBoundIDs(apps, dataset)
 }
 
-func (s *Service) replacePreviousIncrementalRevisions(
-	ctx context.Context, tenantID string, dataset *model.DatasetLink,
-	rows []model.IncrementalLedger, current *model.IncrementalLedger,
+// settleIncrementalSupersededRevisions takes the older engine documents of one source
+// offline and then marks their ledger rows `replaced`.
+//
+// It used to be called once, on the transition that made a new revision active
+// (`!wasActive`). That made the debt permanent: the transition happens once, so a
+// disable that failed was never retried, and the source stayed represented by two
+// enabled engine documents for the rest of the dataset's life — the older one still
+// retrievable, still cited, still counted by every reader that asks the engine. There
+// is no record of it either, because the row was left as it was.
+//
+// Three rules make the sweep safe to run on every scan:
+//
+//  1. **Evidence before the word.** The row becomes `replaced` only after the engine
+//     either accepted the disable or already reports the document as disabled. A
+//     failed call leaves the row untouched and is retried by the next scan.
+//  2. **A missing listing entry is not a disabled document.** If the engine no longer
+//     lists the id, we have no evidence of anything (the listing could be short), so
+//     the row is left alone and a warning names it. Nothing here is irreversible.
+//  3. **Only older revisions.** A row with a revision >= the one that just went active
+//     belongs to a later publish in flight and owns its own settle.
+//  4. **The release table decides what is retired** (doc/366, D2-a). An engine document
+//     whose revision is still `active`/`publishing`/`draft`/`failed` is left exactly as
+//     it is: "older than this source's newest ledger row" is not the same question as
+//     "no longer published", and the background job may not answer the second one with
+//     the first. See incremental_governed.go for why the ledger keeps its own word.
+func (s *Service) settleIncrementalSupersededRevisions(
+	ctx context.Context, dataset *model.DatasetLink,
+	siblings []*model.IncrementalLedger, current *model.IncrementalLedger,
+	docByID map[string]ragflow.Document,
+	governed governedReleases,
 ) error {
 	isMock := s.RAGFlow.Name() == "mock"
-	for index := range rows {
-		if rows[index].SourceKey != current.SourceKey || rows[index].ID == current.ID {
+	var failures []error
+	for _, previous := range siblings {
+		if previous.ID == current.ID || previous.Revision >= current.Revision {
 			continue
 		}
-		if rows[index].Revision < current.Revision {
-			previous := &rows[index]
-			if !isMock {
-				if err := s.RAGFlow.SetDocumentsStatus(ctx, dataset.RAGFlowDatasetID, []string{previous.RAGFlowDocumentID}, false); err != nil {
-					return httperr.New(502, 50206, "disable replaced document failed")
-				}
-			}
-			if previous.State != model.IncrementalStateReplaced {
-				previous.State = model.IncrementalStateReplaced
-				previous.FailureReason = "superseded by revision " + fmt.Sprintf("%d", current.Revision)
-				if err := s.Store.UpdateIncrementalLedger(ctx, previous); err != nil {
-					return err
-				}
+		switch previous.State {
+		case model.IncrementalStateReplaced, model.IncrementalStateDeleted, model.IncrementalStateTombstone:
+			continue
+		}
+		// D2-a's fourth rule: the release table has the final word on whether this
+		// engine document may be taken offline and labeled replaced.
+		if allowed, reason := governed.allowsSettle(previous.RAGFlowDocumentID); !allowed {
+			logger.Warn("not settling a source revision: "+reason,
+				"source_key", previous.SourceKey, "ragflow_document_id", previous.RAGFlowDocumentID,
+				"revision", previous.Revision)
+			continue
+		}
+		document, known := docByID[previous.RAGFlowDocumentID]
+		if !known {
+			logger.Warn("superseded revision is missing from the engine listing; leaving its ledger row as it is",
+				"source_key", previous.SourceKey, "ragflow_document_id", previous.RAGFlowDocumentID)
+			continue
+		}
+		if engineDocumentEnabled(document) && !isMock {
+			if err := s.RAGFlow.SetDocumentsStatus(ctx, dataset.RAGFlowDatasetID, []string{previous.RAGFlowDocumentID}, false); err != nil {
+				failures = append(failures, httperr.New(502, 50206, "disable replaced document failed"))
+				continue
 			}
 		}
+		previous.State = model.IncrementalStateReplaced
+		previous.FailureReason = "superseded by revision " + fmt.Sprintf("%d", current.Revision)
+		if err := s.Store.UpdateIncrementalLedger(ctx, previous); err != nil {
+			failures = append(failures, err)
+		}
 	}
-	return nil
+	return errors.Join(failures...)
+}
+
+// engineDocumentEnabled reads the flag the engine already handed us. It exists so the
+// settle does not re-list the dataset once per sibling: the sweep was given the same
+// listing the rest of the scan uses, and a second read could disagree with it.
+func engineDocumentEnabled(document ragflow.Document) bool {
+	return document.Enabled == "1"
 }
 
 func (s *Service) classifyIncrementalEventWithConfig(

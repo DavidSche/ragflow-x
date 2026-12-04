@@ -505,3 +505,98 @@ func TestWorkerNeverClaimsABlockedIntent(t *testing.T) {
 		t.Fatalf("an unclaimed intent must not carry a lease: %+v", open.ClaimExpiresAt)
 	}
 }
+
+// TestBlockedWordBelongsToTheRevisionTheIntentNames is B2 (doc/364 §8).
+//
+// The timeline used to project `blocked` from `blocked && status == draft`, i.e. from
+// the *document* rather than from the revision the intent names. Two drafts therefore
+// both read "blocked", and a refusal recorded against a `superseded` revision (the
+// restore path) read as "superseded" with the refusal invisible. One predicate now
+// decides it for both readers, and this test pins the two halves that used to be
+// wrong: the unrelated draft, and the agreement between the timeline and the status
+// page.
+func TestBlockedWordBelongsToTheRevisionTheIntentNames(t *testing.T) {
+	svc, ctx, tenant, _, logical, first := publishGateFixture(t)
+	setVersionStage(t, svc, ctx, first, model.DocumentStageNeedsReview)
+	outcome, err := svc.RequestDocumentVersionPublish(ctx, tenant.ID, "admin", logical.ID, SupersedeDocumentVersionInput{
+		VersionID: first.ID, Reason: "waiting for the reviewer",
+	})
+	if err != nil {
+		t.Fatalf("request publish: %v", err)
+	}
+	if outcome.Intent == nil || outcome.Intent.State != model.VersionPublishBlocked {
+		t.Fatalf("the fixture must record a refusal: %+v", outcome)
+	}
+
+	// A second draft of the same document. Nothing is recorded against it, so nothing
+	// may be projected onto it.
+	second, _, err := svc.CreateDocumentVersion(ctx, tenant.ID, logical.ID, "admin", documentVersionInput(
+		"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), nil,
+	))
+	if err != nil {
+		t.Fatalf("create the unrelated draft: %v", err)
+	}
+
+	items, _, err := svc.ListDocumentVersions(ctx, tenant.ID, logical.ID, 1, 10)
+	if err != nil {
+		t.Fatalf("list versions: %v", err)
+	}
+	blockedIDs := []string{}
+	for index := range items {
+		if items[index].ProductStatus != model.ProductStatusBlocked {
+			continue
+		}
+		blockedIDs = append(blockedIDs, items[index].ID)
+		if items[index].ID != first.ID || items[index].ProductBlockedReason != model.PublishBlockedNeedsReview {
+			t.Fatalf("the word must carry the gate's own reason for the named revision: %+v", items[index])
+		}
+	}
+	if len(blockedIDs) != 1 || blockedIDs[0] != first.ID {
+		t.Fatalf("exactly the intent's revision may read `blocked` (got %v, second=%s): %+v", blockedIDs, second.ID, items)
+	}
+
+	// The status page is the other reader of the same fact. It answers the
+	// document-level question ("is there a refusal?"), which must stay `blocked` even
+	// though the refused revision is a draft the governance history excludes.
+	status, err := svc.GetDocumentStatus(ctx, tenant.ID, logical.ID)
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if status.Publication.ProductStatus != model.ProductStatusBlocked {
+		t.Fatalf("the status page must project the recorded refusal: %+v", status.Publication)
+	}
+	if status.Publication.BlockedReason != model.PublishBlockedNeedsReview {
+		t.Fatalf("both readers must name the same reason: %+v", status.Publication)
+	}
+
+	// An intent that is open but *not* refused ("this publish is in flight") is not a
+	// refusal either, and neither is a closed one. Both are rows in the same table, and
+	// the only thing that separates them from a refusal is the state the derivation
+	// reads — so both are checked here rather than trusted.
+	intent := outcome.Intent
+	intent.State = model.VersionPublishPreparing
+	if err := svc.Store.UpdateVersionPublishAttempt(ctx, intent); err != nil {
+		t.Fatalf("reopen the intent as in-flight: %v", err)
+	}
+	assertNoRevisionReadsBlocked(t, svc, ctx, tenant.ID, logical.ID, "an in-flight publish")
+	intent.State = model.VersionPublishFailed
+	intent.LastError = "the engine refused the enable"
+	if err := svc.Store.UpdateVersionPublishAttempt(ctx, intent); err != nil {
+		t.Fatalf("close the intent: %v", err)
+	}
+	assertNoRevisionReadsBlocked(t, svc, ctx, tenant.ID, logical.ID, "a closed publish")
+}
+
+func assertNoRevisionReadsBlocked(t *testing.T, svc *Service, ctx context.Context, tenantID, logicalDocumentID, what string) {
+	t.Helper()
+	items, _, err := svc.ListDocumentVersions(ctx, tenantID, logicalDocumentID, 1, 10)
+	if err != nil {
+		t.Fatalf("list versions: %v", err)
+	}
+	for index := range items {
+		if items[index].ProductStatus == model.ProductStatusBlocked {
+			t.Fatalf("%s must not project `blocked` (revision %s): %+v", what, items[index].ID, items[index])
+		}
+	}
+}

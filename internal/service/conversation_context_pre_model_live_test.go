@@ -214,7 +214,7 @@ func TestLivePreModelMemoryInjectionChatAndAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := svc.DeleteAgent(context.Background(), policy.TenantID, agent.ID, false); err != nil {
+		if _, err := svc.DeleteAgent(context.Background(), policy.TenantID, agent.ID, false); err != nil {
 			t.Errorf("delete live injection agent: %v", err)
 		}
 	})

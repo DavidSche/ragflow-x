@@ -36,6 +36,13 @@ type HTTPClient struct {
 	// http carries the configured whole-request budget and is used for every
 	// call that reads one response and returns.
 	http *http.Client
+	// proxy is the client used for byte-for-byte forwarding (agent webhooks).
+	// It has no whole-request budget and no header bound at all: the engine's
+	// answer is the run, and a webhook that blocks until the workflow finishes
+	// can legitimately outlive every interactive number in this file. The
+	// caller's own connection is the bound, exactly as argued below for the
+	// streaming body.
+	proxy *http.Client
 	// stream is the SSE client: **no** whole-request budget, only a bounded
 	// wait for headers.
 	//
@@ -96,6 +103,12 @@ func newHTTPClient(baseURL, apiKey string, timeout, streamHeaderDeadline time.Du
 			Transport:     chainRoundTrippers(streaming, middlewares...),
 			CheckRedirect: providerRedirectPolicy,
 		},
+		proxy: &http.Client{
+			// Timeout 0 and no response-header bound: a webhook is a whole
+			// workflow, not a request/response pair.
+			Transport:     chainRoundTrippers(newProviderTransport(maxConns, 0), middlewares...),
+			CheckRedirect: providerRedirectPolicy,
+		},
 	}
 }
 
@@ -116,6 +129,16 @@ func (c *HTTPClient) streamClient() *http.Client {
 		return c.stream
 	}
 	return c.http
+}
+
+// proxyClient returns the forwarding client, falling back to the streaming one
+// for an HTTPClient built as a struct literal (tests, and any constructor that
+// predates `proxy`): a nil pointer must be a slow answer, not a panic.
+func (c *HTTPClient) proxyClient() *http.Client {
+	if c.proxy != nil {
+		return c.proxy
+	}
+	return c.streamClient()
 }
 
 type pinnedDialer struct{}
@@ -323,6 +346,93 @@ func (c *HTTPClient) doAndParseWithClient(ctx context.Context, hc *http.Client, 
 // do is the legacy entry point that delegates to doAndParse.
 func (c *HTTPClient) do(ctx context.Context, method, path string, body io.Reader, contentType string, out interface{}) error {
 	return c.doAndParse(ctx, method, path, body, contentType, out)
+}
+
+// hopByHopHeaders and browserAuthHeaders are the request headers ProxyRaw will
+// not forward to the engine.
+//
+//   - The hop-by-hop set is per RFC 7230 6.1: a proxy that forwards them
+//     describes its own connection, not the caller's.
+//   - `Authorization` is replaced by the engine API key inside buildRequest, so
+//     forwarding the caller's would hand a ragflow-x JWT to the engine and, worse,
+//     delete the only credential the engine accepts from ragflow-x.
+//   - `Cookie` / `X-CSRF-Token` belong to the ragflow-x session. Forwarding them
+//     would turn a public webhook route into a path where a platform session
+//     cookie reaches a service that has no idea what it means.
+//
+// Everything else is forwarded, and that is not incidental: a webhook's
+// `schema.headers` is matched against the headers the engine actually received,
+// so dropping `X-Order-Id` on the way through turns a valid call into
+// "headers missing required field: x-order-id".
+//
+// `Content-Type` and `X-Request-Id` are forwarded too, but not copied: the
+// request builder already sets both, so copying them from the caller would put
+// two values on one header. A caller's media type still wins, because it is the
+// statement about the bytes; the request id stays ours, because it is the id a
+// ragflow-x operator will search the engine logs for.
+var hopByHopHeaders = []string{
+	"Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization",
+	"Te", "Trailer", "Transfer-Encoding", "Upgrade", "Content-Length", "Host",
+	"Content-Type", "X-Request-Id",
+}
+
+var browserAuthHeaders = []string{
+	"Authorization", "Cookie", "X-Csrf-Token", "X-Xsrf-Token", "Origin", "Referer",
+}
+
+func headerDropped(name string) bool {
+	for _, candidate := range hopByHopHeaders {
+		if strings.EqualFold(candidate, name) {
+			return true
+		}
+	}
+	for _, candidate := range browserAuthHeaders {
+		if strings.EqualFold(candidate, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// ProxyRaw forwards one request to the engine and returns its answer untouched.
+//
+// Every line here is a decision, because a proxy is where a request quietly
+// changes shape:
+//
+//   - `rawQuery` is assigned verbatim instead of parsed and re-encoded. The
+//     engine owns the `credential` parameter (it strips it from the query before
+//     the handler runs), and re-encoding a caller's query would rebuild values
+//     this layer does not understand.
+//   - the body travels as bytes. Unmarshalling and re-marshalling a payload turns
+//     integers into float64 and rewrites number formatting — the engine already
+//     documents that collision, and a proxy is the last place to reintroduce it.
+//   - the caller's headers are copied minus the two lists above, because the
+//     engine's schema validation reads the headers it receives.
+//   - the response is returned as a live *http.Response rather than a decoded
+//     envelope: `Immediately` mode answers a caller-chosen 200-399 status with a
+//     caller-chosen Content-Type, and a detached run answers SSE. Decoding it
+//     here would erase the contract the webhook exists to provide.
+func (c *HTTPClient) ProxyRaw(ctx context.Context, method, path, rawQuery string, header http.Header, body []byte) (*http.Response, error) {
+	// The media type is passed rather than copied: buildRequest Set()s it, and a
+	// second copy from the loop below would send the header twice.
+	req, err := c.buildRequest(ctx, method, path, bytes.NewReader(body), header.Get("Content-Type"))
+	if err != nil {
+		return nil, err
+	}
+	req.URL.RawQuery = rawQuery
+	for name, values := range header {
+		if headerDropped(name) {
+			continue
+		}
+		for _, value := range values {
+			req.Header.Add(name, value)
+		}
+	}
+	resp, err := c.proxyClient().Do(req)
+	if err != nil {
+		return nil, transportError(err)
+	}
+	return resp, nil
 }
 
 // doRawRequest executes a request without envelope parsing (for binary downloads).

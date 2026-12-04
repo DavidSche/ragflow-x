@@ -721,10 +721,15 @@ func (s *Service) executeAgentDelete(ctx context.Context, _ *Service, approval *
 	if err != nil {
 		return nil, err
 	}
-	if err := s.DeleteAgent(ctx, targetTenantID, approval.ObjectID, false); err != nil {
+	outcome, err := s.DeleteAgent(ctx, targetTenantID, approval.ObjectID, false)
+	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"agent_id": approval.ObjectID, "deleted": true}, nil
+	result := map[string]any{"agent_id": approval.ObjectID, "deleted": true}
+	if outcome.EngineRefused {
+		result["engine_refused"] = outcome.EngineMessage
+	}
+	return result, nil
 }
 
 func (s *Service) executeChatCreate(ctx context.Context, _ *Service, approval *model.Approval) (map[string]any, error) {

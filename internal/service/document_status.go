@@ -324,6 +324,21 @@ func (s *Service) GetDocumentStatus(ctx context.Context, tenantID, logicalDocume
 			return nil, err
 		}
 	}
+	// A logical document with no revision has no engine id to read the ledger by, and
+	// that is the ordinary state of a source the sync observes but has never published.
+	// The identity map (`rgx_source_identity_map`, written by the scan since B1) is the
+	// only key→document link such a document has, so the page resolves the newest
+	// ledger row of that source key instead of answering "no observation".
+	identity, err := s.identityForLogicalDocument(ctx, tenantID, document.DatasetID, document.ID)
+	if err != nil {
+		return nil, err
+	}
+	if ledger == nil && identity != nil {
+		ledger, err = s.Store.GetIncrementalLedger(ctx, tenantID, document.DatasetID, identity.SourceKey)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if ledger != nil {
 		status.LedgerState = ledger.State
 		status.LedgerFailureReason = trimReason(ledger.FailureReason)
@@ -346,6 +361,7 @@ func (s *Service) GetDocumentStatus(ctx context.Context, tenantID, logicalDocume
 	if err != nil {
 		return nil, err
 	}
+	blockedVersionID := ""
 	if len(attempts) > 0 {
 		status.Publication.LastAttemptState = attempts[0].State
 		status.Publication.LastAttemptError = trimReason(attempts[0].LastError)
@@ -359,8 +375,12 @@ func (s *Service) GetDocumentStatus(ctx context.Context, tenantID, logicalDocume
 			// first metadata write and the state update is still open, so the page says
 			// `unknown` rather than claiming the engine holds this revision.
 			status.Publication.OpenAttemptEnginePhase = model.VersionPublishEnginePhase(attempts[i].State)
-			if attempts[i].State == model.VersionPublishBlocked {
-				status.Publication.BlockedReason = attempts[i].BlockedReason
+			// One derivation, two readers: the same function the version timeline uses
+			// decides whether this attempt is a gate refusal and which revision it is
+			// about. `state == blocked` is not re-tested here.
+			if versionID, reason := publishBlockVersion(&attempts[i]); versionID != "" {
+				blockedVersionID = versionID
+				status.Publication.BlockedReason = reason
 				status.Publication.BlockedDetail = trimReason(attempts[i].BlockedDetail)
 				status.Publication.RequestedBy = attempts[i].RequestedBy
 			}
@@ -373,7 +393,7 @@ func (s *Service) GetDocumentStatus(ctx context.Context, tenantID, logicalDocume
 	// endpoint and the version timeline now project through the same function, so the
 	// status page and the timeline cannot name the same revision differently; the raw
 	// lifecycle value stays visible in `active_revision`/`newest_revision_status`.
-	blockedIntent := status.Publication.OpenAttemptState == model.VersionPublishBlocked
+	blockedIntent := blockedVersionID != ""
 	switch {
 	case blockedIntent:
 		// The refused revision is often a `draft` one, and
@@ -452,8 +472,11 @@ func (s *Service) GetDocumentStatus(ctx context.Context, tenantID, logicalDocume
 	status.Unavailable = append(status.Unavailable,
 		"source_updated_at: the source timestamp is not captured until P0b's source adapter lands",
 		"indexed_at: the ledger records verification, not the engine's parse completion",
-		"binding_to_document_identity: no source_key↔logical_document mapping yet (P1a), so Sync Health is judged per dataset",
 	)
+	if identity == nil {
+		status.Unavailable = append(status.Unavailable,
+			"binding_to_document_identity: no source_key↔logical_document mapping yet (P1a), so Sync Health is judged per dataset")
+	}
 	return status, nil
 }
 

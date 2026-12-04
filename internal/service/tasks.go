@@ -85,14 +85,44 @@ func (s *Service) DeleteTasks(ctx context.Context, tenantID string, ids []string
 // SyncTaskProgress polls RAGFlow's real document parsing state for a tenant
 // (empty tenantID syncs every tenant) and pushes the derived status/progress
 // back onto the operator queue. It runs as the async worker's first consumer.
+//
+// The order of the three passes below is the whole design (doc/369 §3):
+//
+//	(1) evidence  — the engine's listing, plus the quality gate's verdict folded
+//	                into it, because a quarantined document must not be described
+//	                as a finished one;
+//	(2) verdict   — the ledger convergence, which decides what that evidence means
+//	                for each governed source;
+//	(3) projection— the queue rows, derived once from (1)+(2) and written once.
+//
+// Writing (3) before (2) is what let the engine's "done" outlive the ledger's
+// "needs_review"; writing (3) inside (2) is what left unlinked and ungoverned rows
+// behind. Neither is possible while the passes stay separate and ordered.
 func (s *Service) SyncTaskProgress(ctx context.Context, tenantID string) error {
 	links, err := s.Store.ListAllDatasetLinks(ctx, repository.DatasetFilter{TenantID: tenantID})
 	if err != nil {
 		return err
 	}
 	var failures []error
+	// The "this row's dataset link is gone" sweep is a tenant question, not a
+	// dataset one: it used to run once per link and re-read the whole queue page by
+	// page for every one of them, then swallow its own read errors. It now runs
+	// once per tenant with the set of links this scan is walking, which is the same
+	// answer for the cost of one pass and one way to fail.
+	linksByTenant := make(map[string]map[string]struct{}, len(links))
 	for _, link := range links {
-		markTasksWithoutDatasetLink(ctx, s, link.TenantID)
+		if linksByTenant[link.TenantID] == nil {
+			linksByTenant[link.TenantID] = make(map[string]struct{})
+		}
+		linksByTenant[link.TenantID][link.ID] = struct{}{}
+	}
+	for tenant, linked := range linksByTenant {
+		if err := s.markTasksWithoutDatasetLink(ctx, tenant, linked); err != nil {
+			logger.Warn("task link sweep failed", "tenant_id", tenant, "error", err)
+			failures = append(failures, err)
+		}
+	}
+	for _, link := range links {
 		documents, err := s.RAGFlow.ListDocuments(ctx, link.RAGFlowDatasetID)
 		if err != nil {
 			err = fmt.Errorf("list documents for dataset %s: %w", link.RAGFlowDatasetID, err)
@@ -114,14 +144,18 @@ func (s *Service) SyncTaskProgress(ctx context.Context, tenantID string) error {
 					document.ProgressMsg = "quality gate " + strings.ToLower(report.GateAction)
 				}
 			}
-			status, progress, detail := mapRAGFlowDocument(*document)
-			if err := s.Store.SyncParseTask(ctx, document.ID, status, progress, detail); err != nil {
-				logger.Warn("parse task projection sync failed", "dataset_id", link.ID, "document_id", document.ID, "error", err)
-				failures = append(failures, err)
-			}
 		}
-		if err := s.syncIncrementalLedgerForDataset(ctx, link.TenantID, &link, documents); err != nil {
+		rows, err := s.syncIncrementalLedgerForDataset(ctx, link.TenantID, &link, documents)
+		if err != nil {
 			logger.Warn("incremental ledger sync failed", "dataset_id", link.ID, "error", err)
+			failures = append(failures, err)
+		}
+		// The projection runs even when the ledger convergence reported failures: the
+		// rows it returned are the ones already written, and a queue that hides them
+		// because a *different* source of the same dataset failed would repeat the
+		// "one failure costs the batch" defect the ledger loop already refuses.
+		if err := s.projectParseTasks(ctx, &link, documents, rows); err != nil {
+			logger.Warn("parse task projection failed", "dataset_id", link.ID, "error", err)
 			failures = append(failures, err)
 		}
 	}
@@ -152,29 +186,40 @@ func mapRAGFlowDocument(document ragflow.Document) (status string, progress int,
 	}
 }
 
-func markTasksWithoutDatasetLink(ctx context.Context, service *Service, tenantID string) {
+// markTasksWithoutDatasetLink stops open parse rows whose dataset link no longer
+// exists. `linked` is the set of dataset ids this scan is walking, so the sweep
+// answers the same question without a database read per task.
+//
+// It is one of the two writers of a queue row that is *not* a projection of engine
+// facts (the other is the upload path recording its own failure), and
+// parse_task_projection_gate_test.go pins that list. Its verdict is deliberately a
+// stop rather than a failure: nothing went wrong with the parse, the workspace the
+// row belongs to is gone.
+func (s *Service) markTasksWithoutDatasetLink(ctx context.Context, tenantID string, linked map[string]struct{}) error {
 	const pageSize = 200
+	var failures []error
 	for page := 1; page <= 100; page++ {
-		tasks, _, err := service.Store.ListTasks(ctx, tenantID, page, pageSize)
+		tasks, _, err := s.Store.ListTasks(ctx, tenantID, page, pageSize)
 		if err != nil {
-			return
+			return err
 		}
 		for _, task := range tasks {
-			if task.TaskType != model.TaskTypeParse ||
-				(task.Status != model.TaskStatusQueued && task.Status != model.TaskStatusRunning) {
+			if task.TaskType != model.TaskTypeParse || !model.IsOpenTaskStatus(task.Status) {
 				continue
 			}
-			link, err := service.Store.GetDatasetLink(ctx, tenantID, task.DatasetID)
-			if err == nil && link != nil {
+			if _, exists := linked[task.DatasetID]; exists {
 				continue
 			}
 			task.Status = model.TaskStatusStopped
 			task.Progress = 0
-			task.Detail = "dataset link removed"
-			_ = service.Store.UpdateTask(ctx, &task)
+			task.Detail = parseTaskDetailDatasetLinkRemoved
+			if err := s.Store.UpdateTask(ctx, &task); err != nil {
+				failures = append(failures, fmt.Errorf("stop orphaned parse task %s: %w", task.ID, err))
+			}
 		}
 		if len(tasks) < pageSize {
-			return
+			break
 		}
 	}
+	return errors.Join(failures...)
 }

@@ -3,11 +3,14 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
@@ -350,6 +353,84 @@ func TestUploadFailsWithoutParseTaskProjection(t *testing.T) {
 	}
 }
 
+func TestFailedDisableIsRetriedUntilTheOldRevisionIsOffline(t *testing.T) {
+	svc, ctx, tenant, _ := createIncrementalFixture(t)
+	baseMock := ragflow.NewMock()
+	svc.RAGFlow = baseMock
+	dataset, err := svc.CreateDataset(ctx, tenant.ID, "Retried Replace Docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder := &documentStatusRecorder{
+		Client: baseMock, disabled: map[string]bool{}, failDisable: map[string]bool{},
+	}
+	svc.RAGFlow = recorder
+	sourceKey := "connector:policy:retried"
+	active, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "policy.md", sourceKey, []byte("old"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+		t.Fatalf("publish the first revision: %v", err)
+	}
+
+	// The engine refuses to take the first document offline. The second revision is
+	// still publishable — the disable is a debt of the commit, not part of it — so the
+	// scan must report the debt and must not pretend it was paid.
+	recorder.failDisable[active.ID] = true
+	if _, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "policy.md", sourceKey, []byte("new")); err != nil {
+		t.Fatal(err)
+	}
+	err = svc.SyncTaskProgress(ctx, tenant.ID)
+	if err == nil {
+		t.Fatal("a refused disable must be reported, not swallowed")
+	}
+	var apiErr *httperr.Error
+	if !errors.As(err, &apiErr) || apiErr.Status != 502 || apiErr.Code != 50206 {
+		t.Fatalf("expected 502/50206 for the refused disable, got %v", err)
+	}
+	rows, err := svc.Store.ListIncrementalLedger(ctx, tenant.ID, dataset.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("expected two ledger revisions: %+v", rows)
+	}
+	for _, row := range rows {
+		switch row.RAGFlowDocumentID {
+		case active.ID:
+			if row.State == model.IncrementalStateReplaced {
+				t.Fatalf("a revision the engine still serves must not be marked replaced: %+v", row)
+			}
+		default:
+			if row.State != model.IncrementalStateActive {
+				t.Fatalf("the new revision must be published regardless of the debt: %+v", row)
+			}
+		}
+	}
+	if recorder.disabled[active.ID] {
+		t.Fatal("the recorder must not have recorded a disable that failed")
+	}
+
+	// The retry is the whole point: the next scan of the same dataset pays the debt.
+	delete(recorder.failDisable, active.ID)
+	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+		t.Fatalf("retry the disable: %v", err)
+	}
+	if !recorder.disabled[active.ID] {
+		t.Fatal("the retried scan must take the superseded document offline")
+	}
+	rows, err = svc.Store.ListIncrementalLedger(ctx, tenant.ID, dataset.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row.RAGFlowDocumentID == active.ID && row.State != model.IncrementalStateReplaced {
+			t.Fatalf("the superseded revision must settle once the engine agrees: %+v", row)
+		}
+	}
+}
+
 func assertIncrementalConflict(t *testing.T, err error) {
 	t.Helper()
 	var apiErr *httperr.Error
@@ -371,6 +452,11 @@ type documentStatusRecorder struct {
 	// structural gate refuses a parse that produced nothing (doc/306 §8.4), so a test
 	// about the publish path has to supply real content.
 	chunks []ragflow.Chunk
+	// failDisable makes the engine refuse to take a document offline. The settle of a
+	// superseded revision is a post-commit debt (doc/364 §3), so the interesting case
+	// is the engine saying no: the row must not claim `replaced` and the next scan
+	// must ask again.
+	failDisable map[string]bool
 }
 
 func (r *documentStatusRecorder) Name() string { return "http" }
@@ -418,6 +504,9 @@ func (r *documentStatusRecorder) ListDocumentChunks(ctx context.Context, dataset
 
 func (r *documentStatusRecorder) SetDocumentsStatus(ctx context.Context, datasetID string, documentIDs []string, enabled bool) error {
 	for _, documentID := range documentIDs {
+		if !enabled && r.failDisable[documentID] {
+			return errors.New("engine refused to disable the document")
+		}
 		r.disabled[documentID] = !enabled
 		if enabled {
 			r.calls = append(r.calls, "enable:"+documentID)
@@ -603,5 +692,211 @@ func TestIncrementalBatchDoesNotReuploadOnRollback(t *testing.T) {
 	rows, err = svc.Store.ListIncrementalLedger(ctx, tenant.ID, dataset.ID)
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("rollback created a revision: rows=%d err=%v %+v", len(rows), err, rows)
+	}
+}
+
+// TestScannerRegistersTheSourceIdentityItObserves is B1 (doc/358 §187): the sync is
+// the process that sees sources, so it is the one that has to answer "which logical
+// document is this". Before the change `rgx_source_identity_map` was empty for every
+// sync-managed source, and the status page had nothing to resolve a key with.
+func TestScannerRegistersTheSourceIdentityItObserves(t *testing.T) {
+	svc, ctx, tenant, dataset := createIncrementalFixture(t)
+	sourceKey := "connector:policy:identity"
+	document, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "policy.md", sourceKey, []byte("identity"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, total, err := svc.Store.ListSourceIdentityMaps(ctx, tenant.ID, dataset.ID, repository.SourceIdentityFilter{}, 1, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || len(rows) != 1 {
+		t.Fatalf("the scan must register exactly one identity for one source: total=%d rows=%+v", total, rows)
+	}
+	identity := rows[0]
+	if identity.SourceKey != sourceKey || identity.SourceKeyHash != SourceKeyHash(sourceKey) {
+		t.Fatalf("identity must be keyed by the hash of the source key: %+v", identity)
+	}
+	if identity.MappingOrigin != model.SourceIdentityOriginLegacy {
+		t.Fatalf("a mapping the sync backfills is the legacy origin: %+v", identity)
+	}
+	if identity.Confidence != model.SourceIdentityConfidenceExact || identity.Status != model.SourceIdentityActive {
+		t.Fatalf("the document was created for the key, so the mapping is exact and active: %+v", identity)
+	}
+	if identity.LogicalDocumentID == "" || identity.Reason == "" {
+		t.Fatalf("an identity row must name its document and its reason: %+v", identity)
+	}
+
+	// A second scan is a second observation of the same source, not a second
+	// document: the unique key is the arbiter and the row must not move.
+	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+	again, total, err := svc.Store.ListSourceIdentityMaps(ctx, tenant.ID, dataset.ID, repository.SourceIdentityFilter{}, 1, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || again[0].ID != identity.ID || again[0].LogicalDocumentID != identity.LogicalDocumentID {
+		t.Fatalf("a rescan must be idempotent and must never re-point the identity: %+v", again)
+	}
+
+	// The reader that makes this a landed change: the status page resolves the ledger
+	// through the identity and stops reporting the mapping as unavailable.
+	status, err := svc.GetDocumentStatus(ctx, tenant.ID, identity.LogicalDocumentID)
+	if err != nil {
+		t.Fatalf("status of the registered document: %v", err)
+	}
+	if status.LedgerState != model.IncrementalStateActive {
+		t.Fatalf("the identity must let the page find the ledger: %+v", status)
+	}
+	if status.Publication.ObservedFingerprint == "" {
+		t.Fatalf("the observed fingerprint must come from the resolved ledger: %+v", status.Publication)
+	}
+	for _, stage := range status.Unavailable {
+		if strings.HasPrefix(stage, "binding_to_document_identity") {
+			t.Fatalf("a mapped document must not report its identity as unavailable: %+v", status.Unavailable)
+		}
+	}
+	if status.Publication.ActiveRevision != nil {
+		t.Fatalf("the fixture has no revision, so the identity path is the only one in play: %+v", status.Publication)
+	}
+	_ = document
+
+	// The mapping is registered *once*. A rescan that creates a logical document and
+	// then loses the race on the unique key would leave one orphan document per scan —
+	// invisible in the identity listing, and wrong in every count that reads documents.
+	logicals, total, err := svc.ListLogicalDocuments(ctx, tenant.ID, repository.DocumentVersionFilter{DatasetID: dataset.ID}, 1, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || len(logicals) != 1 || logicals[0].ID != identity.LogicalDocumentID {
+		t.Fatalf("a rescan must not create a second logical document: total=%d rows=%+v", total, logicals)
+	}
+}
+
+// TestMissingListingEntryDoesNotSettleTheRevision pins the second rule of the settle
+// (doc/364 §3): a document the engine no longer lists is not evidence that it was
+// taken offline. A short listing must never move a ledger row, so the row keeps the
+// state the rest of the scan gave it (`failed`: the engine document is gone) instead of
+// claiming `replaced`.
+func TestMissingListingEntryDoesNotSettleTheRevision(t *testing.T) {
+	svc, ctx, tenant, _ := createIncrementalFixture(t)
+	baseMock := ragflow.NewMock()
+	svc.RAGFlow = baseMock
+	dataset, err := svc.CreateDataset(ctx, tenant.ID, "Missing Listing Docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceKey := "connector:policy:vanished"
+	old, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "policy.md", sourceKey, []byte("old"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "policy.md", sourceKey, []byte("new")); err != nil {
+		t.Fatal(err)
+	}
+	if err := baseMock.DeleteDocuments(ctx, dataset.RAGFlowDatasetID, []string{old.ID}); err != nil {
+		t.Fatalf("remove the superseded engine document: %v", err)
+	}
+	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+		t.Fatalf("scan with a vanished superseded document: %v", err)
+	}
+	rows, err := svc.Store.ListIncrementalLedger(ctx, tenant.ID, dataset.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row.RAGFlowDocumentID != old.ID {
+			continue
+		}
+		if row.State == model.IncrementalStateReplaced {
+			t.Fatalf("a missing listing entry must not be read as a successful disable: %+v", row)
+		}
+		if row.State != model.IncrementalStateFailed {
+			t.Fatalf("the vanished document is a failed observation, not a retired revision: %+v", row)
+		}
+	}
+}
+
+// TestOneFailingSettleDoesNotStopTheRestOfTheScan covers the reporting half of the
+// sweep (doc/364 §3). The rows are seeded directly so the revisions are controlled:
+// ascending `revision` order is what the repository guarantees, so source B's failure
+// (revision 2) sits strictly before source A's settle (revision 3).
+//
+// Before the change a failed settle returned on the spot, which also meant the rest of
+// the ledger was never projected — one source's engine failure cost every later source
+// its scan. The failure must still be reported; it must not be a stopping condition.
+func TestOneFailingSettleDoesNotStopTheRestOfTheScan(t *testing.T) {
+	svc, ctx, tenant, _ := createIncrementalFixture(t)
+	baseMock := ragflow.NewMock()
+	svc.RAGFlow = baseMock
+	dataset, err := svc.CreateDataset(ctx, tenant.ID, "Settle Isolation Docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder := &documentStatusRecorder{
+		Client: baseMock, disabled: map[string]bool{}, failDisable: map[string]bool{},
+	}
+	svc.RAGFlow = recorder
+
+	engineDoc := func(name string) string {
+		t.Helper()
+		document, err := baseMock.CreateDocument(ctx, dataset.RAGFlowDatasetID, &ragflow.DocumentUpload{Name: name})
+		if err != nil {
+			t.Fatalf("create engine document %s: %v", name, err)
+		}
+		if err := baseMock.SetDocumentExecutionState(ctx, dataset.RAGFlowDatasetID, document.ID, "3", 1, time.Now().UTC().Unix()); err != nil {
+			t.Fatalf("mark %s parsed: %v", name, err)
+		}
+		return document.ID
+	}
+	now := time.Now().UTC()
+	seed := func(sourceKey, engineID string, revision int64) *model.IncrementalLedger {
+		t.Helper()
+		ledger := &model.IncrementalLedger{
+			ID: id.New(), TenantID: tenant.ID, DatasetID: dataset.ID, SourceKey: sourceKey,
+			Revision: revision, Name: sourceKey + ".md", ContentSHA256: fmt.Sprintf("%064d", revision),
+			ParserPolicyHash: "policy", EmbeddingRef: "canonical-embedding",
+			RAGFlowDocumentID: engineID, State: model.IncrementalStateActive,
+			VerifiedAt: &now, LastSeenAt: &now, CreatedAt: now, UpdatedAt: now,
+		}
+		if err := svc.Store.CreateIncrementalLedger(ctx, ledger); err != nil {
+			t.Fatalf("seed ledger %s#%d: %v", sourceKey, revision, err)
+		}
+		return ledger
+	}
+	b1 := seed("connector:policy:b-fails", engineDoc("b-v1"), 1)
+	seed("connector:policy:b-fails", engineDoc("b-v2"), 2)
+	a1 := seed("connector:policy:a-survives", engineDoc("a-v1"), 1)
+	a2 := seed("connector:policy:a-survives", engineDoc("a-v2"), 2)
+	seed("connector:policy:a-survives", engineDoc("a-v3"), 3)
+	recorder.failDisable[b1.RAGFlowDocumentID] = true
+
+	err = svc.SyncTaskProgress(ctx, tenant.ID)
+	if err == nil {
+		t.Fatal("the refused disable must be reported")
+	}
+	rows, err := svc.Store.ListIncrementalLedger(ctx, tenant.ID, dataset.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := map[string]string{}
+	for _, row := range rows {
+		state[row.RAGFlowDocumentID] = row.State
+	}
+	if state[b1.RAGFlowDocumentID] == model.IncrementalStateReplaced {
+		t.Fatalf("a revision the engine still serves must not be marked replaced: %s", state[b1.RAGFlowDocumentID])
+	}
+	for _, settled := range []*model.IncrementalLedger{a1, a2} {
+		if state[settled.RAGFlowDocumentID] != model.IncrementalStateReplaced {
+			t.Fatalf("a later source must still be settled after an earlier failure: %+v", state)
+		}
 	}
 }
