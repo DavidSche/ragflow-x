@@ -135,6 +135,24 @@ describe("PublishQueuePanel", () => {
     await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(2));
   });
 
+  it("re-reads the queue when a blocked publish attempt is settled next door", async () => {
+    // The other mutation on this page (doc/379). `PublishAttemptPanel` sits below this one and
+    // settles the attempt that was holding this document's slot; the queue's row is then either
+    // publishable or gone. The queue listens to `publication`, and a queue that listened to
+    // `sources` instead would pass the restore case above by accident — both mutations move
+    // `publication`, and only `restore` also moves `sources`. This case is what separates them.
+    respondGet(queue([row({ id: "v1", document_name: "review.md", processing_stage: "staged" })]));
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getByTestId("publish-queue-row")).toBeInTheDocument());
+    expect(mocks.apiGet).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      announceDatasetMutation("publish_settled");
+    });
+
+    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(2));
+  });
+
   it("prints the stage, the product word and the refusal the backend sent", async () => {
     respondGet(
       queue([

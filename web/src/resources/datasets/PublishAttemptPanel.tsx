@@ -42,6 +42,13 @@
  *      the row: a released attempt becomes `committed` or `compensated` (both leave the open
  *      index) *and* the revision, the previous revision and the old engine document change with
  *      it. Guessing which of those happened is exactly what the response is for.
+ *   h. a successful release is the only thing here that is a *mutation of the page's facts*, and
+ *      it announces exactly that: `publish_settled` moves `publication` and nothing else. The
+ *      publish queue two panels up reads tiers/`blocked` rows from the same tables, so a settled
+ *      attempt that nobody announced leaves it printing a row this operator just closed
+ *      (doc/375). A refusal is not a mutation — `41197` changed nothing on the server, and
+ *      `41196` only means *our list* is stale (the row left the waiting set at some earlier
+ *      moment), so neither may move another panel's reading.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useCanAccess, useNotify, useRecordContext, useTranslate } from "ra-core";
@@ -51,6 +58,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
+import { announceDatasetMutation } from "@/lib/dataset-refresh";
 import {
   PUBLISH_ATTEMPT_RESOLVABLE_FILTERS,
   PUBLISH_ATTEMPT_STATES,
@@ -473,6 +481,12 @@ export const PublishAttemptPanel = () => {
                   // g: one re-read, and the page stays where it is — the rows above this one keep
                   // their order, so the operator's place is still meaningful.
                   setReloadTick((tick) => tick + 1);
+                  // h: and the rest of the page is now reading a page that moved. Settling a
+                  // blocked attempt resolves a publish, so the queue above this panel must re-read
+                  // `publication`; the source rows it was blocked on are unchanged, which is why
+                  // this announces `publish_settled` and not `restore`. This panel does not
+                  // subscribe to its own announcement — it re-reads through `reloadTick`.
+                  announceDatasetMutation("publish_settled");
                 }}
                 onStaleList={() => setReloadTick((tick) => tick + 1)}
               />

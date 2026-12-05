@@ -22,6 +22,8 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api";
+import { datasetFactVersion, resetDatasetFacts, subscribeDatasetFacts } from "@/lib/dataset-refresh";
 import { PublishAttemptPanel } from "./PublishAttemptPanel";
 import type { PublishAttemptItem, PublishAttemptList, PublishAttemptTotals } from "./publish-attempt-types";
 
@@ -120,6 +122,9 @@ beforeEach(() => {
   mocks.apiPost.mockReset();
   mocks.notify.mockReset();
   mocks.canAccess = { canAccess: true, isPending: false };
+  // A leaked listener is invisible until the next case mounts a panel and calls the previous
+  // case's callback, so the subscriptions below are cleared here rather than trusted to unwind.
+  resetDatasetFacts();
 });
 
 describe("PublishAttemptPanel", () => {
@@ -559,5 +564,92 @@ describe("PublishAttemptPanel", () => {
     expect(screen.queryByTestId("publish-attempt-release-receipt")).toBeNull();
     // Dismissing is not a write and not a re-read.
     expect(mocks.apiGet).not.toHaveBeenCalled();
+  });
+
+  it("announces a settled publish to the panels reading publication, and to no one else", async () => {
+    // doc/375: the queue above this panel holds a `blocked` row for exactly this document. Settling
+    // the attempt is what takes that row out of the picture, so the announcement has to reach
+    // `publication` readers. Announcing `restore` instead would also wake every `sources` reader,
+    // whose rows did not move — five extra GETs on a page where nothing about the sources changed.
+    respondGet(payload([attempt({ id: "a1", document_name: "mine.md", can_resolve: true })]));
+    mocks.apiPost.mockResolvedValue({
+      data: {
+        data: {
+          resolution: "applied",
+          observed_engine_phase: "applied",
+          released_by: "audit-actor",
+          resolved_at: "2026-12-04T10:00:00Z",
+          attempt: { ...attempt({ id: "a1" }), state: "committed" },
+        },
+      },
+    });
+
+    const publication = vi.fn();
+    const sources = vi.fn();
+    subscribeDatasetFacts(["publication"], publication);
+    subscribeDatasetFacts(["sources"], sources);
+
+    render(<PublishAttemptPanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-attempt-row")).toHaveLength(1));
+
+    await userEvent.click(screen.getByTestId("publish-attempt-release-open"));
+    await userEvent.click(screen.getByTestId("publish-attempt-release-choice-applied"));
+    await userEvent.type(screen.getByTestId("publish-attempt-release-reason"), "metadata is the new snapshot");
+    respondGet(payload([]));
+    await userEvent.click(screen.getByTestId("publish-attempt-release-submit"));
+
+    await waitFor(() => expect(publication).toHaveBeenCalledTimes(1));
+    // Once, not once per fact: one announcement is one fact about the page having moved.
+    expect(sources).not.toHaveBeenCalled();
+    expect(datasetFactVersion("publication")).toBe(1);
+    expect(datasetFactVersion("sources")).toBe(0);
+  });
+
+  it("does not announce a refusal: 41197 changed nothing on the server", async () => {
+    // The counterpart of the case above. A panel that announced in its `catch` would look identical
+    // on screen and would make every other panel re-read a page that did not move — and, worse,
+    // would teach whoever reads the logs that a refusal is a change.
+    respondGet(payload([attempt({ id: "a1", document_name: "mine.md", can_resolve: true })]));
+    mocks.apiPost.mockRejectedValue(new ApiError(409, 41197, "conflict", "the engine disagrees"));
+
+    const publication = vi.fn();
+    subscribeDatasetFacts(["publication"], publication);
+
+    render(<PublishAttemptPanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-attempt-row")).toHaveLength(1));
+
+    await userEvent.click(screen.getByTestId("publish-attempt-release-open"));
+    await userEvent.click(screen.getByTestId("publish-attempt-release-choice-applied"));
+    await userEvent.type(screen.getByTestId("publish-attempt-release-reason"), "metadata is the new snapshot");
+    await userEvent.click(screen.getByTestId("publish-attempt-release-submit"));
+
+    await waitFor(() => expect(screen.getByTestId("publish-attempt-release-form")).toBeTruthy());
+    expect(mocks.apiPost).toHaveBeenCalledTimes(1);
+    expect(publication).not.toHaveBeenCalled();
+    expect(datasetFactVersion("publication")).toBe(0);
+  });
+
+  it("re-reads a stale list (41196) without announcing a mutation", async () => {
+    // 41196 says the row left the waiting set *before* this click: the panel's list is stale, the
+    // page's facts are not new. Re-reading is right; telling the queue that a publish settled is
+    // not, because this call settled nothing.
+    respondGet(payload([attempt({ id: "a1", document_name: "mine.md", can_resolve: true })]));
+    mocks.apiPost.mockRejectedValue(new ApiError(409, 41196, "conflict", "the row is no longer waiting"));
+
+    const publication = vi.fn();
+    subscribeDatasetFacts(["publication"], publication);
+
+    render(<PublishAttemptPanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-attempt-row")).toHaveLength(1));
+    expect(mocks.apiGet).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByTestId("publish-attempt-release-open"));
+    await userEvent.click(screen.getByTestId("publish-attempt-release-choice-applied"));
+    await userEvent.type(screen.getByTestId("publish-attempt-release-reason"), "metadata is the new snapshot");
+    await userEvent.click(screen.getByTestId("publish-attempt-release-submit"));
+
+    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(2));
+    expect(publication).not.toHaveBeenCalled();
+    expect(datasetFactVersion("publication")).toBe(0);
   });
 });
