@@ -624,6 +624,35 @@ type Chunk struct {
 	// both shapes so the engine boundary remains version tolerant.
 	ChunkID           string `json:"chunk_id,omitempty"`
 	ContentWithWeight string `json:"content_with_weight,omitempty"`
+
+	// Positions/PositionInt are the engine's locator for this chunk, kept verbatim
+	// as JSON because the shape differs per backend (a page/bbox array on one, a
+	// `"1-10"` range on another) and this build never reads inside it. The only
+	// question asked of it is `HasLocator` — can a citation be pointed back into
+	// the source document (doc/306 §8.4 引用完整性).
+	//
+	// Both names are kept because the engine's list endpoint renames
+	// `position_int` to `positions` while a retrieval chunk carries whichever the
+	// store holds; accepting only one would report "this parse has no locator" for
+	// a parse that has one.
+	Positions   json.RawMessage `json:"positions,omitempty"`
+	PositionInt json.RawMessage `json:"position_int,omitempty"`
+}
+
+// HasLocator reports whether the engine attached any in-document locator to this
+// chunk. A present-but-empty container is not a locator: the engine emits `[]` and
+// `""` for chunks it has no position for, and counting those as locatable would
+// make the citation-integrity check agree with itself while citing nothing.
+func (c *Chunk) HasLocator() bool {
+	for _, raw := range []json.RawMessage{c.Positions, c.PositionInt} {
+		switch text := strings.TrimSpace(string(raw)); text {
+		case "", "null", `""`, "[]", "{}":
+			continue
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 // Normalize fills the legacy aliases from the native rc2 shape. documentID is

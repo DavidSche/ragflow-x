@@ -91,7 +91,11 @@ func (s *Service) documentChunkSnapshots(ctx context.Context, engineDatasetID, d
 			if content == "" {
 				content = item.ContentWithWeight
 			}
-			chunks = append(chunks, model.DocumentChunk{ID: firstNonEmpty(item.ID, item.ChunkID), Content: content})
+			chunks = append(chunks, model.DocumentChunk{
+				ID:         firstNonEmpty(item.ID, item.ChunkID),
+				Content:    content,
+				HasLocator: item.HasLocator(),
+			})
 			if len(chunks) > documentDiffMaxChunks {
 				return nil, errDocumentDiffTooLarge
 			}
@@ -139,6 +143,14 @@ func (s *Service) buildDocumentDiffSummary(
 		}
 		summary.Status = model.DocumentDiffComputed
 		summary.Chunks = model.ComputeDocumentChunkDiff(previousChunks, currentChunks)
+		// §8.3's third layer: the fields the two rows recorded differently. It is
+		// computed from the rows, not from the engine, so it is available on every
+		// `computed` diff — including the ones whose chunk read happened to fail,
+		// except that a failed read makes the whole summary `unavailable` and the
+		// fields are dropped with it. That is deliberate: a field diff published
+		// beside "the content could not be compared" would be read as evidence that
+		// the content *was* compared.
+		summary.Fields = model.ComputeDocumentFieldDiff(previous, version)
 		return summary
 	}
 	// The first revision of a document has nothing to compare against. Reporting
@@ -153,6 +165,13 @@ func (s *Service) buildDocumentDiffSummary(
 	// field, and leaving it at zero would let a first revision full of blank
 	// chunks pass as clean.
 	summary.Chunks.Empty = model.CountEmptyChunks(currentChunks)
+	// Same reason, for the two checks that slice 3 added: `Locatable/Unlocatable`
+	// answer 引用完整性 and `Injections` answers 提示注入. A first revision is not a
+	// revision without evidence — it is a revision with nothing on the other side of
+	// the comparison — so the current side is counted here exactly as
+	// `ComputeDocumentChunkDiff` counts it.
+	summary.Chunks.Locatable, summary.Chunks.Unlocatable = model.CountLocators(currentChunks)
+	summary.Chunks.Injections, summary.Chunks.InjectionMarker = model.CountInstructionOverrides(currentChunks)
 	return summary
 }
 

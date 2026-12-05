@@ -1303,6 +1303,28 @@ components:
             counted on *both* diff statuses: a first revision with three blank chunks has
             three blank chunks whether or not there was an earlier revision.
           type: integer
+        injection_marker:
+          type: string
+        injections:
+          description: |-
+            Injections counts current-side chunks that match an instruction-override
+            marker, and InjectionMarker names the first marker that matched. Both are
+            counted at diff time (like `Empty`) so the stored evidence and the advisory the
+            approver reads cannot disagree, and on both diff statuses: a first revision
+            can carry a prompt payload as easily as a fifth.
+
+            This is a *pattern* count, not a classifier: it answers "something here looks
+            like an instruction to the model", which is exactly the advisory §8.4 asks for
+            (警告 → 人工复核), and never "this document is malicious".
+          type: integer
+        locatable:
+          description: |-
+            Locatable/Unlocatable count current-side chunks with and without an engine
+            locator (§8.4 引用完整性). They are a pair rather than one number because the
+            judgement needs the denominator: `Unlocatable = 3` means "three chunks cannot
+            be pointed at" only when the rest can, and a parse with no locators at all is
+            a different fact (see `DocumentGateCitationIntegrity`).
+          type: integer
         modified:
           type: integer
         modified_samples:
@@ -1322,6 +1344,8 @@ components:
         samples_truncated:
           type: boolean
         unchanged:
+          type: integer
+        unlocatable:
           type: integer
       type: object
     github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSample:
@@ -1344,6 +1368,15 @@ components:
           $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentChunkDiff'
         computed_at:
           type: string
+        fields:
+          description: |-
+            Fields is §8.3's third layer: which *recorded* fields moved between the two
+            revisions. Only present for `computed` — `no_previous` has nothing to compare
+            and `unavailable` never got far enough to look.
+          items:
+            $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentFieldDiff'
+          type: array
+          uniqueItems: false
         new_version:
           type: integer
         new_version_id:
@@ -1357,6 +1390,19 @@ components:
         status:
           type: string
       type: object
+    github_com_ragflow-x_ragflow-x_internal_model.DocumentFieldDiff:
+      properties:
+        current:
+          type: string
+        field:
+          description: |-
+            Field is the row's column-ish name (`valid_from`, `embedding_model_version`).
+            It is not localized: the panel localizes known names and prints unknown ones
+            as themselves, so a field added by a later release is visible immediately.
+          type: string
+        previous:
+          type: string
+      type: object
     github_com_ragflow-x_ragflow-x_internal_model.DocumentGateCheck:
       properties:
         detail:
@@ -1367,6 +1413,14 @@ components:
           type: string
         key:
           type: string
+        measured:
+          description: |-
+            Measured is true only for a check this build actually ran. It is derived from
+            the status (everything but `skipped`), and serialized because the panel groups
+            the two kinds apart: an approver's screen that mixed "3 chunks cannot be
+            pointed at" with "this build has no vector view" would be one wall of rows
+            where the difference is a single word.
+          type: boolean
         status:
           type: string
       type: object
@@ -5203,6 +5257,27 @@ components:
         important_keywords:
           items:
             type: string
+          type: array
+          uniqueItems: false
+        position_int:
+          items:
+            type: integer
+          type: array
+          uniqueItems: false
+        positions:
+          description: |-
+            Positions/PositionInt are the engine's locator for this chunk, kept verbatim
+            as JSON because the shape differs per backend (a page/bbox array on one, a
+            `"1-10"` range on another) and this build never reads inside it. The only
+            question asked of it is `HasLocator` — can a citation be pointed back into
+            the source document (doc/306 §8.4 引用完整性).
+
+            Both names are kept because the engine's list endpoint renames
+            `position_int` to `positions` while a retrieval chunk carries whichever the
+            store holds; accepting only one would report "this parse has no locator" for
+            a parse that has one.
+          items:
+            type: integer
           type: array
           uniqueItems: false
         questions:

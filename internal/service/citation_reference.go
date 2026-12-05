@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
@@ -69,14 +70,12 @@ func (s *Service) recordCitationReferences(ctx context.Context, tenantID, chatID
 			continue
 		}
 		datasetID = dataset.ID
-		revision := int64(0)
-		if ledger, err := s.Store.GetIncrementalLedgerByDocument(ctx, tenantID, documentID); err != nil {
-			logger.Warn("citation revision lookup failed", "document_id", documentID, "error", err)
-		} else if ledger != nil {
-			if ledger.DatasetID != dataset.ID {
-				continue
-			}
-			revision = ledger.Revision
+		revision := s.citationRevision(ctx, tenantID, citation, documentID, dataset.ID)
+		if revision < 0 {
+			// The engine document belongs to a different dataset in this tenant. Dropping
+			// the row keeps the audit list from naming a source the chat could not have
+			// read (the same rule the ledger check enforced before).
+			continue
 		}
 		content := stringFromAny(citation["content"])
 		keywords := rawKeywords(citation)
@@ -90,6 +89,110 @@ func (s *Service) recordCitationReferences(ctx context.Context, tenantID, chatID
 			logger.Warn("citation reference persistence failed", "request_id", requestID, "chunk_id", chunkID, "error", err)
 		}
 	}
+}
+
+// citationRevision answers "which revision of which document did this chunk come
+// from" — the column doc/374 found written as `0` for citations that plainly had a
+// revision, so the impact survey counted real revisions as "revision 0" and the
+// per-revision drill-down had a bucket nobody could name.
+//
+// The cause is an ordering mistake, not a missing field: the only authority the old
+// writer asked was the *incremental ledger*, and that table only has rows for
+// documents that arrived through a connector. A document uploaded by hand — the
+// ordinary path — has a revision row and no ledger row, so every citation of it was
+// recorded as "unversioned". Ninety-nine citations with a revision and one without
+// is a fact about the sources; the `0` was a fact about the reader.
+//
+// Three authorities, in order of durability, and each one asks a different question:
+//
+//  1. the revision row that names this engine document. Every revision gets its own
+//     engine document, so this row is "what this document is": id-keyed, written when
+//     the revision was created, and the exact identity doc/374 groups the impact
+//     survey by. `DocumentVersion` names a logical document rather than a dataset, so
+//     the dataset cross-check below costs one more read on this branch;
+//  2. the incremental ledger row: the governance plane's own record, and the writer
+//     the publish path advances. It is preferred over the engine's stamp below
+//     because a row in our database outranks metadata we pushed into the engine —
+//     when the two disagree, the disagreement is logged and the row wins;
+//  3. the engine's stamp on the chunk (`rgx_version`, written by the publish path's
+//     metadata pushdown). Nothing in this build emits it back through retrieval yet,
+//     but a citation that carries it is naming a revision itself, and ignoring that
+//     would be choosing to be blind.
+//
+// Returns -1 when the row must be dropped: the engine document belongs to another
+// dataset in this tenant, so the chat could not have read it — recording it would
+// put a source into the audit list that the retrieval filter excluded.
+//
+// The remaining answer is 0, and 0 is the honest one: `revision` is a NOT NULL
+// column, the read path already treats `0` as "no revision" (doc/374 §2), and
+// inventing the *current* revision would be worse than 0 — it would attribute an
+// old chunk to a revision that has never been served. A warning records the case so
+// "how often can we not name it" is answerable from the log instead of from a guess.
+func (s *Service) citationRevision(ctx context.Context, tenantID string, citation map[string]interface{}, documentID, datasetID string) int64 {
+	version, err := s.Store.GetDocumentVersionByRAGFlowDocument(ctx, tenantID, documentID)
+	if err != nil {
+		logger.Warn("citation revision lookup failed", "document_id", documentID, "error", err)
+	} else if version != nil {
+		logical, err := s.Store.GetLogicalDocument(ctx, tenantID, version.LogicalDocumentID)
+		if err != nil {
+			logger.Warn("citation dataset lookup failed", "logical_document_id", version.LogicalDocumentID, "error", err)
+		}
+		if logical != nil && logical.DatasetID != datasetID {
+			return -1
+		}
+		return version.Version
+	}
+	stamped, stampedKnown := citationRevisionValue(citation["rgx_version"])
+	if ledger, err := s.Store.GetIncrementalLedgerByDocument(ctx, tenantID, documentID); err != nil {
+		logger.Warn("citation revision lookup failed", "document_id", documentID, "error", err)
+	} else if ledger != nil {
+		if ledger.DatasetID != datasetID {
+			return -1
+		}
+		if stampedKnown && stamped != ledger.Revision {
+			// Two writers, two numbers, one document. The row wins because it is the one our
+			// own publish path advanced; the warning exists so the disagreement can be found
+			// instead of silently changing which bucket the *next* citation lands in.
+			logger.Warn("citation revision disagrees with the stamped chunk metadata",
+				"document_id", documentID, "revision", ledger.Revision, "stamped", stamped)
+		}
+		return ledger.Revision
+	}
+	if stampedKnown {
+		return stamped
+	}
+	logger.Warn("citation revision is unknown: the engine document maps to no revision row", "document_id", documentID)
+	return 0
+}
+
+// citationRevisionValue reads the engine's stamped `rgx_version`. The engine's
+// envelopes carry numbers as JSON numbers and (through the retrieval projection)
+// sometimes as strings, so both are accepted; anything else is "not stamped".
+func citationRevisionValue(value interface{}) (int64, bool) {
+	switch typed := value.(type) {
+	case float64:
+		if typed < 0 || typed != float64(int64(typed)) {
+			return 0, false
+		}
+		return int64(typed), true
+	case int64:
+		return typed, typed >= 0
+	case int:
+		return int64(typed), typed >= 0
+	case json.Number:
+		parsed, err := typed.Int64()
+		if err != nil || parsed < 0 {
+			return 0, false
+		}
+		return parsed, true
+	case string:
+		parsed, err := strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
+		if err != nil || parsed < 0 {
+			return 0, false
+		}
+		return parsed, true
+	}
+	return 0, false
 }
 
 func (s *Service) datasetIDsForChat(ctx context.Context, tenantID, chatID string) []string {

@@ -182,6 +182,41 @@ export interface DocumentChunkDiff {
   samples_truncated?: boolean;
   /** Current-side chunks whose text is empty after normalization (§8.4 「无空 chunk」). */
   empty: number;
+  /**
+   * Current-side chunks the engine could place on a page (doc/306 §8.4 引用完整性).
+   *
+   * `locatable + unlocatable` is the denominator the citation check uses, and the pair exists
+   * because the two zeroes are different facts: `locatable: 0` with a full chunk count is a
+   * *text* parse (nothing to point at), while `unlocatable > 0` beside a non-zero `locatable`
+   * means citations were lost. The panel prints the fraction and never colours `0 / 0` red.
+   */
+  locatable: number;
+  /** Current-side chunks with no locator at all. Meaningless without `locatable` beside it. */
+  unlocatable: number;
+  /**
+   * Current-side chunks that match an instruction-override marker (8 fixed phrases). An
+   * *advisory* fact: a security handbook quoting an attack contains the attack, so a match is
+   * a reason to read, not a reason to refuse.
+   */
+  injections: number;
+  /** The first marker that matched, so `injections: 1` names itself. */
+  injection_marker?: string;
+}
+
+/**
+ * One field that moved between the two revisions (§8.3 layer 3), mirroring
+ * `model.DocumentFieldDiff`.
+ *
+ * The list is *only* what moved: a field whose value did not change is absent, and an empty
+ * list is a real answer ("nothing this row records moved"). Values are already truncated and
+ * formatted by the backend, so the panel prints them verbatim — a second formatter here would
+ * be a second answer to "what does this column say".
+ */
+export interface DocumentFieldDiff {
+  field: string;
+  /** Empty means "not recorded on this side", which is a value like any other. */
+  previous?: string;
+  current?: string;
 }
 
 export interface DocumentDiffSummary {
@@ -192,6 +227,11 @@ export interface DocumentDiffSummary {
   new_version_id?: string;
   new_version?: number;
   chunks: DocumentChunkDiff;
+  /**
+   * The field-level diff (§8.3 layer 3). Absent on `no_previous` (nothing to compare) and on
+   * summaries stored before this release; `[]` means the comparison ran and nothing moved.
+   */
+  fields?: DocumentFieldDiff[];
   computed_at?: string;
 }
 
@@ -212,8 +252,30 @@ export const DOCUMENT_GATE_STATUSES = ["passed", "blocking", "advisory", "skippe
 
 export type DocumentGateStatus = (typeof DOCUMENT_GATE_STATUSES)[number];
 
-/** Closed set, mirroring `model.DocumentGateChecks()` — the only checks this build runs. */
-export const DOCUMENT_GATE_CHECKS = ["parse_integrity", "volume_anomaly"] as const;
+/**
+ * Closed set, mirroring `model.DocumentGateChecks()` — **all twelve** checks of §8.4, in the
+ * order the report prints them.
+ *
+ * Slice 2 shipped two keys in this list because only two checks existed; the other ten were
+ * absent from the *report*, which read as "not applicable" and was in fact "not implemented".
+ * The list is now the full section: a check this build cannot measure arrives as `skipped`
+ * with a reason and what would unblock it, so the panel can print "measured 5 of 12" and an
+ * operator can act on the gap instead of trusting a two-line green report.
+ */
+export const DOCUMENT_GATE_CHECKS = [
+  "parse_integrity",
+  "vector_integrity",
+  "retrieval_regression",
+  "answer_regression",
+  "citation_integrity",
+  "sensitivity",
+  "acl_integrity",
+  "prompt_injection",
+  "volume_anomaly",
+  "structured_integrity",
+  "schema_compat",
+  "knowledge_model_preview",
+] as const;
 
 export type DocumentGateCheckKey = (typeof DOCUMENT_GATE_CHECKS)[number];
 
@@ -222,6 +284,13 @@ export interface DocumentGateCheck {
   status: string;
   /** The sentence the operator reads. Required for every status except `passed`. */
   detail?: string;
+  /**
+   * Whether this row was actually measured. Derived from `status` by the backend, and printed
+   * as the "measured N of 12" headline — the report never counts a `skipped` row here.
+   */
+  measured?: boolean;
+  /** The refusal reason a `blocking` row maps to; empty for every other status. */
+  reason?: string;
 }
 
 export interface DocumentGateReport {
@@ -305,6 +374,19 @@ export function gateCheckLabelKey(key: string): string {
 /** Label key for a gate status, falling back to the raw value. */
 export function gateStatusLabelKey(status: string): string {
   return `datasets.publish_queue_gate_status_${status}`;
+}
+
+/**
+ * How many of the twelve checks this report actually measured.
+ *
+ * A `skipped` row is not a pass, and the difference between "12 rows, all quiet" and "5 rows
+ * measured, 7 unmeasured" is the difference between a trustworthy gate and a green screen. The
+ * total is the *closed set*, not `checks.length`: a backend that stopped sending a check would
+ * otherwise silently shrink the denominator and raise the ratio.
+ */
+export function gateMeasured(gate: DocumentGateReport | undefined): { measured: number; total: number } {
+  const measured = (gate?.checks ?? []).filter((check) => check.measured === true).length;
+  return { measured, total: DOCUMENT_GATE_CHECKS.length };
 }
 
 /**

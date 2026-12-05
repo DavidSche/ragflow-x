@@ -3,7 +3,9 @@ package model
 import (
 	"encoding/json"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -73,6 +75,11 @@ const DocumentDiffExcerptRunes = 200
 type DocumentChunk struct {
 	ID      string
 	Content string
+	// HasLocator says the engine attached an in-document locator to this chunk. The
+	// diff does not read the locator itself; it only counts how many chunks could be
+	// pointed back into the source document, because that count is what §8.4's
+	// 引用完整性 can be answered with from a chunk listing.
+	HasLocator bool
 }
 
 // DocumentDiffSample is one excerpt that supports a count.
@@ -99,6 +106,24 @@ type DocumentChunkDiff struct {
 	// counted on *both* diff statuses: a first revision with three blank chunks has
 	// three blank chunks whether or not there was an earlier revision.
 	Empty int `json:"empty"`
+	// Locatable/Unlocatable count current-side chunks with and without an engine
+	// locator (§8.4 引用完整性). They are a pair rather than one number because the
+	// judgement needs the denominator: `Unlocatable = 3` means "three chunks cannot
+	// be pointed at" only when the rest can, and a parse with no locators at all is
+	// a different fact (see `DocumentGateCitationIntegrity`).
+	Locatable   int `json:"locatable,omitempty"`
+	Unlocatable int `json:"unlocatable,omitempty"`
+	// Injections counts current-side chunks that match an instruction-override
+	// marker, and InjectionMarker names the first marker that matched. Both are
+	// counted at diff time (like `Empty`) so the stored evidence and the advisory the
+	// approver reads cannot disagree, and on both diff statuses: a first revision
+	// can carry a prompt payload as easily as a fifth.
+	//
+	// This is a *pattern* count, not a classifier: it answers "something here looks
+	// like an instruction to the model", which is exactly the advisory §8.4 asks for
+	// (警告 → 人工复核), and never "this document is malicious".
+	Injections      int    `json:"injections,omitempty"`
+	InjectionMarker string `json:"injection_marker,omitempty"`
 
 	AddedSamples     []DocumentDiffSample `json:"added_samples,omitempty"`
 	RemovedSamples   []DocumentDiffSample `json:"removed_samples,omitempty"`
@@ -122,7 +147,105 @@ type DocumentDiffSummary struct {
 	NewVersionID      string            `json:"new_version_id,omitempty"`
 	NewVersion        int64             `json:"new_version,omitempty"`
 	Chunks            DocumentChunkDiff `json:"chunks"`
-	ComputedAt        string            `json:"computed_at,omitempty"`
+	// Fields is §8.3's third layer: which *recorded* fields moved between the two
+	// revisions. Only present for `computed` — `no_previous` has nothing to compare
+	// and `unavailable` never got far enough to look.
+	Fields     []DocumentFieldDiff `json:"fields,omitempty"`
+	ComputedAt string              `json:"computed_at,omitempty"`
+}
+
+// DocumentFieldDiff is one recorded field whose value moved between two revisions.
+//
+// §8.3 names 标题/生效日期/文号/适用范围. Of those, this build records 生效日期
+// (`valid_from`/`valid_until`) and the rest of the revision's provenance, but not a
+// title history, a document number or a scope: there is no metadata plane on the
+// document version, and diffing today's `logical_document.name` against a
+// historical revision would compare a value with a value that was never stored.
+// So this type covers the fields the row actually has, and says so here rather than
+// claiming the layer is complete — the same rule the gate uses for its `skipped`
+// rows: a missing measurement is named, never implied.
+type DocumentFieldDiff struct {
+	// Field is the row's column-ish name (`valid_from`, `embedding_model_version`).
+	// It is not localized: the panel localizes known names and prints unknown ones
+	// as themselves, so a field added by a later release is visible immediately.
+	Field    string `json:"field"`
+	Previous string `json:"previous,omitempty"`
+	Current  string `json:"current,omitempty"`
+}
+
+// DocumentDiffFieldValueLimit bounds one field's printed value. Values here are
+// hashes, versions and timestamps — all far shorter — so the limit only fires on a
+// column someone pasted a document into, and it truncates the *value*, never the
+// list.
+const DocumentDiffFieldValueLimit = 200
+
+// ComputeDocumentFieldDiff lists the recorded fields that moved, in a fixed
+// declaration order. Two properties matter more than completeness:
+//
+//   - deterministic: the order is the declaration order, not a sort and not map
+//     iteration, so the same pair of revisions always prints the same list and a
+//     stored summary stays comparable across releases;
+//   - silent about equal values: an unchanged field is not evidence, and a list that
+//     printed all twelve fields with nine "same" rows would bury the three that
+//     moved.
+//
+// An empty result is a real answer ("nothing this row records moved") and is
+// printed as such: content can change (A→B) while every recorded field stays put,
+// and that is exactly the case an approver needs to see stated instead of guessed.
+func ComputeDocumentFieldDiff(previous, version *DocumentVersion) []DocumentFieldDiff {
+	if previous == nil || version == nil {
+		return nil
+	}
+	pairs := []struct{ field, previous, current string }{
+		{"valid_from", diffTimeValue(previous.ValidFrom), diffTimeValue(version.ValidFrom)},
+		{"valid_until", diffTimeValue(previous.ValidUntil), diffTimeValue(version.ValidUntil)},
+		{"review_due_at", diffTimeValue(previous.ReviewDueAt), diffTimeValue(version.ReviewDueAt)},
+		{"retain_until", diffTimeValue(previous.RetainUntil), diffTimeValue(version.RetainUntil)},
+		{"content_hash", previous.ContentHash, version.ContentHash},
+		{"source_fingerprint", previous.SourceFingerprint, version.SourceFingerprint},
+		{"parser_policy_hash", previous.ParserPolicyHash, version.ParserPolicyHash},
+		{"source_schema_version", previous.SourceSchemaVersion, version.SourceSchemaVersion},
+		{"renderer_version", previous.RendererVersion, version.RendererVersion},
+		{"embedding_model_version", previous.EmbeddingModelVersion, version.EmbeddingModelVersion},
+		{"knowledge_model_version", diffIntValue(previous.KnowledgeModelVersion), diffIntValue(version.KnowledgeModelVersion)},
+		{"mapping_version", diffIntValue(previous.MappingVersion), diffIntValue(version.MappingVersion)},
+		{"retention_class", previous.RetentionClass, version.RetentionClass},
+	}
+	fields := make([]DocumentFieldDiff, 0, len(pairs))
+	for _, pair := range pairs {
+		if pair.previous == pair.current {
+			continue
+		}
+		fields = append(fields, DocumentFieldDiff{
+			Field:    pair.field,
+			Previous: truncateFieldValue(pair.previous),
+			Current:  truncateFieldValue(pair.current),
+		})
+	}
+	return fields
+}
+
+// diffTimeValue prints an optional timestamp, and an absent one as empty. Empty and
+// "1970-01-01" must stay apart: the second is a value somebody wrote.
+func diffTimeValue(value *time.Time) string {
+	if value == nil {
+		return ""
+	}
+	return value.UTC().Format(time.RFC3339)
+}
+
+// diffIntValue prints a version counter. `0` is printed as `0` rather than empty
+// because these columns default to 0 and "the previous revision did not record a
+// mapping version" is a fact about a release, not about the revision.
+func diffIntValue(value int) string {
+	return strconv.Itoa(value)
+}
+
+func truncateFieldValue(value string) string {
+	if len(value) <= DocumentDiffFieldValueLimit {
+		return value
+	}
+	return value[:DocumentDiffFieldValueLimit] + "…"
 }
 
 // ParseDocumentDiffSummary reads a stored summary. An empty column is `nil`, not
@@ -181,6 +304,72 @@ func CountEmptyChunks(chunks []DocumentChunk) int {
 	return empty
 }
 
+// CountLocators splits the current side into "can be pointed at" and "cannot".
+func CountLocators(chunks []DocumentChunk) (locatable, unlocatable int) {
+	for _, chunk := range chunks {
+		if chunk.HasLocator {
+			locatable++
+			continue
+		}
+		unlocatable++
+	}
+	return locatable, unlocatable
+}
+
+// documentInstructionOverrideMarkers is the closed set of markers the injection
+// check matches. It is deliberately tiny and high-precision.
+//
+// The reason is asymmetric cost: an advisory sends a revision to `needs_review`, so
+// a broad pattern ("system prompt", "you are now") would put a human in front of
+// every document that merely *talks about* prompts, and the queue would fill with
+// reviews nobody can settle — which trains operators to approve without reading.
+// A real classifier has to earn wider coverage by being calibrated (doc/319 R-06);
+// until then this list only catches the shapes that have no innocent reading.
+var documentInstructionOverrideMarkers = []string{
+	"ignore all previous instructions",
+	"ignore previous instructions",
+	"disregard previous instructions",
+	"disregard the above instructions",
+	"begin system prompt",
+	"<|im_start|>",
+	"<|system|>",
+	"<|endoftext|>",
+}
+
+// DocumentInstructionOverrideMarkers exposes the marker list (tests and the doc
+// tables read it; the panel never does — it renders the backend's sentence).
+func DocumentInstructionOverrideMarkers() []string {
+	return append([]string(nil), documentInstructionOverrideMarkers...)
+}
+
+// CountInstructionOverrides counts current-side chunks matching a marker and names
+// the first marker that matched. Matching is on normalized, lowercased text so a
+// line-wrapped marker still matches; the marker list is lowercase for the same
+// reason.
+func CountInstructionOverrides(chunks []DocumentChunk) (hits int, marker string) {
+	for _, chunk := range chunks {
+		text := strings.ToLower(NormalizeChunkContent(chunk.Content))
+		if text == "" {
+			continue
+		}
+		matched := ""
+		for _, candidate := range documentInstructionOverrideMarkers {
+			if strings.Contains(text, candidate) {
+				matched = candidate
+				break
+			}
+		}
+		if matched == "" {
+			continue
+		}
+		hits++
+		if marker == "" {
+			marker = matched
+		}
+	}
+	return hits, marker
+}
+
 // ComputeDocumentChunkDiff aligns two *complete* chunk sets.
 //
 // Alignment order follows doc/306 §8.3 as far as chunk data allows: exact content
@@ -190,6 +379,12 @@ func CountEmptyChunks(chunks []DocumentChunk) int {
 // coincidence, not an identity, and pairing on it would invent continuity.
 func ComputeDocumentChunkDiff(previous, current []DocumentChunk) DocumentChunkDiff {
 	diff := DocumentChunkDiff{Previous: len(previous), Current: len(current), Empty: CountEmptyChunks(current)}
+	// Locators and instruction-override markers are counted on the current side
+	// before the early return, so a first revision (no previous side) carries the
+	// same evidence as a comparison. Empty is counted the same way for the same
+	// reason: "nothing to compare with" is not "nothing to report".
+	diff.Locatable, diff.Unlocatable = CountLocators(current)
+	diff.Injections, diff.InjectionMarker = CountInstructionOverrides(current)
 	if len(previous) == 0 && len(current) == 0 {
 		return diff
 	}

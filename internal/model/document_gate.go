@@ -2,27 +2,40 @@ package model
 
 import "fmt"
 
-// P1c slice 2: the structural half of the evaluation gate (doc/306 §8.4).
+// P1c slice 2 + slice 3: the evaluation gate (doc/306 §8.4).
 //
-// §8.4 lists twelve checks. Only some of them can be answered without a judge, a
-// golden question set or a second engine call; this file implements exactly the two
-// that the chunk snapshot already read for the diff can prove:
+// §8.4 lists twelve checks. Slice 2 implemented the two the chunk snapshot could
+// already prove (parse integrity, volume anomaly) and deliberately left the other
+// ten *absent* from the report, on the grounds that a report printing twelve green
+// rows while measuring two would be worse than no report at all.
 //
-//	parse integrity  the parse produced text at all (chunk count > 0, no empty chunk)
-//	volume anomaly   the chunk count jumped by more than 3× (a human should look)
+// Slice 3 keeps that discipline and finishes the accounting: all twelve checks are
+// now in the report, and every one that this build cannot measure says so in its
+// own row (`skipped`, with the reason and with what would unblock it). The change
+// is not cosmetic. "Absent" and "we did not measure this" are different facts, and
+// only the second one can be acted on: an approver who sees `vector_integrity:
+// skipped — the engine's chunk listing carries no vectors` knows exactly which
+// question is unanswered and why, while an approver who sees nothing at all has to
+// assume the list is complete.
 //
-// Everything else (retrieval regression, answer regression, citation integrity,
-// prompt injection, schema compatibility, model preview) is *absent* from the
-// report rather than reported as `passed`. That distinction is the whole point of
-// the status set: "we did not measure this" and "this passed" are different facts,
-// and a report that printed twelve green rows while measuring two would be worse
-// than no report at all.
+// Four more checks became measurable because the evidence they need is already
+// read for the diff or for the publication verdict:
 //
-// The report is derived, never stored. It is a pure function of the diff summary,
-// so it cannot disagree with the evidence the approver is looking at, and a release
-// that changes a threshold does not have to rewrite history (the stored diff keeps
-// the counts; the judgement is re-derived on read, the same discipline
-// `product_status` follows).
+//	citation_integrity   does every current chunk carry an engine locator (§8.4 引用完整性)
+//	prompt_injection     does any chunk contain an instruction-override marker (§8.4 提示注入)
+//	acl_integrity        can anyone be proven to read this revision (§8.4 ACL 完整性)
+//	parse_integrity, volume_anomaly (slice 2)
+//
+// Five checks stay `skipped` because the asset they need does not exist in this
+// build — a vector view, a calibration judge, a redaction rule set, a row/schema
+// plane, a knowledge-model renderer. Each row names its own blocker, so "we did not
+// do this" is a to-do item rather than a silent assumption, and none of them is
+// reported as `passed`.
+//
+// The report is derived, never stored. It is a pure function of the evidence below
+// (the stored diff summary plus the ACL verdict the publication gate already
+// computed), so it cannot disagree with the evidence the approver is looking at,
+// and a release that changes a threshold does not have to rewrite history.
 
 // Gate check statuses. The closed set has four members because three would force
 // one of the two collapses this repository keeps refusing:
@@ -46,15 +59,43 @@ func DocumentGateStatuses() []string {
 // Gate check keys. A key, not a sentence, so the console can localize the check
 // and the audit row can be filtered; the sentence lives in `Detail`.
 const (
-	DocumentGateParseIntegrity = "parse_integrity"
-	DocumentGateVolumeAnomaly  = "volume_anomaly"
+	DocumentGateParseIntegrity     = "parse_integrity"
+	DocumentGateVectorIntegrity    = "vector_integrity"
+	DocumentGateRetrievalRegress   = "retrieval_regression"
+	DocumentGateAnswerRegress      = "answer_regression"
+	DocumentGateCitationIntegrity  = "citation_integrity"
+	DocumentGateSensitivity        = "sensitivity"
+	DocumentGateACLIntegrity       = "acl_integrity"
+	DocumentGatePromptInjection    = "prompt_injection"
+	DocumentGateVolumeAnomaly      = "volume_anomaly"
+	DocumentGateStructuredInteg    = "structured_integrity"
+	DocumentGateSchemaCompat       = "schema_compat"
+	DocumentGateKnowledgeModelView = "knowledge_model_preview"
 )
 
-// DocumentGateChecks is the closed set of checks this build implements, in report
-// order. `Blocking` reports the first blocking check in this order, so the order is
-// the priority of the operator's next action.
+// DocumentGateChecks is the closed set of checks, in §8.4 table order.
+//
+// `Blocking` reports the first blocking check in this order, so the order is the
+// priority of the operator's next action — with one caveat that is enforced
+// elsewhere: the ACL check is also a verdict of its own (`aclPublicationVerdict`)
+// and is evaluated *before* the gate, because an approval may drop exactly one
+// reason and "cannot prove who may read this" must never be the one that is
+// dropped by a reviewer's yes.
 func DocumentGateChecks() []string {
-	return []string{DocumentGateParseIntegrity, DocumentGateVolumeAnomaly}
+	return []string{
+		DocumentGateParseIntegrity,
+		DocumentGateVectorIntegrity,
+		DocumentGateRetrievalRegress,
+		DocumentGateAnswerRegress,
+		DocumentGateCitationIntegrity,
+		DocumentGateSensitivity,
+		DocumentGateACLIntegrity,
+		DocumentGatePromptInjection,
+		DocumentGateVolumeAnomaly,
+		DocumentGateStructuredInteg,
+		DocumentGateSchemaCompat,
+		DocumentGateKnowledgeModelView,
+	}
 }
 
 // DocumentGateVolumeFactor is the §8.4 "如 >3×" threshold. Strict: exactly 3× is
@@ -71,6 +112,12 @@ type DocumentGateCheck struct {
 	// except `passed`, because "skipped" without a reason is indistinguishable from
 	// a bug.
 	Detail string `json:"detail,omitempty"`
+	// Measured is true only for a check this build actually ran. It is derived from
+	// the status (everything but `skipped`), and serialized because the panel groups
+	// the two kinds apart: an approver's screen that mixed "3 chunks cannot be
+	// pointed at" with "this build has no vector view" would be one wall of rows
+	// where the difference is a single word.
+	Measured bool `json:"measured"`
 	// Reason is the publish refusal this check records when it blocks, i.e. the
 	// `blocked_reason` the intent will carry. It is not serialized: the panel already
 	// reads `blocked_reason` from the row, and printing the same word twice on one
@@ -78,7 +125,29 @@ type DocumentGateCheck struct {
 	Reason string `json:"-"`
 }
 
-// DocumentGateReport is the structural gate's answer for one revision.
+// DocumentGateACLVerdict is the permission half, passed in rather than re-derived.
+//
+// The rule ("an inherited projection that is not active blocks") lives in one place
+// (`aclPublicationVerdict`), and it must stay there: a second implementation inside
+// the gate would eventually disagree with the verdict that actually refuses the
+// publish, and the report would then tell an approver that the permission is fine
+// while the endpoint answers 409. `Read == false` means the caller did not load the
+// projections for this pass, which is `skipped` (not asked), never `passed`.
+type DocumentGateACLVerdict struct {
+	Read    bool
+	Blocked bool
+	Detail  string
+}
+
+// DocumentGateEvidence is everything the report is derived from. A nil field means
+// "the caller could not or did not ask", and each check that needs it answers
+// `skipped` with that fact rather than guessing.
+type DocumentGateEvidence struct {
+	Diff *DocumentDiffSummary
+	ACL  *DocumentGateACLVerdict
+}
+
+// DocumentGateReport is the gate's answer for one revision.
 type DocumentGateReport struct {
 	Checks []DocumentGateCheck `json:"checks"`
 }
@@ -113,19 +182,64 @@ func (r DocumentGateReport) Advisory() (DocumentGateCheck, bool) {
 	return DocumentGateCheck{}, false
 }
 
-// DocumentGateFromDiff derives the structural gate from a diff summary.
-//
-// `summary == nil` means no diff was ever computed for this revision (a row from a
-// release before P1c, or a draft nobody asked to publish). Both checks are
-// `skipped` there, and skipped is not blocking: a queue listing drafts must not
-// report "parse unproven" for a revision nobody has measured yet. The one place
-// where a missing diff *is* fatal is the approval path, which refuses through
-// `DocumentDiffUsable` before this function is reached.
+// Measured/Skipped split the report into "we ran it" and "we did not". Both are
+// derived so the panel cannot count differently from the rows it renders.
+func (r DocumentGateReport) Measured() int {
+	count := 0
+	for _, check := range r.Checks {
+		if check.Measured {
+			count++
+		}
+	}
+	return count
+}
+
+func (r DocumentGateReport) Skipped() int {
+	return len(r.Checks) - r.Measured()
+}
+
+// DocumentGateFromDiff derives a report from a diff summary alone. It exists for the
+// callers that have no ACL answer in hand (tests, and a read path that only parsed
+// the stored column); the production reader uses `DocumentGateFromEvidence`.
 func DocumentGateFromDiff(summary *DocumentDiffSummary) DocumentGateReport {
-	return DocumentGateReport{Checks: []DocumentGateCheck{
-		parseIntegrityCheck(summary),
-		volumeAnomalyCheck(summary),
-	}}
+	return DocumentGateFromEvidence(DocumentGateEvidence{Diff: summary})
+}
+
+// DocumentGateFromEvidence derives the whole report.
+//
+// `evidence.Diff == nil` means no diff was ever computed for this revision (a row
+// from a release before P1c, or a draft nobody asked to publish). The chunk-based
+// checks are `skipped` there, and skipped is not blocking: a queue listing drafts
+// must not report "parse unproven" for a revision nobody has measured yet. The one
+// place where a missing diff *is* fatal is the approval path, which refuses through
+// `DocumentDiffUsable` before this function is reached.
+func DocumentGateFromEvidence(evidence DocumentGateEvidence) DocumentGateReport {
+	checks := []DocumentGateCheck{
+		parseIntegrityCheck(evidence.Diff),
+		vectorIntegrityCheck(),
+		retrievalRegressionCheck(),
+		answerRegressionCheck(),
+		citationIntegrityCheck(evidence.Diff),
+		sensitivityCheck(),
+		aclIntegrityCheck(evidence.ACL),
+		promptInjectionCheck(evidence.Diff),
+		volumeAnomalyCheck(evidence.Diff),
+		structuredIntegrityCheck(),
+		schemaCompatibilityCheck(),
+		knowledgeModelPreviewCheck(),
+	}
+	for index := range checks {
+		checks[index].Measured = checks[index].Status != DocumentGateSkipped
+	}
+	return DocumentGateReport{Checks: checks}
+}
+
+// skip builds a `skipped` row. Every skipped check must say *what would unblock it*,
+// not just that it is absent: "no vector view" is a state of the world, "the chunk
+// listing carries no vectors, so a vector view would have to come from the engine"
+// is a to-do item.
+func skip(key, detail string) DocumentGateCheck {
+	return DocumentGateCheck{Key: key, Status: DocumentGateSkipped, Detail: detail}
 }
 
 func parseIntegrityCheck(summary *DocumentDiffSummary) DocumentGateCheck {
@@ -160,6 +274,122 @@ func parseIntegrityCheck(summary *DocumentDiffSummary) DocumentGateCheck {
 	}
 	check.Status = DocumentGatePassed
 	check.Detail = fmt.Sprintf("%d chunks, none empty", summary.Chunks.Current)
+	return check
+}
+
+// vectorIntegrityCheck is `skipped`, and the reason is a fact about the engine
+// boundary rather than a missing feature on this side: `ragflow.Chunk` carries id,
+// text, keywords, questions and availability. There is no embedding and no
+// dimension in the listing, so "every chunk has an embedding, and its dimension
+// matches the dataset" cannot be proven from here — only asserted by a caller who
+// watched the engine write it.
+func vectorIntegrityCheck() DocumentGateCheck {
+	return skip(DocumentGateVectorIntegrity,
+		"the engine's chunk listing carries neither vectors nor a dimension, so \"every chunk has an embedding\" cannot be proven from this side; it needs an engine-side vector view or a dataset-level embedding census")
+}
+
+// retrievalRegressionCheck is `skipped` until a change-triggered evaluation run
+// exists. The assets are here (eval sets with cases and expected citation
+// documents, `rgx_trial_case_result.hit_at_k`) but a run is an explicit act: this
+// revision has none, and publishing must not silently start an engine retrieval
+// loop whose result nobody asked for.
+func retrievalRegressionCheck() DocumentGateCheck {
+	return skip(DocumentGateRetrievalRegress,
+		"no change-triggered evaluation is recorded for this revision: golden questions live in eval sets and a retrieval run is an explicit act, so §8.4's \"hit rate fell more than 5%\" has nothing to compare")
+}
+
+// answerRegressionCheck is `skipped` and stays that way until a *calibrated* judge
+// exists (doc/319 R-06: an uncalibrated judge may only advise, and this build has
+// none at all). Reporting `passed` from \"no judge ran\" would be the exact
+// substitution the status set exists to prevent.
+func answerRegressionCheck() DocumentGateCheck {
+	return skip(DocumentGateAnswerRegress,
+		"no calibrated answer judge is registered in this build (doc/319 R-06 allows an uncalibrated judge to advise only), so \"the cited facts still hold\" has not been checked")
+}
+
+func citationIntegrityCheck(summary *DocumentDiffSummary) DocumentGateCheck {
+	check := DocumentGateCheck{Key: DocumentGateCitationIntegrity}
+	if summary == nil {
+		check.Status = DocumentGateSkipped
+		check.Detail = "no diff has been computed for this revision, so its chunks have not been inspected"
+		return check
+	}
+	if summary.Status == DocumentDiffUnavailable {
+		check.Status = DocumentGateSkipped
+		check.Detail = "the chunk set could not be read, so no chunk's locator was inspected"
+		return check
+	}
+	// A parse where *nothing* carries a locator is a different fact from a parse
+	// where some chunks do (a plain-text or markdown parse has no page geometry, and
+	// there is nothing to point at because there is nothing to point *into*). The
+	// blocking reading of "0 of 900 chunks have positions" would freeze every text
+	// source in the corpus, which is why the denominator decides the sentence.
+	if summary.Chunks.Locatable == 0 {
+		check.Status = DocumentGateSkipped
+		check.Detail = "this parse carries no locators at all (a plain-text or markdown parse has no page geometry), so there is nothing to point a citation at"
+		return check
+	}
+	if summary.Chunks.Unlocatable > 0 {
+		check.Status = DocumentGateAdvisory
+		check.Detail = fmt.Sprintf("%d of %d chunks have no locator while the rest do: a citation of those chunks cannot be shown inside the source document",
+			summary.Chunks.Unlocatable, summary.Chunks.Locatable+summary.Chunks.Unlocatable)
+		return check
+	}
+	check.Status = DocumentGatePassed
+	check.Detail = fmt.Sprintf("all %d chunks carry a locator", summary.Chunks.Locatable)
+	return check
+}
+
+// sensitivityCheck is `skipped` because this build has no redaction or
+// classification rule set to hit: §8.4's row is about *rules*, and \"no rules are
+// configured\" is not the same statement as \"no sensitive content is present\".
+func sensitivityCheck() DocumentGateCheck {
+	return skip(DocumentGateSensitivity,
+		"no redaction or classification rule set is configured in this build, so \"this content may not be published automatically\" cannot be evaluated")
+}
+
+func aclIntegrityCheck(verdict *DocumentGateACLVerdict) DocumentGateCheck {
+	check := DocumentGateCheck{Key: DocumentGateACLIntegrity}
+	if verdict == nil || !verdict.Read {
+		check.Status = DocumentGateSkipped
+		check.Detail = "the ACL projections were not read in this pass, so inherited permissions have not been checked"
+		return check
+	}
+	if verdict.Blocked {
+		check.Status = DocumentGateBlocking
+		check.Reason = PublishBlockedACLNotReady
+		check.Detail = verdict.Detail
+		return check
+	}
+	check.Status = DocumentGatePassed
+	check.Detail = "the ACL projection is active (an inherited permission is provable, or the source is public/restricted without a projection)"
+	return check
+}
+
+func promptInjectionCheck(summary *DocumentDiffSummary) DocumentGateCheck {
+	check := DocumentGateCheck{Key: DocumentGatePromptInjection}
+	if summary == nil {
+		check.Status = DocumentGateSkipped
+		check.Detail = "no diff has been computed for this revision, so its chunks were not scanned"
+		return check
+	}
+	if summary.Status == DocumentDiffUnavailable {
+		check.Status = DocumentGateSkipped
+		check.Detail = "the chunk set could not be read, so no chunk was scanned"
+		return check
+	}
+	if summary.Chunks.Injections > 0 {
+		// Advisory, not blocking: §8.4 asks for 警告 → 人工复核, and a pattern match is
+		// not evidence of intent — a security handbook quoting an attack has the same
+		// text as the attack. The reviewer reads the chunk and decides.
+		check.Status = DocumentGateAdvisory
+		check.Detail = fmt.Sprintf("%d of %d chunks match an instruction-override marker (%q): read them before publishing",
+			summary.Chunks.Injections, summary.Chunks.Current, summary.Chunks.InjectionMarker)
+		return check
+	}
+	check.Status = DocumentGatePassed
+	check.Detail = fmt.Sprintf("scanned %d chunks for %d instruction-override markers, none matched",
+		summary.Chunks.Current, len(documentInstructionOverrideMarkers))
 	return check
 }
 
@@ -204,4 +434,32 @@ func volumeAnomalyCheck(summary *DocumentDiffSummary) DocumentGateCheck {
 	check.Status = DocumentGatePassed
 	check.Detail = fmt.Sprintf("chunk count moved from %d to %d, within %d×", previous, current, DocumentGateVolumeFactor)
 	return check
+}
+
+// structuredIntegrityCheck is `skipped` because there is no row plane to check:
+// every source in this build is a file the engine parses into chunks, so "primary
+// key non-empty and unique, row count within tolerance of the source table" has no
+// rows to run on. Naming the reason matters — the day a structured source lands,
+// this row is where the missing work shows up instead of a green check.
+func structuredIntegrityCheck() DocumentGateCheck {
+	return skip(DocumentGateStructuredInteg,
+		"this build's sources are files the engine parses into chunks; there is no row snapshot (no primary key, no row count), so §8.4's structured checks have nothing to run on")
+}
+
+// schemaCompatibilityCheck is `skipped` for the same reason as
+// `structured_integrity`: a file source has no schema to drift, and inventing one
+// out of `parser_config` would report a compatibility judgement about a mapping
+// nobody defined.
+func schemaCompatibilityCheck() DocumentGateCheck {
+	return skip(DocumentGateSchemaCompat,
+		"no structured schema is recorded for a file source, so there is no primary key, watermark column or field mapping that could have been removed or retyped")
+}
+
+// knowledgeModelPreviewCheck is `skipped` because nothing in this build renders a
+// knowledge model: the revision carries `knowledge_model_version`, but no renderer
+// reads it, so \"the rendering is empty / too long / missing a template variable\"
+// has not been looked at.
+func knowledgeModelPreviewCheck() DocumentGateCheck {
+	return skip(DocumentGateKnowledgeModelView,
+		"no knowledge-model renderer is registered in this build (`knowledge_model_version` is carried but never rendered), so an empty, oversized or variable-missing rendering would not be noticed here")
 }

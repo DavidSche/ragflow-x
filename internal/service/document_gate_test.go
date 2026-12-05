@@ -238,7 +238,20 @@ func TestAnUnmeasuredDraftIsSkippedNotAdvisory(t *testing.T) {
 	if _, ok := item.Gate.Advisory(); ok {
 		t.Fatalf("an unmeasured draft advises: %+v", item.Gate.Checks)
 	}
+	// Every *chunk-based* check is skipped: nothing was measured, so nothing is reported.
+	// `acl_integrity` is the one row that is measured here, and that is not a contradiction:
+	// the queue listing reads the dataset's ACL projections anyway (to refuse a row whose
+	// inherited permission is unprovable), so "can anyone be proven to read this" has a real
+	// answer even for a draft nobody asked to publish. Slice 3 put that answer in the report
+	// instead of leaving the row absent.
 	for _, check := range item.Gate.Checks {
+		if check.Key == model.DocumentGateACLIntegrity {
+			if check.Status != model.DocumentGatePassed {
+				t.Fatalf("acl_integrity = %q, want passed for a dataset with no projection: %+v",
+					check.Status, check)
+			}
+			continue
+		}
 		if check.Status != model.DocumentGateSkipped {
 			t.Fatalf("%s = %q, want skipped", check.Key, check.Status)
 		}
@@ -266,7 +279,7 @@ func TestACorruptDiffColumnYieldsSkippedChecks(t *testing.T) {
 	if _, ok := item.Gate.Blocking(); ok {
 		t.Fatalf("a corrupt column invented a blocking check: %+v", item.Gate.Checks)
 	}
-	if record := publicationGateReport(&item.DocumentVersion); len(record.Checks) != len(model.DocumentGateChecks()) {
+	if record := publicationGateReport(&item.DocumentVersion, nil); len(record.Checks) != len(model.DocumentGateChecks()) {
 		t.Fatalf("the report lost rows: %+v", record.Checks)
 	}
 }

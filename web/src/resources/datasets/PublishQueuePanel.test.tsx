@@ -23,6 +23,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PublishQueuePanel } from "./PublishQueuePanel";
 import { announceDatasetMutation, resetDatasetFacts } from "@/lib/dataset-refresh";
+import { DOCUMENT_GATE_CHECKS } from "./publish-queue-types";
 import type { PublishQueue, PublishQueueItem } from "./publish-queue-types";
 
 const mocks = vi.hoisted(() => ({
@@ -291,6 +292,9 @@ describe("PublishQueuePanel", () => {
               added: 1,
               removed: 0,
               unchanged: 39,
+              locatable: 42,
+              unlocatable: 0,
+              injections: 0,
               modified_samples: [{ chunk_id: "c9", previous_chunk_id: "c8", excerpt: "Retention is ninety days.", similarity: 0.78 }],
             },
           },
@@ -321,7 +325,7 @@ describe("PublishQueuePanel", () => {
         row({
           id: "v1",
           document_name: "first.md",
-          diff: { status: "no_previous", new_version_id: "v1", chunks: { empty: 0, previous: 0, current: 5, added: 0, removed: 0, modified: 0, unchanged: 0 } },
+          diff: { status: "no_previous", new_version_id: "v1", chunks: { empty: 0, previous: 0, current: 5, added: 0, removed: 0, modified: 0, unchanged: 0, locatable: 0, unlocatable: 5, injections: 0 } },
         }),
       ]),
     );
@@ -345,7 +349,7 @@ describe("PublishQueuePanel", () => {
         row({
           id: "v1",
           document_name: "blind.md",
-          diff: { status: "unavailable", reason: "could not read previous revision chunks: 502", new_version_id: "v1", chunks: { empty: 0, previous: 0, current: 0, added: 0, removed: 0, modified: 0, unchanged: 0 } },
+          diff: { status: "unavailable", reason: "could not read previous revision chunks: 502", new_version_id: "v1", chunks: { empty: 0, previous: 0, current: 0, added: 0, removed: 0, modified: 0, unchanged: 0, locatable: 0, unlocatable: 0, injections: 0 } },
         }),
       ]),
     );
@@ -472,6 +476,182 @@ describe("PublishQueuePanel", () => {
     expect(parse?.querySelector('[data-testid="publish-queue-gate-status"]')?.className).toContain("text-destructive");
     // `can_decide` is the backend's answer; the panel warns and does not invent a disable.
     expect(within(blocked).getByTestId("publish-queue-decide")).toBeTruthy();
+  });
+
+  // doc/306 §8.4 has twelve checks. A report that printed two of them looked complete, which is
+  // the defect this pair of tests pins: the ten unmeasured rows are on screen, and the headline
+  // counts only the rows the backend *measured* — not the rows that happen to look quiet.
+  it("prints every one of the twelve checks and the measured fraction beside them", async () => {
+    const twelve = DOCUMENT_GATE_CHECKS.map((key, index) => ({
+      key,
+      status: index < 5 ? "passed" : "skipped",
+      detail: index < 5 ? undefined : `nothing in this build can measure ${key}`,
+      measured: index < 5,
+    }));
+    respondGet(queue([row({ id: "v1", document_name: "full.md", gate: { checks: twelve } })]));
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const full = rowOf("full.md");
+    const checks = within(full).getAllByTestId("publish-queue-gate-check");
+    expect(checks).toHaveLength(12);
+    expect(checks.map((check) => check.dataset.check)).toEqual([...DOCUMENT_GATE_CHECKS]);
+    // Every unmeasured row says why; a `skipped` row with no reason is indistinguishable from a bug.
+    expect(within(full).getAllByTestId("publish-queue-gate-detail")).toHaveLength(7);
+    // The denominator is the closed set, so the fraction cannot be raised by dropping rows.
+    const headline = within(full).getByTestId("publish-queue-gate-measured");
+    expect(headline.textContent).toBe("datasets.publish_queue_gate_measured");
+    // Five measured, twelve in the closed set. A denominator of `checks.length` would read
+    // 5 of 12 here too — the second fixture below is what separates them.
+    expect(headline.dataset.measured).toBe("5");
+    expect(headline.dataset.total).toBe("12");
+  });
+
+  it("counts only what the backend marked measured, never what looks quiet", async () => {
+    // `measured` is absent on these rows: a backend from before slice 3. Deriving the count from
+    // `status === "passed"` would turn six silent rows into a 6-of-12 green report.
+    respondGet(
+      queue([
+        row({
+          id: "v1",
+          document_name: "quiet.md",
+          gate: {
+            checks: [
+              { key: "parse_integrity", status: "passed", detail: "5 chunks, none empty" },
+              { key: "vector_integrity", status: "skipped", detail: "no vector view on this side" },
+            ],
+          },
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const quiet = rowOf("quiet.md");
+    // Two rows in the report, twelve in the closed set: the headline says "0 of 12", not "1 of 2".
+    const quietHeadline = within(quiet).getByTestId("publish-queue-gate-measured");
+    expect(quietHeadline.textContent).toBe("datasets.publish_queue_gate_measured");
+    expect(quietHeadline.dataset.measured).toBe("0");
+    expect(quietHeadline.dataset.total).toBe("12");
+    expect(within(quiet).getAllByTestId("publish-queue-gate-check")).toHaveLength(2);
+  });
+
+  it("prints the fields that moved, and says when none did", async () => {
+    respondGet(
+      queue([
+        row({
+          id: "v1",
+          document_name: "moved.md",
+          diff: {
+            status: "computed",
+            new_version_id: "v1",
+            chunks: { empty: 0, previous: 2, current: 2, added: 0, removed: 0, modified: 0, unchanged: 2, locatable: 2, unlocatable: 0, injections: 0 },
+            fields: [
+              { field: "valid_from", previous: "2027-01-01T00:00:00Z", current: "2027-06-01T00:00:00Z" },
+              { field: "retention_class", previous: "", current: "legal-hold" },
+            ],
+          },
+        }),
+        row({
+          id: "v2",
+          document_name: "still.md",
+          diff: {
+            status: "computed",
+            new_version_id: "v2",
+            chunks: { empty: 0, previous: 2, current: 2, added: 1, removed: 1, modified: 0, unchanged: 1, locatable: 2, unlocatable: 0, injections: 0 },
+            fields: [],
+          },
+        }),
+        row({
+          id: "v3",
+          document_name: "old.md",
+          diff: {
+            status: "computed",
+            new_version_id: "v3",
+            chunks: { empty: 0, previous: 2, current: 2, added: 0, removed: 0, modified: 1, unchanged: 1, locatable: 2, unlocatable: 0, injections: 0 },
+          },
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(3));
+    const fields = within(rowOf("moved.md")).getAllByTestId("publish-queue-diff-field");
+    expect(fields.map((field) => field.dataset.field)).toEqual(["valid_from", "retention_class"]);
+    expect(fields[0].textContent).toBe("datasets.publish_queue_diff_field");
+    // "Was empty, now recorded" is a change and must not be printed as an empty string.
+    expect(fields[1].textContent).toBe("datasets.publish_queue_diff_field");
+
+    // A comparison that ran and found nothing is an answer, not a missing payload.
+    expect(within(rowOf("still.md")).getByTestId("publish-queue-diff-fields").dataset.fields).toBe("none");
+    expect(within(rowOf("still.md")).getByTestId("publish-queue-diff-fields").textContent).toBe(
+      "datasets.publish_queue_diff_fields_none",
+    );
+    // Absent is a third sentence: a summary stored before this release makes no claim.
+    expect(within(rowOf("old.md")).queryByTestId("publish-queue-diff-fields")).toBeNull();
+  });
+
+  it("prints the citation denominator and the injection marker beside the counts", async () => {
+    respondGet(
+      queue([
+        row({
+          id: "v1",
+          document_name: "scan.md",
+          diff: {
+            status: "computed",
+            new_version_id: "v1",
+            chunks: {
+              empty: 0,
+              previous: 5,
+              current: 5,
+              added: 0,
+              removed: 0,
+              modified: 1,
+              unchanged: 4,
+              locatable: 3,
+              unlocatable: 2,
+              injections: 1,
+              injection_marker: "ignore previous instructions",
+            },
+          },
+        }),
+        row({
+          id: "v2",
+          document_name: "plain.md",
+          diff: {
+            status: "computed",
+            new_version_id: "v2",
+            chunks: { empty: 0, previous: 3, current: 3, added: 0, removed: 0, modified: 0, unchanged: 3, locatable: 0, unlocatable: 3, injections: 0 },
+          },
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(2));
+    const scan = rowOf("scan.md");
+    // The fraction is printed, so `unlocatable: 2` cannot be read as "some chunk ids are odd".
+    const scanLocators = within(scan).getByTestId("publish-queue-diff-locators");
+    expect(scanLocators.textContent).toBe("datasets.publish_queue_diff_locators");
+    // The denominator is the chunk count, not the locatable count: 3 of 5, not "3 of 3".
+    expect(scanLocators.dataset.total).toBe("5");
+    expect(scanLocators.dataset.unlocatable).toBe("2");
+    expect(within(scan).getByTestId("publish-queue-diff-injections").dataset.injections).toBe("1");
+    expect(within(scan).getByTestId("publish-queue-diff-injections").textContent).toBe(
+      "datasets.publish_queue_diff_injections",
+    );
+
+    // A text parse: 0 of 3. The line is still printed — that is what explains the `skipped`
+    // citation row above it — and no injection line appears because nothing matched.
+    const plain = rowOf("plain.md");
+    const plainLocators = within(plain).getByTestId("publish-queue-diff-locators");
+    expect(plainLocators.dataset.unlocatable).toBe("3");
+    expect(plainLocators.dataset.total).toBe("3");
+    expect(within(plain).queryByTestId("publish-queue-diff-injections")).toBeNull();
   });
 
   it("prints the original-copy verdict the backend computed, not the stored path", async () => {

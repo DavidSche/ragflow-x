@@ -159,7 +159,7 @@ func publicationVerdictFor(version *model.DocumentVersion, projections map[strin
 	if acl := aclPublicationVerdict(version, projections); acl.Blocked {
 		return acl
 	}
-	gate := publicationGateReport(version)
+	gate := publicationGateReport(version, projections)
 	switch version.ProcessingStage {
 	case "", model.DocumentStageReady:
 		// An empty stage is a revision from a release before the column existed.
@@ -246,20 +246,44 @@ func aclPublicationVerdict(version *model.DocumentVersion, projections map[strin
 	}
 }
 
-// publicationGateReport parses the revision's stored diff and derives the
-// structural gate from it. One derivation, two readers (the verdict and the
-// payload): a panel that computed its own checks from the counts would eventually
-// call a revision publishable that the backend refuses.
+// publicationGateReport parses the revision's stored diff and derives the gate from
+// it plus the ACL verdict of the same pass. One derivation, two readers (the verdict
+// and the payload): a panel that computed its own checks from the counts would
+// eventually call a revision publishable that the backend refuses.
 //
 // A summary that is malformed or about a different revision is treated as absent
-// (`skipped`), which matches `storedPublishQueueDiff`: one bad column must not
-// blind the operator, and it must not invent a blocking check either.
-func publicationGateReport(version *model.DocumentVersion) model.DocumentGateReport {
+// (`skipped`), which matches `storedPublishQueueDiff`: one bad column must not blind
+// the operator, and it must not invent a blocking check either.
+//
+// The ACL answer is passed in, not re-read: `projections == nil` means the caller
+// did not load them, and the gate says so (`skipped`) instead of reporting a
+// permission it never checked. The rule itself stays in `aclPublicationVerdict` —
+// a second copy of it here would eventually disagree with the verdict that actually
+// refuses the publish.
+func publicationGateReport(version *model.DocumentVersion, projections map[string]model.SourceACLProjection) model.DocumentGateReport {
+	evidence := model.DocumentGateEvidence{ACL: gateACLVerdict(version, projections)}
 	summary, err := model.ParseDocumentDiffSummary(version.DiffSummaryJSON)
 	if err != nil || !summary.DocumentDiffCoversVersion(version.ID) {
-		return model.DocumentGateFromDiff(nil)
+		return model.DocumentGateFromEvidence(evidence)
 	}
-	return model.DocumentGateFromDiff(summary)
+	evidence.Diff = summary
+	return model.DocumentGateFromEvidence(evidence)
+}
+
+// gateACLVerdict translates the publication verdict into the gate's permission row.
+// Only `blocked_by_acl` is a permission answer; every other refusal is about the
+// stage or the diff and is already carried by its own check. Reusing the verdict
+// also means the gate reports the *same* sentence the endpoint refuses with.
+func gateACLVerdict(version *model.DocumentVersion, projections map[string]model.SourceACLProjection) *model.DocumentGateACLVerdict {
+	if projections == nil {
+		return nil
+	}
+	verdict := aclPublicationVerdict(version, projections)
+	return &model.DocumentGateACLVerdict{
+		Read:    true,
+		Blocked: verdict.Blocked,
+		Detail:  verdict.Detail,
+	}
 }
 
 // datasetACLProjections loads one dataset's projections keyed by engine document,
@@ -395,7 +419,7 @@ func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID stri
 			}
 		}
 		item.Diff = storedPublishQueueDiff(&item.DocumentVersion)
-		if report := publicationGateReport(&item.DocumentVersion); len(report.Checks) > 0 {
+		if report := publicationGateReport(&item.DocumentVersion, projections); len(report.Checks) > 0 {
 			item.Gate = &report
 		}
 		item.ProductStatus = item.ProjectProductStatus(verdict.Blocked)
@@ -721,7 +745,15 @@ func (s *Service) DecidePublishIntent(ctx context.Context, tenantID, userID, log
 	if verdict.Blocked {
 		return nil, httperr.New(409, httperr.CodePublishIntentBlocked, "the revision is still blocked: "+verdict.Reason)
 	}
-	gate := publicationGateReport(version)
+	// The gate the approver is handed must carry the same permission row the verdict
+	// above already enforced, so its projections are read once more here rather than
+	// reported as `skipped`: a decision response that says "ACL not checked" while the
+	// endpoint enforced it would teach the reader to distrust both.
+	projections, err := s.datasetACLProjections(ctx, tenantID, logical.DatasetID)
+	if err != nil {
+		return nil, err
+	}
+	gate := publicationGateReport(version, projections)
 	if err := s.closePublishIntent(ctx, tenantID, userID, intent, model.VersionPublishFailed,
 		"approved by "+userID+": "+reason, "document_version.publish.approved", now); err != nil {
 		return nil, err

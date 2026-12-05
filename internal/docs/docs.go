@@ -1848,6 +1848,17 @@ const docTemplate = `{
                         "description": "Empty counts current-side chunks whose text is empty after normalization\n(doc/306 §8.4 「无空 chunk」). It is counted here rather than in the gate so\nthe stored evidence and the judgement about it cannot disagree, and it is\ncounted on *both* diff statuses: a first revision with three blank chunks has\nthree blank chunks whether or not there was an earlier revision.",
                         "type": "integer"
                     },
+                    "injection_marker": {
+                        "type": "string"
+                    },
+                    "injections": {
+                        "description": "Injections counts current-side chunks that match an instruction-override\nmarker, and InjectionMarker names the first marker that matched. Both are\ncounted at diff time (like ` + "`" + `Empty` + "`" + `) so the stored evidence and the advisory the\napprover reads cannot disagree, and on both diff statuses: a first revision\ncan carry a prompt payload as easily as a fifth.\n\nThis is a *pattern* count, not a classifier: it answers \"something here looks\nlike an instruction to the model\", which is exactly the advisory §8.4 asks for\n(警告 → 人工复核), and never \"this document is malicious\".",
+                        "type": "integer"
+                    },
+                    "locatable": {
+                        "description": "Locatable/Unlocatable count current-side chunks with and without an engine\nlocator (§8.4 引用完整性). They are a pair rather than one number because the\njudgement needs the denominator: ` + "`" + `Unlocatable = 3` + "`" + ` means \"three chunks cannot\nbe pointed at\" only when the rest can, and a parse with no locators at all is\na different fact (see ` + "`" + `DocumentGateCitationIntegrity` + "`" + `).",
+                        "type": "integer"
+                    },
                     "modified": {
                         "type": "integer"
                     },
@@ -1875,6 +1886,9 @@ const docTemplate = `{
                         "type": "boolean"
                     },
                     "unchanged": {
+                        "type": "integer"
+                    },
+                    "unlocatable": {
                         "type": "integer"
                     }
                 },
@@ -1906,6 +1920,14 @@ const docTemplate = `{
                     "computed_at": {
                         "type": "string"
                     },
+                    "fields": {
+                        "description": "Fields is §8.3's third layer: which *recorded* fields moved between the two\nrevisions. Only present for ` + "`" + `computed` + "`" + ` — ` + "`" + `no_previous` + "`" + ` has nothing to compare\nand ` + "`" + `unavailable` + "`" + ` never got far enough to look.",
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentFieldDiff"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "new_version": {
                         "type": "integer"
                     },
@@ -1927,6 +1949,21 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_model.DocumentFieldDiff": {
+                "properties": {
+                    "current": {
+                        "type": "string"
+                    },
+                    "field": {
+                        "description": "Field is the row's column-ish name (` + "`" + `valid_from` + "`" + `, ` + "`" + `embedding_model_version` + "`" + `).\nIt is not localized: the panel localizes known names and prints unknown ones\nas themselves, so a field added by a later release is visible immediately.",
+                        "type": "string"
+                    },
+                    "previous": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_model.DocumentGateCheck": {
                 "properties": {
                     "detail": {
@@ -1935,6 +1972,10 @@ const docTemplate = `{
                     },
                     "key": {
                         "type": "string"
+                    },
+                    "measured": {
+                        "description": "Measured is true only for a check this build actually ran. It is derived from\nthe status (everything but ` + "`" + `skipped` + "`" + `), and serialized because the panel groups\nthe two kinds apart: an approver's screen that mixed \"3 chunks cannot be\npointed at\" with \"this build has no vector view\" would be one wall of rows\nwhere the difference is a single word.",
+                        "type": "boolean"
                     },
                     "status": {
                         "type": "string"
@@ -7374,6 +7415,21 @@ const docTemplate = `{
                     "important_keywords": {
                         "items": {
                             "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "position_int": {
+                        "items": {
+                            "type": "integer"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "positions": {
+                        "description": "Positions/PositionInt are the engine's locator for this chunk, kept verbatim\nas JSON because the shape differs per backend (a page/bbox array on one, a\n` + "`" + `\"1-10\"` + "`" + ` range on another) and this build never reads inside it. The only\nquestion asked of it is ` + "`" + `HasLocator` + "`" + ` — can a citation be pointed back into\nthe source document (doc/306 §8.4 引用完整性).\n\nBoth names are kept because the engine's list endpoint renames\n` + "`" + `position_int` + "`" + ` to ` + "`" + `positions` + "`" + ` while a retrieval chunk carries whichever the\nstore holds; accepting only one would report \"this parse has no locator\" for\na parse that has one.",
+                        "items": {
+                            "type": "integer"
                         },
                         "type": "array",
                         "uniqueItems": false

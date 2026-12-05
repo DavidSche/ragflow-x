@@ -66,12 +66,14 @@ import {
   diffStatusLabelKey,
   gateCheckLabelKey,
   gateChecks,
+  gateMeasured,
   gateStatusLabelKey,
   revisionText,
   stageLabelKey,
   totalsConsistent,
   type DocumentDiffSample,
   type DocumentDiffSummary,
+  type DocumentFieldDiff,
   type DocumentGateReport,
   type PublishDecision,
   type PublishIntentDecision,
@@ -158,6 +160,43 @@ const DiffSamples = ({ samples }: { samples: DocumentDiffSample[] | undefined })
   );
 };
 
+/**
+ * The field-level half of the diff (§8.3 layer 3). Two sentences, and the empty one matters as
+ * much as the populated one: "nothing this row records moved" is the answer for a re-parse that
+ * changed the text while every provenance column stayed put, and it is the case an approver most
+ * needs stated — a screen that printed nothing there would look like a missing payload.
+ *
+ * Absent (`fields === undefined`) is a third sentence: a summary stored before this release, or
+ * a first revision. It is not printed as "nothing moved", because that would be a claim.
+ */
+const FieldDiffList = ({ fields }: { fields: DocumentFieldDiff[] | undefined }) => {
+  const t = useTranslate();
+  if (fields === undefined) return null;
+  if (fields.length === 0) {
+    return (
+      <div className="text-muted-foreground" data-testid="publish-queue-diff-fields" data-fields="none">
+        {t("datasets.publish_queue_diff_fields_none")}
+      </div>
+    );
+  }
+  return (
+    <div data-testid="publish-queue-diff-fields" data-fields="present">
+      <span className="text-muted-foreground">{t("datasets.publish_queue_diff_fields_title")}</span>
+      <ul className="space-y-0.5">
+        {fields.map((field) => (
+          <li key={field.field} className="text-muted-foreground" data-testid="publish-queue-diff-field" data-field={field.field}>
+            {t("datasets.publish_queue_diff_field", {
+              field: field.field,
+              previous: field.previous || t("datasets.publish_queue_diff_field_absent"),
+              current: field.current || t("datasets.publish_queue_diff_field_absent"),
+            })}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
 const DiffSummaryBlock = ({ diff }: { diff: DocumentDiffSummary | undefined }) => {
   const t = useTranslate();
   if (!diff) {
@@ -209,6 +248,31 @@ const DiffSummaryBlock = ({ diff }: { diff: DocumentDiffSummary | undefined }) =
           <span className="text-muted-foreground">{t("datasets.publish_queue_diff_truncated")}</span>
         )}
       </div>
+      {/*
+       * The citation denominator (doc/306 §8.4 引用完整性). Printed for every computed diff, including
+       * `0 / 0`: "this parse has no locators" is why the gate row says `not measured`, and an
+       * operator who cannot see the fraction cannot tell that from a lost citation.
+       */}
+      <div
+        className="text-muted-foreground"
+        data-testid="publish-queue-diff-locators"
+        data-unlocatable={counts.unlocatable}
+        data-total={counts.locatable + counts.unlocatable}
+      >
+        {t("datasets.publish_queue_diff_locators", {
+          locatable: counts.locatable,
+          total: counts.locatable + counts.unlocatable,
+        })}
+      </div>
+      {counts.injections > 0 && (
+        <div className="text-muted-foreground" data-testid="publish-queue-diff-injections" data-injections={counts.injections}>
+          {t("datasets.publish_queue_diff_injections", {
+            count: counts.injections,
+            marker: counts.injection_marker || t("datasets.publish_queue_diff_injection_unnamed"),
+          })}
+        </div>
+      )}
+      <FieldDiffList fields={diff.fields} />
       <DiffSamples samples={counts.modified_samples} />
       <DiffSamples samples={counts.added_samples} />
       <DiffSamples samples={counts.removed_samples} />
@@ -262,6 +326,9 @@ const SnapshotLine = ({ status }: { status: string | undefined }) => {
 
 const GateBlock = ({ gate }: { gate: DocumentGateReport | undefined }) => {
   const t = useTranslate();
+  // The numerator is the backend's `measured` flag and the denominator is the closed
+  // set — never `checks.length`, which a shorter report could quietly shrink.
+  const measured = gateMeasured(gate);
   if (!gate) {
     return (
       <div className="mt-1 text-muted-foreground" data-testid="publish-queue-gate" data-gate="absent">
@@ -271,7 +338,21 @@ const GateBlock = ({ gate }: { gate: DocumentGateReport | undefined }) => {
   }
   return (
     <div className="mt-1 space-y-0.5" data-testid="publish-queue-gate" data-gate="present">
-      <span className="text-muted-foreground">{t("datasets.publish_queue_gate_title")}</span>
+      <div className="flex flex-wrap items-baseline gap-2">
+        <span className="text-muted-foreground">{t("datasets.publish_queue_gate_title")}</span>
+        {/*
+         * The headline, and the reason all twelve rows are on screen: "measured 5 of 12" is a
+         * number an operator can complain about, while twelve quiet rows read as twelve passes.
+         */}
+        <span
+          className="text-muted-foreground"
+          data-testid="publish-queue-gate-measured"
+          data-measured={measured.measured}
+          data-total={measured.total}
+        >
+          {t("datasets.publish_queue_gate_measured", measured)}
+        </span>
+      </div>
       <ul className="space-y-0.5">
         {gateChecks(gate).map((check) => (
           <li
