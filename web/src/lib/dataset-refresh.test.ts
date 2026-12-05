@@ -46,6 +46,24 @@ describe("the invalidation table", () => {
     expect(factsForMutation("publish_settled")).toEqual(["publication"]);
   });
 
+  it("says an upload moves the source rows and nothing else", () => {
+    // The "nothing else" is the assertion: an upload writes a ledger row, but the draft revision
+    // that makes a queue row appear is written later, by the reconciler, after the engine parses.
+    // A table that said `publication` here would reload the queue to show the rows it already had.
+    expect(factsForMutation("document_uploaded")).toEqual(["sources"]);
+  });
+
+  it("says a deletion moves both, for two different reasons", () => {
+    expect(factsForMutation("document_removed")).toEqual(["sources", "publication"]);
+  });
+
+  it("says an ACL policy edit moves the queue's verdict, not the writer's own rows", () => {
+    // The governance panel is the writer *and* the reader of the identity/projection rows, so
+    // announcing `sources` there would tell the actor about its own write — the one rule this
+    // module keeps. The queue's `acl_integrity` is computed from the same projections.
+    expect(factsForMutation("policy_updated")).toEqual(["publication"]);
+  });
+
   it("hands out a copy, so a caller cannot edit the table", () => {
     const facts = factsForMutation("restore");
     facts.push("sources");

@@ -38,14 +38,45 @@ export type DatasetFact = (typeof DATASET_FACTS)[number];
  * `restore` invalidates both: it walks a source out of `removed` (sources) *and* re-publishes a
  * revision (publication). `publish_settled` (a human settling a blocked publish attempt) moves the
  * publication facts only — the source identity rows it was blocked on do not change.
+ *
+ * `document_uploaded` (doc/382) moves `sources` **only**, and the "only" is the load-bearing word:
+ * an upload writes a ledger row — the freshness panel's `total_sources` and per-source table are
+ * computed from those rows — but it does **not** write a revision. A draft revision is created by
+ * the reconciler once the engine reports the parse, so the queue gains a row minutes later, in a
+ * process no call on this page returns from. Announcing `publication` here would reload the queue to
+ * show the same rows and teach the next reader that the announcement means "something will change",
+ * which is not a fact this module can observe. (That the queue cannot hear about engine-side
+ * progress at all is a polling question, declared in the panel's own docstring rather than papered
+ * over here.)
+ *
+ * `document_removed` moves both, and each for its own reason: the ledger row retires (sources), and
+ * the draft revisions behind those engine documents are *not* deleted — so the queue keeps printing
+ * them with a `parse_integrity` verdict that was true only while the engine still had the document
+ * (publication).
+ *
+ * `policy_updated` (ACL policy or a projection refresh) moves `publication`: the queue's
+ * `acl_integrity` check is computed from the projections at read time, so the same row now gets a
+ * different verdict. It deliberately does **not** say `sources`: the identity/projection rows a
+ * policy edit rewrites are printed by the panel that performed the edit, and that panel reloads
+ * itself — an announcement there would tell the actor about its own write, which is exactly the
+ * "initiator does not subscribe to its own announcement" rule this module keeps.
  */
-export const DATASET_MUTATIONS = ["restore", "publish_settled"] as const;
+export const DATASET_MUTATIONS = [
+  "restore",
+  "publish_settled",
+  "document_uploaded",
+  "document_removed",
+  "policy_updated",
+] as const;
 
 export type DatasetMutation = (typeof DATASET_MUTATIONS)[number];
 
 const INVALIDATED: Record<DatasetMutation, readonly DatasetFact[]> = {
   restore: ["sources", "publication"],
   publish_settled: ["publication"],
+  document_uploaded: ["sources"],
+  document_removed: ["sources", "publication"],
+  policy_updated: ["publication"],
 };
 
 /** Which facts a mutation invalidates. Unknown mutations invalidate nothing, and say so. */
@@ -103,7 +134,8 @@ export const datasetFactVersion = (fact: DatasetFact): number => versions[fact];
  */
 export const datasetFactListenerCount = (): number => listeners.size;
 
-/** Test hook: forget every listener and reset the counters between cases. */export const resetDatasetFacts = (): void => {
+/** Test hook: forget every listener and reset the counters between cases. */
+export const resetDatasetFacts = (): void => {
   listeners.clear();
   for (const fact of DATASET_FACTS) versions[fact] = 0;
 };

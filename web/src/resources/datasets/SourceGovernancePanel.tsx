@@ -18,7 +18,7 @@ import { useNotify, useRecordContext, useTranslate } from "ra-core";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
-import { useDatasetFacts } from "@/lib/dataset-refresh";
+import { announceDatasetMutation, useDatasetFacts } from "@/lib/dataset-refresh";
 
 type GovernanceEnvelope<T> = ApiEnvelope<T>;
 
@@ -219,6 +219,10 @@ export function SourceGovernancePanel() {
         }),
       );
       setPolicyReason("");
+      // The staging queue's `acl_integrity` verdict is computed from these projections at read time,
+      // so the same queue row now reads differently. `sources` is deliberately not announced: this
+      // panel is the writer *and* the reader of the rows a policy edit rewrites (doc/382).
+      announceDatasetMutation("policy_updated");
       await load();
     });
 
@@ -230,6 +234,8 @@ export function SourceGovernancePanel() {
           {},
         ),
       );
+      // Same fact as a policy edit, same reason: the queue's verdict reads the projection row.
+      announceDatasetMutation("policy_updated");
       await load();
     });
 

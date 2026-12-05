@@ -1,7 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SourceGovernancePanel } from "./SourceGovernancePanel";
-import { announceDatasetMutation, resetDatasetFacts } from "@/lib/dataset-refresh";
+import {
+  announceDatasetMutation,
+  resetDatasetFacts,
+  subscribeDatasetFacts,
+} from "@/lib/dataset-refresh";
 
 const mocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
@@ -204,5 +208,113 @@ describe("SourceGovernancePanel", () => {
     fireEvent.click(screen.getByTestId("acl-projection-refresh"));
     await waitFor(() => expect(mocks.apiPost).toHaveBeenCalled());
     expect(mocks.apiPost.mock.calls[0][0]).toBe("/datasets/ds-1/acl-projections/rf-9/refresh");
+  });
+
+  /**
+   * doc/382: the queue's `acl_integrity` is computed from these projections at read time, so a
+   * policy edit or a projection refresh changes the verdict on a row this panel never fetches.
+   * `sources` is deliberately *not* announced: this panel is the writer and the reader of those
+   * rows, and it already re-reads them itself.
+   */
+  const watchFacts = () => {
+    const sources = vi.fn();
+    const publication = vi.fn();
+    subscribeDatasetFacts(["sources"], sources);
+    subscribeDatasetFacts(["publication"], publication);
+    return { sources, publication };
+  };
+
+  it("tells the queue about a policy edit, and not itself", async () => {
+    respond({ connectors: [{ id: "conn-1", name: "S3 HR" }] });
+    mocks.apiGet.mockImplementation((url: string) => {
+      if (url === "/connectors/conn-1/acl-policy") {
+        return Promise.resolve({
+          data: { data: { connector_id: "conn-1", mode: "restricted", public_evidence: "", max_stale_seconds: 86400 } },
+        });
+      }
+      if (url === "/connectors") {
+        return Promise.resolve({ data: { data: { items: [{ id: "conn-1", name: "S3 HR" }] } } });
+      }
+      return Promise.resolve({ data: { data: { items: [] } } });
+    });
+    mocks.apiPut.mockImplementation(() =>
+      Promise.resolve({ data: { data: { connector_id: "conn-1", mode: "public" } } }),
+    );
+    const { sources, publication } = watchFacts();
+    render(<SourceGovernancePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("acl-policy-connector")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("acl-policy-connector"), { target: { value: "conn-1" } });
+    await waitFor(() => expect(screen.getByTestId("acl-policy-mode")).toHaveValue("restricted"));
+    fireEvent.change(screen.getByTestId("acl-policy-mode"), { target: { value: "public" } });
+    fireEvent.change(screen.getByTestId("acl-policy-evidence"), { target: { value: "website:about" } });
+    fireEvent.change(screen.getByTestId("acl-policy-reason"), { target: { value: "go public" } });
+    fireEvent.click(screen.getByTestId("acl-policy-save"));
+
+    await waitFor(() => expect(publication).toHaveBeenCalledTimes(1));
+    expect(sources).not.toHaveBeenCalled();
+  });
+
+  it("tells nobody when the policy save was refused", async () => {
+    respond({ connectors: [{ id: "conn-1", name: "S3 HR" }] });
+    mocks.apiGet.mockImplementation((url: string) => {
+      if (url === "/connectors/conn-1/acl-policy") {
+        return Promise.resolve({
+          data: { data: { connector_id: "conn-1", mode: "public", public_evidence: "x", max_stale_seconds: 86400 } },
+        });
+      }
+      if (url === "/connectors") {
+        return Promise.resolve({ data: { data: { items: [{ id: "conn-1", name: "S3 HR" }] } } });
+      }
+      return Promise.resolve({ data: { data: { items: [] } } });
+    });
+    mocks.apiPut.mockRejectedValue(new Error("boom"));
+    const { sources, publication } = watchFacts();
+    render(<SourceGovernancePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("acl-policy-connector")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("acl-policy-connector"), { target: { value: "conn-1" } });
+    await waitFor(() => expect(screen.getByTestId("acl-policy-mode")).toHaveValue("public"));
+    fireEvent.change(screen.getByTestId("acl-policy-reason"), { target: { value: "go public" } });
+    fireEvent.click(screen.getByTestId("acl-policy-save"));
+
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalled());
+    expect(sources).not.toHaveBeenCalled();
+    expect(publication).not.toHaveBeenCalled();
+  });
+
+  it("tells the queue about a projection refresh, and not itself", async () => {
+    respond({
+      projections: [
+        { id: "proj-1", ragflow_document_id: "rf-9", mode: "inherit", acl_status: "outdated", acl_observed_at: null },
+      ],
+    });
+    mocks.apiPost.mockImplementation(() => Promise.resolve({ data: { data: {} } }));
+    const { sources, publication } = watchFacts();
+    render(<SourceGovernancePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("acl-projection-row")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("acl-projection-refresh"));
+
+    await waitFor(() => expect(publication).toHaveBeenCalledTimes(1));
+    expect(sources).not.toHaveBeenCalled();
+  });
+
+  it("tells nobody when the identity confirm was refused", async () => {
+    respond({ identities: [identity()] });
+    mocks.apiPost.mockRejectedValue(new Error("boom"));
+    const { sources, publication } = watchFacts();
+    render(<SourceGovernancePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("source-identity-row")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("source-identity-select-ident-1"));
+    fireEvent.change(screen.getByTestId("source-identity-confirm-reason"), {
+      target: { value: "confirmed by hand" },
+    });
+    fireEvent.click(screen.getByTestId("source-identity-confirm-submit"));
+
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalled());
+    expect(sources).not.toHaveBeenCalled();
+    expect(publication).not.toHaveBeenCalled();
   });
 });

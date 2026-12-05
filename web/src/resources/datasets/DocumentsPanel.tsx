@@ -42,6 +42,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { api } from "../../lib/api";
+import { announceDatasetMutation } from "../../lib/dataset-refresh";
 import {
   type DocumentRecord,
   type ChunkRecord,
@@ -238,6 +239,10 @@ export const DocumentsPanel = () => {
         },
       });
       notify(t("datasets.doc_upload_ok", { name: file.name }), { type: "success" });
+      // A new ledger row exists now, so the freshness counters and the per-source table two
+      // centimetres down describe the previous state of this dataset (doc/382). No revision exists
+      // yet — the queue therefore is *not* told, see dataset-refresh.ts.
+      announceDatasetMutation("document_uploaded");
       await load();
       await loadQualityReports();
     } catch (err) {
@@ -260,6 +265,8 @@ export const DocumentsPanel = () => {
     );
     const pending = res.data.data?.pending_approval_document_ids ?? [];
     if (pending.length > 0) {
+      // Waiting on an approval is not a deletion: nothing left this dataset, so nothing on the page
+      // became stale. Announcing here would make "a request was filed" look like "a row moved".
       notify(
         t("datasets.doc_delete_pending_approval", {
           count: pending.length,
@@ -269,6 +276,10 @@ export const DocumentsPanel = () => {
       );
       return false;
     }
+    // The ledger row retires (sources) *and* the drafts behind these engine documents stay in
+    // storage, so the queue keeps printing rows whose `parse_integrity` verdict was true only while
+    // the engine still had them (publication, doc/382).
+    announceDatasetMutation("document_removed");
     return true;
   };
 

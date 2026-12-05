@@ -14,6 +14,11 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DocumentsPanel } from "./DocumentsPanel";
+import {
+  announceDatasetMutation,
+  resetDatasetFacts,
+  subscribeDatasetFacts,
+} from "../../lib/dataset-refresh";
 
 const mocks = vi.hoisted(() => ({
   useCanAccess: vi.fn(),
@@ -33,6 +38,13 @@ vi.mock("ra-core", () => ({
 }));
 
 vi.mock("../../lib/api", () => ({
+  // `errText` narrows with `instanceof ApiError`, so the error path is only reachable when the
+  // mocked module exports the class (doc/382: the refused-upload case is the first test here that
+  // lands in a catch block).
+  ApiError: class ApiError extends Error {
+    status = 500;
+    displayMessage = "boom";
+  },
   api: {
     get: mocks.apiGet,
     post: mocks.apiPost,
@@ -70,6 +82,18 @@ function successMessages(): string[] {
 function renderPanel() {
   render(<DocumentsPanel />);
   return screen.findByText("policy.md");
+}
+
+/**
+ * Count how many times the page was told each fact moved. The panel is not a subscriber, so the
+ * counts here are exactly "what the rest of the page would have reloaded" (doc/382).
+ */
+function watchFacts() {
+  const sources = vi.fn();
+  const publication = vi.fn();
+  subscribeDatasetFacts(["sources"], sources);
+  subscribeDatasetFacts(["publication"], publication);
+  return { sources, publication };
 }
 
 function fileOfSize(size: number): File {
@@ -216,5 +240,108 @@ describe("DocumentsPanel tombstone purge", () => {
         )?.[0],
       ),
     ).toContain('"failed":1');
+  });
+});
+
+/**
+ * doc/382: every panel on the dataset page that writes rows another panel prints has to say so.
+ * These cases pin *which* facts each write moves — a wrong fact is a reload that shows the same
+ * numbers (invisible in a panel test), a missing one is the defect doc/375 found.
+ */
+describe("DocumentsPanel announcements", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDatasetFacts();
+    mocks.useCanAccess.mockReturnValue({ canAccess: true });
+    mocks.apiGet.mockImplementation(apiGetDispatch);
+  });
+
+  it("tells the source readers about an upload, and leaves the queue alone", async () => {
+    mocks.apiPost.mockResolvedValue({ data: { data: { id: "doc-2" } } });
+    const { sources, publication } = watchFacts();
+    const user = userEvent.setup();
+    await renderPanel();
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, fileOfSize(1024));
+
+    await waitFor(() => expect(sources).toHaveBeenCalledTimes(1));
+    // No revision exists yet: the queue's rows are written by the reconciler after the engine
+    // parses, so a `publication` announcement here would reload rows that did not change.
+    expect(publication).not.toHaveBeenCalled();
+  });
+
+  it("says nothing when the upload was refused locally", async () => {
+    const { sources, publication } = watchFacts();
+    const user = userEvent.setup();
+    await renderPanel();
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, fileOfSize(100 * 1024 * 1024 + 1));
+
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalled());
+    expect(sources).not.toHaveBeenCalled();
+    expect(publication).not.toHaveBeenCalled();
+  });
+
+  it("says nothing when the server refused the upload", async () => {
+    mocks.apiPost.mockRejectedValue(new Error("network"));
+    const { sources, publication } = watchFacts();
+    const user = userEvent.setup();
+    await renderPanel();
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, fileOfSize(1024));
+
+    await waitFor(() =>
+      expect(
+        mocks.notify.mock.calls.some(
+          ([, opts]) => (opts as { type?: string } | undefined)?.type === "error",
+        ),
+      ).toBe(true),
+    );
+    // An announcement is a claim about the server's state. A request that failed did not move a
+    // row, so saying it did makes every reader print a state nobody wrote.
+    expect(sources).not.toHaveBeenCalled();
+    expect(publication).not.toHaveBeenCalled();
+  });
+
+  it("tells both readers about a real deletion", async () => {
+    mocks.apiDelete.mockResolvedValue({ data: { data: { deleted: 1 } } });
+    const { sources, publication } = watchFacts();
+    const user = userEvent.setup();
+    await renderPanel();
+
+    await user.click(screen.getByRole("checkbox", { name: "" }));
+    await user.click(screen.getByRole("button", { name: /datasets.delete_selected/ }));
+
+    await waitFor(() => expect(publication).toHaveBeenCalledTimes(1));
+    // The ledger row retires and the drafts behind the removed engine documents stay in storage,
+    // so the queue keeps printing them with a verdict that was true a moment ago.
+    expect(sources).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing about a delete that only filed an approval", async () => {
+    mocks.apiDelete.mockResolvedValue({
+      data: { data: { deleted: 0, pending_approval_document_ids: ["doc-1"], approval_request_nos: ["APR-7"] } },
+    });
+    const { sources, publication } = watchFacts();
+    const user = userEvent.setup();
+    await renderPanel();
+
+    await user.click(screen.getByRole("checkbox", { name: "" }));
+    await user.click(screen.getByRole("button", { name: /datasets.delete_selected/ }));
+
+    await waitFor(() =>
+      expect(
+        mocks.notify.mock.calls.some(
+          ([, opts]) => (opts as { type?: string } | undefined)?.type === "info",
+        ),
+      ).toBe(true),
+    );
+    // Nothing left the dataset: a request was filed. Announcing here would make "waiting on an
+    // approval" look like "a row moved".
+    expect(sources).not.toHaveBeenCalled();
+    expect(publication).not.toHaveBeenCalled();
   });
 });
