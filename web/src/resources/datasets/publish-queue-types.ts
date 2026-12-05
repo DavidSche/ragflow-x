@@ -122,6 +122,14 @@ export interface PublishQueueItem {
    * recomputes it, because a re-parse can change the chunk counts under the same version id.
    */
   gate?: DocumentGateReport;
+  /**
+   * The same report counted by who unblocks the skipped rows (doc/386). Sent by the queue so
+   * that the *filter* and the count can be read off one list: `wait_on` runs on the server, and
+   * the chip beside the row prints the server's own arithmetic rather than re-counting twelve
+   * checks with a second implementation that happens to agree today. Absent means a backend that
+   * predates the field; `queueGateWaits` then counts the report it received.
+   */
+  gate_waits?: { wait_on: string; count: number }[];
   observed_at?: string;
   staged_at?: string;
   indexed_at?: string;
@@ -536,6 +544,40 @@ export function gateMeasured(gate: DocumentGateReport | undefined): { measured: 
 export const DOCUMENT_GATE_WAITS = ["dataset", "build", "pass"] as const;
 
 export type DocumentGateWait = (typeof DOCUMENT_GATE_WAITS)[number];
+
+/**
+ * The `wait_on` filter of the queue read (doc/386): "only show me the rows I can unblock today".
+ *
+ * It is a *parameter of the read*, for the reason the order is: the queue is paged on the server,
+ * so a filter applied to the loaded page would print "3 rows waiting on you" out of a fifty-row
+ * queue whose other pages hold five more. `""` is the no-filter spelling the other filters use,
+ * and it must not be read as `pass` — that value would empty the page and read as an empty queue.
+ */
+export const PUBLISH_QUEUE_WAIT_FILTERS = ["", ...DOCUMENT_GATE_WAITS] as const;
+
+export type PublishQueueWaitFilterValue = (typeof PUBLISH_QUEUE_WAIT_FILTERS)[number];
+
+/**
+ * One row's wait summary, in the closed-set order with zero counts dropped.
+ *
+ * The queue sends `gate_waits` because its *filter* runs on the server and the chip must print the
+ * number the filter acted on — two counts of the same report that could disagree are two claims
+ * about one row. A backend without the field is counted here from the report it did send, with the
+ * same closed set and the same drop rules as `gateWaitBreakdown`, so an older deployment degrades
+ * to a correct local count instead of a blank line.
+ */
+export function queueGateWaits(item: PublishQueueItem): { wait: DocumentGateWait; count: number }[] {
+  if (!item.gate_waits) return gateWaitBreakdown(item.gate);
+  const counts = new Map<string, number>();
+  for (const wait of item.gate_waits) {
+    if (!wait.wait_on || wait.count <= 0) continue;
+    counts.set(wait.wait_on, wait.count);
+  }
+  return DOCUMENT_GATE_WAITS.filter((wait) => (counts.get(wait) ?? 0) > 0).map((wait) => ({
+    wait,
+    count: counts.get(wait) ?? 0,
+  }));
+}
 
 /** Label key for one `wait_on` value, falling back to the raw value like the other helpers. */
 export function gateWaitLabelKey(wait: string): string {

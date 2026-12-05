@@ -68,6 +68,13 @@ type PublishQueueItem struct {
 	// both the diff and this report, because a re-parse can change the chunk counts
 	// without changing the version id.
 	Gate *model.DocumentGateReport `json:"gate,omitempty"`
+	// GateWaits is the same report counted by who unblocks the skipped rows
+	// (`dataset` / `build` / `pass`, closed set, zero counts omitted). It is here
+	// rather than left to the caller because the filter that acts on it — "only show
+	// me the rows I can unblock today" — runs on the server, where paging runs, and a
+	// panel filtering its loaded page would answer the wrong question with a number
+	// that adds up (doc/386).
+	GateWaits []model.DocumentGateWaitCount `json:"gate_waits,omitempty"`
 }
 
 // PublishQueueTotals is the unfiltered denominator. `ready + blocked == total` is
@@ -95,6 +102,11 @@ type PublishQueueFilter struct {
 	Blocked *bool
 	Stage   string
 	Reason  string
+	// WaitOn keeps the rows whose report has at least one skipped check waiting on
+	// that blocker (doc/386). Empty is "no filter" — not `pass`, which no queue row
+	// ever emits, so a caller that sent the wrong default would get an empty page
+	// that reads as an empty queue.
+	WaitOn string
 }
 
 // PublishQueueQuery is the shape of one queue read: what to keep (Filter) and how
@@ -601,6 +613,10 @@ func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID stri
 		item.Diff = storedPublishQueueDiff(&item.DocumentVersion)
 		if report := publicationGateReport(&item.DocumentVersion, evidence); len(report.Checks) > 0 {
 			item.Gate = &report
+			// Counted from the same report the row renders, in the same closed-set
+			// order, so the filter and the twelve lines cannot disagree about who is
+			// waiting on what.
+			item.GateWaits = report.Waits()
 		}
 		item.ProductStatus = item.ProjectProductStatus(verdict.Blocked)
 		item.ProductBlockedReason = ""
@@ -706,6 +722,11 @@ func publishQueueMatches(item PublishQueueItem, filter PublishQueueFilter) bool 
 		return false
 	}
 	if filter.Reason != "" && item.BlockedReason != filter.Reason {
+		return false
+	}
+	// A row with no report waits on nothing: "not read" is not "measured and clean",
+	// and the filter asks the first question, not the second.
+	if filter.WaitOn != "" && (item.Gate == nil || !item.Gate.WaitsOn(filter.WaitOn)) {
 		return false
 	}
 	return true

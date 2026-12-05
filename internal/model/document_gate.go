@@ -88,6 +88,33 @@ func DocumentGateWaits() []string {
 	return []string{DocumentGateWaitDataset, DocumentGateWaitBuild, DocumentGateWaitPass}
 }
 
+// IsDocumentGateWait reports whether waitOn is one of the three, and it is derived
+// from DocumentGateWaits rather than repeating the words: a fourth blocker added
+// above must be filterable the same day, and a typo here must not become a filter
+// value that matches nothing and therefore answers "no rows" (doc/386).
+func IsDocumentGateWait(waitOn string) bool {
+	for _, candidate := range DocumentGateWaits() {
+		if candidate == waitOn {
+			return true
+		}
+	}
+	return false
+}
+
+// DocumentGateWaitCount is one line of a report's wait summary: how many of its
+// skipped rows are waiting on the same thing.
+//
+// The count exists on the server for one reason: the filter "only show me rows I can
+// unblock today" has to run where paging runs. Filtering in the panel would filter
+// the loaded page — the operator would see the three unblockable rows of a fifty-row
+// page and be told the queue has three. The panel keeps its own breakdown for the
+// approval response, and the two are pinned to the same words and the same order so a
+// disagreement is a test failure rather than a screen that adds up to eleven.
+type DocumentGateWaitCount struct {
+	WaitOn string `json:"wait_on"`
+	Count  int    `json:"count"`
+}
+
 // Gate check keys. A key, not a sentence, so the console can localize the check
 // and the audit row can be filtered; the sentence lives in `Detail`.
 const (
@@ -278,6 +305,40 @@ func (r DocumentGateReport) Advisory() (DocumentGateCheck, bool) {
 		}
 	}
 	return DocumentGateCheck{}, false
+}
+
+// Waits groups this report's skipped rows by who unblocks them, in the closed-set
+// order and omitting every blocker with no row — a zero is not a fact anybody needs to
+// read, and a list that carries zeros makes "3 waiting" and "3 kinds of waiting" look
+// the same. A `wait_on` outside the closed set is dropped for the same reason the panel
+// drops it (doc/385 §8): the closed set is the vocabulary, and inventing a fourth label
+// from a typo teaches the operator a word no filter accepts.
+func (r DocumentGateReport) Waits() []DocumentGateWaitCount {
+	waits := make([]DocumentGateWaitCount, 0, len(DocumentGateWaits()))
+	for _, waitOn := range DocumentGateWaits() {
+		count := 0
+		for _, check := range r.Checks {
+			if check.Status == DocumentGateSkipped && check.WaitOn == waitOn {
+				count++
+			}
+		}
+		if count > 0 {
+			waits = append(waits, DocumentGateWaitCount{WaitOn: waitOn, Count: count})
+		}
+	}
+	return waits
+}
+
+// WaitsOn answers the filter's question: does any row of this report wait on waitOn?
+// A report with no gate at all waits on nothing, which is why the service checks the
+// report before asking (an absent report is "not read", not "measured and clean").
+func (r DocumentGateReport) WaitsOn(waitOn string) bool {
+	for _, check := range r.Checks {
+		if check.Status == DocumentGateSkipped && check.WaitOn == waitOn {
+			return true
+		}
+	}
+	return false
 }
 
 // Measured/Skipped split the report into "we ran it" and "we did not". Both are

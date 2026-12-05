@@ -1235,4 +1235,87 @@ describe("PublishQueuePanel", () => {
     expect(headline.dataset.measured).toBe("8");
     expect(headline.dataset.total).toBe("12");
   });
+  // doc/386: `wait_on` is a *parameter of the read*, because the queue is paged on the server.
+  // The two ways this could be written wrong look the same on a full first page: a panel that
+  // filtered `items` locally would show three rows out of fifty and print "3 waiting on you",
+  // and a panel that forgot to reset the page would show page 3 of a queue that no longer has
+  // three pages. So the assertions are about the request, not about the rows.
+  it("asks the server which rows are waiting on me, and restarts the page", async () => {
+    const fullPage = queue(
+      Array.from({ length: 50 }, (_, index) => row({ id: `v${index}`, document_name: `wait-${index}.md` })),
+      { total: 120, ready: 0, blocked: 120, decisions: 120 },
+    );
+    respondGet(fullPage);
+
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(50));
+    // No filter is spelled by *absenting* the parameter, the way `blocked` and `reason` are:
+    // `wait_on=` read as a value would be the `pass` filter and empty the queue.
+    expect(mocks.apiGet.mock.calls.at(-1)?.[1]).not.toMatchObject({ params: { wait_on: "" } });
+
+    await userEvent.click(screen.getByTestId("publish-queue-next"));
+    await waitFor(() =>
+      expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({ params: { page: 2 } }),
+    );
+
+    await userEvent.selectOptions(screen.getByTestId("publish-queue-wait"), "dataset");
+    await waitFor(() =>
+      expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({
+        params: { page: 1, page_size: 50, wait_on: "dataset" },
+      }),
+    );
+
+    // Back to "any blocker": the parameter goes away instead of becoming an empty string.
+    await userEvent.selectOptions(screen.getByTestId("publish-queue-wait"), "");
+    await waitFor(() => {
+      const params = mocks.apiGet.mock.calls.at(-1)?.[1]?.params as Record<string, unknown>;
+      expect(params.page).toBe(1);
+      expect(params).not.toHaveProperty("wait_on");
+    });
+  });
+
+  // The chip beside the row prints the *server's* arithmetic when the server sent it: the filter
+  // ran on that number, and two counts of one report are two claims about one row. Here the report
+  // and the summary disagree on purpose — the summary wins, and the disagreement is visible rather
+  // than silently resolved in whichever direction the panel happens to compute first.
+  it("prints the count the filter acted on, not a second count of the same report", async () => {
+    const checks = DOCUMENT_GATE_CHECKS.map((key) =>
+      key === "vector_integrity"
+        ? { key, status: "skipped", detail: "needs a release", measured: false, wait_on: "build" }
+        : { key, status: "passed", measured: true },
+    );
+    respondGet(
+      queue([
+        row({
+          id: "v1",
+          document_name: "server-count.md",
+          gate: { checks },
+          gate_waits: [{ wait_on: "dataset", count: 2 }],
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const waits = within(rowOf("server-count.md")).getAllByTestId("publish-queue-gate-wait");
+    expect(waits.map((wait) => [wait.dataset.wait, wait.dataset.count])).toEqual([["dataset", "2"]]);
+  });
+
+  // A backend that predates `gate_waits` sends the report and no summary. Counting it locally is
+  // the same closed set and the same zero-dropping rule as the model side, so an older deployment
+  // degrades to a correct count instead of a blank line — the one case where a client-side count is
+  // not a second implementation but the same rule applied to the only input there is.
+  it("counts an older backend's report when the server sent no summary", async () => {
+    const checks = DOCUMENT_GATE_CHECKS.map((key) =>
+      key === "schema_compat"
+        ? { key, status: "skipped", detail: "needs a second revision", measured: false, wait_on: "dataset" }
+        : { key, status: "passed", measured: true },
+    );
+    respondGet(queue([row({ id: "v1", document_name: "no-summary.md", gate: { checks } })]));
+
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const waits = within(rowOf("no-summary.md")).getAllByTestId("publish-queue-gate-wait");
+    expect(waits.map((wait) => [wait.dataset.wait, wait.dataset.count])).toEqual([["dataset", "1"]]);
+  });
 });

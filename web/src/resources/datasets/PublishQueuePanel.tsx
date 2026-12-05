@@ -78,7 +78,8 @@ import {
   gateChecks,
   gateMeasured,
   gateStatusLabelKey,
-  gateWaitBreakdown,
+  PUBLISH_QUEUE_WAIT_FILTERS,
+  queueGateWaits,
   gateWaitLabelKey,
   queueRowsMovingByThemselves,
   queueStageFingerprint,
@@ -93,6 +94,7 @@ import {
   type DocumentDiffSummary,
   type DocumentFieldDiff,
   type DocumentGateReport,
+  type DocumentGateWait,
   type DocumentRowDiff,
   type DocumentSchemaDiff,
   type PublishDecision,
@@ -101,6 +103,7 @@ import {
   type PublishQueueFilterValue,
   type PublishQueueItem,
   type PublishQueueOrder,
+  type PublishQueueWaitFilterValue,
 } from "./publish-queue-types";
 
 /**
@@ -492,7 +495,13 @@ const SnapshotLine = ({ status }: { status: string | undefined }) => {
   );
 };
 
-const GateBlock = ({ gate }: { gate: DocumentGateReport | undefined }) => {
+const GateBlock = ({
+  gate,
+  waits,
+}: {
+  gate: DocumentGateReport | undefined;
+  waits: { wait: DocumentGateWait; count: number }[];
+}) => {
   const t = useTranslate();
   // The numerator is the backend's `measured` flag and the denominator is the closed
   // set — never `checks.length`, which a shorter report could quietly shrink.
@@ -500,7 +509,7 @@ const GateBlock = ({ gate }: { gate: DocumentGateReport | undefined }) => {
   // "measured 9 of 12" answers how many; this answers *who unblocks the rest*. Without it the
   // three unmeasured rows are one number, and two of them are somebody's next action while the
   // third is a release (doc/385).
-  const waits = gateWaitBreakdown(gate);
+
   if (!gate) {
     return (
       <div className="mt-1 text-muted-foreground" data-testid="publish-queue-gate" data-gate="absent">
@@ -778,7 +787,7 @@ const QueueRow = ({
       )}
       <DiffSummaryBlock diff={item.diff} />
       <SnapshotLine status={item.content_snapshot_status} />
-      <GateBlock gate={item.gate} />
+      <GateBlock gate={item.gate} waits={queueGateWaits(item)} />
       {item.decide_refusal && (
         <div className="mt-1 text-destructive" data-testid="publish-queue-decide-refusal">
           {item.decide_refusal}
@@ -851,6 +860,10 @@ export const PublishQueuePanel = () => {
   const { canAccess, isPending } = useCanAccess({ resource: "logical-document", action: "execute" });
 
   const [filter, setFilter] = useState<PublishQueueFilterValue>("");
+  // doc/386: "only show me the rows I can unblock today". A server-side filter, for the same
+  // reason the order is server-side: the queue is paged there, so filtering the loaded page
+  // would report this page as the queue.
+  const [waitOn, setWaitOn] = useState<PublishQueueWaitFilterValue>("");
   const [reason, setReason] = useState("");
   // Which order the *server* walked the queue in. The panel never sorts `items`: the
   // queue is paged server-side, so sorting a page would order the window and leave the
@@ -883,7 +896,7 @@ export const PublishQueuePanel = () => {
   // The window this read is about. A row that is missing from a read of a *different* window did not
   // leave the queue — the page, the filter or the order moved, and comparing across that boundary
   // would report every row on page 1 as departed when the operator turns to page 2.
-  const queryKey = `${page}/${pageSize}/${order}/${filter}/${reason}`;
+  const queryKey = `${page}/${pageSize}/${order}/${filter}/${reason}/${waitOn}`;
 
   const load = useCallback(async () => {
     if (!datasetId) return;
@@ -899,6 +912,7 @@ export const PublishQueuePanel = () => {
             order,
             ...(blocked === undefined ? {} : { blocked }),
             ...(reason ? { reason } : {}),
+            ...(waitOn ? { wait_on: waitOn } : {}),
           },
         }),
       );
@@ -922,7 +936,7 @@ export const PublishQueuePanel = () => {
     }
     // `queryKey` is the expanded form of the five fields above; it is in the dependency list because
     // `load` reads it, and a stale copy would compare the new read against an old window.
-  }, [datasetId, filter, notify, order, page, pageSize, queryKey, reason, t]);
+  }, [datasetId, filter, notify, order, page, pageSize, queryKey, reason, t, waitOn]);
 
   /** A manual reload, or a read after settling: both start a clean list, so nothing is "departed". */
   const reload = useCallback(() => {
@@ -976,6 +990,30 @@ export const PublishQueuePanel = () => {
               {t(value === "" ? "datasets.publish_queue_filter_all" : `datasets.publish_queue_filter_${value}`, {
                 _: value,
               })}
+            </option>
+          ))}
+        </select>
+        <label className="text-xs text-muted-foreground" htmlFor="publish-queue-wait">
+          {t("datasets.publish_queue_wait")}
+        </label>
+        <select
+          id="publish-queue-wait"
+          className="h-7 rounded-md border bg-background px-1 text-xs"
+          value={waitOn}
+          onChange={(event) => {
+            const next = event.target.value as PublishQueueWaitFilterValue;
+            if (!(PUBLISH_QUEUE_WAIT_FILTERS as readonly string[]).includes(next)) return;
+            setWaitOn(next);
+            // A different wait filter is a different queue: page 3 of the old one is not page
+            // 3 of the new one, and keeping it would show an empty page that reads as "nobody
+            // is waiting on this".
+            setPage(1);
+          }}
+          data-testid="publish-queue-wait"
+        >
+          {PUBLISH_QUEUE_WAIT_FILTERS.map((value) => (
+            <option key={value || "all"} value={value}>
+              {t(value === "" ? "datasets.publish_queue_wait_all" : gateWaitLabelKey(value), { _: value })}
             </option>
           ))}
         </select>

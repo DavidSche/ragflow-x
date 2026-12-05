@@ -2006,6 +2006,17 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_model.DocumentGateWaitCount": {
+                "properties": {
+                    "count": {
+                        "type": "integer"
+                    },
+                    "wait_on": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_model.DocumentGovernance": {
                 "properties": {
                     "approval_state": {
@@ -12919,6 +12930,14 @@ const docTemplate = `{
                     "gate": {
                         "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentGateReport",
                         "description": "Gate is the structural half of the evaluation gate (doc/306 §8.4, P1c slice 2),\nderived from the same summary. It is a *preview*: the approval path recomputes\nboth the diff and this report, because a re-parse can change the chunk counts\nwithout changing the version id."
+                    },
+                    "gate_waits": {
+                        "description": "GateWaits is the same report counted by who unblocks the skipped rows\n(` + "`" + `dataset` + "`" + ` / ` + "`" + `build` + "`" + ` / ` + "`" + `pass` + "`" + `, closed set, zero counts omitted). It is here\nrather than left to the caller because the filter that acts on it — \"only show\nme the rows I can unblock today\" — runs on the server, where paging runs, and a\npanel filtering its loaded page would answer the wrong question with a number\nthat adds up (doc/386).",
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentGateWaitCount"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     },
                     "id": {
                         "type": "string"
@@ -52866,7 +52885,7 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/publish-queue": {
             "get": {
-                "description": "doc/306 §11.4：` + "`" + `items` + "`" + ` 是当前页，` + "`" + `totals` + "`" + ` 是过滤之前的整个队列，两者分母不同、必须分开读：` + "`" + `ready + blocked == total` + "`" + `，而 ` + "`" + `decisions` + "`" + ` 是 ` + "`" + `blocked` + "`" + ` 的子集（原因可被人决策越过的那部分），不是第三个桶。每行的 ` + "`" + `can_publish` + "`" + `/` + "`" + `can_decide` + "`" + ` 由服务端算好，客户端不得从 ` + "`" + `product_status` + "`" + ` 反推；` + "`" + `decide_refusal` + "`" + ` 说明为什么这一行不该给按钮。` + "`" + `blocked` + "`" + ` 过滤参数缺省表示不过滤，` + "`" + `stage` + "`" + `/` + "`" + `reason` + "`" + ` 只接受闭集，未知值回 400 而不是空页。` + "`" + `order` + "`" + ` 是**这一次读的顺序**（doc/377）：` + "`" + `oldest_first` + "`" + `（缺省，等得最久的在前）、` + "`" + `newest_first` + "`" + `、` + "`" + `document_name` + "`" + `；排序在**过滤之后、切页之前**完成，三种顺序都以 ` + "`" + `id` + "`" + ` 收尾，所以同一批行翻页不会重复也不会漏行——客户端不得对 ` + "`" + `items` + "`" + ` 再排序，那只会排到这一页。未知 ` + "`" + `order` + "`" + ` 与未知过滤参数一样回 400，静默回落到缺省等于让调用方以为自己看到的是排过序的。",
+                "description": "doc/306 §11.4：` + "`" + `items` + "`" + ` 是当前页，` + "`" + `totals` + "`" + ` 是过滤之前的整个队列，两者分母不同、必须分开读：` + "`" + `ready + blocked == total` + "`" + `，而 ` + "`" + `decisions` + "`" + ` 是 ` + "`" + `blocked` + "`" + ` 的子集（原因可被人决策越过的那部分），不是第三个桶。每行的 ` + "`" + `can_publish` + "`" + `/` + "`" + `can_decide` + "`" + ` 由服务端算好，客户端不得从 ` + "`" + `product_status` + "`" + ` 反推；` + "`" + `decide_refusal` + "`" + ` 说明为什么这一行不该给按钮。` + "`" + `blocked` + "`" + ` 过滤参数缺省表示不过滤，` + "`" + `stage` + "`" + `/` + "`" + `reason` + "`" + `/` + "`" + `wait_on` + "`" + ` 只接受闭集，未知值回 400 而不是空页；` + "`" + `wait_on` + "`" + ` 在服务端过滤（doc/386），因为切页也在服务端，面板只过滤已加载的那一页会把「这一页有 3 行等人」报成「队列里只有 3 行」。每行另带 ` + "`" + `gate_waits` + "`" + `，是同一份报告的 ` + "`" + `skipped` + "`" + ` 行按闭集顺序计数、零计数不出现。` + "`" + `order` + "`" + ` 是**这一次读的顺序**（doc/377）：` + "`" + `oldest_first` + "`" + `（缺省，等得最久的在前）、` + "`" + `newest_first` + "`" + `、` + "`" + `document_name` + "`" + `；排序在**过滤之后、切页之前**完成，三种顺序都以 ` + "`" + `id` + "`" + ` 收尾，所以同一批行翻页不会重复也不会漏行——客户端不得对 ` + "`" + `items` + "`" + ` 再排序，那只会排到这一页。未知 ` + "`" + `order` + "`" + ` 与未知过滤参数一样回 400，静默回落到缺省等于让调用方以为自己看到的是排过序的。",
                 "operationId": "listDocumentPublishQueue",
                 "x-ragflow-permission": "read:dataset",
                 "x-error-codes": ["40090"],
@@ -52916,6 +52935,14 @@ const docTemplate = `{
                         "description": "按阻塞原因过滤（` + "`" + `model.PublishBlockedReasons()` + "`" + ` 闭集）",
                         "in": "query",
                         "name": "reason",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按「谁能让它不再等」过滤（` + "`" + `model.DocumentGateWaits()` + "`" + ` 闭集：dataset 等人补齐证据 / build 等发版 / pass 这次没读到），缺省不过滤",
+                        "in": "query",
+                        "name": "wait_on",
                         "schema": {
                             "type": "string"
                         }

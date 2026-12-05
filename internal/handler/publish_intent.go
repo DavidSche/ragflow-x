@@ -85,6 +85,17 @@ func publishQueueFilter(c *gin.Context) (service.PublishQueueFilter, bool) {
 		}
 		filter.Stage = stage
 	}
+	// `wait_on` is the "only show me what I can unblock" filter (doc/386). An
+	// unknown value is a 400 for the same reason the other filters are: an empty
+	// page would tell the operator there is nothing waiting on a blocker that does
+	// not exist.
+	if waitOn := c.Query("wait_on"); waitOn != "" {
+		if !model.IsDocumentGateWait(waitOn) {
+			response.Fail(c, 400, 40090, "unknown wait_on filter: "+waitOn)
+			return filter, false
+		}
+		filter.WaitOn = waitOn
+	}
 	if reason := c.Query("reason"); reason != "" {
 		known := false
 		for _, candidate := range model.PublishBlockedReasons() {
