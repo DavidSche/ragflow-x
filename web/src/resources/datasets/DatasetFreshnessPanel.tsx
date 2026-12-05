@@ -31,6 +31,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CircleAlert, Clock3, Info, RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
+import { useDatasetFacts } from "@/lib/dataset-refresh";
 import {
   coverageText,
   isUnmeasured,
@@ -247,6 +248,9 @@ export const DatasetFreshnessPanel = () => {
   useEffect(() => {
     void load();
   }, [load]);
+  // The load above is the mount read; this is the "someone else moved the ledger" read (doc/375).
+  // Freshness is computed from the ledger rows a restore rewrites, so it is a `sources` reader.
+  useDatasetFacts(["sources"], load);
 
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-2">

@@ -18,10 +18,11 @@
  *  * "the reason is required" — submit stays disabled without a sentence, because the audit row
  *    needs one and 「确定/取消」 would send nothing worth reading.
  */
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PublishQueuePanel } from "./PublishQueuePanel";
+import { announceDatasetMutation, resetDatasetFacts } from "@/lib/dataset-refresh";
 import type { PublishQueue, PublishQueueItem } from "./publish-queue-types";
 
 const mocks = vi.hoisted(() => ({
@@ -115,9 +116,25 @@ beforeEach(() => {
   mocks.notify.mockReset();
   mocks.canAccess = true;
   mocks.isPending = false;
+  resetDatasetFacts();
 });
 
 describe("PublishQueuePanel", () => {
+  it("re-reads the queue when a restore publishes a revision behind its back", async () => {
+    // doc/375: a restore re-publishes, so a row that was waiting here has become the live revision
+    // without this panel issuing a request. The queue is a `publication` reader for that reason.
+    respondGet(queue([row({ id: "v1", document_name: "review.md" })]));
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getByTestId("publish-queue-row")).toBeInTheDocument());
+    expect(mocks.apiGet).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      announceDatasetMutation("restore");
+    });
+
+    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(2));
+  });
+
   it("prints the stage, the product word and the refusal the backend sent", async () => {
     respondGet(
       queue([

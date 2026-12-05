@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DatasetFreshnessPanel } from "./DatasetFreshnessPanel";
+import { announceDatasetMutation, resetDatasetFacts } from "@/lib/dataset-refresh";
 import type { DatasetFreshness, DatasetFreshnessPage, FreshnessSourceItem } from "./freshness-types";
 
 const mocks = vi.hoisted(() => ({
@@ -129,6 +130,24 @@ const mockLoad = (head: DatasetFreshness, rows: FreshnessSourceItem[]) => {
 describe("DatasetFreshnessPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetDatasetFacts();
+  });
+
+  it("re-reads when a restore on this page moves the ledger it counts", async () => {
+    // The defect this guards (doc/375): a restore two cards above puts a source back to `active`,
+    // and this panel kept printing the coverage it computed before the restore — both numbers true
+    // of their own moment, jointly contradictory on one screen. One load is two requests, so the
+    // second load is the fourth request, not the third.
+    mockLoad(detail(), [source()]);
+    renderPanel();
+    await waitFor(() => expect(screen.getByTestId("freshness-source-row")).toBeInTheDocument());
+    expect(mocks.apiGet).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      announceDatasetMutation("restore");
+    });
+
+    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(4));
   });
 
   it("prints the backend's three states and never derives one from timestamps", async () => {

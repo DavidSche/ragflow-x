@@ -46,6 +46,10 @@ const DatasetDetail = () => {
       {/* Publish attempts: the rows stuck inside the system, with no exit until a human speaks (doc/366). */}
       <PublishAttemptPanel />
       <DatasetFreshnessPanel />
+      {/* Removed sources: the read side of restore (doc/363/371). Mounted here in doc/375 — the
+          panel existed, was tested, and was imported below but never rendered, so the only console
+          path to a restore was a curl. */}
+      <RemovedSourcePanel />
       {/* Identity + ACL: the two surfaces that decide what retrieval may answer (§11.7/§11.8). */}
       <SourceGovernancePanel />
       <RetrievalTestPanel />

@@ -20,10 +20,14 @@
  *  * "the receipt is the server's" — a payload that says `published_version: 0` is the only case
  *    that separates "only the engine switch was repaired" from "a revision was re-published".
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RemovedSourcePanel } from "./RemovedSourcePanel";
+import { resetDatasetFacts, useDatasetFacts } from "@/lib/dataset-refresh";
 import type { RemovedSourceItem, RemovedSourceList, RemovedSourceTotals } from "./removed-source-types";
 
 const mocks = vi.hoisted(() => ({
@@ -116,7 +120,19 @@ beforeEach(() => {
   mocks.apiPost.mockReset();
   mocks.notify.mockReset();
   mocks.canAccess = { canAccess: true, isPending: false };
+  resetDatasetFacts();
 });
+
+/**
+ * A stand-in for the two panels that sit below this one on the dataset page. It subscribes the way
+ * they do (`sources`) and counts the reads it is asked to perform, which is the only observable
+ * difference between "the page moved" and "the page looks like it moved".
+ */
+const SourcesProbe = () => {
+  const [reads, setReads] = useState(0);
+  useDatasetFacts(["sources"], () => setReads((count) => count + 1));
+  return <span data-testid="sources-probe">{reads}</span>;
+};
 
 describe("RemovedSourcePanel", () => {
   it("asks the row whether it can be restored instead of reading its state", async () => {
@@ -280,6 +296,65 @@ describe("RemovedSourcePanel", () => {
     expect(mocks.apiPost).toHaveBeenCalledTimes(1);
     release({ data: { data: { revision_restored: true, published_version: 7, ledger: { state: "active" } } } });
     await waitFor(() => expect(screen.getByTestId("removed-source-restore-receipt")).toBeTruthy());
+  });
+
+  it("mounts on the dataset page, because a read side that nobody renders is a curl with a test", () => {
+    // This panel was written, reviewed and tested in doc/371 and then never rendered: `DatasetShow`
+    // imported it and left it out of the tree, so the console's only path to a restore was the CLI.
+    // A unit test on the panel cannot see that, which is why the guard reads the page instead — and
+    // why it strips comments first: a commented-out element satisfies `toContain` and would let the
+    // exact defect this guards ("the tag is in the file, not in the tree") back in.
+    const page = readFileSync(resolve(import.meta.dirname, "DatasetShow.tsx"), "utf8");
+    const rendered = page.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    expect(rendered).toContain("<RemovedSourcePanel />");
+  });
+
+  it("tells the rest of the page once, and re-reads itself once", async () => {
+    // The cross-panel claim (doc/375): after a restore the freshness and governance panels below are
+    // describing the previous state of the same ledger rows. The probe is what they are.
+    const user = userEvent.setup();
+    respondGet(listOf([source()]));
+    mocks.apiPost.mockResolvedValue({
+      data: { data: { revision_restored: true, published_version: 7, ledger: { state: "active" } } },
+    });
+    render(
+      <>
+        <RemovedSourcePanel />
+        <SourcesProbe />
+      </>,
+    );
+
+    await user.click(await waitFor(() => screen.getByTestId("removed-source-restore-open")));
+    await user.type(screen.getByTestId("removed-source-restore-reason"), "mirror job dropped it");
+    await user.click(screen.getByTestId("removed-source-restore-submit"));
+
+    await waitFor(() => expect(screen.getByTestId("sources-probe").textContent).toBe("1"));
+    // Two reads of its own list (mount + the reload tick it owns) and no third from its own
+    // announcement: a panel that also subscribed to the bus would send the same request twice.
+    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(2));
+  });
+
+  it("says nothing about the ledger when the request was refused", async () => {
+    // A refusal writes nothing, so it must not move anyone else's reading. This is the counterfactual
+    // for the announcement above: without it, announcing on every submit would also pass the test.
+    const user = userEvent.setup();
+    respondGet(listOf([source()]));
+    const { ApiError } = (await import("@/lib/api")) as unknown as { ApiError: new (...args: unknown[]) => Error };
+    mocks.apiPost.mockRejectedValueOnce(new ApiError(409, 41174, "window closed", "观察期已过"));
+    render(
+      <>
+        <RemovedSourcePanel />
+        <SourcesProbe />
+      </>,
+    );
+
+    await user.click(await waitFor(() => screen.getByTestId("removed-source-restore-open")));
+    await user.type(screen.getByTestId("removed-source-restore-reason"), "bring it back");
+    await user.click(screen.getByTestId("removed-source-restore-submit"));
+
+    await waitFor(() => expect(screen.getByTestId("removed-source-restore-refusal")).toBeTruthy());
+    expect(screen.getByTestId("sources-probe").textContent).toBe("0");
+    expect(mocks.apiGet).toHaveBeenCalledTimes(1);
   });
 
   it("tells the four refusals apart, because three of them are not retries", async () => {

@@ -18,6 +18,7 @@ import { useNotify, useRecordContext, useTranslate } from "ra-core";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
+import { useDatasetFacts } from "@/lib/dataset-refresh";
 
 type GovernanceEnvelope<T> = ApiEnvelope<T>;
 
@@ -141,6 +142,9 @@ export function SourceGovernancePanel() {
   useEffect(() => {
     void load();
   }, [load]);
+  // A restore puts a source back to `active` without touching this panel's routes from here, so the
+  // identity and projection rows on screen would describe the previous state of the same rows.
+  useDatasetFacts(["sources"], load);
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);

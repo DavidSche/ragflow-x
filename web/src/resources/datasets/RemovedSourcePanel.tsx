@@ -39,6 +39,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { CircleAlert, RefreshCw, RotateCcw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
+import { announceDatasetMutation } from "@/lib/dataset-refresh";
 import {
   RESTORE_REASON_MAX,
   removedSourceActionLabelKey,
@@ -475,6 +476,13 @@ export const RemovedSourcePanel = () => {
               // e: re-read instead of patching. The restore rewrites the ledger row, and a patched
               // row would be this console's guess at what the server stored.
               setReloadTick((tick) => tick + 1);
+              // ...and say so out loud. This panel is not the only reader of the facts a restore
+              // moves: the freshness panel below it recomputes coverage from the same ledger rows,
+              // and the governance panel re-reads the identity that just walked back to `active`.
+              // Without this line all three panels are individually true and jointly contradictory
+              // (doc/375). The panel does not subscribe to its own announcement — it re-reads through
+              // `reloadTick`, and a second subscription would send the same request twice.
+              announceDatasetMutation("restore");
             }}
           />
         ))}

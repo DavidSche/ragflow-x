@@ -53,6 +53,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { CircleAlert, ListChecks, RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
+import { useDatasetFacts } from "@/lib/dataset-refresh";
 import {
   PUBLISH_BLOCKED_REASONS,
   PUBLISH_QUEUE_FILTERS,
@@ -504,6 +505,8 @@ export const PublishQueuePanel = () => {
   useEffect(() => {
     void load();
   }, [load, reloadTick]);
+  // A restore re-publishes a revision, which moves what is and is not still waiting in this queue.
+  useDatasetFacts(["publication"], load);
 
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-2">

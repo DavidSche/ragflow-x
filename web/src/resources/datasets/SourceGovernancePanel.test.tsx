@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SourceGovernancePanel } from "./SourceGovernancePanel";
+import { announceDatasetMutation, resetDatasetFacts } from "@/lib/dataset-refresh";
 
 const mocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
@@ -60,6 +61,23 @@ describe("SourceGovernancePanel", () => {
     mocks.apiPost.mockReset();
     mocks.apiPut.mockReset();
     mocks.notify.mockReset();
+    resetDatasetFacts();
+  });
+
+  it("re-reads the identity rows a restore on this page just switched back on", async () => {
+    // doc/375: the restore button is two cards above this panel and writes a ledger row this panel
+    // never reads through its own routes, so without the announcement the identity below keeps
+    // saying `pending` about a source that is active again. One load is three requests.
+    respond({ identities: [identity()] });
+    render(<SourceGovernancePanel />);
+    await waitFor(() => expect(screen.getByTestId("source-identity-row")).toBeInTheDocument());
+    expect(mocks.apiGet).toHaveBeenCalledTimes(3);
+
+    act(() => {
+      announceDatasetMutation("restore");
+    });
+
+    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(6));
   });
 
   it("prints a pending mapping as pending instead of painting it active", async () => {
