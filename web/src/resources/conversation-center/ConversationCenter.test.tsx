@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { ConversationCenter } from "./ConversationCenter";
+import { ConversationCenter, sessionEnsureMessageKey } from "./ConversationCenter";
 import type { ConversationEvent } from "./types";
 
 const api = vi.hoisted(() => ({
@@ -684,5 +684,271 @@ describe("ConversationCenter telemetry", () => {
     expect(names).toContain("run_started");
     expect(names).toContain("run_completed");
     expect(JSON.stringify(telemetry.mock.calls)).not.toContain("secret prompt");
+  });
+});
+
+describe("ConversationCenter agent entry points (doc/387-389)", () => {
+  const restoredAgent = {
+    id: "agent-1",
+    kind: "agent" as const,
+    name: "Approval Workflow",
+    canvasCategory: "agent_canvas",
+  };
+  const freshAgentContext = {
+    id: "session-fresh",
+    targetId: "agent-1",
+    kind: "agent" as const,
+    type: "session" as const,
+    title: "新会话",
+  };
+
+  const renderAgent = () =>
+    render(
+      <MemoryRouter initialEntries={["/conversation-center?kind=agent&targetId=agent-1"]}>
+        <Routes>
+          <Route path="/conversation-center" element={<ConversationCenter />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  // An agent target with nothing opened yet, and a working "create" behind it.
+  const primeAgentWithNoSession = () => {
+    adapter.getTarget.mockReset();
+    adapter.listContexts.mockReset();
+    adapter.loadContext.mockReset();
+    adapter.createSession.mockReset();
+    adapter.start.mockReset();
+    notify.mockClear();
+    adapter.getTarget.mockResolvedValue(restoredAgent);
+    adapter.listContexts.mockResolvedValue({ items: [], total: 0 });
+    adapter.loadContext.mockResolvedValue({
+      context: freshAgentContext,
+      messages: [],
+      nextCursor: undefined,
+    });
+    adapter.createSession.mockResolvedValue(freshAgentContext);
+  };
+
+  // One completed answer frame, so `start` can be awaited to the end.
+  const primeCompletedStart = () => {
+    adapter.start.mockImplementationOnce(
+      (input: { requestId: string; text: string; conversationKey: string }) => ({
+        requestId: input.requestId,
+        streamId: `stream-${input.requestId}`,
+        abort: vi.fn(),
+        events: (async function* (): AsyncGenerator<ConversationEvent> {
+          yield {
+            type: "stream.completed",
+            eventId: "agent-completed",
+            sequence: 1,
+            timestamp: new Date().toISOString(),
+            schemaVersion: 1,
+            requestId: input.requestId,
+            streamId: `stream-${input.requestId}`,
+            conversationKey: input.conversationKey,
+            target: { id: "agent-1", kind: "agent" },
+            context: freshAgentContext,
+            finalStatus: "completed" as const,
+          };
+        })(),
+      }),
+    );
+  };
+
+  const sendFirstMessage = async (container: HTMLElement, text: string) => {
+    await waitFor(() => expect(container.querySelector("textarea")).not.toBeNull());
+    const input = container.querySelector("textarea")!;
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.keyDown(input, { key: "Enter" });
+  };
+
+  // doc/387: the chat probe and the agent probe answer two different questions.
+  // While the *chat* one was still in flight, the merged "either pending ->
+  // unknown" reading disabled this button and warned about permissions on an
+  // agent the server had already said yes to.
+  it("does not let a chat probe still in flight block an agent answer", async () => {
+    primeAgentWithNoSession();
+    accessState.pendingKeys.add("chats:session:create");
+    try {
+      const { container } = renderAgent();
+      const button = await screen.findByRole("button", {
+        name: "conversationCenter.new_context",
+      });
+      expect(button).not.toBeDisabled();
+      fireEvent.click(button);
+
+      await waitFor(() => expect(adapter.createSession).toHaveBeenCalledWith("agent-1"));
+      expect(notify).not.toHaveBeenCalledWith(
+        "conversationCenter.session_permission_pending",
+        expect.anything(),
+      );
+      expect(container.querySelector("textarea")).not.toBeNull();
+    } finally {
+      accessState.pendingKeys.delete("chats:session:create");
+    }
+  });
+
+  // doc/388: an agent has no conversation until one is opened, and "open one" is
+  // something this screen can do. Asking the operator to go click an existing
+  // thread in the sidebar was the defect: with @, the question was already typed.
+  it("opens the agent session the first message needs, then sends it", async () => {
+    primeAgentWithNoSession();
+    primeCompletedStart();
+
+    const { container } = renderAgent();
+    await sendFirstMessage(container, "帮我看看这份合同还能不能续");
+
+    await waitFor(() => expect(adapter.createSession).toHaveBeenCalledWith("agent-1"));
+    await waitFor(() => expect(adapter.start).toHaveBeenCalled());
+    const createdOrder = adapter.createSession.mock.invocationCallOrder[0];
+    const startedOrder = adapter.start.mock.invocationCallOrder[0];
+    expect(createdOrder).toBeLessThan(startedOrder);
+    expect(notify).not.toHaveBeenCalledWith(
+      "conversationCenter.agent_requires_context",
+      expect.anything(),
+    );
+    expect(adapter.loadContext).toHaveBeenCalledWith(freshAgentContext);
+  });
+
+  // doc/388: the @ path used to repeat create-then-load on its own. It now goes
+  // through the same helper, so the mention reaches an agent with no thread too.
+  it("mentions an agent that has no session by opening one first", async () => {
+    primeAgentWithNoSession();
+    primeCompletedStart();
+
+    const { container } = renderAgent();
+    await waitFor(() => expect(container.querySelector("textarea")).not.toBeNull());
+    const input = container.querySelector("textarea")!;
+    fireEvent.change(input, { target: { value: "帮我总结 @" } });
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: /Approval Workflow/ })).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("option", { name: /Approval Workflow/ }));
+
+    await waitFor(() => expect(adapter.createSession).toHaveBeenCalledWith("agent-1"));
+    await waitFor(() => expect(adapter.start).toHaveBeenCalled());
+    expect(notify).not.toHaveBeenCalledWith(
+      "conversationCenter.agent_requires_context",
+      expect.anything(),
+    );
+  });
+
+  // doc/389: refused is refused — and the question stays in the composer, because
+  // "you may not open a thread" is not a reason to throw away what was typed.
+  it("keeps the question when the account may not open an agent session", async () => {
+    primeAgentWithNoSession();
+    accessState.denied.add("agents:session:create");
+    try {
+      const { container } = renderAgent();
+      await sendFirstMessage(container, "帮我看看这份合同");
+
+      await waitFor(() =>
+        expect(notify).toHaveBeenCalledWith("conversationCenter.agent_new_denied", {
+          type: "warning",
+        }),
+      );
+      expect(adapter.createSession).not.toHaveBeenCalled();
+      expect(adapter.start).not.toHaveBeenCalled();
+      expect((container.querySelector("textarea") as HTMLTextAreaElement).value).toBe(
+        "帮我看看这份合同",
+      );
+    } finally {
+      accessState.denied.delete("agents:session:create");
+    }
+  });
+
+  // doc/389: still asking is not a refusal either. The screen says which one it is.
+  it("waits instead of denying while the agent probe is still in flight", async () => {
+    primeAgentWithNoSession();
+    accessState.pendingKeys.add("agents:session:create");
+    try {
+      const { container } = renderAgent();
+      await sendFirstMessage(container, "帮我看看这份合同");
+
+      await waitFor(() =>
+        expect(notify).toHaveBeenCalledWith(
+          "conversationCenter.session_permission_pending",
+          { type: "warning" },
+        ),
+      );
+      expect(notify).not.toHaveBeenCalledWith(
+        "conversationCenter.agent_new_denied",
+        expect.anything(),
+      );
+      expect(adapter.createSession).not.toHaveBeenCalled();
+      expect(adapter.start).not.toHaveBeenCalled();
+    } finally {
+      accessState.pendingKeys.delete("agents:session:create");
+    }
+  });
+});
+
+// doc/389: one word -> one sentence, for both kinds. The table is asserted shape
+// by shape because the failure mode is a branch that silently falls through to a
+// sentence about the wrong thing ("no permission" for "still asking").
+describe("sessionEnsureMessageKey", () => {
+  const matrix: Array<[Parameters<typeof sessionEnsureMessageKey>[0], string, string]> = [
+    ["permission-pending", "conversationCenter.session_permission_pending", "conversationCenter.session_permission_pending"],
+    ["permission-denied", "conversationCenter.agent_new_denied", "conversationCenter.chat_new_denied"],
+    ["unsupported", "conversationCenter.agent_requires_context", "conversationCenter.chat_new_failed"],
+    ["unknown", "conversationCenter.agent_session_unknown", "conversationCenter.chat_new_failed"],
+    ["failed", "conversationCenter.agent_new_failed", "conversationCenter.chat_new_failed"],
+  ];
+
+  it.each(matrix)("maps %s to one sentence per kind", (refusal, agentKey, chatKey) => {
+    expect(sessionEnsureMessageKey(refusal, "agent")).toBe(agentKey);
+    expect(sessionEnsureMessageKey(refusal, "chat")).toBe(chatKey);
+  });
+
+  it("never answers two different words with the same sentence about the same kind", () => {
+    const agentKeys = matrix.map(([refusal]) => sessionEnsureMessageKey(refusal, "agent"));
+    expect(new Set(agentKeys).size).toBe(matrix.length);
+  });
+});
+
+// doc/389: a probe that said yes and a request that never got an answer is
+// neither a refusal nor a success, and it must not be printed as either.
+describe("ConversationCenter agent session unknown", () => {
+  const restoredAgent = {
+    id: "agent-1",
+    kind: "agent" as const,
+    name: "Approval Workflow",
+    canvasCategory: "agent_canvas",
+  };
+
+  it("reports an unanswered create, not a denied one", async () => {
+    const { ApiError } = await import("../../lib/api");
+    adapter.getTarget.mockReset();
+    adapter.listContexts.mockReset();
+    adapter.loadContext.mockReset();
+    adapter.createSession.mockReset();
+    adapter.start.mockReset();
+    notify.mockClear();
+    adapter.getTarget.mockResolvedValue(restoredAgent);
+    adapter.listContexts.mockResolvedValue({ items: [], total: 0 });
+    adapter.createSession.mockRejectedValueOnce(new ApiError(0, 0, "network down"));
+
+    const { container } = render(
+      <MemoryRouter initialEntries={["/conversation-center?kind=agent&targetId=agent-1"]}>
+        <Routes>
+          <Route path="/conversation-center" element={<ConversationCenter />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(container.querySelector("textarea")).not.toBeNull());
+    const input = container.querySelector("textarea")!;
+    fireEvent.change(input, { target: { value: "帮我看看这份合同" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith("conversationCenter.agent_session_unknown", {
+        type: "warning",
+      }),
+    );
+    expect(notify).not.toHaveBeenCalledWith(
+      "conversationCenter.agent_new_denied",
+      expect.anything(),
+    );
+    expect(adapter.start).not.toHaveBeenCalled();
   });
 });

@@ -129,6 +129,48 @@ function TargetMeta({
   );
 }
 
+/**
+ * doc/388: why a target that has no conversation yet could not be handed one.
+ * The list is closed because each word renders exactly one sentence: a missing
+ * conversation is not one failure, and telling the user "no permission" while
+ * the probe is merely in flight is the strongest way to be wrong (doc/304 §4
+ * E176).
+ */
+export type SessionEnsureRefusal =
+  | "permission-pending"
+  | "permission-denied"
+  | "unsupported"
+  | "unknown"
+  | "failed";
+
+/** doc/389: one word -> one sentence, for both kinds and all three entry points. */
+export function sessionEnsureMessageKey(
+  refusal: SessionEnsureRefusal,
+  kind: "agent" | "chat",
+): string {
+  switch (refusal) {
+    case "permission-pending":
+      return "conversationCenter.session_permission_pending";
+    case "permission-denied":
+      return `conversationCenter.${kind}_new_denied`;
+    // `unknown` is "we could not ask": for an agent the banner that already
+    // exists says so, and for chat the honest word is the failed-to-start one.
+    case "unknown":
+      return kind === "agent"
+        ? "conversationCenter.agent_session_unknown"
+        : "conversationCenter.chat_new_failed";
+    // No `createSession` on the adapter is the one case where the older sentence
+    // is still the right advice: this target's conversations are opened
+    // elsewhere, by hand.
+    case "unsupported":
+      return kind === "agent"
+        ? "conversationCenter.agent_requires_context"
+        : "conversationCenter.chat_new_failed";
+    default:
+      return `conversationCenter.${kind}_new_failed`;
+  }
+}
+
 export function ConversationCenter({
   telemetry,
 }: { telemetry?: ConversationTelemetrySink } = {}) {
@@ -189,12 +231,16 @@ export function ConversationCenter({
   // (doc/304 §4 E176): a workspace admin who loads this screen and clicks
   // immediately used to be told they had no permission, which is the strongest
   // possible way to be wrong about the one permission they do hold.
-  const sessionCreatePending =
-    chatSessionCreateResult?.isPending === true ||
-    agentSessionCreateResult?.isPending === true;
-  const sessionCreateKnown =
-    chatSessionCreateResult?.isPending !== true &&
-    agentSessionCreateResult?.isPending !== true;
+  // doc/387: the two probes answer two different questions and are read that way.
+  // A merged `sessionCreateKnown` (either probe pending -> "unknown") made an
+  // `agents:session:create` answer that had already arrived inconclusive while the
+  // *chat* probe was still in flight, so an agent target could be refused with
+  // "still checking your permissions" by an account the server had already
+  // answered yes for. One word per kind.
+  const agentSessionCreatePending = agentSessionCreateResult?.isPending === true;
+  const chatSessionCreatePending = chatSessionCreateResult?.isPending === true;
+  const agentSessionCreateKnown = !agentSessionCreatePending;
+  const chatSessionCreateKnown = !chatSessionCreatePending;
   const contextSourceAccess = contextSourceAccessResult?.canAccess === true;
   const [searchParams, setSearchParams] = useSearchParams();
   const initialUrlKind = searchParams.get("kind");
@@ -607,6 +653,62 @@ export function ConversationCenter({
     return safeContext;
   };
 
+  /**
+   * doc/388/389: the single place that turns "this target has no conversation
+   * yet" into one. All three entry points (the `new` command / new-context
+   * button, `@` mention, and the first message on a target) call this instead of
+   * repeating create-then-load, so no entry point can be the one that forgot to
+   * check a permission, or the one that skipped the load.
+   *
+   * It creates and *loads* the session: `agent`'s `start()` requires an existing
+   * session context, so "created but not bound" is not a usable answer.
+   */
+  const ensureTargetSession = async (
+    ref: ConversationTargetRef,
+  ): Promise<
+    { context: ConversationContext } | { refusal: SessionEnsureRefusal }
+  > => {
+    if (ref.kind !== "agent" && ref.kind !== "chat")
+      return { refusal: "unsupported" };
+    const refKind = ref.kind;
+    const known =
+      refKind === "agent" ? agentSessionCreateKnown : chatSessionCreateKnown;
+    const settled = refKind === "agent" ? agentSessionCreate : chatSessionCreate;
+    if (!known) return { refusal: "permission-pending" };
+    if (!settled) return { refusal: "permission-denied" };
+    const createSession = adapters[refKind].createSession;
+    if (!createSession) return { refusal: "unsupported" };
+    try {
+      const created = await createSession.call(adapters[refKind], ref.id);
+      const loaded = await selectContext(created, ref);
+      if (!loaded) return { refusal: "failed" };
+      return { context: loaded };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 0) {
+        // The probe said yes and the network said nothing: neither a refusal nor
+        // a success, and the sidebar already has a banner for that state.
+        setAgentSessionUnknown(true);
+        return { refusal: "unknown" };
+      }
+      notify(
+        error instanceof ApiError
+          ? error.displayMessage
+          : t(`conversationCenter.${refKind}_new_failed`),
+        { type: "error" },
+      );
+      return { refusal: "failed" };
+    }
+  };
+
+  const reportSessionRefusal = (
+    refusal: SessionEnsureRefusal,
+    kind: "agent" | "chat",
+  ) => {
+    notify(t(sessionEnsureMessageKey(refusal, kind)), {
+      type: refusal === "failed" ? "error" : "warning",
+    });
+  };
+
   const chooseRouteCandidate = async (
     candidate: NonNullable<
       ReturnType<typeof useConversationRouter>["decision"]
@@ -758,35 +860,14 @@ export function ConversationCenter({
   const resetContext = async () => {
     discardActiveRun();
     if (kind === "agent") {
-      if (!sessionCreateKnown) {
-        notify(t("conversationCenter.session_permission_pending"), {
-          type: "warning",
-        });
+      if (!target) {
+        // "New conversation" on an agent with no target selected has nothing to
+        // open; the same words as before, so the answer stays predictable.
+        reportSessionRefusal("permission-denied", "agent");
         return;
       }
-      if (!agentSessionCreate || !target || !adapters.agent.createSession) {
-        notify(t("conversationCenter.agent_new_denied"), { type: "warning" });
-        return;
-      }
-      try {
-        const created = await adapters.agent.createSession(target.id);
-        setAgentSessionUnknown(false);
-        await selectContext(created);
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 0) {
-          setAgentSessionUnknown(true);
-          notify(t("conversationCenter.agent_session_unknown"), {
-            type: "warning",
-          });
-          return;
-        }
-        notify(
-          error instanceof ApiError
-            ? error.displayMessage
-            : t("conversationCenter.agent_new_failed"),
-          { type: "error" },
-        );
-      }
+      const ensured = await ensureTargetSession(target);
+      if ("refusal" in ensured) reportSessionRefusal(ensured.refusal, "agent");
       return;
     }
     saveDraft(draftKey);
@@ -1099,37 +1180,12 @@ export function ConversationCenter({
             void submitRef.current?.(remainingText, undefined, liveTarget);
             return;
           }
-          if (
-            (liveTarget.kind === "agent" || liveTarget.kind === "chat") &&
-            !sessionCreateKnown
-          ) {
-            requestState.cancelPending();
-            notify(t("conversationCenter.session_permission_pending"), {
-              type: "warning",
-            });
-            return;
-          }
-          if (liveTarget.kind === "agent" && !agentSessionCreate) {
-            requestState.cancelPending();
-            notify(t("conversationCenter.agent_new_denied"), {
-              type: "warning",
-            });
-            return;
-          }
-          if (liveTarget.kind === "chat" && !chatSessionCreate) {
-            requestState.cancelPending();
-            notify(t("conversationCenter.chat_new_denied"), {
-              type: "warning",
-            });
-            return;
-          }
-          const loadSessionOperation = requestState.beginOperation(
-            "load-session",
-            { targetId: liveTarget.id },
-          );
-          try {
-            const createdContext = await adapters[liveTarget.kind]
-              .createSession!(liveTarget.id);
+          if (liveTarget.kind === "agent" || liveTarget.kind === "chat") {
+            const loadSessionOperation = requestState.beginOperation(
+              "load-session",
+              { targetId: liveTarget.id },
+            );
+            const ensured = await ensureTargetSession(liveTarget);
             if (
               loadSessionOperation &&
               requestState.rejectOperation(loadSessionOperation, {
@@ -1140,45 +1196,23 @@ export function ConversationCenter({
               loadSessionOperation.controller.abort();
               return;
             }
-            const loadedContext = await selectContext(
-              createdContext,
-              liveTarget,
-            );
             if (loadSessionOperation)
               requestState.endOperation(loadSessionOperation.operationId);
-            if (!loadedContext || !requestState.getPending()) return;
-            requestState.markPending({ contextId: loadedContext.id });
-            void submitRef.current?.(remainingText, loadedContext, liveTarget);
-          } catch (error) {
-            if (loadSessionOperation)
-              requestState.endOperation(loadSessionOperation.operationId);
-            if (error instanceof ApiError && error.status === 0) {
-              setAgentSessionUnknown(true);
-              requestState.failPending({
-                message: t("conversationCenter.agent_session_unknown"),
-                stage: "load-session",
-                failureKind: "unknown",
-                retryAuthorization: "none",
-              });
-              notify(t("conversationCenter.agent_session_unknown"), {
-                type: "warning",
-              });
+            if ("refusal" in ensured) {
+              // The mention text stays in the composer: the operator asked about
+              // something, and the reason we could not open a session is not a
+              // reason to throw the question away.
+              requestState.cancelPending();
+              setInput(remainingText);
+              reportSessionRefusal(ensured.refusal, liveTarget.kind);
               return;
             }
-            requestState.failPending({
-              message:
-                error instanceof ApiError
-                  ? error.displayMessage
-                  : t("conversationCenter.agent_new_failed"),
-              stage: "load-session",
-              failureKind: "deterministic",
-              retryAuthorization: "none",
-            });
-            notify(
-              error instanceof ApiError
-                ? error.displayMessage
-                : t("conversationCenter.agent_new_failed"),
-              { type: "error" },
+            if (!requestState.getPending()) return;
+            requestState.markPending({ contextId: ensured.context.id });
+            void submitRef.current?.(
+              remainingText,
+              ensured.context,
+              liveTarget,
             );
           }
         } catch {
@@ -1350,14 +1384,22 @@ export function ConversationCenter({
       });
       return;
     }
+    // doc/388: an agent target is chattable from the first message. The adapter
+    // needs a session context, so the honest reading of "no session yet" is
+    // "open one, then send" — not "please go click something on the left". The
+    // permission checks stay ahead of the create call inside the helper, so a
+    // refused account still learns that before anything is written.
     if (
       targetForSubmission.kind === "agent" &&
-      (!context || context.type !== "session")
+      (!(requestedContext ?? context) ||
+        (requestedContext ?? context)?.type !== "session")
     ) {
-      notify(t("conversationCenter.agent_requires_context"), {
-        type: "warning",
-      });
-      return;
+      const ensured = await ensureTargetSession(targetForSubmission);
+      if ("refusal" in ensured) {
+        reportSessionRefusal(ensured.refusal, "agent");
+        return;
+      }
+      requestedContext = ensured.context;
     }
     // Starting a conversation and continuing one are different permissions
     // (doc/304 §4 E155): the first message on a chat without a session opens a
@@ -1369,7 +1411,7 @@ export function ConversationCenter({
       targetForSubmission.kind === "chat" &&
       (!context || context.type !== "session")
     ) {
-      if (!sessionCreateKnown) {
+      if (!chatSessionCreateKnown) {
         notify(t("conversationCenter.session_permission_pending"), {
           type: "warning",
         });
@@ -2169,9 +2211,13 @@ export function ConversationCenter({
                     size="sm"
                     variant={context ? "outline" : "default"}
                     disabled={
-                      sessionCreatePending ||
-                      (kind === "agent" &&
-                        (!agentSessionCreate || !adapters.agent.createSession))
+                      (kind === "agent"
+                        ? agentSessionCreatePending
+                        : chatSessionCreatePending) ||
+                      !target ||
+                      (kind === "agent"
+                        ? !agentSessionCreate || !adapters.agent.createSession
+                        : !chatSessionCreate || !adapters.chat.createSession)
                     }
                     aria-current={!context}
                     onClick={() => void resetContext()}
