@@ -1943,6 +1943,13 @@ const docTemplate = `{
                     "reason": {
                         "type": "string"
                     },
+                    "rows": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentRowDiff",
+                        "description": "Rows and Schema are §8.3's row layer (doc/381). They are *pointers* so that a\nsummary written before this layer existed reads back as \"this release never\nlooked\" (nil) rather than as \"there was nothing to look at\" (` + "`" + `not_tabular` + "`" + `) —\nthe two produce different gate sentences, and only one of them is true about a\nrelease that predates the writer."
+                    },
+                    "schema": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentSchemaDiff"
+                    },
                     "status": {
                         "type": "string"
                     }
@@ -2046,6 +2053,114 @@ const docTemplate = `{
                     },
                     "updated_at": {
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.DocumentRowDiff": {
+                "properties": {
+                    "added": {
+                        "type": "integer"
+                    },
+                    "current": {
+                        "type": "integer"
+                    },
+                    "duplicate_rows": {
+                        "type": "integer"
+                    },
+                    "empty_rows": {
+                        "type": "integer"
+                    },
+                    "format": {
+                        "description": "The current side's structural reading, copied from the snapshot so the gate can\njudge a *stored* summary without re-reading a file (doc/380 §4: the report is\nderived, never stored, and its only inputs are things the same pass already\ncomputed). Format and Width are here for the sentences, ` + "`" + `RaggedFirst` + "`" + ` for the\nunlock: \"row 17 has 4 fields where the header has 6\" is a place to look.",
+                        "type": "string"
+                    },
+                    "identity": {
+                        "description": "Identity names what the counts are aligned on. It is a closed set with one\nmember today (` + "`" + `content` + "`" + `), and it exists so a later release that learns a\ndeclared primary key can add ` + "`" + `primary_key` + "`" + ` without silently changing what an\nold stored summary meant.",
+                        "type": "string"
+                    },
+                    "previous": {
+                        "type": "integer"
+                    },
+                    "ragged": {
+                        "type": "integer"
+                    },
+                    "ragged_first": {
+                        "type": "integer"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "removed": {
+                        "type": "integer"
+                    },
+                    "source_rows": {
+                        "description": "SourceRows is the file's row count, ` + "`" + `Current` + "`" + ` the stored window. They differ\nexactly when Truncated is set, and the gate prints both so \"0 of 2000 ragged\" is\nnever mistaken for \"0 of 12000\".",
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "truncated": {
+                        "description": "Truncated says at least one side is a window (DocumentRowsMaxRows). Every\ncount above is then about that window, not about the source.",
+                        "type": "boolean"
+                    },
+                    "unchanged": {
+                        "type": "integer"
+                    },
+                    "width": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.DocumentSchemaDiff": {
+                "properties": {
+                    "added": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "current_columns": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "duplicate_columns": {
+                        "description": "DuplicateColumns counts header cells that are empty or repeat an earlier name.",
+                        "type": "integer"
+                    },
+                    "previous_columns": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "removed": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "reordered": {
+                        "description": "Reordered says the same column set arrived in a different order. It is a\nseparate word because the *consequence* is separate: a positional mapping now\nreads the same names off different data.",
+                        "type": "boolean"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "types_declared": {
+                        "description": "TypesDeclared is false in this build (a CSV has no types) and is carried so the\ncheck's own sentence can say which half of §8.4's schema compatibility it did\n**not** look at. A judgement that silently covers half a requirement is the\ndefect this whole section keeps finding.",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"

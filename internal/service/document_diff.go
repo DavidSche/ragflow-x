@@ -151,6 +151,12 @@ func (s *Service) buildDocumentDiffSummary(
 		// beside "the content could not be compared" would be read as evidence that
 		// the content *was* compared.
 		summary.Fields = model.ComputeDocumentFieldDiff(previous, version)
+		// §8.3's row layer + §8.4's structured/schema checks: read the two stored row
+		// planes by content hash. It runs after the chunk comparison because it is
+		// independent of it — a chunk read that fails still leaves a table's row counts
+		// knowable — but it lives inside the `computed` branch because that is the only
+		// branch with two revisions to compare.
+		s.documentDiffRowLayers(ctx, summary, previous, version)
 		return summary
 	}
 	// The first revision of a document has nothing to compare against. Reporting
@@ -172,6 +178,11 @@ func (s *Service) buildDocumentDiffSummary(
 	// `ComputeDocumentChunkDiff` counts it.
 	summary.Chunks.Locatable, summary.Chunks.Unlocatable = model.CountLocators(currentChunks)
 	summary.Chunks.Injections, summary.Chunks.InjectionMarker = model.CountInstructionOverrides(currentChunks)
+	// The current side's row plane on a first revision: `structured_integrity` is
+	// measurable (ragged rows are a property of one table), `schema_compat` is not (there
+	// is no earlier column set). Both rows are still filled in, so the gate can say which
+	// of the two it looked at.
+	s.documentDiffRowLayers(ctx, summary, nil, version)
 	return summary
 }
 

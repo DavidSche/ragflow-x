@@ -933,4 +933,204 @@ describe("PublishQueuePanel", () => {
       }),
     );
   });
+  it("prints the row plane with the identity that produced its counts", async () => {
+    respondGet(
+      queue([
+        row({
+          id: "v1",
+          document_name: "prices.csv",
+          diff: {
+            status: "computed",
+            new_version_id: "v1",
+            chunks: { empty: 0, previous: 1, current: 1, added: 0, removed: 0, modified: 1, unchanged: 0, locatable: 1, unlocatable: 0, injections: 0 },
+            rows: {
+              status: "computed",
+              previous: 3,
+              current: 3,
+              added: 1,
+              removed: 1,
+              unchanged: 2,
+              identity: "content",
+              format: "csv",
+              source_rows: 3,
+              width: 3,
+              ragged: 1,
+              ragged_first: 2,
+              empty_rows: 0,
+              duplicate_rows: 1,
+            },
+            schema: {
+              status: "computed",
+              previous_columns: ["sku", "currency", "amount"],
+              current_columns: ["sku", "unit", "amount"],
+              added: ["unit"],
+              removed: ["currency"],
+              reordered: false,
+              duplicate_columns: 0,
+              types_declared: false,
+            },
+          },
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const prices = rowOf("prices.csv");
+    expect(within(prices).getByTestId("publish-queue-diff-rows").dataset.rowsStatus).toBe("computed");
+    expect(within(prices).getByTestId("publish-queue-diff-row-total").textContent).toBe("datasets.publish_queue_diff_rows");
+    // The identity sentence is what stops `modified` from being missed: an edited row is one
+    // removal plus one addition, and this fixture shows exactly that (added 1, removed 1).
+    const identity = within(prices).getByTestId("publish-queue-diff-row-identity");
+    expect(identity.dataset.identity).toBe("content");
+    expect(identity.textContent).toBe("datasets.publish_queue_diff_rows_identity_content");
+    // A short row is red and names the row, because cells are read by position.
+    const ragged = within(prices).getByTestId("publish-queue-diff-row-ragged");
+    expect(ragged.dataset.ragged).toBe("1");
+    expect(ragged.dataset.raggedFirst).toBe("2");
+    expect(ragged.textContent).toBe("datasets.publish_queue_diff_rows_ragged");
+    expect(within(prices).getByTestId("publish-queue-diff-row-duplicates").dataset.duplicates).toBe("1");
+    // The window is only printed when something was cut; a full read must not claim one.
+    expect(within(prices).queryByTestId("publish-queue-diff-row-window")).toBeNull();
+    // Columns: removed and added are separate sentences, and a passing comparison still says
+    // which half of the requirement it could not see.
+    expect(within(prices).getByTestId("publish-queue-diff-schema").dataset.schemaStatus).toBe("computed");
+    expect(within(prices).getByTestId("publish-queue-diff-schema-removed").dataset.removed).toBe("1");
+    expect(within(prices).getByTestId("publish-queue-diff-schema-added").dataset.added).toBe("1");
+    expect(within(prices).getByTestId("publish-queue-diff-schema-types").textContent).toBe(
+      "datasets.publish_queue_diff_schema_types_undeclared",
+    );
+    expect(within(prices).queryByTestId("publish-queue-diff-schema-same")).toBeNull();
+  });
+
+  it("prints a first revision's row count instead of no rows at all", async () => {
+    // `no_previous` used to return one sentence about chunks and stop, which made the first
+    // revision the only screen where a ragged CSV looked clean.
+    respondGet(
+      queue([
+        row({
+          id: "v1",
+          document_name: "first.csv",
+          blocked: false,
+          blocked_reason: undefined,
+          blocked_detail: undefined,
+          can_decide: false,
+          can_publish: true,
+          diff: {
+            status: "no_previous",
+            new_version_id: "v1",
+            chunks: { empty: 0, previous: 0, current: 4, added: 4, removed: 0, modified: 0, unchanged: 0, locatable: 0, unlocatable: 0, injections: 0 },
+            rows: { status: "no_previous", current: 42, source_rows: 42, width: 5, identity: "content", format: "csv", truncated: true, ragged: 0 },
+            schema: { status: "no_previous", current_columns: ["a", "b", "c", "d", "e"], types_declared: false },
+          },
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const first = rowOf("first.csv");
+    expect(within(first).getByTestId("publish-queue-diff").dataset.diffStatus).toBe("no_previous");
+    expect(within(first).getByTestId("publish-queue-diff-row-total").textContent).toBe("datasets.publish_queue_diff_rows_first");
+    // A window that cut 12000 rows to 42 says so; without it "42 rows, 0 ragged" is a census
+    // claim about a file nobody read to the end.
+    const window = within(first).getByTestId("publish-queue-diff-row-window");
+    expect(window.dataset.truncated).toBe("true");
+    expect(within(first).getByTestId("publish-queue-diff-schema-first").textContent).toBe(
+      "datasets.publish_queue_diff_schema_no_previous",
+    );
+    expect(within(first).queryByTestId("publish-queue-diff-schema-same")).toBeNull();
+  });
+
+  it("does not invent a row count for a source that is not a table", async () => {
+    respondGet(
+      queue([
+        row({
+          id: "v1",
+          document_name: "scan.pdf",
+          diff: {
+            status: "computed",
+            new_version_id: "v1",
+            chunks: { empty: 0, previous: 2, current: 2, added: 0, removed: 0, modified: 1, unchanged: 1, locatable: 2, unlocatable: 0, injections: 0 },
+            rows: { status: "not_tabular", format: "pdf" },
+          },
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const scan = rowOf("scan.pdf");
+    // `not_tabular` is the source's fact: "0 → 0" would be a table claim about a PDF.
+    expect(within(scan).getByTestId("publish-queue-diff-rows").dataset.rowsStatus).toBe("not_tabular");
+    expect(within(scan).queryByTestId("publish-queue-diff-row-total")).toBeNull();
+    expect(within(scan).getByTestId("publish-queue-diff-row-absence").textContent).toBe(
+      "datasets.publish_queue_diff_rows_none",
+    );
+    expect(within(scan).queryByTestId("publish-queue-diff-schema")).toBeNull();
+  });
+
+  it("prints an unreadable row plane as unreadable, with the reason", async () => {
+    // `unavailable` is the reader's fact, not the source's: the plane exists and the read failed.
+    // Printing it with the `not_tabular` sentence would send an operator to look at the file.
+    respondGet(
+      queue([
+        row({
+          id: "v1",
+          document_name: "prices.csv",
+          diff: {
+            status: "computed",
+            new_version_id: "v1",
+            chunks: { empty: 0, previous: 2, current: 2, added: 0, removed: 0, modified: 1, unchanged: 1, locatable: 2, unlocatable: 0, injections: 0 },
+            rows: { status: "unavailable", reason: "row plane could not be read" },
+            schema: { status: "unavailable", reason: "row plane could not be read" },
+          },
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const prices = rowOf("prices.csv");
+    expect(within(prices).getByTestId("publish-queue-diff-rows").dataset.rowsStatus).toBe("unavailable");
+    expect(within(prices).queryByTestId("publish-queue-diff-row-total")).toBeNull();
+    const absence = within(prices).getByTestId("publish-queue-diff-row-absence");
+    expect(absence.textContent).toBe("datasets.publish_queue_diff_rows_unavailable");
+    expect(absence.className).not.toContain("text-destructive");
+    // No comparison happened, so no column-set verdict is printed.
+    expect(within(prices).getByTestId("publish-queue-diff-schema").dataset.schemaStatus).toBe("unavailable");
+    expect(within(prices).queryByTestId("publish-queue-diff-schema-same")).toBeNull();
+  });
+
+  it("leaves the row layer out entirely when the summary predates it", async () => {
+    // Absent is not `not_tabular`: a summary stored before this release makes no claim about
+    // rows at all, and a sentence here would be a claim about the document.
+    respondGet(
+      queue([
+        row({
+          id: "v1",
+          document_name: "old.md",
+          diff: {
+            status: "computed",
+            new_version_id: "v1",
+            chunks: { empty: 0, previous: 2, current: 2, added: 0, removed: 0, modified: 1, unchanged: 1, locatable: 2, unlocatable: 0, injections: 0 },
+            fields: [],
+          },
+        }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const old = rowOf("old.md");
+    expect(within(old).queryByTestId("publish-queue-diff-rows")).toBeNull();
+    expect(within(old).queryByTestId("publish-queue-diff-row-absence")).toBeNull();
+    // The rest of the diff still renders: an older summary is not a blank screen.
+    expect(within(old).getByTestId("publish-queue-diff-fields").dataset.fields).toBe("none");
+  });
 });

@@ -150,7 +150,14 @@ type DocumentDiffSummary struct {
 	// Fields is §8.3's third layer: which *recorded* fields moved between the two
 	// revisions. Only present for `computed` — `no_previous` has nothing to compare
 	// and `unavailable` never got far enough to look.
-	Fields     []DocumentFieldDiff `json:"fields,omitempty"`
+	Fields []DocumentFieldDiff `json:"fields,omitempty"`
+	// Rows and Schema are §8.3's row layer (doc/381). They are *pointers* so that a
+	// summary written before this layer existed reads back as "this release never
+	// looked" (nil) rather than as "there was nothing to look at" (`not_tabular`) —
+	// the two produce different gate sentences, and only one of them is true about a
+	// release that predates the writer.
+	Rows       *DocumentRowDiff    `json:"rows,omitempty"`
+	Schema     *DocumentSchemaDiff `json:"schema,omitempty"`
 	ComputedAt string              `json:"computed_at,omitempty"`
 }
 

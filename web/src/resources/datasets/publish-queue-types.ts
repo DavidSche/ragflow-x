@@ -219,6 +219,75 @@ export interface DocumentFieldDiff {
   current?: string;
 }
 
+/**
+ * The row layer of the diff (§8.3 layer 2, doc/381), mirroring `model.DocumentRowDiff`.
+ *
+ * Four statuses, because the four absences are different facts and the panel prints a different
+ * sentence for each:
+ *
+ *  - `computed` — two row planes were compared (multiset of row content hashes);
+ *  - `no_previous` — a first revision: the current plane is measured, there is nothing on the
+ *    other side;
+ *  - `not_tabular` — the source is not a table this build can read rows out of (a PDF, or a
+ *    revision whose bytes predate the writer);
+ *  - `unavailable` — a plane exists but could not be read (the database did not answer).
+ *
+ * `identity` is not decoration: without a declared key an edited row is one removal plus one
+ * addition, so `modified` does not exist here and a reader must not read its absence as "no row
+ * was edited".
+ */
+export const DOCUMENT_ROW_STATUSES = ["computed", "no_previous", "not_tabular", "unavailable"] as const;
+
+export type DocumentRowStatus = (typeof DOCUMENT_ROW_STATUSES)[number];
+
+export const DOCUMENT_ROW_IDENTITIES = ["content"] as const;
+
+export type DocumentRowIdentity = (typeof DOCUMENT_ROW_IDENTITIES)[number];
+
+export interface DocumentRowDiff {
+  status: string;
+  reason?: string;
+  previous?: number;
+  current?: number;
+  added?: number;
+  removed?: number;
+  unchanged?: number;
+  /** At least one side is a window (the first N rows); every count is then about that window. */
+  truncated?: boolean;
+  /** What the counts are aligned on. `content` is the only identity this build can prove. */
+  identity?: string;
+  format?: string;
+  /** The file's row count. Differs from `current` exactly when `truncated` is set. */
+  source_rows?: number;
+  /** Declared width: the header's cell count. */
+  width?: number;
+  ragged?: number;
+  /** 1-based source row number of the first ragged row; 0 when every row matched. */
+  ragged_first?: number;
+  empty_rows?: number;
+  duplicate_rows?: number;
+}
+
+/**
+ * The schema layer (§8.4 「schema 兼容」), mirroring `model.DocumentSchemaDiff`.
+ *
+ * `types_declared` is `false` in this build (a CSV declares no types) and is carried so the
+ * panel can print the half of the requirement the check did **not** look at: a check that
+ * silently covers half a requirement is a check that reads as complete.
+ */
+export interface DocumentSchemaDiff {
+  status: string;
+  reason?: string;
+  previous_columns?: string[];
+  current_columns?: string[];
+  added?: string[];
+  removed?: string[];
+  /** Same column set, different order — a positional mapping now reads different data. */
+  reordered?: boolean;
+  duplicate_columns?: number;
+  types_declared?: boolean;
+}
+
 export interface DocumentDiffSummary {
   status: string;
   reason?: string;
@@ -232,6 +301,13 @@ export interface DocumentDiffSummary {
    * summaries stored before this release; `[]` means the comparison ran and nothing moved.
    */
   fields?: DocumentFieldDiff[];
+  /**
+   * The row layer. Absent — not empty — when the summary was stored before this layer existed,
+   * which is a different sentence from `not_tabular` and must not be printed as one.
+   */
+  rows?: DocumentRowDiff;
+  /** The column-set layer. Same absence rule as `rows`. */
+  schema?: DocumentSchemaDiff;
   computed_at?: string;
 }
 
@@ -366,6 +442,32 @@ export function diffStatusLabelKey(status: string): string {
   return `datasets.publish_queue_diff_status_${status}`;
 }
 
+/**
+ * Whether the row layer carries counts worth printing.
+ *
+ * `not_tabular` and `unavailable` do not: the first has no rows to count and the second has no
+ * answer, and a panel that printed `0 → 0` for either would be inventing a table.
+ */
+export function rowDiffHasCounts(rows: DocumentRowDiff | undefined): boolean {
+  if (!rows) return false;
+  return rows.status === "computed" || rows.status === "no_previous";
+}
+
+/** Whether the schema layer has a comparison in it (`computed` only: a first revision has none). */
+export function schemaDiffHasComparison(schema: DocumentSchemaDiff | undefined): boolean {
+  return schema?.status === "computed";
+}
+
+/** Total number of columns on the current side, from whichever field carries it. */
+export function schemaColumnCount(schema: DocumentSchemaDiff | undefined): number {
+  return schema?.current_columns?.length ?? 0;
+}
+
+/** Identity label key, falling back to the raw value like the other label helpers. */
+export function rowIdentityLabelKey(identity: string): string {
+  return `datasets.publish_queue_diff_rows_identity_${identity}`;
+}
+
 /** Label key for one gate check, falling back to the raw key. */
 export function gateCheckLabelKey(key: string): string {
   return `datasets.publish_queue_gate_check_${key}`;
@@ -420,6 +522,8 @@ type ApiTotals = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_service.Pub
 type ApiDecision = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_service.PublishIntentDecision"];
 type ApiDiff = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSummary"];
 type ApiChunkDiff = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_model.DocumentChunkDiff"];
+type ApiRowDiff = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_model.DocumentRowDiff"];
+type ApiSchemaDiff = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_model.DocumentSchemaDiff"];
 type ApiGate = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_model.DocumentGateReport"];
 type ApiGateCheck = ApiSchemas["github_com_ragflow-x_ragflow-x_internal_model.DocumentGateCheck"];
 
@@ -428,6 +532,8 @@ type TotalsKeysMissing = Exclude<keyof ApiTotals, keyof PublishQueueTotals>;
 type DecisionKeysMissing = Exclude<keyof ApiDecision, keyof PublishIntentDecision>;
 type DiffKeysMissing = Exclude<keyof ApiDiff, keyof DocumentDiffSummary>;
 type ChunkDiffKeysMissing = Exclude<keyof ApiChunkDiff, keyof DocumentChunkDiff>;
+type RowDiffKeysMissing = Exclude<keyof ApiRowDiff, keyof DocumentRowDiff>;
+type SchemaDiffKeysMissing = Exclude<keyof ApiSchemaDiff, keyof DocumentSchemaDiff>;
 type GateKeysMissing = Exclude<keyof ApiGate, keyof DocumentGateReport>;
 type GateCheckKeysMissing = Exclude<keyof ApiGateCheck, keyof DocumentGateCheck>;
 
@@ -437,6 +543,8 @@ export const publishQueueTypesCoverTheApi: [
   DecisionKeysMissing extends never ? true : DecisionKeysMissing,
   DiffKeysMissing extends never ? true : DiffKeysMissing,
   ChunkDiffKeysMissing extends never ? true : ChunkDiffKeysMissing,
+  RowDiffKeysMissing extends never ? true : RowDiffKeysMissing,
+  SchemaDiffKeysMissing extends never ? true : SchemaDiffKeysMissing,
   GateKeysMissing extends never ? true : GateKeysMissing,
   GateCheckKeysMissing extends never ? true : GateCheckKeysMissing,
-] = [true, true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true, true];

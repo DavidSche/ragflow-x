@@ -3480,7 +3480,7 @@ export type paths = {
         };
         /**
          * 待发布队列：这个数据集里还等着上线的 revision
-         * @description doc/306 §11.4：`items` 是当前页，`totals` 是过滤之前的整个队列，两者分母不同、必须分开读：`ready + blocked == total`，而 `decisions` 是 `blocked` 的子集（原因可被人决策越过的那部分），不是第三个桶。每行的 `can_publish`/`can_decide` 由服务端算好，客户端不得从 `product_status` 反推；`decide_refusal` 说明为什么这一行不该给按钮。`blocked` 过滤参数缺省表示不过滤，`stage`/`reason` 只接受闭集，未知值回 400 而不是空页。
+         * @description doc/306 §11.4：`items` 是当前页，`totals` 是过滤之前的整个队列，两者分母不同、必须分开读：`ready + blocked == total`，而 `decisions` 是 `blocked` 的子集（原因可被人决策越过的那部分），不是第三个桶。每行的 `can_publish`/`can_decide` 由服务端算好，客户端不得从 `product_status` 反推；`decide_refusal` 说明为什么这一行不该给按钮。`blocked` 过滤参数缺省表示不过滤，`stage`/`reason` 只接受闭集，未知值回 400 而不是空页。`order` 是**这一次读的顺序**（doc/377）：`oldest_first`（缺省，等得最久的在前）、`newest_first`、`document_name`；排序在**过滤之后、切页之前**完成，三种顺序都以 `id` 收尾，所以同一批行翻页不会重复也不会漏行——客户端不得对 `items` 再排序，那只会排到这一页。未知 `order` 与未知过滤参数一样回 400，静默回落到缺省等于让调用方以为自己看到的是排过序的。
          */
         get: operations["listDocumentPublishQueue"];
         put?: never;
@@ -11060,6 +11060,27 @@ export type components = {
              *     three blank chunks whether or not there was an earlier revision.
              */
             empty?: number;
+            injection_marker?: string;
+            /**
+             * @description Injections counts current-side chunks that match an instruction-override
+             *     marker, and InjectionMarker names the first marker that matched. Both are
+             *     counted at diff time (like `Empty`) so the stored evidence and the advisory the
+             *     approver reads cannot disagree, and on both diff statuses: a first revision
+             *     can carry a prompt payload as easily as a fifth.
+             *
+             *     This is a *pattern* count, not a classifier: it answers "something here looks
+             *     like an instruction to the model", which is exactly the advisory §8.4 asks for
+             *     (警告 → 人工复核), and never "this document is malicious".
+             */
+            injections?: number;
+            /**
+             * @description Locatable/Unlocatable count current-side chunks with and without an engine
+             *     locator (§8.4 引用完整性). They are a pair rather than one number because the
+             *     judgement needs the denominator: `Unlocatable = 3` means "three chunks cannot
+             *     be pointed at" only when the rest can, and a parse with no locators at all is
+             *     a different fact (see `DocumentGateCitationIntegrity`).
+             */
+            locatable?: number;
             modified?: number;
             modified_samples?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSample"][];
             previous?: number;
@@ -11067,6 +11088,7 @@ export type components = {
             removed_samples?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSample"][];
             samples_truncated?: boolean;
             unchanged?: number;
+            unlocatable?: number;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSample": {
             chunk_id?: string;
@@ -11081,12 +11103,37 @@ export type components = {
         "github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSummary": {
             chunks?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.DocumentChunkDiff"];
             computed_at?: string;
+            /**
+             * @description Fields is §8.3's third layer: which *recorded* fields moved between the two
+             *     revisions. Only present for `computed` — `no_previous` has nothing to compare
+             *     and `unavailable` never got far enough to look.
+             */
+            fields?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.DocumentFieldDiff"][];
             new_version?: number;
             new_version_id?: string;
             previous_version?: number;
             previous_version_id?: string;
             reason?: string;
+            /**
+             * @description Rows and Schema are §8.3's row layer (doc/381). They are *pointers* so that a
+             *     summary written before this layer existed reads back as "this release never
+             *     looked" (nil) rather than as "there was nothing to look at" (`not_tabular`) —
+             *     the two produce different gate sentences, and only one of them is true about a
+             *     release that predates the writer.
+             */
+            rows?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.DocumentRowDiff"];
+            schema?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.DocumentSchemaDiff"];
             status?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.DocumentFieldDiff": {
+            current?: string;
+            /**
+             * @description Field is the row's column-ish name (`valid_from`, `embedding_model_version`).
+             *     It is not localized: the panel localizes known names and prints unknown ones
+             *     as themselves, so a field added by a later release is visible immediately.
+             */
+            field?: string;
+            previous?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.DocumentGateCheck": {
             /**
@@ -11096,6 +11143,14 @@ export type components = {
              */
             detail?: string;
             key?: string;
+            /**
+             * @description Measured is true only for a check this build actually ran. It is derived from
+             *     the status (everything but `skipped`), and serialized because the panel groups
+             *     the two kinds apart: an approver's screen that mixed "3 chunks cannot be
+             *     pointed at" with "this build has no vector view" would be one wall of rows
+             *     where the difference is a single word.
+             */
+            measured?: boolean;
             status?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.DocumentGateReport": {
@@ -11124,11 +11179,82 @@ export type components = {
             tenant_id?: string;
             updated_at?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_model.DocumentRowDiff": {
+            added?: number;
+            current?: number;
+            duplicate_rows?: number;
+            empty_rows?: number;
+            /**
+             * @description The current side's structural reading, copied from the snapshot so the gate can
+             *     judge a *stored* summary without re-reading a file (doc/380 §4: the report is
+             *     derived, never stored, and its only inputs are things the same pass already
+             *     computed). Format and Width are here for the sentences, `RaggedFirst` for the
+             *     unlock: "row 17 has 4 fields where the header has 6" is a place to look.
+             */
+            format?: string;
+            /**
+             * @description Identity names what the counts are aligned on. It is a closed set with one
+             *     member today (`content`), and it exists so a later release that learns a
+             *     declared primary key can add `primary_key` without silently changing what an
+             *     old stored summary meant.
+             */
+            identity?: string;
+            previous?: number;
+            ragged?: number;
+            ragged_first?: number;
+            reason?: string;
+            removed?: number;
+            /**
+             * @description SourceRows is the file's row count, `Current` the stored window. They differ
+             *     exactly when Truncated is set, and the gate prints both so "0 of 2000 ragged" is
+             *     never mistaken for "0 of 12000".
+             */
+            source_rows?: number;
+            status?: string;
+            /**
+             * @description Truncated says at least one side is a window (DocumentRowsMaxRows). Every
+             *     count above is then about that window, not about the source.
+             */
+            truncated?: boolean;
+            unchanged?: number;
+            width?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.DocumentSchemaDiff": {
+            added?: string[];
+            current_columns?: string[];
+            /** @description DuplicateColumns counts header cells that are empty or repeat an earlier name. */
+            duplicate_columns?: number;
+            previous_columns?: string[];
+            reason?: string;
+            removed?: string[];
+            /**
+             * @description Reordered says the same column set arrived in a different order. It is a
+             *     separate word because the *consequence* is separate: a positional mapping now
+             *     reads the same names off different data.
+             */
+            reordered?: boolean;
+            status?: string;
+            /**
+             * @description TypesDeclared is false in this build (a CSV has no types) and is carried so the
+             *     check's own sentence can say which half of §8.4's schema compatibility it did
+             *     **not** look at. A judgement that silently covers half a requirement is the
+             *     defect this whole section keeps finding.
+             */
+            types_declared?: boolean;
+        };
         "github_com_ragflow-x_ragflow-x_internal_model.DocumentVersion": {
             approval_id?: string;
             change_summary?: string;
             content_hash?: string;
             content_snapshot_path?: string;
+            /**
+             * @description ContentSnapshotStatus is computed on read from the file itself, never from
+             *     the column beside it (doc/306 §7.3). `present` / `missing` / `not_recorded`
+             *     are three sentences: a recorded path proves an intention, and a purge, a
+             *     moved volume or a write that failed all look identical to a reader that only
+             *     prints the column.
+             */
+            content_snapshot_status?: string;
             created_at?: string;
             created_by?: string;
             diff_summary_json?: string;
@@ -12650,8 +12776,10 @@ export type components = {
             chats?: number;
             citations?: number;
             /**
-             * @description IsActive is decided by the publish pointer, not by `Status == "active"`: the two
-             *     can disagree for a moment (doc/371 §1), and the pointer is the one the engine obeys.
+             * @description IsActive is asked of `GetActiveDocumentVersion` — the same call the publish path
+             *     makes — rather than re-deriving `Status == "active"` here (doc/371's lesson: a second
+             *     derivation is how two readers start disagreeing). The schema keeps at most one active
+             *     revision per logical document (`idx_rgx_document_version_active`).
              */
             is_active?: boolean;
             last_cited_at?: string;
@@ -13249,6 +13377,20 @@ export type components = {
             id?: string;
             image_id?: string;
             important_keywords?: string[];
+            position_int?: number[];
+            /**
+             * @description Positions/PositionInt are the engine's locator for this chunk, kept verbatim
+             *     as JSON because the shape differs per backend (a page/bbox array on one, a
+             *     `"1-10"` range on another) and this build never reads inside it. The only
+             *     question asked of it is `HasLocator` — can a citation be pointed back into
+             *     the source document (doc/306 §8.4 引用完整性).
+             *
+             *     Both names are kept because the engine's list endpoint renames
+             *     `position_int` to `positions` while a retrieval chunk carries whichever the
+             *     store holds; accepting only one would report "this parse has no locator" for
+             *     a parse that has one.
+             */
+            positions?: number[];
             questions?: string[];
         };
         "github_com_ragflow-x_ragflow-x_internal_provider_ragflow.CompilationStatus": {
@@ -15264,6 +15406,14 @@ export type components = {
             change_summary?: string;
             content_hash?: string;
             content_snapshot_path?: string;
+            /**
+             * @description ContentSnapshotStatus is computed on read from the file itself, never from
+             *     the column beside it (doc/306 §7.3). `present` / `missing` / `not_recorded`
+             *     are three sentences: a recorded path proves an intention, and a purge, a
+             *     moved volume or a write that failed all look identical to a reader that only
+             *     prints the column.
+             */
+            content_snapshot_status?: string;
             created_at?: string;
             created_by?: string;
             decide_refusal?: string;
@@ -35692,6 +35842,8 @@ export interface operations {
             query?: {
                 /** @description 只看被拦住的（true）或只看可发布的（false），缺省为全部 */
                 blocked?: string;
+                /** @description 排序（`model.PublishQueueOrders()` 闭集：oldest_first/newest_first/document_name），缺省 oldest_first */
+                order?: string;
                 /** @description 页码（默认 1） */
                 page?: string;
                 /** @description 每页条数（默认 20，上限 200） */
@@ -35719,7 +35871,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.PublishQueueEnvelope"];
                 };
             };
-            /** @description 错误码 40090（过滤参数不在闭集） */
+            /** @description 错误码 40090（过滤参数或排序不在闭集） */
             400: {
                 headers: {
                     [name: string]: unknown;

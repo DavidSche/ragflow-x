@@ -189,6 +189,15 @@ type DatasetRepo interface {
 	// record of what *was* here, and keeping the bytes of a purged source is exactly the copy
 	// the purge was supposed to remove.
 	CountLiveIncrementalLedgerByContentHash(ctx context.Context, tenantID, contentHash string) (int64, error)
+	// CreateDocumentRowSnapshot and GetDocumentRowSnapshotByContentHash are the row
+	// plane (doc/381). The key is `(tenant_id, content_hash)` and not a revision id:
+	// the writer runs at upload, where the bytes exist and the revision row does not
+	// yet (the engine creates it when it parses). Same bytes, same plane, one record.
+	CreateDocumentRowSnapshot(ctx context.Context, row *model.DocumentRowSnapshot) error
+	// GetDocumentRowSnapshotByContentHash returns nil when no plane was written for
+	// these bytes. That nil is a real answer — "this source is not a table" — and the
+	// diff reports it as `not_tabular` rather than as a table with no rows.
+	GetDocumentRowSnapshotByContentHash(ctx context.Context, tenantID, contentHash string) (*model.DocumentRowSnapshot, error)
 	CreateCitationReference(ctx context.Context, reference *model.CitationReference) error
 	ListCitationReferences(ctx context.Context, tenantID, requestID string) ([]model.CitationReference, error)
 	// ListChatCitationReferences returns a chat turn's citation evidence,

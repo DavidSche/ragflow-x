@@ -1,6 +1,9 @@
 package model
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // P1c slice 2 + slice 3: the evaluation gate (doc/306 §8.4).
 //
@@ -224,8 +227,8 @@ func DocumentGateFromEvidence(evidence DocumentGateEvidence) DocumentGateReport 
 		aclIntegrityCheck(evidence.ACL),
 		promptInjectionCheck(evidence.Diff),
 		volumeAnomalyCheck(evidence.Diff),
-		structuredIntegrityCheck(),
-		schemaCompatibilityCheck(),
+		structuredIntegrityCheck(evidence.Diff),
+		schemaCompatibilityCheck(evidence.Diff),
 		knowledgeModelPreviewCheck(),
 	}
 	for index := range checks {
@@ -436,23 +439,169 @@ func volumeAnomalyCheck(summary *DocumentDiffSummary) DocumentGateCheck {
 	return check
 }
 
-// structuredIntegrityCheck is `skipped` because there is no row plane to check:
-// every source in this build is a file the engine parses into chunks, so "primary
-// key non-empty and unique, row count within tolerance of the source table" has no
-// rows to run on. Naming the reason matters — the day a structured source lands,
-// this row is where the missing work shows up instead of a green check.
-func structuredIntegrityCheck() DocumentGateCheck {
-	return skip(DocumentGateStructuredInteg,
-		"this build's sources are files the engine parses into chunks; there is no row snapshot (no primary key, no row count), so §8.4's structured checks have nothing to run on")
+// structuredIntegrityCheck answers §8.4's 「结构化完整性」 from the row plane the
+// upload wrote (doc/381). Until that writer existed this row was `skipped` for every
+// source, with the reason "everything here is a file the engine parses into chunks".
+// That sentence was true for a PDF and false for a CSV, which is the only source in
+// this build where a row count and a row identity actually exist.
+//
+// Severity is decided by consequence, not by tidiness:
+//
+//   - **ragged rows are blocking.** Chunk assembly reads cells by position. A row with
+//     four cells where the header has six does not merely look odd — every cell after
+//     the short one is attributed to the wrong column name, which is a wrong answer
+//     that reads like a right one. Nothing downstream can repair that, and no reviewer
+//     can accept it, so approval cannot settle it: `blocking`.
+//   - **a truncated window is advisory.** The counts are true about the rows that were
+//     read (the first `DocumentRowsMaxRows`); the caveat is that "0 ragged rows" is a
+//     claim about that window. A human decides whether the window is enough.
+//   - **repeated rows are advisory.** The same table row twice means retrieval returns
+//     it twice; a duplicate in a rate table is sometimes a real second rate, so the
+//     remedy is judgement.
+//   - **all-empty rows are mentioned, not judged.** `parse_integrity` already owns the
+//     retrieval consequence of empty content; flagging the same hole twice trains
+//     operators to click through advisories, which is the failure mode doc/380 §4
+//     names for the injection list.
+func structuredIntegrityCheck(summary *DocumentDiffSummary) DocumentGateCheck {
+	check := DocumentGateCheck{Key: DocumentGateStructuredInteg}
+	rows, skipped := rowPlane(summary)
+	if skipped != nil {
+		check.Status = DocumentGateSkipped
+		check.Detail = *skipped
+		return check
+	}
+	window := ""
+	if rows.Truncated {
+		window = fmt.Sprintf(" (the snapshot covers the first %d of %d rows, so every count here is about that window)",
+			rows.Current, rows.SourceRows)
+	}
+	if rows.Ragged > 0 {
+		// Blocking outranks the window caveat: a defect that was found is a fact even
+		// when the search only covered part of the file.
+		check.Status = DocumentGateBlocking
+		check.Detail = fmt.Sprintf("%d of %d rows do not have %d fields (first at row %d): cells are read by position, so every row after that point is attributed to the wrong column%s",
+			rows.Ragged, rows.Current, rows.Width, rows.RaggedFirst, window)
+		return check
+	}
+	if rows.Truncated {
+		check.Status = DocumentGateAdvisory
+		check.Detail = fmt.Sprintf("only the first %d of %d rows were read%s; no ragged row was found in that window",
+			rows.Current, rows.SourceRows, "")
+		return check
+	}
+	if rows.DuplicateRows > 0 {
+		check.Status = DocumentGateAdvisory
+		check.Detail = fmt.Sprintf("%d of %d rows repeat the content of an earlier row: retrieval will return the same table row more than once",
+			rows.DuplicateRows, rows.Current)
+		return check
+	}
+	empty := ""
+	if rows.EmptyRows > 0 {
+		empty = fmt.Sprintf("; %d rows are empty (parse_integrity owns the empty-chunk consequence)", rows.EmptyRows)
+	}
+	check.Status = DocumentGatePassed
+	check.Detail = fmt.Sprintf("%d rows read against a %d-column %s header: no ragged rows, no repeated rows%s",
+		rows.Current, rows.Width, rows.Format, empty)
+	return check
 }
 
-// schemaCompatibilityCheck is `skipped` for the same reason as
-// `structured_integrity`: a file source has no schema to drift, and inventing one
-// out of `parser_config` would report a compatibility judgement about a mapping
-// nobody defined.
-func schemaCompatibilityCheck() DocumentGateCheck {
-	return skip(DocumentGateSchemaCompat,
-		"no structured schema is recorded for a file source, so there is no primary key, watermark column or field mapping that could have been removed or retyped")
+// schemaCompatibilityCheck answers §8.4's 「schema 兼容」 for the column set: a column
+// that disappeared, or the same columns in a different order.
+//
+// Both are advisory rather than blocking because the remedy is a decision, not a
+// repair: dropping `currency` from a price table is sometimes a mistake and sometimes
+// the point (the unit became fixed), and only a human knows which. What the check
+// refuses to do is *pass* while claiming to have covered the whole requirement, which
+// is why `TypesDeclared` is carried and printed: a CSV has no types, so a retype is
+// not observable here and the passing sentence says so instead of implying it was
+// checked.
+func schemaCompatibilityCheck(summary *DocumentDiffSummary) DocumentGateCheck {
+	check := DocumentGateCheck{Key: DocumentGateSchemaCompat}
+	if summary == nil {
+		check.Status = DocumentGateSkipped
+		check.Detail = "no diff has been computed for this revision, so no column set was compared"
+		return check
+	}
+	if summary.Schema == nil {
+		check.Status = DocumentGateSkipped
+		check.Detail = "this revision's stored diff carries no schema layer (written before the row writer landed): re-requesting the publish recomputes the diff"
+		return check
+	}
+	schema := *summary.Schema
+	switch schema.Status {
+	case DocumentRowsNotTabular:
+		check.Status = DocumentGateSkipped
+		check.Detail = schema.Reason
+		return check
+	case DocumentRowsUnavailable:
+		check.Status = DocumentGateSkipped
+		check.Detail = "one of the two column sets could not be read"
+		return check
+	case DocumentRowsNoPrevious:
+		check.Status = DocumentGateSkipped
+		check.Detail = fmt.Sprintf("this is the document's first revision (%d columns recorded): compatibility is a question about the previous column set",
+			len(schema.CurrentColumns))
+		return check
+	}
+	columns := len(schema.CurrentColumns)
+	if len(schema.Removed) > 0 {
+		check.Status = DocumentGateAdvisory
+		check.Detail = fmt.Sprintf("%d of %d columns were removed (%s): a mapping, filter or saved question that names them now returns nothing",
+			len(schema.Removed), columns, strings.Join(SortedColumnNames(schema.Removed), ", "))
+		return check
+	}
+	if schema.DuplicateColumns > 0 {
+		check.Status = DocumentGateAdvisory
+		check.Detail = fmt.Sprintf("%d header cells are empty or repeat an earlier name (%d columns): a mapping that names the column cannot say which cell it means",
+			schema.DuplicateColumns, columns)
+		return check
+	}
+	if schema.Reordered {
+		check.Status = DocumentGateAdvisory
+		check.Detail = fmt.Sprintf("the same %d columns arrived in a different order: a positional mapping now reads the same names off different data",
+			columns)
+		return check
+	}
+	added := ""
+	if len(schema.Added) > 0 {
+		added = fmt.Sprintf(", and %d column(s) were added (%s)", len(schema.Added), strings.Join(SortedColumnNames(schema.Added), ", "))
+	}
+	types := ""
+	if !schema.TypesDeclared {
+		types = "; this format declares no types, so a retyped column cannot be seen here"
+	}
+	check.Status = DocumentGatePassed
+	check.Detail = fmt.Sprintf("the same %d columns in the same order%s%s", columns, added, types)
+	return check
+}
+
+// rowPlane is the shared "is there a row plane to judge" guard. It returns the row
+// layer, or the sentence that explains why there is none — three different facts,
+// because the operator's next move differs for each: a release that never stored a
+// row layer is fixed by re-requesting the publish, a non-tabular source is fixed by
+// nothing (there are no rows to check), and an unread plane is fixed by looking at
+// the reader.
+func rowPlane(summary *DocumentDiffSummary) (*DocumentRowDiff, *string) {
+	if summary == nil {
+		detail := "no diff has been computed for this revision, so no row plane was read"
+		return nil, &detail
+	}
+	if summary.Rows == nil {
+		detail := "this revision's stored diff carries no row layer (written before the row writer landed): re-requesting the publish recomputes the diff"
+		return nil, &detail
+	}
+	switch summary.Rows.Status {
+	case DocumentRowsNotTabular:
+		detail := summary.Rows.Reason
+		if detail == "" {
+			detail = "the source is not a table this build can read rows out of"
+		}
+		return nil, &detail
+	case DocumentRowsUnavailable:
+		detail := "the row snapshot for this revision could not be read"
+		return nil, &detail
+	}
+	return summary.Rows, nil
 }
 
 // knowledgeModelPreviewCheck is `skipped` because nothing in this build renders a

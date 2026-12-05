@@ -4131,6 +4131,39 @@ var migrations = []Migration{
 			return nil
 		},
 	},
+	{
+		Version: 203,
+		Name:    "document_row_snapshot",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/306 §8.3 row layer + §8.4 「结构化完整性」/「schema 兼容」 (doc/381).
+			// The table is keyed by `(tenant_id, content_hash)` — the *bytes*, not a
+			// revision — because the writer runs at upload, where the bytes exist and
+			// the revision row has not been created yet (the engine creates it when it
+			// finishes parsing). Same shape as doc/376's content snapshot, same reason.
+			//
+			// `columns_json`/`hashes_json` are text rather than join tables: nothing in
+			// this build queries a single row hash, the diff always loads both planes
+			// whole, and a 2000-row plane is one row of JSON instead of 2000 inserts
+			// inside an upload request.
+			//
+			// No backfill. A revision uploaded before this migration genuinely has no
+			// row plane, and the gate says so (`skipped`, "written before the row
+			// writer landed: re-requesting the publish recomputes the diff") instead of
+			// re-reading source bytes that may already be purged.
+			if err := tx.AutoMigrate(&model.DocumentRowSnapshot{}); err != nil {
+				return err
+			}
+			// The primary key is derived from (tenant, content hash) in the writer, so
+			// the unique index is what makes a second upload of the same bytes a
+			// conflict instead of a second plane: two planes for one hash would let two
+			// readers of the same revision disagree about how many rows it has.
+			if !tx.Migrator().HasIndex(&model.DocumentRowSnapshot{}, "uq_rgx_document_row_snapshot_content") {
+				return tx.Exec(`CREATE UNIQUE INDEX uq_rgx_document_row_snapshot_content
+					ON rgx_document_row_snapshot (tenant_id, content_hash)`).Error
+			}
+			return nil
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`

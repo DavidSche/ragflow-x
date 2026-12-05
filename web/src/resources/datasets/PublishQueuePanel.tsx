@@ -69,12 +69,18 @@ import {
   gateMeasured,
   gateStatusLabelKey,
   revisionText,
+  rowDiffHasCounts,
+  rowIdentityLabelKey,
+  schemaColumnCount,
+  schemaDiffHasComparison,
   stageLabelKey,
   totalsConsistent,
   type DocumentDiffSample,
   type DocumentDiffSummary,
   type DocumentFieldDiff,
   type DocumentGateReport,
+  type DocumentRowDiff,
+  type DocumentSchemaDiff,
   type PublishDecision,
   type PublishIntentDecision,
   type PublishQueue,
@@ -197,6 +203,144 @@ const FieldDiffList = ({ fields }: { fields: DocumentFieldDiff[] | undefined }) 
   );
 };
 
+/**
+ * The row and column layers (doc/381): "how many rows, and which of them moved".
+ *
+ * This is the layer a table operator actually approves on. Without it, a revision that rewrote
+ * one row of 42 arrives as `1 of 900 chunks modified` beside `0 added, 0 removed` at the row
+ * layer's absence — the numbers are true and the operator cannot tell a one-row edit from a
+ * table swap.
+ *
+ * Four rules, because each of them is a place where "no number" can be printed as a number:
+ *
+ *   a. a status that has no counts (`not_tabular`, `unavailable`, absent) prints a *sentence*,
+ *      never `0 → 0`. A table with no rows and a PDF with no rows are not the same fact.
+ *   b. `identity` is printed with the counts. Without a declared key an edited row is one
+ *      removal plus one addition, and `modified: 0` would otherwise read as "no row was edited".
+ *   c. the window is printed whenever either side is truncated: `0 ragged` about the first 2000
+ *      of 12000 rows is a true count and a false census.
+ *   d. a ragged row is red. It is the one row-layer defect a reviewer cannot accept: cells are
+ *      read by position, so a short row attributes every later cell to the wrong column.
+ */
+const RowLayerBlock = ({ rows, schema }: { rows?: DocumentRowDiff; schema?: DocumentSchemaDiff }) => {
+  const t = useTranslate();
+  if (!rows && !schema) return null;
+  const counts = rowDiffHasCounts(rows) ? rows : undefined;
+  const status = rows?.status ?? "absent";
+  return (
+    <div className="space-y-0.5" data-testid="publish-queue-diff-rows" data-rows-status={status}>
+      {counts && counts.status === "computed" && (
+        <div data-testid="publish-queue-diff-row-total">
+          {t("datasets.publish_queue_diff_rows", {
+            previous: counts.previous ?? 0,
+            current: counts.current ?? 0,
+            added: counts.added ?? 0,
+            removed: counts.removed ?? 0,
+            unchanged: counts.unchanged ?? 0,
+          })}
+        </div>
+      )}
+      {counts && counts.status === "no_previous" && (
+        <div className="text-muted-foreground" data-testid="publish-queue-diff-row-total">
+          {t("datasets.publish_queue_diff_rows_first", { current: counts.current ?? 0 })}
+        </div>
+      )}
+      {rows && !counts && (
+        <div className="text-muted-foreground" data-testid="publish-queue-diff-row-absence">
+          {status === "unavailable"
+            ? t("datasets.publish_queue_diff_rows_unavailable", { reason: rows.reason || "" })
+            : t("datasets.publish_queue_diff_rows_none", { format: rows.format || "" })}
+        </div>
+      )}
+      {counts && counts.identity && (
+        <div className="text-muted-foreground" data-testid="publish-queue-diff-row-identity" data-identity={counts.identity}>
+          {t(rowIdentityLabelKey(counts.identity), { _: counts.identity })}
+        </div>
+      )}
+      {counts && counts.truncated && (
+        <div className="text-muted-foreground" data-testid="publish-queue-diff-row-window" data-truncated="true">
+          {t("datasets.publish_queue_diff_rows_window", {
+            current: counts.current ?? 0,
+            source: counts.source_rows ?? counts.current ?? 0,
+          })}
+        </div>
+      )}
+      {counts && (counts.ragged ?? 0) > 0 && (
+        <div
+          className="text-destructive"
+          data-testid="publish-queue-diff-row-ragged"
+          data-ragged={counts.ragged}
+          data-ragged-first={counts.ragged_first ?? 0}
+        >
+          {t("datasets.publish_queue_diff_rows_ragged", {
+            count: counts.ragged ?? 0,
+            width: counts.width ?? 0,
+            first: counts.ragged_first ?? 0,
+          })}
+        </div>
+      )}
+      {counts && (counts.duplicate_rows ?? 0) > 0 && (
+        <div className="text-muted-foreground" data-testid="publish-queue-diff-row-duplicates" data-duplicates={counts.duplicate_rows}>
+          {t("datasets.publish_queue_diff_rows_duplicates", { count: counts.duplicate_rows ?? 0 })}
+        </div>
+      )}
+      {counts && (counts.empty_rows ?? 0) > 0 && (
+        <div className="text-muted-foreground" data-testid="publish-queue-diff-row-empty" data-empty={counts.empty_rows}>
+          {t("datasets.publish_queue_diff_rows_empty", { count: counts.empty_rows ?? 0 })}
+        </div>
+      )}
+      <SchemaLine schema={schema} />
+    </div>
+  );
+};
+
+/**
+ * The column-set line. `computed` prints what moved; `no_previous` prints why there is nothing
+ * to compare; a column set that is not a table is left to the row sentence above (printing it
+ * twice would make the absence look like two findings). A passing comparison still names the
+ * half it did not examine: a CSV declares no types, so a retyped column is invisible here.
+ */
+const SchemaLine = ({ schema }: { schema: DocumentSchemaDiff | undefined }) => {
+  const t = useTranslate();
+  if (!schema) return null;
+  const removed = schema.removed ?? [];
+  const added = schema.added ?? [];
+  return (
+    <div data-testid="publish-queue-diff-schema" data-schema-status={schema.status}>
+      {schemaDiffHasComparison(schema) && removed.length > 0 && (
+        <div className="text-muted-foreground" data-testid="publish-queue-diff-schema-removed" data-removed={removed.length}>
+          {t("datasets.publish_queue_diff_schema_removed", { columns: removed.join(", ") })}
+        </div>
+      )}
+      {schemaDiffHasComparison(schema) && added.length > 0 && (
+        <div className="text-muted-foreground" data-testid="publish-queue-diff-schema-added" data-added={added.length}>
+          {t("datasets.publish_queue_diff_schema_added", { columns: added.join(", ") })}
+        </div>
+      )}
+      {schemaDiffHasComparison(schema) && schema.reordered && (
+        <div className="text-muted-foreground" data-testid="publish-queue-diff-schema-reordered">
+          {t("datasets.publish_queue_diff_schema_reordered", { count: schemaColumnCount(schema) })}
+        </div>
+      )}
+      {schemaDiffHasComparison(schema) && removed.length === 0 && added.length === 0 && !schema.reordered && (
+        <div className="text-muted-foreground" data-testid="publish-queue-diff-schema-same">
+          {t("datasets.publish_queue_diff_schema_same", { count: schemaColumnCount(schema) })}
+        </div>
+      )}
+      {schema.status === "no_previous" && (
+        <div className="text-muted-foreground" data-testid="publish-queue-diff-schema-first">
+          {t("datasets.publish_queue_diff_schema_no_previous", { count: schemaColumnCount(schema) })}
+        </div>
+      )}
+      {schemaDiffHasComparison(schema) && schema.types_declared !== true && (
+        <div className="text-muted-foreground" data-testid="publish-queue-diff-schema-types">
+          {t("datasets.publish_queue_diff_schema_types_undeclared")}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const DiffSummaryBlock = ({ diff }: { diff: DocumentDiffSummary | undefined }) => {
   const t = useTranslate();
   if (!diff) {
@@ -219,8 +363,17 @@ const DiffSummaryBlock = ({ diff }: { diff: DocumentDiffSummary | undefined }) =
   }
   if (diff.status === "no_previous") {
     return (
-      <div className="mt-1 text-muted-foreground" data-testid="publish-queue-diff" data-diff-status="no_previous">
-        {t("datasets.publish_queue_diff_no_previous", { chunks: diff.chunks.current })}
+      <div className="mt-1 space-y-1" data-testid="publish-queue-diff" data-diff-status="no_previous">
+        <div className="text-muted-foreground">
+          {t("datasets.publish_queue_diff_no_previous", { chunks: diff.chunks.current })}
+        </div>
+        {/*
+         * A first revision still has a row plane, and its counts are evidence: "42 rows, 0
+         * ragged" is the only structural claim anyone can make about a table nobody has
+         * compared yet. Leaving this branch without it made the first revision the one screen
+         * where a ragged CSV looked clean.
+         */}
+        <RowLayerBlock rows={diff.rows} schema={diff.schema} />
       </div>
     );
   }
@@ -272,6 +425,7 @@ const DiffSummaryBlock = ({ diff }: { diff: DocumentDiffSummary | undefined }) =
           })}
         </div>
       )}
+      <RowLayerBlock rows={diff.rows} schema={diff.schema} />
       <FieldDiffList fields={diff.fields} />
       <DiffSamples samples={counts.modified_samples} />
       <DiffSamples samples={counts.added_samples} />

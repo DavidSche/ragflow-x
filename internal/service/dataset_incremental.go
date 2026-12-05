@@ -234,6 +234,15 @@ func (s *Service) uploadDocumentWithDatasetConfig(
 		logger.Warn("failed to keep a content snapshot for an uploaded document",
 			"dataset_id", d.ID, "source_key", sourceKey, "content_hash", contentHash, "error", snapshotErr)
 	}
+	// doc/381: for a tabular source, the row plane is read here for the same reason —
+	// this is the only moment the bytes exist (the revision row is created later by the
+	// engine's parse). A failure is logged, not fatal: the gate then reports
+	// `structured_integrity` as skipped with the reason, instead of the whole upload
+	// failing because a CSV had a quoting error or the disk was full.
+	if rowErr := s.saveDocumentRowSnapshot(ctx, tenantID, name, contentHash, upload); rowErr != nil {
+		logger.Warn("failed to keep a row snapshot for an uploaded document",
+			"dataset_id", d.ID, "source_key", sourceKey, "content_hash", contentHash, "error", rowErr)
+	}
 	policyHash := parsePolicyHash(config)
 	sourceKey, err = normalizeIncrementalSourceKey(sourceKey, uploaderID, name)
 	if err != nil {
