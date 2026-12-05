@@ -1175,6 +1175,26 @@
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_model.ChatCitationImpact": {
+                "properties": {
+                    "chat_id": {
+                        "type": "string"
+                    },
+                    "citations": {
+                        "type": "integer"
+                    },
+                    "last_cited_at": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "sessions": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_model.ChatShadow": {
                 "properties": {
                     "config_json": {
@@ -1213,6 +1233,74 @@
                     },
                     "updated_at": {
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.CitationImpact": {
+                "properties": {
+                    "chats": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.ChatCitationImpact"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "chats_truncated": {
+                        "description": "ChatsTruncated says the chat list was cut at `citationImpactChatLimit`. The totals\nare still complete, so a truncated list never makes the counts lie.",
+                        "type": "boolean"
+                    },
+                    "dataset_id": {
+                        "type": "string"
+                    },
+                    "logical_document_id": {
+                        "type": "string"
+                    },
+                    "offline": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.CitationImpactOffline"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "revisions": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.RevisionCitationImpact"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "totals": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.CitationImpactTotals"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.CitationImpactOffline": {
+                "properties": {
+                    "citations": {
+                        "description": "Citations is the number of citations pointing at a revision that is not active.",
+                        "type": "integer"
+                    },
+                    "revisions": {
+                        "description": "Revisions is how many non-active revisions are still cited. Zero citations on an\nold revision is the normal, healthy case and is not counted here.",
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.CitationImpactTotals": {
+                "properties": {
+                    "chats": {
+                        "type": "integer"
+                    },
+                    "citations": {
+                        "type": "integer"
+                    },
+                    "sessions": {
+                        "type": "integer"
                     }
                 },
                 "type": "object"
@@ -5838,6 +5926,36 @@
                         "type": "string"
                     },
                     "updated_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.RevisionCitationImpact": {
+                "properties": {
+                    "chats": {
+                        "type": "integer"
+                    },
+                    "citations": {
+                        "type": "integer"
+                    },
+                    "is_active": {
+                        "description": "IsActive is decided by the publish pointer, not by `Status == \"active\"`: the two\ncan disagree for a moment (doc/371 §1), and the pointer is the one the engine obeys.",
+                        "type": "boolean"
+                    },
+                    "last_cited_at": {
+                        "type": "string"
+                    },
+                    "sessions": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer"
+                    },
+                    "version_id": {
                         "type": "string"
                     }
                 },
@@ -18826,6 +18944,23 @@
                     },
                     "data": {
                         "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_repository.ChatUsageAgg"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.CitationImpactEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.CitationImpact"
                     },
                     "message": {
                         "type": "string"
@@ -33379,7 +33514,7 @@
         },
         "/api/v1/agents/{id}": {
             "delete": {
-                "description": "DeleteAgent deletes an agent.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentResponse。声明了 3 个业务错误码：40000(400)、40305(403)、41167(400)（括号内是 HTTP 状态）",
+                "description": "DeleteAgent deletes an agent. The platform's ownership row is removed even when the engine answers that the canvas is no longer the caller's to delete (doc/develop/370 §5: the engine says `code 103` for both \"missing\" and \"not yours\"). A row whose canvas is gone is a dangling pointer that answers every later call with 50283 and that no endpoint could remove; the audit detail records the engine's sentence when that happens. A delete the engine never answered (transport, timeout, 5xx) still fails and keeps the row.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentResponse。声明了 3 个业务错误码：40000(400)、40305(403)、41167(400)（括号内是 HTTP 状态）",
                 "operationId": "deleteAgent",
                 "x-ragflow-permission": "manage:agent",
                 "x-error-codes": ["40000", "40305", "41167"],
@@ -62114,6 +62249,66 @@
                     }
                 ],
                 "summary": "update Logical Document",
+                "tags": [
+                    "logical-document"
+                ]
+            }
+        },
+        "/api/v1/logical-documents/{id}/citation-impact": {
+            "get": {
+                "description": "doc/306 §8.7 的第一问（doc/374）：把 `rgx_citation_reference` 按引擎文档 id 归到版本上，回答三件不同的事——`totals`（引用了多少次、几个会话/对话）、`offline`（其中多少条引的是**现在不在线**的版本，以及还在被引的非在线版本有几个）、`chats`（谁引的，最多 20 行，被截断时 `chats_truncated` 为真）。归集用引擎文档 id 而不是引用行的 `revision` 列：后者由另一个写者在回答时填，账本行缺失时是 0。`is_active` 由发布指针决定而不是 `status == active`，两者短暂不一致时以引擎听从的那个为准。`status`/`reason` 把「没算」和「算了是 0」分开：版本数超过一页（200）时整份回答是 `unavailable` + `revision_history_too_long`，所有计数为 0，不截半份冒充整份。计数是引用行数而不是回答数：一次回答引同一版本的四个片段算四条引用、一个会话。",
+                "operationId": "getLogicalDocumentCitationImpact",
+                "x-ragflow-permission": "read:logical-document",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "逻辑文档 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.CitationImpactEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "逻辑文档不存在或不可见"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "读取引用证据失败"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取一份文档的引用影响:谁还引着它、其中多少引的是不在线的版本",
                 "tags": [
                     "logical-document"
                 ]

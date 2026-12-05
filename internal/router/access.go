@@ -578,6 +578,8 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "POST", Path: "/api/v1/logical-documents/:id/restore", Action: "execute", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "GET", Path: "/api/v1/logical-documents/:id/publish-attempts", Action: "read", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "GET", Path: "/api/v1/logical-documents/:id/status", Action: "read", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
+		// Citation impact is a read of evidence that already exists (doc/374).
+		{Method: "GET", Path: "/api/v1/logical-documents/:id/citation-impact", Action: "read", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		// P1b: the queue is a dataset read (it lists the whole staging backlog), while
 		// the decision is an execute on the document whose intent it settles. `execute`
 		// rather than `manage` because the decision moves a revision towards being

@@ -25,6 +25,7 @@ import {
   type FreshnessDimension,
   type StateWithReason,
 } from "../datasets/freshness-types";
+import { CitationImpactCard } from "./CitationImpactCard";
 import { DocumentVersionTimeline } from "./DocumentVersionTimeline";
 import {
   TIMELINE_ROWS,
@@ -332,6 +333,10 @@ export const LogicalDocumentStatusShow = () => {
       {/* The revisions, not just the newest one: "published an hour ago" must not hide a
           staging revision waiting on a human (doc/306 §11.4). */}
       <DocumentVersionTimeline logicalDocumentID={status.logical_document_id} />
+
+      {/* doc/374: the block an approver reads before replacing a revision — which saved
+          answers still quote a revision that is no longer online. */}
+      <CitationImpactCard logicalDocumentID={status.logical_document_id} />
 
       <Card>
         <CardHeader className="pb-2">

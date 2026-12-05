@@ -126,6 +126,21 @@ func contractGetPermissionCatalog() {}
 // @Router /api/v1/roles/{id}/permissions [get]
 func contractGetRolePermissions() {}
 
+// contractGetLogicalDocumentCitationImpact documents GET /api/v1/logical-documents/{id}/citation-impact.
+//
+// @Summary 读取一份文档的引用影响:谁还引着它、其中多少引的是不在线的版本
+// @Description doc/306 §8.7 的第一问（doc/374）：把 `rgx_citation_reference` 按引擎文档 id 归到版本上，回答三件不同的事——`totals`（引用了多少次、几个会话/对话）、`offline`（其中多少条引的是**现在不在线**的版本，以及还在被引的非在线版本有几个）、`chats`（谁引的，最多 20 行，被截断时 `chats_truncated` 为真）。归集用引擎文档 id 而不是引用行的 `revision` 列：后者由另一个写者在回答时填，账本行缺失时是 0。`is_active` 由发布指针决定而不是 `status == active`，两者短暂不一致时以引擎听从的那个为准。`status`/`reason` 把「没算」和「算了是 0」分开：版本数超过一页（200）时整份回答是 `unavailable` + `revision_history_too_long`，所有计数为 0，不截半份冒充整份。计数是引用行数而不是回答数：一次回答引同一版本的四个片段算四条引用、一个会话。
+// @Tags logical-document
+// @ID getLogicalDocumentCitationImpact
+// @Produce json
+// @Param id path string true "逻辑文档 ID"
+// @Success 200 {object} CitationImpactEnvelope
+// @Failure 404 {object} docs.Envelope "逻辑文档不存在或不可见"
+// @Failure 500 {object} docs.Envelope "读取引用证据失败"
+// @Security BearerAuth
+// @Router /api/v1/logical-documents/{id}/citation-impact [get]
+func contractGetLogicalDocumentCitationImpact() {}
+
 // contractGetLogicalDocumentStatus documents GET /api/v1/logical-documents/{id}/status.
 //
 // @Summary 读取逻辑文档的新鲜度投影（只读）

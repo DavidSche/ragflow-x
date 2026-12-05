@@ -67,7 +67,7 @@ export type paths = {
         post?: never;
         /**
          * DeleteAgent deletes an agent
-         * @description DeleteAgent deletes an agent.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentResponse。声明了 3 个业务错误码：40000(400)、40305(403)、41167(400)（括号内是 HTTP 状态）
+         * @description DeleteAgent deletes an agent. The platform's ownership row is removed even when the engine answers that the canvas is no longer the caller's to delete (doc/develop/370 §5: the engine says `code 103` for both "missing" and "not yours"). A row whose canvas is gone is a dangling pointer that answers every later call with 50283 and that no endpoint could remove; the audit detail records the engine's sentence when that happens. A delete the engine never answered (transport, timeout, 5xx) still fails and keeps the row.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentResponse。声明了 3 个业务错误码：40000(400)、40305(403)、41167(400)（括号内是 HTTP 状态）
          */
         delete: operations["deleteAgent"];
         options?: never;
@@ -321,6 +321,130 @@ export type paths = {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{id}/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 外部系统触发 Webhook 画布（GET）
+         * @description doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 `?credential=` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 `1e3` 会变成 `1000`），查询串整体透传（`credential` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——`Immediately` 模式下这三样都由画布的 `response` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。`Controller/enablePrologue` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。
+         */
+        get: operations["agentWebhookTriggerGet"];
+        /**
+         * 外部系统触发 Webhook 画布（PUT）
+         * @description doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 `?credential=` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 `1e3` 会变成 `1000`），查询串整体透传（`credential` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——`Immediately` 模式下这三样都由画布的 `response` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。`Controller/enablePrologue` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。
+         */
+        put: operations["agentWebhookTriggerPut"];
+        /**
+         * 外部系统触发 Webhook 画布（POST）
+         * @description doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 `?credential=` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 `1e3` 会变成 `1000`），查询串整体透传（`credential` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——`Immediately` 模式下这三样都由画布的 `response` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。`Controller/enablePrologue` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。
+         */
+        post: operations["agentWebhookTriggerPost"];
+        /**
+         * 外部系统触发 Webhook 画布（DELETE）
+         * @description doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 `?credential=` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 `1e3` 会变成 `1000`），查询串整体透传（`credential` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——`Immediately` 模式下这三样都由画布的 `response` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。`Controller/enablePrologue` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。
+         */
+        delete: operations["agentWebhookTriggerDelete"];
+        options?: never;
+        /**
+         * 外部系统触发 Webhook 画布（HEAD（只要响应头））
+         * @description doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 `?credential=` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 `1e3` 会变成 `1000`），查询串整体透传（`credential` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——`Immediately` 模式下这三样都由画布的 `response` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。`Controller/enablePrologue` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。
+         */
+        head: operations["agentWebhookTriggerHead"];
+        /**
+         * 外部系统触发 Webhook 画布（PATCH）
+         * @description doc/370 §7.4：本路由**不走 ragflow-x 鉴权**，因为引擎用 `?credential=` 里的每用户 Webhook 凭据认证这次调用——引擎自己的生产 Webhook 路由同样放在鉴权中间件之外。网关在这里是透明的：请求体按字节转发（不反序列化，否则 `1e3` 会变成 `1000`），查询串整体透传（`credential` 由引擎自己从 query 里删掉），状态码/Content-Type/响应体原样返回——`Immediately` 模式下这三样都由画布的 `response` 配置决定（状态码 200-399），网关改任何一个都会让画布承诺的契约失效。`Controller/enablePrologue` 等画布内配置不在这里，画布没配成 Webhook 模式时引擎返回 code=102，那是引擎的句子，网关不改写。
+         */
+        patch: operations["agentWebhookTriggerPatch"];
+        trace?: never;
+    };
+    "/api/v1/agents/{id}/webhook/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 签发（或轮换）当前用户的 Webhook 凭据：明文只返回一次
+         * @description doc/370 §7.4：每用户凭据**只出现这一次**，ragflow-x 不留副本（留了就有第二个真相，而吊销发生在引擎，撤销后的凭据会在平台侧继续显得有效）。引擎把 `webhook_url` 写成它自己的路径，这里改写成调用方实际能访问的网关地址，路径与 query（也就是凭据本身）不动。引擎以 200 + 非零 code 拒绝时，这里返回 41140 的错误信封而不是 200：凭据只有一次机会，「拿到了」不能用成功状态配一个空的 data 来表示。
+         */
+        post: operations["createAgentWebhookCredential"];
+        /**
+         * 吊销当前用户的 Webhook 凭据
+         * @description doc/370 §7.4：吊销调用方自己的凭据。吊销语义在引擎里，网关不缓存任何凭据，所以这里只是转发 + 审计；已经吊销过的凭据再吊销一次，返回的是引擎自己的回答（可重试）。
+         */
+        delete: operations["revokeAgentWebhookCredential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{id}/webhook/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 轮询一次 Webhook 触发的事件游标
+         * @description doc/370 §7.4：读一次触发的事件游标。`since_ts` 省略时引擎返回空游标（不读 Redis），带上上次的 `next_since_ts` 就能增量拉；`webhook_id` 用来只看某一次触发。游标与 `finished` 都由引擎算，网关只转发——轮询的终止条件是引擎说完成，不是网关猜测。
+         */
+        get: operations["agentWebhookLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{id}/webhook/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 在工作区里试跑一次 Webhook 画布并返回 trace（GET）
+         * @description doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（`execute:agent`），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 `registerAnyMethod` 对齐——画布的 `methods` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。
+         */
+        get: operations["agentWebhookTestGet"];
+        /**
+         * 在工作区里试跑一次 Webhook 画布并返回 trace（PUT）
+         * @description doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（`execute:agent`），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 `registerAnyMethod` 对齐——画布的 `methods` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。
+         */
+        put: operations["agentWebhookTestPut"];
+        /**
+         * 在工作区里试跑一次 Webhook 画布并返回 trace（POST）
+         * @description doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（`execute:agent`），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 `registerAnyMethod` 对齐——画布的 `methods` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。
+         */
+        post: operations["agentWebhookTestPost"];
+        /**
+         * 在工作区里试跑一次 Webhook 画布并返回 trace（DELETE）
+         * @description doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（`execute:agent`），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 `registerAnyMethod` 对齐——画布的 `methods` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。
+         */
+        delete: operations["agentWebhookTestDelete"];
+        options?: never;
+        /**
+         * 在工作区里试跑一次 Webhook 画布并返回 trace（HEAD（只要响应头））
+         * @description doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（`execute:agent`），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 `registerAnyMethod` 对齐——画布的 `methods` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。
+         */
+        head: operations["agentWebhookTestHead"];
+        /**
+         * 在工作区里试跑一次 Webhook 画布并返回 trace（PATCH）
+         * @description doc/370 §7.4：与生产触发同一段转发逻辑，但留在登录之后（`execute:agent`），因为这一次是调用方自己花工作区的 token 跑一遍画布并拿回 trace，不涉及凭据。六个方法都注册，与引擎的 `registerAnyMethod` 对齐——画布的 `methods` 白名单决定它实际接受哪几个。响应是引擎的 trace 信封，网关不解析：trace 的字段属于引擎，转成网关的类型就等于替引擎保证了一份它可能改的契约。
+         */
+        patch: operations["agentWebhookTestPatch"];
         trace?: never;
     };
     "/api/v1/agents/authoring-options": {
@@ -5322,6 +5446,26 @@ export type paths = {
          * @description 需要权限 manage:logical-document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.LogicalDocument。声明了 1 个业务错误码：40090(400)（括号内是 HTTP 状态）
          */
         patch: operations["updateLogicalDocument"];
+        trace?: never;
+    };
+    "/api/v1/logical-documents/{id}/citation-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取一份文档的引用影响:谁还引着它、其中多少引的是不在线的版本
+         * @description doc/306 §8.7 的第一问（doc/374）：把 `rgx_citation_reference` 按引擎文档 id 归到版本上，回答三件不同的事——`totals`（引用了多少次、几个会话/对话）、`offline`（其中多少条引的是**现在不在线**的版本，以及还在被引的非在线版本有几个）、`chats`（谁引的，最多 20 行，被截断时 `chats_truncated` 为真）。归集用引擎文档 id 而不是引用行的 `revision` 列：后者由另一个写者在回答时填，账本行缺失时是 0。`is_active` 由发布指针决定而不是 `status == active`，两者短暂不一致时以引擎听从的那个为准。`status`/`reason` 把「没算」和「算了是 0」分开：版本数超过一页（200）时整份回答是 `unavailable` + `revision_history_too_long`，所有计数为 0，不截半份冒充整份。计数是引用行数而不是回答数：一次回答引同一版本的四个片段算四条引用、一个会话。
+         */
+        get: operations["getLogicalDocumentCitationImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/logical-documents/{id}/publish-attempts": {
@@ -10609,6 +10753,13 @@ export type components = {
             window_from?: string;
             window_to?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_model.ChatCitationImpact": {
+            chat_id?: string;
+            citations?: number;
+            last_cited_at?: string;
+            name?: string;
+            sessions?: number;
+        };
         "github_com_ragflow-x_ragflow-x_internal_model.ChatShadow": {
             config_json?: string;
             created_at?: string;
@@ -10627,6 +10778,35 @@ export type components = {
             status?: string;
             tenant_id?: string;
             updated_at?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.CitationImpact": {
+            chats?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ChatCitationImpact"][];
+            /**
+             * @description ChatsTruncated says the chat list was cut at `citationImpactChatLimit`. The totals
+             *     are still complete, so a truncated list never makes the counts lie.
+             */
+            chats_truncated?: boolean;
+            dataset_id?: string;
+            logical_document_id?: string;
+            offline?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.CitationImpactOffline"];
+            reason?: string;
+            revisions?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.RevisionCitationImpact"][];
+            status?: string;
+            totals?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.CitationImpactTotals"];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.CitationImpactOffline": {
+            /** @description Citations is the number of citations pointing at a revision that is not active. */
+            citations?: number;
+            /**
+             * @description Revisions is how many non-active revisions are still cited. Zero citations on an
+             *     old revision is the normal, healthy case and is not counted here.
+             */
+            revisions?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.CitationImpactTotals": {
+            chats?: number;
+            citations?: number;
+            sessions?: number;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.CitationReference": {
             chat_id?: string;
@@ -12465,6 +12645,20 @@ export type components = {
             status?: string;
             target_tenant_id?: string;
             updated_at?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.RevisionCitationImpact": {
+            chats?: number;
+            citations?: number;
+            /**
+             * @description IsActive is decided by the publish pointer, not by `Status == "active"`: the two
+             *     can disagree for a moment (doc/371 §1), and the pointer is the one the engine obeys.
+             */
+            is_active?: boolean;
+            last_cited_at?: string;
+            sessions?: number;
+            status?: string;
+            version?: number;
+            version_id?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.Role": {
             builtin?: boolean;
@@ -17821,6 +18015,12 @@ export type components = {
         "internal_handler.ChatUsageEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_repository.ChatUsageAgg"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.CitationImpactEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.CitationImpact"];
             message?: string;
             trace_id?: string;
         };
@@ -23863,6 +24063,929 @@ export interface operations {
             };
             /** @description 错误码 404 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    agentWebhookTriggerGet: {
+        parameters: {
+            query?: {
+                /** @description 每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录 */
+                credential?: string;
+            };
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    agentWebhookTriggerPut: {
+        parameters: {
+            query?: {
+                /** @description 每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录 */
+                credential?: string;
+            };
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Webhook 载荷：网关不解析，按字节转发；字段由画布 Begin 的 schema 决定（引擎会先校验它是合法 JSON） */
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+                "text/plain": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description 引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    agentWebhookTriggerPost: {
+        parameters: {
+            query?: {
+                /** @description 每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录 */
+                credential?: string;
+            };
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Webhook 载荷：网关不解析，按字节转发；字段由画布 Begin 的 schema 决定（引擎会先校验它是合法 JSON） */
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+                "text/plain": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description 引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    agentWebhookTriggerDelete: {
+        parameters: {
+            query?: {
+                /** @description 每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录 */
+                credential?: string;
+            };
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    agentWebhookTriggerHead: {
+        parameters: {
+            query?: {
+                /** @description 每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录 */
+                credential?: string;
+            };
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    agentWebhookTriggerPatch: {
+        parameters: {
+            query?: {
+                /** @description 每用户 Webhook 凭据（由 POST …/webhook/credentials 一次性下发）；引擎据此认证，网关不校验也不记录 */
+                credential?: string;
+            };
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Webhook 载荷：网关不解析，按字节转发；字段由画布 Begin 的 schema 决定（引擎会先校验它是合法 JSON） */
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+                "text/plain": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description 引擎原样字节；媒体类型与状态码由画布 response 配置决定（Immediately 模式下状态码可为 200-399，此处以 200 代表） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法：只接受字母数字下划线连字符，因为 id 会进入引擎路径；或请求体读不出来） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达；这是网关的 502，用来和引擎的 code=102「画布不是 Webhook 模式」区分开） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    createAgentWebhookCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 本接口不接受请求体（引擎忽略它） */
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+                "text/plain": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description data 至少含 credential（明文，只此一次）与 webhook_url（已改写为网关地址）；引擎多返回的字段原样带出 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.FreeFormObject"];
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法）/ 41140（引擎以 200 + 非零 code 拒绝） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 缺少 agent 的 manage 权限：handler 里的 Authorize 自己拒；RBAC 中间件更早拒绝时用的是它自己的权限码 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 智能体不存在或不在可见范围内 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达，或引擎返回了没有 credential 的「成功」） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    revokeAgentWebhookCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description data 为 true；引擎的回答原样返回 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.FreeFormObject"];
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 缺少 agent 的 manage 权限：handler 里的 Authorize 自己拒；RBAC 中间件更早拒绝时用的是它自己的权限码 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 智能体不存在或不在可见范围内 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    agentWebhookLogs: {
+        parameters: {
+            query?: {
+                /** @description 只返回这个时间戳之后的事件；省略时引擎不读存储，直接回一个空游标 */
+                since_ts?: number;
+                /** @description 只看某一次触发；省略时把最近一次触发的事件按时间合并 */
+                webhook_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description webhook_id / events[] / next_since_ts / finished */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.UpstreamPassthrough"];
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40305（缺少 agent 的 read 权限） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 智能体不存在或不在可见范围内 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    agentWebhookTestGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.UpstreamPassthrough"];
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法或请求体不可读） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40305（缺少 agent 的 execute 权限） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    agentWebhookTestPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 试跑载荷：与生产触发同一份转发路径，字段由画布 schema 决定 */
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+                "text/plain": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description 引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.UpstreamPassthrough"];
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法或请求体不可读） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40305（缺少 agent 的 execute 权限） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    agentWebhookTestPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 试跑载荷：与生产触发同一份转发路径，字段由画布 schema 决定 */
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+                "text/plain": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description 引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.UpstreamPassthrough"];
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法或请求体不可读） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40305（缺少 agent 的 execute 权限） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    agentWebhookTestDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.UpstreamPassthrough"];
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法或请求体不可读） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40305（缺少 agent 的 execute 权限） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    agentWebhookTestHead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.UpstreamPassthrough"];
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法或请求体不可读） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40305（缺少 agent 的 execute 权限） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    agentWebhookTestPatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 智能体 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 试跑载荷：与生产触发同一份转发路径，字段由画布 schema 决定 */
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+                "text/plain": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description 引擎的 trace 信封：webhook_id / events[] / next_since_ts / finished */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.UpstreamPassthrough"];
+                };
+            };
+            /** @description 错误码 40000（agent id 不合法或请求体不可读） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40305（缺少 agent 的 execute 权限） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 智能体不存在，或不在调用方可见的范围内（引擎按 id 查画布，所以这一层必须替它问范围） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50266（引擎不可达） */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -40675,6 +41798,47 @@ export interface operations {
             };
             /** @description 错误码 404 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getLogicalDocumentCitationImpact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 逻辑文档 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.CitationImpactEnvelope"];
+                };
+            };
+            /** @description 逻辑文档不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 读取引用证据失败 */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

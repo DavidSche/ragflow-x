@@ -189,6 +189,16 @@ type DatasetRepo interface {
 	// optionally narrowed by session, ordered by reference index then retrieval
 	// time (P2 citation drawer).
 	ListChatCitationReferences(ctx context.Context, tenantID, chatID, sessionID string) ([]model.CitationReference, error)
+	// SumCitationImpactByDocument and SumCitationImpactByChat are the two aggregates behind
+	// the citation-impact survey (doc/374, doc/306 §8.7). Both take the engine document ids
+	// of one logical document's revisions: the citation row carries the engine id, so
+	// alignment uses the stable identity §8.3 ranks first rather than the `revision` column.
+	SumCitationImpactByDocument(ctx context.Context, tenantID string, documentIDs []string) ([]model.CitationImpactByDocument, error)
+	// SumCitationImpactTotals is the same aggregate without the GROUP BY: distinct chat and
+	// session counts for the whole id set, which cannot be recovered by summing the per-document
+	// rows (one session may have cited two revisions).
+	SumCitationImpactTotals(ctx context.Context, tenantID string, documentIDs []string) (model.CitationImpactByDocument, error)
+	SumCitationImpactByChat(ctx context.Context, tenantID string, documentIDs []string, limit int) ([]model.CitationImpactByChat, error)
 	CreateKnowledgeTask(ctx context.Context, task *model.KnowledgeTask) error
 	GetKnowledgeTask(ctx context.Context, tenantID, taskID string, scopeAll bool) (*model.KnowledgeTask, error)
 	ListKnowledgeTasks(ctx context.Context, tenantID string, scopeAll bool, page, pageSize int, filter KnowledgeTaskFilter) ([]model.KnowledgeTask, int64, error)

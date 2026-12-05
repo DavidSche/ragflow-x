@@ -228,6 +228,18 @@ type DocumentStatusEnvelope struct {
 	Data service.DocumentStatus `json:"data"`
 }
 
+// CitationImpactEnvelope is the success envelope carrying the citation half of doc/306
+// §8.7's impact analysis (GET /api/v1/logical-documents/{id}/citation-impact, doc/374).
+// The payload keeps "how many" (`totals`), "of which no longer online" (`offline`) and
+// "who" (`chats`, bounded) as three separate objects: a single `impact_score` would let a
+// caller print a number without ever answering which revision is still being quoted.
+// `status`/`reason` are what make an un-surveyed document distinguishable from one nothing
+// cited.
+type CitationImpactEnvelope struct {
+	EnvelopeMeta
+	Data model.CitationImpact `json:"data"`
+}
+
 // DatasetFreshnessEnvelope is the success envelope carrying doc/306 P0a's
 // dataset-level freshness summary (GET /api/v1/datasets/{id}/freshness). The three
 // dimensions are three sibling objects with their own coverage; there is no

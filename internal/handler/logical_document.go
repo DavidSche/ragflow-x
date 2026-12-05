@@ -154,6 +154,22 @@ func getLogicalDocumentStatus(c *gin.Context) {
 	response.OK(c, item)
 }
 
+// getLogicalDocumentCitationImpact serves doc/306 §8.7's citation question (doc/374):
+// which saved answers cite this document, and how many of them cite a revision that is no
+// longer the one online. Read-only, and `read` on the logical document is enough — the
+// person deciding whether to publish is not necessarily the person who may write.
+func getLogicalDocumentCitationImpact(c *gin.Context) {
+	tenantID := c.GetString(middleware.ContextTenantID)
+	item, err := handlerFrom(c).Service.InspectLogicalDocumentCitationImpact(
+		c.Request.Context(), tenantID, c.Param("id"),
+	)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, item)
+}
+
 func RegisterLogicalDocumentRoutes(group *gin.RouterGroup) {
 	group.GET("/logical-documents", listLogicalDocuments)
 	group.POST("/logical-documents", createLogicalDocument)
@@ -166,4 +182,5 @@ func RegisterLogicalDocumentRoutes(group *gin.RouterGroup) {
 	group.POST("/logical-documents/:id/restore", restoreLogicalDocumentVersion)
 	group.GET("/logical-documents/:id/publish-attempts", listLogicalDocumentPublishAttempts)
 	group.GET("/logical-documents/:id/status", getLogicalDocumentStatus)
+	group.GET("/logical-documents/:id/citation-impact", getLogicalDocumentCitationImpact)
 }
