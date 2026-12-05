@@ -84,6 +84,8 @@ export interface DocumentVersionRow {
   embedding_model_version?: string;
   model_config_snapshot_json?: string;
   content_snapshot_path?: string;
+  /** Computed by the backend on read from the file itself (doc/376). */
+  content_snapshot_status?: string;
   eval_run_id?: string;
   approval_id?: string;
   retention_class?: string;
@@ -106,6 +108,26 @@ export const VERSION_TIMELINE: readonly {
   { field: "verified_at", labelKey: "logical_documents.version_ts_verified" },
   { field: "published_at", labelKey: "logical_documents.version_ts_published" },
 ] as const;
+
+/**
+ * The three answers about a revision's original bytes (doc/376, `model.ContentSnapshotStatuses`).
+ *
+ * `not_recorded` is not `missing`: the first says this deployment never wrote a copy for
+ * that revision (an older release, an API client that registered a hash it never
+ * uploaded), the second says a copy was written and the file is no longer there. They
+ * have different next moves — "do not expect to re-read it here" versus "something
+ * removed it, find out what" — so the panel prints two different sentences.
+ */
+export const CONTENT_SNAPSHOT_STATUSES = ["present", "missing", "not_recorded"] as const;
+
+export type ContentSnapshotStatus = (typeof CONTENT_SNAPSHOT_STATUSES)[number];
+
+export function knownContentSnapshotStatus(value: string | undefined): ContentSnapshotStatus | null {
+  if (!value) return null;
+  return (CONTENT_SNAPSHOT_STATUSES as readonly string[]).includes(value)
+    ? (value as ContentSnapshotStatus)
+    : null;
+}
 
 /** A status the build knows how to colour; anything else is drawn as plain text. */
 export function knownProductStatus(value: string | undefined): ProductStatus | null {

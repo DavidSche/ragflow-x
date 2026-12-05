@@ -165,6 +165,13 @@ type DocumentVersion struct {
 	RetentionClass          string     `gorm:"column:retention_class;size:16" json:"retention_class,omitempty"`
 	RetainUntil             *time.Time `gorm:"column:retain_until" json:"retain_until,omitempty"`
 
+	// ContentSnapshotStatus is computed on read from the file itself, never from
+	// the column beside it (doc/306 §7.3). `present` / `missing` / `not_recorded`
+	// are three sentences: a recorded path proves an intention, and a purge, a
+	// moved volume or a write that failed all look identical to a reader that only
+	// prints the column.
+	ContentSnapshotStatus string `gorm:"-" json:"content_snapshot_status,omitempty"`
+
 	// ProductStatus is computed on read (doc/306 §5.3). `gorm:"-"` keeps it out of
 	// the table: a stored projection is a second truth that can go stale.
 	ProductStatus string `gorm:"-" json:"product_status,omitempty"`
@@ -253,6 +260,21 @@ const (
 // is settled by a human decision, the other four are settled by the work finishing
 // (parse, retry, ACL refresh) and a decision that claimed to override them would be
 // a lie in the audit log.
+// The three answers a reader may get about a revision's original bytes. They are a
+// closed set because the panel prints one of exactly three sentences, and "empty
+// column" is not the same fact as "the file is gone" (doc/376).
+const (
+	ContentSnapshotPresent     = "present"
+	ContentSnapshotMissing     = "missing"
+	ContentSnapshotNotRecorded = "not_recorded"
+)
+
+// ContentSnapshotStatuses is the closed set above, in one place, so a filter or a
+// test cannot grow a fourth word by typo.
+func ContentSnapshotStatuses() []string {
+	return []string{ContentSnapshotPresent, ContentSnapshotMissing, ContentSnapshotNotRecorded}
+}
+
 const (
 	PublishBlockedStageNotReady = "stage_not_ready"
 	PublishBlockedNeedsReview   = "needs_review"

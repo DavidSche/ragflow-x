@@ -214,6 +214,12 @@ func (s *Service) CreateDocumentVersion(ctx context.Context, tenantID, logicalDo
 		ChangeSummary:     strings.TrimSpace(input.ChangeSummary),
 		SupersedesVersion: input.SupersedesVersion, CreatedBy: userID,
 		CreatedAt: now, UpdatedAt: now,
+		// doc/376: the location is recorded only when the file is actually there. The
+		// bytes were written by the upload that produced this hash, so this is a stat, not
+		// a copy — and a revision registered by an API client that never uploaded through
+		// this platform gets an empty path, which reads as `not_recorded` rather than as a
+		// broken promise.
+		ContentSnapshotPath: s.lookupDocumentSnapshotPath(tenantID, contentHash),
 	}
 	if err := s.Store.CreateDocumentVersion(ctx, version); err != nil {
 		return nil, false, err
@@ -221,9 +227,11 @@ func (s *Service) CreateDocumentVersion(ctx context.Context, tenantID, logicalDo
 	if err := s.recordDocumentVersionAudit(ctx, tenantID, userID, "document_version.create", "document-version", version.ID, map[string]interface{}{
 		"logical_document_id": logical.ID, "version": version.Version,
 		"content_hash": version.ContentHash, "status": version.Status,
+		"content_snapshot": version.ContentSnapshotPath != "",
 	}); err != nil {
 		return nil, false, err
 	}
+	version.ContentSnapshotStatus = s.documentSnapshotStatus(version)
 	return version, true, nil
 }
 
@@ -257,6 +265,10 @@ func (s *Service) ListDocumentVersions(ctx context.Context, tenantID, logicalDoc
 		if here {
 			items[index].ProductBlockedReason = blockedReason
 		}
+		// doc/376: the third computed-on-read fact on this row. One stat per revision is
+		// the price of not printing a path as if it were a file; the page is bounded at
+		// `maxPageSize` and a stat is the cheapest proof there is.
+		items[index].ContentSnapshotStatus = s.documentSnapshotStatus(&items[index])
 	}
 	return items, total, nil
 }

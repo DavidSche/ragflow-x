@@ -193,6 +193,17 @@ func (s *Service) uploadDocumentWithDatasetConfig(
 	if err != nil {
 		return nil, err
 	}
+	// doc/376: keep the bytes before anything decides whether this upload is a new
+	// revision. Content-addressed and idempotent, so re-uploading an unchanged document
+	// repairs a copy that a purge or a lost volume removed — the writer answers "do I
+	// have these bytes", not "did the revision change". A failure is logged and does not
+	// refuse the upload: the snapshot is evidence for a later investigation, and a full
+	// disk must not stop ingestion. The read side reports `not_recorded` for the revision,
+	// which is the honest sentence for both this case and a pre-release row.
+	if _, snapshotErr := s.saveDocumentSnapshot(tenantID, contentHash, upload); snapshotErr != nil {
+		logger.Warn("failed to keep a content snapshot for an uploaded document",
+			"dataset_id", d.ID, "source_key", sourceKey, "content_hash", contentHash, "error", snapshotErr)
+	}
 	policyHash := parsePolicyHash(config)
 	sourceKey, err = normalizeIncrementalSourceKey(sourceKey, uploaderID, name)
 	if err != nil {
@@ -1034,7 +1045,12 @@ func (s *Service) markIncrementalLedgerDeleted(ctx context.Context, tenantID, da
 		row.FailureReason = "document deletion completed"
 		if err := s.Store.UpdateIncrementalLedger(ctx, &row); err != nil {
 			logger.Warn("failed to mark incremental ledger deleted", "source_key", row.SourceKey, "error", err)
+			continue
 		}
+		// doc/376: the tombstone is a record of what was here; the copy of what was here
+		// goes with the source, unless a revision row or another live source still points
+		// at the same bytes (snapshots are shared by hash).
+		s.purgeDocumentSnapshotIfUnreferenced(ctx, tenantID, row.ContentSHA256)
 	}
 }
 

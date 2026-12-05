@@ -14,6 +14,10 @@
  *      `created_at`. Only `published_at` present makes a revision look live.
  *   c. A revision with no recorded `processing_stage` (written before P1a) says
  *      "未记录" instead of being guessed as `unpublished`.
+ *   d. The original-bytes cell prints the backend's `content_snapshot_status`, never the
+ *      presence of `content_snapshot_path` (doc/376). A stored path is an intention; the
+ *      three statuses are three different sentences, and only one of them means the bytes
+ *      can be re-read here.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useNotify, useParams, useTranslate } from "ra-core";
@@ -24,6 +28,7 @@ import { RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import {
   VERSION_TIMELINE,
+  knownContentSnapshotStatus,
   knownProductStatus,
   knownStage,
   stageText,
@@ -47,6 +52,36 @@ const PRODUCT_STATUS_TONE: Record<string, "default" | "secondary" | "destructive
   failed: "destructive",
   superseded: "outline",
   archived: "outline",
+};
+
+/**
+ * SnapshotCell is the original-bytes cell. Three recorded statuses get a translated
+ * word; an unknown word is printed verbatim (a fact this build does not know is still a
+ * fact the backend asserted), and an *absent* field is its own sentence — a row from a
+ * backend that predates the status must not be dressed up as `not_recorded`, which is a
+ * claim about the copy rather than about the payload.
+ */
+const SnapshotCell = ({ row }: { row: DocumentVersionRow }) => {
+  const t = useTranslate();
+  if (!row.content_snapshot_status) {
+    return (
+      <span className="text-muted-foreground" data-testid="logical-document-version-snapshot-absent">
+        {t("logical_documents.version_snapshot_unknown")}
+      </span>
+    );
+  }
+  const known = knownContentSnapshotStatus(row.content_snapshot_status);
+  return (
+    <span
+      data-testid="logical-document-version-snapshot-word"
+      data-state={known ?? "unknown"}
+      className={known === "missing" ? "text-destructive" : undefined}
+    >
+      {known
+        ? t(`logical_documents.version_snapshot_${known}`)
+        : row.content_snapshot_status}
+    </span>
+  );
 };
 
 export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocumentID?: string }) => {
@@ -119,6 +154,7 @@ export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocument
                   <th className="py-1 pr-3 font-medium">{t("logical_documents.version_revision")}</th>
                   <th className="py-1 pr-3 font-medium">{t("logical_documents.version_product_status")}</th>
                   <th className="py-1 pr-3 font-medium">{t("logical_documents.version_stage")}</th>
+                  <th className="py-1 pr-3 font-medium">{t("logical_documents.version_snapshot")}</th>
                   {VERSION_TIMELINE.map((column) => (
                     <th key={column.field} className="py-1 pr-3 font-medium">
                       {t(column.labelKey)}
@@ -168,6 +204,13 @@ export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocument
                             {t("logical_documents.version_stage_not_recorded")}
                           </span>
                         )}
+                      </td>
+                      <td
+                        className="py-1 pr-3"
+                        data-testid="logical-document-version-snapshot"
+                        data-state={row.content_snapshot_status ?? "absent"}
+                      >
+                        <SnapshotCell row={row} />
                       </td>
                       {VERSION_TIMELINE.map((column) => {
                         const value = row[column.field];

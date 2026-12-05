@@ -378,6 +378,11 @@ func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID stri
 		if verdict.Blocked {
 			item.ProductBlockedReason = verdict.Reason
 		}
+		// doc/376: the queue embeds the whole revision, so it would otherwise carry the
+		// column with an empty status and a panel would print "not reported". The approver
+		// is one of the two readers who ask "can I re-read the original" before saying yes,
+		// and the answer is a stat, not a promise.
+		item.ContentSnapshotStatus = s.documentSnapshotStatus(&item.DocumentVersion)
 
 		queue.Totals.Total++
 		if verdict.Blocked {

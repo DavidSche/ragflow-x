@@ -96,6 +96,13 @@ export interface PublishQueueItem {
   verified_at?: string;
   published_at?: string;
   updated_at?: string;
+  /**
+   * Whether the original bytes of this revision can be re-read here (doc/376). Computed by the
+   * backend from the file, never from the stored path: `missing` means a copy was written and is
+   * gone, `not_recorded` means this deployment kept none. Absent is a fourth sentence (a backend
+   * that predates the field) and must not be printed as either.
+   */
+  content_snapshot_status?: string;
 }
 
 /** The unfiltered denominator. `ready + blocked == total`, and `decisions` is a subset. */

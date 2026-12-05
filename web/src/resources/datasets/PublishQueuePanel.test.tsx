@@ -456,6 +456,37 @@ describe("PublishQueuePanel", () => {
     expect(within(blocked).getByTestId("publish-queue-decide")).toBeTruthy();
   });
 
+  it("prints the original-copy verdict the backend computed, not the stored path", async () => {
+    // doc/376. Three recorded statuses and one absent field are four sentences. A fixture where
+    // every row says `present` would pass an implementation that always printed "stored".
+    respondGet(
+      queue([
+        row({ id: "v1", document_name: "present.md", content_snapshot_status: "present" }),
+        row({ id: "v2", document_name: "missing.md", content_snapshot_status: "missing" }),
+        row({ id: "v3", document_name: "unrecorded.md", content_snapshot_status: "not_recorded" }),
+        row({ id: "v4", document_name: "silent.md" }),
+        row({ id: "v5", document_name: "odd.md", content_snapshot_status: "quarantined" }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(5));
+    const line = (name: string) => within(rowOf(name)).getByTestId("publish-queue-snapshot");
+    expect(line("present.md").dataset.state).toBe("present");
+    expect(line("present.md").textContent).toBe("datasets.publish_queue_snapshot_present");
+    expect(line("missing.md").dataset.state).toBe("missing");
+    // Gone is the only one that is the operator's problem, so it is the only one in red.
+    expect(line("missing.md").className).toContain("text-destructive");
+    expect(line("unrecorded.md").dataset.state).toBe("not_recorded");
+    expect(line("unrecorded.md").className).not.toContain("text-destructive");
+    // Absent is not `not_recorded`: this backend never said anything about the copy.
+    expect(line("silent.md").dataset.state).toBe("absent");
+    expect(line("silent.md").textContent).toBe("datasets.publish_queue_snapshot_unknown");
+    expect(line("odd.md").dataset.state).toBe("unknown");
+    expect(line("odd.md").textContent).toBe("quarantined");
+  });
+
   it("keeps a row with no gate report distinguishable from a row whose checks all passed", async () => {
     respondGet(queue([row({ id: "v1", document_name: "old.md", gate: undefined })]));
 

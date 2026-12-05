@@ -2023,6 +2023,10 @@ const docTemplate = `{
                     "content_snapshot_path": {
                         "type": "string"
                     },
+                    "content_snapshot_status": {
+                        "description": "ContentSnapshotStatus is computed on read from the file itself, never from\nthe column beside it (doc/306 §7.3). ` + "`" + `present` + "`" + ` / ` + "`" + `missing` + "`" + ` / ` + "`" + `not_recorded` + "`" + `\nare three sentences: a recorded path proves an intention, and a purge, a\nmoved volume or a write that failed all look identical to a reader that only\nprints the column.",
+                        "type": "string"
+                    },
                     "created_at": {
                         "type": "string"
                     },
@@ -5947,7 +5951,7 @@ const docTemplate = `{
                         "type": "integer"
                     },
                     "is_active": {
-                        "description": "IsActive is decided by the publish pointer, not by ` + "`" + `Status == \"active\"` + "`" + `: the two\ncan disagree for a moment (doc/371 §1), and the pointer is the one the engine obeys.",
+                        "description": "IsActive is asked of ` + "`" + `GetActiveDocumentVersion` + "`" + ` — the same call the publish path\nmakes — rather than re-deriving ` + "`" + `Status == \"active\"` + "`" + ` here (doc/371's lesson: a second\nderivation is how two readers start disagreeing). The schema keeps at most one active\nrevision per logical document (` + "`" + `idx_rgx_document_version_active` + "`" + `).",
                         "type": "boolean"
                     },
                     "last_cited_at": {
@@ -12700,6 +12704,10 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "content_snapshot_path": {
+                        "type": "string"
+                    },
+                    "content_snapshot_status": {
+                        "description": "ContentSnapshotStatus is computed on read from the file itself, never from\nthe column beside it (doc/306 §7.3). ` + "`" + `present` + "`" + ` / ` + "`" + `missing` + "`" + ` / ` + "`" + `not_recorded` + "`" + `\nare three sentences: a recorded path proves an intention, and a purge, a\nmoved volume or a write that failed all look identical to a reader that only\nprints the column.",
                         "type": "string"
                     },
                     "created_at": {

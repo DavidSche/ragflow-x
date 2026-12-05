@@ -103,6 +103,61 @@ describe("DocumentVersionTimeline", () => {
     );
   });
 
+  it("prints the recorded original-copy status instead of reading the path", async () => {
+    // doc/376: the row carries both a path and a status. The path is where a copy was
+    // meant to be; the status is whether it is there. A panel that printed "stored"
+    // because the string was non-empty would claim bytes nobody verified.
+    mockRows([
+      row({
+        product_status: "staging",
+        content_snapshot_path: "document-snapshots/t1/ab/abcdef",
+        content_snapshot_status: "missing",
+      }),
+    ]);
+    renderPanel();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("logical-document-version-snapshot-word")).toBeInTheDocument(),
+    );
+    const cell = screen.getByTestId("logical-document-version-snapshot-word");
+    expect(cell.getAttribute("data-state")).toBe("missing");
+    expect(cell.textContent).toBe("logical_documents.version_snapshot_missing");
+    // `missing` is the only status that asks the operator to do something, so it is the only
+    // one that is red; `not_recorded` is a deployment fact, not a failure.
+    expect(cell.className).toContain("text-destructive");
+    expect(screen.getByTestId("logical-document-version-snapshot").getAttribute("data-state")).toBe("missing");
+  });
+
+  it("keeps an unreported snapshot status its own sentence", async () => {
+    // Three statuses plus "the backend said nothing" are four different sentences: a
+    // payload from before this release must not be dressed up as `not_recorded`, which
+    // is a claim about the copy rather than about the response.
+    mockRows([row({ product_status: "staging" })]);
+    renderPanel();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("logical-document-version-snapshot-absent")).toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("logical-document-version-snapshot-absent").textContent).toBe(
+      "logical_documents.version_snapshot_unknown",
+    );
+    expect(screen.queryByTestId("logical-document-version-snapshot-word")).not.toBeInTheDocument();
+  });
+
+  it("prints an unknown snapshot status verbatim rather than as missing", async () => {
+    mockRows([
+      row({ product_status: "staging", content_snapshot_status: "quarantined" }),
+    ]);
+    renderPanel();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("logical-document-version-snapshot-word")).toBeInTheDocument(),
+    );
+    const cell = screen.getByTestId("logical-document-version-snapshot-word");
+    expect(cell.getAttribute("data-state")).toBe("unknown");
+    expect(cell.textContent).toBe("quarantined");
+  });
+
   it("shows an unknown product status verbatim and no empty state over real rows", async () => {
     mockRows([row({ product_status: "quarantined" })]);
     renderPanel();

@@ -47,6 +47,11 @@ type DocumentVersionRepo interface {
 	ListDocumentVersions(ctx context.Context, tenantID, logicalDocumentID string, page, pageSize int) ([]model.DocumentVersion, int64, error)
 	FindDocumentVersionByContentHash(ctx context.Context, tenantID, logicalDocumentID, contentHash string) (*model.DocumentVersion, error)
 	CountDocumentVersions(ctx context.Context, tenantID, logicalDocumentID string) (int64, error)
+	// CountDocumentVersionsByContentHash counts the revisions of one tenant that share a byte
+	// sequence, across logical documents. A content snapshot is addressed by hash (doc/376), so
+	// this is the reference count that decides whether the file may be removed — a draft of one
+	// document and an archived revision of another can be the same bytes.
+	CountDocumentVersionsByContentHash(ctx context.Context, tenantID, contentHash string) (int64, error)
 	NextDocumentVersionNo(ctx context.Context, tenantID, logicalDocumentID string) (int64, error)
 	ListGovernanceDocumentVersions(ctx context.Context, tenantID, logicalDocumentID string) ([]model.DocumentVersion, error)
 	// ListDocumentVersionsByDataset answers one question for a whole dataset: which
@@ -277,6 +282,14 @@ func (s *store) CountDocumentVersions(ctx context.Context, tenantID, logicalDocu
 	var count int64
 	err := s.WithContext(ctx).Model(&model.DocumentVersion{}).
 		Where("tenant_id = ? AND logical_document_id = ?", tenantID, logicalDocumentID).
+		Count(&count).Error
+	return count, err
+}
+
+func (s *store) CountDocumentVersionsByContentHash(ctx context.Context, tenantID, contentHash string) (int64, error) {
+	var count int64
+	err := s.WithContext(ctx).Model(&model.DocumentVersion{}).
+		Where("tenant_id = ? AND content_hash = ?", tenantID, contentHash).
 		Count(&count).Error
 	return count, err
 }

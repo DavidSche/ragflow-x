@@ -227,6 +227,35 @@ const DiffSummaryBlock = ({ diff }: { diff: DocumentDiffSummary | undefined }) =
  * An absent report is its own sentence (a row from before this release, or a column the service
  * could not parse) — same discipline as the diff.
  */
+/**
+ * The original-bytes line (doc/376). The approver's question is "if I say yes, can anyone
+ * re-read what I approved" — and that is a fact about a file, not about a column, so the
+ * backend sends a verdict. Three recorded words get one sentence each; an absent field is
+ * its own sentence, because a payload from before this release must not be reported as
+ * `not_recorded` (a claim about the copy, not about the response); and a word this build
+ * does not know is printed as itself rather than folded into either.
+ */
+const SnapshotLine = ({ status }: { status: string | undefined }) => {
+  const t = useTranslate();
+  if (!status) {
+    return (
+      <div className="mt-1 text-muted-foreground" data-testid="publish-queue-snapshot" data-state="absent">
+        {t("datasets.publish_queue_snapshot_unknown")}
+      </div>
+    );
+  }
+  const known = (["present", "missing", "not_recorded"] as readonly string[]).includes(status);
+  return (
+    <div
+      className={status === "missing" ? "mt-1 text-destructive" : "mt-1 text-muted-foreground"}
+      data-testid="publish-queue-snapshot"
+      data-state={known ? status : "unknown"}
+    >
+      {known ? t(`datasets.publish_queue_snapshot_${status}`) : status}
+    </div>
+  );
+};
+
 const GateBlock = ({ gate }: { gate: DocumentGateReport | undefined }) => {
   const t = useTranslate();
   if (!gate) {
@@ -430,6 +459,7 @@ const QueueRow = ({
         </div>
       )}
       <DiffSummaryBlock diff={item.diff} />
+      <SnapshotLine status={item.content_snapshot_status} />
       <GateBlock gate={item.gate} />
       {item.decide_refusal && (
         <div className="mt-1 text-destructive" data-testid="publish-queue-decide-refusal">

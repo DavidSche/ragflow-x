@@ -67,6 +67,19 @@ func (s *store) ListIncrementalLedger(ctx context.Context, tenantID, datasetID s
 	return rows, err
 }
 
+// CountLiveIncrementalLedgerByContentHash answers "does any source of this tenant still
+// own these bytes". `deleted` is excluded on purpose: that state is the tombstone left
+// after a purge, and a tombstone records that the source existed — it must not keep the
+// source's bytes on disk (doc/376). The `parsing` state is *included*: a revision that
+// is still being read has bytes somebody is about to need.
+func (s *store) CountLiveIncrementalLedgerByContentHash(ctx context.Context, tenantID, contentHash string) (int64, error) {
+	var count int64
+	err := s.WithContext(ctx).Model(&model.IncrementalLedger{}).
+		Where("tenant_id = ? AND content_sha256 = ? AND state <> ?", tenantID, contentHash, model.IncrementalStateDeleted).
+		Count(&count).Error
+	return count, err
+}
+
 func (s *store) CreateIncrementalLedger(ctx context.Context, ledger *model.IncrementalLedger) error {
 	return s.WithContext(ctx).Create(ledger).Error
 }

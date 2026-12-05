@@ -183,6 +183,12 @@ type DatasetRepo interface {
 	CreateIncrementalLedger(ctx context.Context, ledger *model.IncrementalLedger) error
 	UpdateIncrementalLedger(ctx context.Context, ledger *model.IncrementalLedger) error
 	GetIncrementalLedgerByDocument(ctx context.Context, tenantID, ragflowDocumentID string) (*model.IncrementalLedger, error)
+	// CountLiveIncrementalLedgerByContentHash counts the sources of one tenant that still
+	// own a given byte sequence. It exists so a content snapshot (doc/376) can be removed
+	// only when the last owner is gone: `deleted` rows are excluded because a tombstone is a
+	// record of what *was* here, and keeping the bytes of a purged source is exactly the copy
+	// the purge was supposed to remove.
+	CountLiveIncrementalLedgerByContentHash(ctx context.Context, tenantID, contentHash string) (int64, error)
 	CreateCitationReference(ctx context.Context, reference *model.CitationReference) error
 	ListCitationReferences(ctx context.Context, tenantID, requestID string) ([]model.CitationReference, error)
 	// ListChatCitationReferences returns a chat turn's citation evidence,
