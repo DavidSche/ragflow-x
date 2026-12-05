@@ -1979,6 +1979,10 @@
                     },
                     "status": {
                         "type": "string"
+                    },
+                    "wait_on": {
+                        "description": "WaitOn names who or what would unblock a `skipped` row: one of the\n`DocumentGateWait*` values, empty for every measured row. It is serialized\nbecause the panel answers \"9 of 12 measured\" with a breakdown, and it is\nderived from the same call that writes the status (`skipOn`), so a row cannot\nbe skipped without naming its blocker.",
+                        "type": "string"
                     }
                 },
                 "type": "object"

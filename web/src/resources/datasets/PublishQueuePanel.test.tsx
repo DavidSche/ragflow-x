@@ -1185,4 +1185,54 @@ describe("PublishQueuePanel", () => {
     expect(headline.dataset.measured).toBe("3");
     expect(headline.dataset.total).toBe("12");
   });
+
+  // doc/385: "measured 9 of 12" answers *how many*; the three missing rows are not one kind of
+  // thing. Two of them wait on this dataset (somebody's next action here) and one waits on a
+  // build (nobody on this screen can ship it). Merging the two would tell an operator to wait
+  // for a release when the next move is theirs, so the breakdown is counted from `wait_on` and
+  // a value outside the closed set is left out rather than invented into an untranslatable line.
+  it("says who unblocks each unmeasured row, and does not merge the two kinds", async () => {
+    const checks = DOCUMENT_GATE_CHECKS.map((key) => {
+      if (key === "vector_integrity" || key === "answer_regression") {
+        return { key, status: "skipped", detail: `${key} needs a release`, measured: false, wait_on: "build" };
+      }
+      if (key === "schema_compat") {
+        return { key, status: "skipped", detail: `${key} needs a second revision`, measured: false, wait_on: "dataset" };
+      }
+      if (key === "knowledge_model_preview") {
+        // Not in the closed set: the row keeps its sentence and stays out of the counts.
+        return { key, status: "skipped", detail: "someday", measured: false, wait_on: "someday" };
+      }
+      return { key, status: "passed", measured: true };
+    });
+    respondGet(queue([row({ id: "v1", document_name: "waits.md", gate: { checks } })]));
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const unmeasured = rowOf("waits.md");
+    const waits = within(unmeasured).getAllByTestId("publish-queue-gate-wait");
+    // dataset before build: the order is "what you can do" before "what has to ship", and the
+    // unknown word produced no line at all (two lines, not three).
+    expect(waits.map((wait) => [wait.dataset.wait, wait.dataset.count])).toEqual([
+      ["dataset", "1"],
+      ["build", "2"],
+    ]);
+    // The test asserts on the key, not on an English sentence (the mock returns the key):
+    // the label exists *and* the two waits are two lines, not one merged count.
+    for (const wait of waits) {
+      expect(wait.textContent).toContain("datasets.publish_queue_gate_waits");
+    }
+    // The per-row attribute carries the same word the headline counted, so a row and the
+    // breakdown cannot disagree about who unblocks it.
+    const checkRow = within(unmeasured)
+      .getAllByTestId("publish-queue-gate-check")
+      .find((check) => check.dataset.check === "schema_compat");
+    expect(checkRow?.dataset.wait).toBe("dataset");
+    // Eight measured (four skipped), because the unknown one is still unmeasured — being
+    // uncountable is a fact about the breakdown, never a promotion to "measured".
+    const headline = within(unmeasured).getByTestId("publish-queue-gate-measured");
+    expect(headline.dataset.measured).toBe("8");
+    expect(headline.dataset.total).toBe("12");
+  });
 });

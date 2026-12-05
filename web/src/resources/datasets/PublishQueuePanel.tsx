@@ -78,6 +78,8 @@ import {
   gateChecks,
   gateMeasured,
   gateStatusLabelKey,
+  gateWaitBreakdown,
+  gateWaitLabelKey,
   queueRowsMovingByThemselves,
   queueStageFingerprint,
   revisionText,
@@ -495,6 +497,10 @@ const GateBlock = ({ gate }: { gate: DocumentGateReport | undefined }) => {
   // The numerator is the backend's `measured` flag and the denominator is the closed
   // set — never `checks.length`, which a shorter report could quietly shrink.
   const measured = gateMeasured(gate);
+  // "measured 9 of 12" answers how many; this answers *who unblocks the rest*. Without it the
+  // three unmeasured rows are one number, and two of them are somebody's next action while the
+  // third is a release (doc/385).
+  const waits = gateWaitBreakdown(gate);
   if (!gate) {
     return (
       <div className="mt-1 text-muted-foreground" data-testid="publish-queue-gate" data-gate="absent">
@@ -518,6 +524,20 @@ const GateBlock = ({ gate }: { gate: DocumentGateReport | undefined }) => {
         >
           {t("datasets.publish_queue_gate_measured", measured)}
         </span>
+        {waits.map((wait) => (
+          <span
+            key={wait.wait}
+            className="text-muted-foreground"
+            data-testid="publish-queue-gate-wait"
+            data-wait={wait.wait}
+            data-count={wait.count}
+          >
+            {t("datasets.publish_queue_gate_waits", {
+              count: wait.count,
+              label: t(gateWaitLabelKey(wait.wait), { _: wait.wait }),
+            })}
+          </span>
+        ))}
       </div>
       <ul className="space-y-0.5">
         {gateChecks(gate).map((check) => (
@@ -527,6 +547,7 @@ const GateBlock = ({ gate }: { gate: DocumentGateReport | undefined }) => {
             data-testid="publish-queue-gate-check"
             data-check={check.key}
             data-status={check.status}
+            data-wait={check.wait_on ?? ""}
           >
             <span>{t(gateCheckLabelKey(check.key), { _: check.key })}</span>
             <span

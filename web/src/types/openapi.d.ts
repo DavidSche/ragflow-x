@@ -11152,6 +11152,14 @@ export type components = {
              */
             measured?: boolean;
             status?: string;
+            /**
+             * @description WaitOn names who or what would unblock a `skipped` row: one of the
+             *     `DocumentGateWait*` values, empty for every measured row. It is serialized
+             *     because the panel answers "9 of 12 measured" with a breakdown, and it is
+             *     derived from the same call that writes the status (`skipOn`), so a row cannot
+             *     be skipped without naming its blocker.
+             */
+            wait_on?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.DocumentGateReport": {
             checks?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.DocumentGateCheck"][];

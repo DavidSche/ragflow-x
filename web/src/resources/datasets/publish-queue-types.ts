@@ -388,6 +388,12 @@ export interface DocumentGateCheck {
   /** The sentence the operator reads. Required for every status except `passed`. */
   detail?: string;
   /**
+   * Who unblocks a `skipped` row: one of `DOCUMENT_GATE_WAITS`, empty for every measured row.
+   * Serialized because the headline counts it (doc/385) — the `detail` sentence says the same
+   * thing to a person, and a person is not what adds up a breakdown.
+   */
+  wait_on?: string;
+  /**
    * Whether this row was actually measured. Derived from `status` by the backend, and printed
    * as the "measured N of 12" headline — the report never counts a `skipped` row here.
    */
@@ -516,6 +522,48 @@ export function gateStatusLabelKey(status: string): string {
 export function gateMeasured(gate: DocumentGateReport | undefined): { measured: number; total: number } {
   const measured = (gate?.checks ?? []).filter((check) => check.measured === true).length;
   return { measured, total: DOCUMENT_GATE_CHECKS.length };
+}
+
+/**
+ * Closed set, mirroring `model.DocumentGateWaits()`: who unblocks an unmeasured row.
+ *
+ * The three are not interchangeable, which is why they are not one word: `dataset` is somebody's
+ * next action on this screen (run the eval set, classify the dataset, upload a second revision),
+ * `build` is a release nobody here can ship (a vector view, a calibrated judge, a renderer), and
+ * `pass` is a read *this caller* skipped. The queue loads everything, so it never prints a
+ * `pass` — if one ever appears there, it is a bug and the line shows it.
+ */
+export const DOCUMENT_GATE_WAITS = ["dataset", "build", "pass"] as const;
+
+export type DocumentGateWait = (typeof DOCUMENT_GATE_WAITS)[number];
+
+/** Label key for one `wait_on` value, falling back to the raw value like the other helpers. */
+export function gateWaitLabelKey(wait: string): string {
+  return `datasets.publish_queue_gate_wait_${wait}`;
+}
+
+/**
+ * The breakdown printed beside "measured 9 of 12": how many unmeasured rows wait on this
+ * dataset, on a build, on a read this pass did not do.
+ *
+ * Zero counts are dropped (a line saying "0 waiting on a build" is noise), and a `wait_on`
+ * outside the closed set is not counted at all: a free string is a vocabulary nobody can add up,
+ * so such a row keeps its own sentence and stays out of the totals rather than inventing a line
+ * nobody can translate.
+ */
+export function gateWaitBreakdown(
+  gate: DocumentGateReport | undefined,
+): { wait: DocumentGateWait; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const check of gate?.checks ?? []) {
+    if (check.measured === true) continue;
+    if (!check.wait_on) continue;
+    counts.set(check.wait_on, (counts.get(check.wait_on) ?? 0) + 1);
+  }
+  return DOCUMENT_GATE_WAITS.filter((wait) => (counts.get(wait) ?? 0) > 0).map((wait) => ({
+    wait,
+    count: counts.get(wait) ?? 0,
+  }));
 }
 
 /**

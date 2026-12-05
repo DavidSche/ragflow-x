@@ -60,6 +60,34 @@ func DocumentGateStatuses() []string {
 	return []string{DocumentGatePassed, DocumentGateBlocking, DocumentGateAdvisory, DocumentGateSkipped}
 }
 
+// Gate "who unblocks this" values. `doc/380` made every skipped row say what would
+// unblock it in a sentence; a sentence is readable by a person and invisible to a
+// screen. The panel's headline has to answer "9 of 12 measured" with the reason the
+// three are missing, and the three reasons are not the same kind of thing:
+//
+//	build    nothing in this build reads that evidence (no vector view, no calibrated
+//	         judge, no rule set, no knowledge-model renderer, no row plane for this
+//	         format). Unblocked by a release, not by anything a user does.
+//	dataset  this dataset has not produced the evidence yet (no completed run, only one
+//	         run, an eval set that changed, an unclassified dataset, a first revision).
+//	         Unblocked by data arriving, which is somebody's next action.
+//	pass     this caller did not read that evidence. Nobody outside the process can act
+//	         on it, and the queue never emits it: the queue loads the whole bundle.
+//
+// Three, not one: folding `dataset` into `build` would tell an operator to wait for a
+// release when the next move is theirs, and folding `pass` into either would let a
+// missing read look like a missing feature.
+const (
+	DocumentGateWaitBuild   = "build"
+	DocumentGateWaitDataset = "dataset"
+	DocumentGateWaitPass    = "pass"
+)
+
+// DocumentGateWaits is the closed set, in the order an operator can act on it.
+func DocumentGateWaits() []string {
+	return []string{DocumentGateWaitDataset, DocumentGateWaitBuild, DocumentGateWaitPass}
+}
+
 // Gate check keys. A key, not a sentence, so the console can localize the check
 // and the audit row can be filtered; the sentence lives in `Detail`.
 const (
@@ -124,6 +152,12 @@ type DocumentGateCheck struct {
 	// except `passed`, because "skipped" without a reason is indistinguishable from
 	// a bug.
 	Detail string `json:"detail,omitempty"`
+	// WaitOn names who or what would unblock a `skipped` row: one of the
+	// `DocumentGateWait*` values, empty for every measured row. It is serialized
+	// because the panel answers "9 of 12 measured" with a breakdown, and it is
+	// derived from the same call that writes the status (`skipOn`), so a row cannot
+	// be skipped without naming its blocker.
+	WaitOn string `json:"wait_on,omitempty"`
 	// Measured is true only for a check this build actually ran. It is derived from
 	// the status (everything but `skipped`), and serialized because the panel groups
 	// the two kinds apart: an approver's screen that mixed "3 chunks cannot be
@@ -301,18 +335,29 @@ func DocumentGateFromEvidence(evidence DocumentGateEvidence) DocumentGateReport 
 // skip builds a `skipped` row. Every skipped check must say *what would unblock it*,
 // not just that it is absent: "no vector view" is a state of the world, "the chunk
 // listing carries no vectors, so a vector view would have to come from the engine"
-// is a to-do item.
-func skip(key, detail string) DocumentGateCheck {
-	return DocumentGateCheck{Key: key, Status: DocumentGateSkipped, Detail: detail}
+// is a to-do item. `waitOn` is that same answer as a word the screen can count
+// (doc/385).
+func skip(key, waitOn, detail string) DocumentGateCheck {
+	check := DocumentGateCheck{Key: key}
+	return check.skipOn(waitOn, detail)
+}
+
+// skipOn is the only writer of the `skipped` status. The status and the blocker are
+// set by one call so that "skipped without a blocker" is not a shape the code can
+// produce; `TestSkippedHasOneWriter` scans this file for a second one.
+func (c *DocumentGateCheck) skipOn(waitOn, detail string) DocumentGateCheck {
+	c.Status = DocumentGateSkipped
+	c.WaitOn = waitOn
+	c.Detail = detail
+	return *c
 }
 
 func parseIntegrityCheck(summary *DocumentDiffSummary) DocumentGateCheck {
-	check := DocumentGateCheck{Key: DocumentGateParseIntegrity}
 	if summary == nil {
-		check.Status = DocumentGateSkipped
-		check.Detail = "no diff has been computed for this revision, so its parse has not been inspected"
-		return check
+		return skip(DocumentGateParseIntegrity, DocumentGateWaitPass,
+			"no diff has been computed for this revision, so its parse has not been inspected")
 	}
+	check := DocumentGateCheck{Key: DocumentGateParseIntegrity}
 	if summary.Status == DocumentDiffUnavailable {
 		// Fail closed. `unavailable` means the chunk set could not be read at all,
 		// and an unreadable revision is not a revision we can prove parsed — the
@@ -348,7 +393,7 @@ func parseIntegrityCheck(summary *DocumentDiffSummary) DocumentGateCheck {
 // matches the dataset" cannot be proven from here — only asserted by a caller who
 // watched the engine write it.
 func vectorIntegrityCheck() DocumentGateCheck {
-	return skip(DocumentGateVectorIntegrity,
+	return skip(DocumentGateVectorIntegrity, DocumentGateWaitBuild,
 		"the engine's chunk listing carries neither vectors nor a dimension, so \"every chunk has an embedding\" cannot be proven from this side; it needs an engine-side vector view or a dataset-level embedding census")
 }
 
@@ -377,40 +422,51 @@ func vectorIntegrityCheck() DocumentGateCheck {
 // saying `skipped`, which is what a build with no runs does.
 func retrievalRegressionCheck(evidence *DocumentGateRetrievalEvidence) DocumentGateCheck {
 	if evidence == nil {
-		return skip(DocumentGateRetrievalRegress,
+		return skip(DocumentGateRetrievalRegress, DocumentGateWaitPass,
 			"the dataset's retrieval runs were not read in this pass, so §8.4's \"hit rate fell more than 5 points\" has nothing to compare; the runs are read from rgx_trial_run when the queue or the approval path builds this report")
 	}
 	if evidence.Newer == nil {
-		return skip(DocumentGateRetrievalRegress,
+		return skip(DocumentGateRetrievalRegress, DocumentGateWaitDataset,
 			"no completed retrieval-only run over this dataset has a judgeable hit rate: either no run covers it, or none of its golden questions names an expected citation. Golden questions live in eval sets and a retrieval run is an explicit act, so run the eval set against this dataset to unblock this row")
 	}
 	if evidence.Older == nil {
-		return skip(DocumentGateRetrievalRegress,
+		return skip(DocumentGateRetrievalRegress, DocumentGateWaitDataset,
 			fmt.Sprintf("only one completed retrieval-only run covers this dataset (%s, hit@k %.1f%% on %d questions): a rate needs an earlier rate to be compared against. Run the eval set once more to unblock this row",
 				evidence.Newer.ID, 100*evidence.Newer.Rate(), evidence.Newer.Cases))
 	}
 	if evidence.Newer.EvalSetHash != evidence.Older.EvalSetHash {
-		return skip(DocumentGateRetrievalRegress,
+		return skip(DocumentGateRetrievalRegress, DocumentGateWaitDataset,
 			fmt.Sprintf("the two runs answered different eval sets (%s: %s, %s: %s), so their hit rates are two exams rather than two points on one line: re-run the same eval set twice to unblock this row",
 				evidence.Older.ID, orUnrecordedHash(evidence.Older.EvalSetHash),
 				evidence.Newer.ID, orUnrecordedHash(evidence.Newer.EvalSetHash)))
 	}
 	if evidence.Newer.StartedAt.Before(evidence.RevisionCreatedAt) {
-		return skip(DocumentGateRetrievalRegress,
+		return skip(DocumentGateRetrievalRegress, DocumentGateWaitDataset,
 			fmt.Sprintf("the most recent run (%s) started at %s, before this revision was created at %s: it retrieved the previous revision, so its hit rate is evidence about that one. Run the eval set again after this revision is parsed to unblock this row",
 				evidence.Newer.ID,
 				evidence.Newer.StartedAt.UTC().Format(time.RFC3339),
 				evidence.RevisionCreatedAt.UTC().Format(time.RFC3339)))
 	}
 	newer, older := evidence.Newer.Rate(), evidence.Older.Rate()
+	// Two runs of the same exam can still have judged different numbers of questions
+	// (one run's cases were skipped for lack of an expected citation). The percentages
+	// stay comparable as rates, but a reader who assumes "80 of 100" against "72 of
+	// 100" is reading one number off the other, so the denominators are printed
+	// whenever they differ. Not a reason to skip: a 100-question and a 92-question run
+	// over the same golden set still answer "did retrieval get worse".
+	denominators := ""
+	if evidence.Newer.Cases != evidence.Older.Cases {
+		denominators = fmt.Sprintf("; the two runs judged different numbers of questions (%d and %d), so the percentages are over different denominators",
+			evidence.Older.Cases, evidence.Newer.Cases)
+	}
 	drop := 100 * (older - newer)
 	check := DocumentGateCheck{Key: DocumentGateRetrievalRegress}
 	if retrievalDropExceedsBar(*evidence.Newer, *evidence.Older) {
 		check.Status = DocumentGateAdvisory
-		check.Detail = fmt.Sprintf("hit@k fell %.1f points, from %.1f%% (%s, %d questions) to %.1f%% (%s, %d questions), beyond the %d-point bar: read both runs before publishing",
+		check.Detail = fmt.Sprintf("hit@k fell %.1f points, from %.1f%% (%s, %d questions) to %.1f%% (%s, %d questions), beyond the %d-point bar: read both runs before publishing%s",
 			drop, 100*older, evidence.Older.ID, evidence.Older.Cases,
 			100*newer, evidence.Newer.ID, evidence.Newer.Cases,
-			DocumentGateRetrievalDropPoints)
+			DocumentGateRetrievalDropPoints, denominators)
 		return check
 	}
 	// A rate that went *up* is not a drop of -3.2 points: the sentence names the
@@ -420,11 +476,11 @@ func retrievalRegressionCheck(evidence *DocumentGateRetrievalEvidence) DocumentG
 		moved, points = "fell", drop
 	}
 	check.Status = DocumentGatePassed
-	check.Detail = fmt.Sprintf("hit@k %s %.1f points, from %.1f%% (%s, %d questions) to %.1f%% (%s, %d questions), within the %d-point bar",
+	check.Detail = fmt.Sprintf("hit@k %s %.1f points, from %.1f%% (%s, %d questions) to %.1f%% (%s, %d questions), within the %d-point bar%s",
 		moved, points,
 		100*older, evidence.Older.ID, evidence.Older.Cases,
 		100*newer, evidence.Newer.ID, evidence.Newer.Cases,
-		DocumentGateRetrievalDropPoints)
+		DocumentGateRetrievalDropPoints, denominators)
 	return check
 }
 
@@ -433,31 +489,30 @@ func retrievalRegressionCheck(evidence *DocumentGateRetrievalEvidence) DocumentG
 // none at all). Reporting `passed` from \"no judge ran\" would be the exact
 // substitution the status set exists to prevent.
 func answerRegressionCheck() DocumentGateCheck {
-	return skip(DocumentGateAnswerRegress,
+	return skip(DocumentGateAnswerRegress, DocumentGateWaitBuild,
 		"no calibrated answer judge is registered in this build (doc/319 R-06 allows an uncalibrated judge to advise only), so \"the cited facts still hold\" has not been checked")
 }
 
 func citationIntegrityCheck(summary *DocumentDiffSummary) DocumentGateCheck {
-	check := DocumentGateCheck{Key: DocumentGateCitationIntegrity}
 	if summary == nil {
-		check.Status = DocumentGateSkipped
-		check.Detail = "no diff has been computed for this revision, so its chunks have not been inspected"
-		return check
+		return skip(DocumentGateCitationIntegrity, DocumentGateWaitPass,
+			"no diff has been computed for this revision, so its chunks have not been inspected")
 	}
 	if summary.Status == DocumentDiffUnavailable {
-		check.Status = DocumentGateSkipped
-		check.Detail = "the chunk set could not be read, so no chunk's locator was inspected"
-		return check
+		return skip(DocumentGateCitationIntegrity, DocumentGateWaitPass,
+			"the chunk set could not be read, so no chunk's locator was inspected")
 	}
+	check := DocumentGateCheck{Key: DocumentGateCitationIntegrity}
 	// A parse where *nothing* carries a locator is a different fact from a parse
 	// where some chunks do (a plain-text or markdown parse has no page geometry, and
 	// there is nothing to point at because there is nothing to point *into*). The
 	// blocking reading of "0 of 900 chunks have positions" would freeze every text
 	// source in the corpus, which is why the denominator decides the sentence.
 	if summary.Chunks.Locatable == 0 {
-		check.Status = DocumentGateSkipped
-		check.Detail = "this parse carries no locators at all (a plain-text or markdown parse has no page geometry), so there is nothing to point a citation at"
-		return check
+		// `build`, not `dataset`: a plain-text or markdown parse has no page geometry
+		// and will not grow one, so the missing half is a non-page locator scheme.
+		return skip(DocumentGateCitationIntegrity, DocumentGateWaitBuild,
+			"this parse carries no locators at all (a plain-text or markdown parse has no page geometry), so there is nothing to point a citation at")
 	}
 	if summary.Chunks.Unlocatable > 0 {
 		check.Status = DocumentGateAdvisory
@@ -515,7 +570,7 @@ func retrievalDropExceedsBar(newer, older DocumentGateRetrievalRun) bool {
 //     through advisories.
 func sensitivityCheck(evidence *DocumentGateSensitivityEvidence) DocumentGateCheck {
 	if evidence == nil {
-		return skip(DocumentGateSensitivity,
+		return skip(DocumentGateSensitivity, DocumentGateWaitPass,
 			"the dataset's classification was not read in this pass, so \"this content may not be published automatically\" cannot be evaluated")
 	}
 	level := strings.TrimSpace(evidence.Level)
@@ -530,17 +585,16 @@ func sensitivityCheck(evidence *DocumentGateSensitivityEvidence) DocumentGateChe
 	if level == "" {
 		described = "unclassified"
 	}
-	return skip(DocumentGateSensitivity,
+	return skip(DocumentGateSensitivity, DocumentGateWaitDataset,
 		fmt.Sprintf("the dataset is %s, so no classification rule is hit; the redaction half of this row has no rule set in this build. Configure a classification or a redaction rule set to unblock it", described))
 }
 
 func aclIntegrityCheck(verdict *DocumentGateACLVerdict) DocumentGateCheck {
-	check := DocumentGateCheck{Key: DocumentGateACLIntegrity}
 	if verdict == nil || !verdict.Read {
-		check.Status = DocumentGateSkipped
-		check.Detail = "the ACL projections were not read in this pass, so inherited permissions have not been checked"
-		return check
+		return skip(DocumentGateACLIntegrity, DocumentGateWaitPass,
+			"the ACL projections were not read in this pass, so inherited permissions have not been checked")
 	}
+	check := DocumentGateCheck{Key: DocumentGateACLIntegrity}
 	if verdict.Blocked {
 		check.Status = DocumentGateBlocking
 		check.Reason = PublishBlockedACLNotReady
@@ -553,17 +607,15 @@ func aclIntegrityCheck(verdict *DocumentGateACLVerdict) DocumentGateCheck {
 }
 
 func promptInjectionCheck(summary *DocumentDiffSummary) DocumentGateCheck {
-	check := DocumentGateCheck{Key: DocumentGatePromptInjection}
 	if summary == nil {
-		check.Status = DocumentGateSkipped
-		check.Detail = "no diff has been computed for this revision, so its chunks were not scanned"
-		return check
+		return skip(DocumentGatePromptInjection, DocumentGateWaitPass,
+			"no diff has been computed for this revision, so its chunks were not scanned")
 	}
 	if summary.Status == DocumentDiffUnavailable {
-		check.Status = DocumentGateSkipped
-		check.Detail = "the chunk set could not be read, so no chunk was scanned"
-		return check
+		return skip(DocumentGatePromptInjection, DocumentGateWaitPass,
+			"the chunk set could not be read, so no chunk was scanned")
 	}
+	check := DocumentGateCheck{Key: DocumentGatePromptInjection}
 	if summary.Chunks.Injections > 0 {
 		// Advisory, not blocking: §8.4 asks for 警告 → 人工复核, and a pattern match is
 		// not evidence of intent — a security handbook quoting an attack has the same
@@ -580,29 +632,25 @@ func promptInjectionCheck(summary *DocumentDiffSummary) DocumentGateCheck {
 }
 
 func volumeAnomalyCheck(summary *DocumentDiffSummary) DocumentGateCheck {
-	check := DocumentGateCheck{Key: DocumentGateVolumeAnomaly}
 	if summary == nil {
-		check.Status = DocumentGateSkipped
-		check.Detail = "no diff has been computed for this revision"
-		return check
+		return skip(DocumentGateVolumeAnomaly, DocumentGateWaitPass,
+			"no diff has been computed for this revision")
 	}
 	switch summary.Status {
 	case DocumentDiffUnavailable:
-		check.Status = DocumentGateSkipped
-		check.Detail = "the chunk sets could not be compared"
-		return check
+		return skip(DocumentGateVolumeAnomaly, DocumentGateWaitPass,
+			"the chunk sets could not be compared")
 	case DocumentDiffNoPrevious:
-		check.Status = DocumentGateSkipped
-		check.Detail = "this is the document's first revision: there is no earlier chunk count to compare"
-		return check
+		return skip(DocumentGateVolumeAnomaly, DocumentGateWaitDataset,
+			"this is the document's first revision: there is no earlier chunk count to compare")
 	}
+	check := DocumentGateCheck{Key: DocumentGateVolumeAnomaly}
 	if summary.Chunks.Previous == 0 {
 		// Growth from zero is not a ratio. Reporting "infinite growth" would name a
 		// number that does not exist; the honest answer is that the previous side
 		// has no chunk to divide by.
-		check.Status = DocumentGateSkipped
-		check.Detail = "the previous revision had no chunks, so there is no ratio to compute"
-		return check
+		return skip(DocumentGateVolumeAnomaly, DocumentGateWaitDataset,
+			"the previous revision had no chunks, so there is no ratio to compute")
 	}
 	previous, current := summary.Chunks.Previous, summary.Chunks.Current
 	if current > DocumentGateVolumeFactor*previous {
@@ -646,13 +694,11 @@ func volumeAnomalyCheck(summary *DocumentDiffSummary) DocumentGateCheck {
 //     operators to click through advisories, which is the failure mode doc/380 §4
 //     names for the injection list.
 func structuredIntegrityCheck(summary *DocumentDiffSummary) DocumentGateCheck {
-	check := DocumentGateCheck{Key: DocumentGateStructuredInteg}
-	rows, skipped := rowPlane(summary)
-	if skipped != nil {
-		check.Status = DocumentGateSkipped
-		check.Detail = *skipped
-		return check
+	rows, missing := rowPlane(summary)
+	if missing != nil {
+		return skip(DocumentGateStructuredInteg, missing.waitOn, missing.detail)
 	}
+	check := DocumentGateCheck{Key: DocumentGateStructuredInteg}
 	window := ""
 	if rows.Truncated {
 		window = fmt.Sprintf(" (the snapshot covers the first %d of %d rows, so every count here is about that window)",
@@ -699,33 +745,27 @@ func structuredIntegrityCheck(summary *DocumentDiffSummary) DocumentGateCheck {
 // not observable here and the passing sentence says so instead of implying it was
 // checked.
 func schemaCompatibilityCheck(summary *DocumentDiffSummary) DocumentGateCheck {
-	check := DocumentGateCheck{Key: DocumentGateSchemaCompat}
 	if summary == nil {
-		check.Status = DocumentGateSkipped
-		check.Detail = "no diff has been computed for this revision, so no column set was compared"
-		return check
+		return skip(DocumentGateSchemaCompat, DocumentGateWaitPass,
+			"no diff has been computed for this revision, so no column set was compared")
 	}
 	if summary.Schema == nil {
-		check.Status = DocumentGateSkipped
-		check.Detail = "this revision's stored diff carries no schema layer (written before the row writer landed): re-requesting the publish recomputes the diff"
-		return check
+		return skip(DocumentGateSchemaCompat, DocumentGateWaitPass,
+			"this revision's stored diff carries no schema layer (written before the row writer landed): re-requesting the publish recomputes the diff")
 	}
 	schema := *summary.Schema
 	switch schema.Status {
 	case DocumentRowsNotTabular:
-		check.Status = DocumentGateSkipped
-		check.Detail = schema.Reason
-		return check
+		return skip(DocumentGateSchemaCompat, DocumentGateWaitBuild, schema.Reason)
 	case DocumentRowsUnavailable:
-		check.Status = DocumentGateSkipped
-		check.Detail = "one of the two column sets could not be read"
-		return check
+		return skip(DocumentGateSchemaCompat, DocumentGateWaitPass,
+			"one of the two column sets could not be read")
 	case DocumentRowsNoPrevious:
-		check.Status = DocumentGateSkipped
-		check.Detail = fmt.Sprintf("this is the document's first revision (%d columns recorded): compatibility is a question about the previous column set",
-			len(schema.CurrentColumns))
-		return check
+		return skip(DocumentGateSchemaCompat, DocumentGateWaitDataset,
+			fmt.Sprintf("this is the document's first revision (%d columns recorded): compatibility is a question about the previous column set",
+				len(schema.CurrentColumns)))
 	}
+	check := DocumentGateCheck{Key: DocumentGateSchemaCompat}
 	columns := len(schema.CurrentColumns)
 	if len(schema.Removed) > 0 {
 		check.Status = DocumentGateAdvisory
@@ -764,14 +804,18 @@ func schemaCompatibilityCheck(summary *DocumentDiffSummary) DocumentGateCheck {
 // row layer is fixed by re-requesting the publish, a non-tabular source is fixed by
 // nothing (there are no rows to check), and an unread plane is fixed by looking at
 // the reader.
-func rowPlane(summary *DocumentDiffSummary) (*DocumentRowDiff, *string) {
+func rowPlane(summary *DocumentDiffSummary) (*DocumentRowDiff, *rowPlaneMiss) {
 	if summary == nil {
-		detail := "no diff has been computed for this revision, so no row plane was read"
-		return nil, &detail
+		return nil, &rowPlaneMiss{
+			waitOn: DocumentGateWaitPass,
+			detail: "no diff has been computed for this revision, so no row plane was read",
+		}
 	}
 	if summary.Rows == nil {
-		detail := "this revision's stored diff carries no row layer (written before the row writer landed): re-requesting the publish recomputes the diff"
-		return nil, &detail
+		return nil, &rowPlaneMiss{
+			waitOn: DocumentGateWaitPass,
+			detail: "this revision's stored diff carries no row layer (written before the row writer landed): re-requesting the publish recomputes the diff",
+		}
 	}
 	switch summary.Rows.Status {
 	case DocumentRowsNotTabular:
@@ -779,12 +823,22 @@ func rowPlane(summary *DocumentDiffSummary) (*DocumentRowDiff, *string) {
 		if detail == "" {
 			detail = "the source is not a table this build can read rows out of"
 		}
-		return nil, &detail
+		// `build`: a PDF will not become a table, and the row plane covers csv/tsv
+		// only. `doc/381 §9`'s JSON/Excel plane is the release this waits on.
+		return nil, &rowPlaneMiss{waitOn: DocumentGateWaitBuild, detail: detail}
 	case DocumentRowsUnavailable:
-		detail := "the row snapshot for this revision could not be read"
-		return nil, &detail
+		return nil, &rowPlaneMiss{
+			waitOn: DocumentGateWaitPass,
+			detail: "the row snapshot for this revision could not be read",
+		}
 	}
 	return summary.Rows, nil
+}
+
+// rowPlaneMiss is why a row plane could not be judged, and who unblocks it.
+type rowPlaneMiss struct {
+	waitOn string
+	detail string
 }
 
 // knowledgeModelPreviewCheck is `skipped` because nothing in this build renders a
@@ -792,6 +846,6 @@ func rowPlane(summary *DocumentDiffSummary) (*DocumentRowDiff, *string) {
 // reads it, so \"the rendering is empty / too long / missing a template variable\"
 // has not been looked at.
 func knowledgeModelPreviewCheck() DocumentGateCheck {
-	return skip(DocumentGateKnowledgeModelView,
+	return skip(DocumentGateKnowledgeModelView, DocumentGateWaitBuild,
 		"no knowledge-model renderer is registered in this build (`knowledge_model_version` is carried but never rendered), so an empty, oversized or variable-missing rendering would not be noticed here")
 }
