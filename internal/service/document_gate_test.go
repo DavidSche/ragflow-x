@@ -279,7 +279,7 @@ func TestACorruptDiffColumnYieldsSkippedChecks(t *testing.T) {
 	if _, ok := item.Gate.Blocking(); ok {
 		t.Fatalf("a corrupt column invented a blocking check: %+v", item.Gate.Checks)
 	}
-	if record := publicationGateReport(&item.DocumentVersion, nil); len(record.Checks) != len(model.DocumentGateChecks()) {
+	if record := publicationGateReport(&item.DocumentVersion, publicationEvidence{}); len(record.Checks) != len(model.DocumentGateChecks()) {
 		t.Fatalf("the report lost rows: %+v", record.Checks)
 	}
 }

@@ -23,6 +23,11 @@ type TrialRunRepo interface {
 	GetTrialRun(ctx context.Context, tenantID, runID string) (*model.TrialRun, error)
 	GetTrialRunByIdempotencyKey(ctx context.Context, tenantID, key string) (*model.TrialRun, error)
 	ListTrialRuns(ctx context.Context, tenantID string, filter TrialRunFilter, limit int) ([]model.TrialRun, error)
+	// CompletedDatasetTrialRuns returns completed runs whose scope covers one
+	// dataset, newest first. It exists for the gate's 检索回归 row (doc/384): the
+	// two rates it compares must be two runs over the *same* dataset, and
+	// `ListTrialRuns` filters by assistant and template, never by dataset.
+	CompletedDatasetTrialRuns(ctx context.Context, tenantID, datasetID string, limit int) ([]model.TrialRun, error)
 	LatestCompletedTrialRun(ctx context.Context, tenantID, templateID string, templateVersion int64, assistantID string) (*model.TrialRun, error)
 	CreateTrialCaseResults(ctx context.Context, results []model.TrialCaseResult) error
 	ListTrialCaseResults(ctx context.Context, tenantID, runID string) ([]model.TrialCaseResult, error)
@@ -89,6 +94,26 @@ func (s *store) ListTrialRuns(ctx context.Context, tenantID string, filter Trial
 	}
 	var runs []model.TrialRun
 	if err := query.Order("created_at DESC").Limit(limit).Find(&runs).Error; err != nil {
+		return nil, err
+	}
+	return runs, nil
+}
+
+// CompletedDatasetTrialRuns matches the dataset id inside the JSON array column
+// `dataset_ids`. A LIKE on a quoted needle is coarse but exact for the ids this repo
+// writes (opaque 32-char strings with no quoting characters in them), and the
+// alternative — a join table — is a migration this reader does not justify. A row
+// that matched by accident would still have to be a completed run of the same tenant.
+func (s *store) CompletedDatasetTrialRuns(ctx context.Context, tenantID, datasetID string, limit int) ([]model.TrialRun, error) {
+	if limit <= 0 || limit > 20 {
+		limit = 2
+	}
+	var runs []model.TrialRun
+	err := s.WithContext(ctx).Model(&model.TrialRun{}).
+		Where("tenant_id = ? AND status = ?", tenantID, model.TrialRunCompleted).
+		Where("dataset_ids LIKE ?", "%\""+datasetID+"\"%").
+		Order("started_at DESC, created_at DESC").Limit(limit).Find(&runs).Error
+	if err != nil {
 		return nil, err
 	}
 	return runs, nil

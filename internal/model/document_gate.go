@@ -3,6 +3,7 @@ package model
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 // P1c slice 2 + slice 3: the evaluation gate (doc/306 §8.4).
@@ -107,6 +108,14 @@ func DocumentGateChecks() []string {
 // never measured.
 const DocumentGateVolumeFactor = 3
 
+// DocumentGateRetrievalDropPoints is the §8.4 "命中率下降 > 5%" threshold, in
+// percentage points and strict: falling exactly five points is a move, not a
+// regression. Points, not a ratio, because the numbers a reviewer compares are two
+// percentages of the same denominator (both runs are judged on golden questions with
+// expected citations), and a ratio of two rates says "20% worse" for a drop from 10%
+// to 8% — a sentence nobody acts on.
+const DocumentGateRetrievalDropPoints = 5
+
 // DocumentGateCheck is one check's answer.
 type DocumentGateCheck struct {
 	Key    string `json:"key"`
@@ -142,12 +151,64 @@ type DocumentGateACLVerdict struct {
 	Detail  string
 }
 
+// DocumentGateRetrievalRun is one completed retrieval-only run, reduced to the two
+// numbers §8.4 compares. It carries no case rows: the check must not be able to
+// re-average a denominator the run already fixed.
+type DocumentGateRetrievalRun struct {
+	ID    string
+	Hits  int
+	Cases int
+	// StartedAt is when the run exercised the corpus. A run that started before the
+	// revision existed cannot have retrieved it, whatever its score was.
+	StartedAt time.Time
+	// EvalSetHash is the golden-question set the run asked. Two runs whose hashes
+	// differ answered two different exams, so their hit rates are not two points on
+	// one line -- the comparison has no meaning and the row has to say so instead of
+	// subtracting them. Empty means "a run written before the hash was recorded": it
+	// is not evidence of sameness, but neither is it evidence of change, so the
+	// comparison proceeds and this row keeps its old behaviour.
+	EvalSetHash string
+}
+
+// Rate is the run's hit@k as a fraction in [0,1]. Cases is guaranteed > 0 by the
+// caller (a run with no judgeable case is not evidence), so there is no zero-division
+// branch: the guard lives where the numbers are counted, not here.
+func (r DocumentGateRetrievalRun) Rate() float64 {
+	return float64(r.Hits) / float64(r.Cases)
+}
+
+// DocumentGateRetrievalEvidence is what §8.4's 检索回归 row needs: two runs over the
+// same golden questions, and the revision under judgement so the check can tell
+// "nobody has run them since this content arrived" from "nobody has ever run them".
+//
+// It is evidence passed in, not a query: the gate stays a pure function, and the
+// caller that already loads the dataset's trial runs does it once per queue listing.
+type DocumentGateRetrievalEvidence struct {
+	RevisionCreatedAt time.Time
+	Newer             *DocumentGateRetrievalRun
+	Older             *DocumentGateRetrievalRun
+}
+
+// DocumentGateSensitivityEvidence is the classification half of §8.4's 敏感信息 row:
+// what the dataset this revision belongs to is classified as, and whether that
+// classification already means "do not ship this automatically".
+//
+// It is one field pair rather than a rule set because a rule set is the half this
+// build does not have; `Level` is printed so the reader can see what was consulted
+// instead of trusting a boolean.
+type DocumentGateSensitivityEvidence struct {
+	Level     string
+	Sensitive bool
+}
+
 // DocumentGateEvidence is everything the report is derived from. A nil field means
 // "the caller could not or did not ask", and each check that needs it answers
 // `skipped` with that fact rather than guessing.
 type DocumentGateEvidence struct {
-	Diff *DocumentDiffSummary
-	ACL  *DocumentGateACLVerdict
+	Diff        *DocumentDiffSummary
+	ACL         *DocumentGateACLVerdict
+	Sensitivity *DocumentGateSensitivityEvidence
+	Retrieval   *DocumentGateRetrievalEvidence
 }
 
 // DocumentGateReport is the gate's answer for one revision.
@@ -220,10 +281,10 @@ func DocumentGateFromEvidence(evidence DocumentGateEvidence) DocumentGateReport 
 	checks := []DocumentGateCheck{
 		parseIntegrityCheck(evidence.Diff),
 		vectorIntegrityCheck(),
-		retrievalRegressionCheck(),
+		retrievalRegressionCheck(evidence.Retrieval),
 		answerRegressionCheck(),
 		citationIntegrityCheck(evidence.Diff),
-		sensitivityCheck(),
+		sensitivityCheck(evidence.Sensitivity),
 		aclIntegrityCheck(evidence.ACL),
 		promptInjectionCheck(evidence.Diff),
 		volumeAnomalyCheck(evidence.Diff),
@@ -291,14 +352,80 @@ func vectorIntegrityCheck() DocumentGateCheck {
 		"the engine's chunk listing carries neither vectors nor a dimension, so \"every chunk has an embedding\" cannot be proven from this side; it needs an engine-side vector view or a dataset-level embedding census")
 }
 
-// retrievalRegressionCheck is `skipped` until a change-triggered evaluation run
-// exists. The assets are here (eval sets with cases and expected citation
-// documents, `rgx_trial_case_result.hit_at_k`) but a run is an explicit act: this
-// revision has none, and publishing must not silently start an engine retrieval
-// loop whose result nobody asked for.
-func retrievalRegressionCheck() DocumentGateCheck {
-	return skip(DocumentGateRetrievalRegress,
-		"no change-triggered evaluation is recorded for this revision: golden questions live in eval sets and a retrieval run is an explicit act, so §8.4's \"hit rate fell more than 5%\" has nothing to compare")
+// retrievalRegressionCheck compares the two most recent completed retrieval-only
+// runs over the dataset, once the newer one is known to have started *after* this
+// revision was created.
+//
+// The rule is the repo's usual one applied to a new asset: the numbers have to come
+// from the run that fixed them (`DocumentGateRetrievalRun` carries a hit count and a
+// denominator, never the case rows), and every way of not knowing is `skipped` with
+// its own sentence rather than `passed`. Four of those ways are real:
+//
+//   - no run at all — the asset exists but nobody has asked;
+//   - one run only — a rate needs something to be a rate *against*;
+//   - the newest run started before the revision — it retrieved the old corpus, so
+//     its score is evidence about the previous revision;
+//   - zero judgeable cases — a run whose golden questions carry no expected citation
+//     produces `hit_at_k = nil`, and averaging nils would fabricate a 0%.
+//
+// A drop beyond the threshold is `advisory`, not `blocking`, and the reason is the
+// same one `volume_anomaly` uses: a hit rate over a sample of golden questions is a
+// measurement, not a proof that the new revision answers worse. The reviewer is shown
+// both runs and both rates and decides; an approval can release it through
+// `needs_review`. §8.4's column says 阻断（可配）— the configuration this build has is
+// "a person confirms", and the honest alternative to that is not a hard block but
+// saying `skipped`, which is what a build with no runs does.
+func retrievalRegressionCheck(evidence *DocumentGateRetrievalEvidence) DocumentGateCheck {
+	if evidence == nil {
+		return skip(DocumentGateRetrievalRegress,
+			"the dataset's retrieval runs were not read in this pass, so §8.4's \"hit rate fell more than 5 points\" has nothing to compare; the runs are read from rgx_trial_run when the queue or the approval path builds this report")
+	}
+	if evidence.Newer == nil {
+		return skip(DocumentGateRetrievalRegress,
+			"no completed retrieval-only run over this dataset has a judgeable hit rate: either no run covers it, or none of its golden questions names an expected citation. Golden questions live in eval sets and a retrieval run is an explicit act, so run the eval set against this dataset to unblock this row")
+	}
+	if evidence.Older == nil {
+		return skip(DocumentGateRetrievalRegress,
+			fmt.Sprintf("only one completed retrieval-only run covers this dataset (%s, hit@k %.1f%% on %d questions): a rate needs an earlier rate to be compared against. Run the eval set once more to unblock this row",
+				evidence.Newer.ID, 100*evidence.Newer.Rate(), evidence.Newer.Cases))
+	}
+	if evidence.Newer.EvalSetHash != evidence.Older.EvalSetHash {
+		return skip(DocumentGateRetrievalRegress,
+			fmt.Sprintf("the two runs answered different eval sets (%s: %s, %s: %s), so their hit rates are two exams rather than two points on one line: re-run the same eval set twice to unblock this row",
+				evidence.Older.ID, orUnrecordedHash(evidence.Older.EvalSetHash),
+				evidence.Newer.ID, orUnrecordedHash(evidence.Newer.EvalSetHash)))
+	}
+	if evidence.Newer.StartedAt.Before(evidence.RevisionCreatedAt) {
+		return skip(DocumentGateRetrievalRegress,
+			fmt.Sprintf("the most recent run (%s) started at %s, before this revision was created at %s: it retrieved the previous revision, so its hit rate is evidence about that one. Run the eval set again after this revision is parsed to unblock this row",
+				evidence.Newer.ID,
+				evidence.Newer.StartedAt.UTC().Format(time.RFC3339),
+				evidence.RevisionCreatedAt.UTC().Format(time.RFC3339)))
+	}
+	newer, older := evidence.Newer.Rate(), evidence.Older.Rate()
+	drop := 100 * (older - newer)
+	check := DocumentGateCheck{Key: DocumentGateRetrievalRegress}
+	if retrievalDropExceedsBar(*evidence.Newer, *evidence.Older) {
+		check.Status = DocumentGateAdvisory
+		check.Detail = fmt.Sprintf("hit@k fell %.1f points, from %.1f%% (%s, %d questions) to %.1f%% (%s, %d questions), beyond the %d-point bar: read both runs before publishing",
+			drop, 100*older, evidence.Older.ID, evidence.Older.Cases,
+			100*newer, evidence.Newer.ID, evidence.Newer.Cases,
+			DocumentGateRetrievalDropPoints)
+		return check
+	}
+	// A rate that went *up* is not a drop of -3.2 points: the sentence names the
+	// direction, so the number is printed once and signed by the verb.
+	moved, points := "rose", -drop
+	if drop > 0 {
+		moved, points = "fell", drop
+	}
+	check.Status = DocumentGatePassed
+	check.Detail = fmt.Sprintf("hit@k %s %.1f points, from %.1f%% (%s, %d questions) to %.1f%% (%s, %d questions), within the %d-point bar",
+		moved, points,
+		100*older, evidence.Older.ID, evidence.Older.Cases,
+		100*newer, evidence.Newer.ID, evidence.Newer.Cases,
+		DocumentGateRetrievalDropPoints)
+	return check
 }
 
 // answerRegressionCheck is `skipped` and stays that way until a *calibrated* judge
@@ -343,12 +470,68 @@ func citationIntegrityCheck(summary *DocumentDiffSummary) DocumentGateCheck {
 	return check
 }
 
-// sensitivityCheck is `skipped` because this build has no redaction or
-// classification rule set to hit: §8.4's row is about *rules*, and \"no rules are
-// configured\" is not the same statement as \"no sensitive content is present\".
-func sensitivityCheck() DocumentGateCheck {
+// retrievalDropExceedsBar is the threshold comparison, in exact integer arithmetic.
+//
+// The rates are ratios of counts, and the boundary case is the only one anybody
+// argues about: `100*(0.80-0.75)` is `5.000000000000004` in float64, which would put a
+// drop of exactly five points on the wrong side of a strict five-point bar. Comparing
+// cross-multiplied counts has no such edge: `100*(olderHits*newerCases -
+// newerHits*olderCases)` against `points*olderCases*newerCases`.
+// orUnrecordedHash prints an empty hash as a fact about the row rather than as an
+// empty string, because "the run predates hash recording" and "the eval set is
+// literally empty" are not the same thing.
+func orUnrecordedHash(hash string) string {
+	if hash == "" {
+		return "eval set hash not recorded"
+	}
+	return hash
+}
+
+func retrievalDropExceedsBar(newer, older DocumentGateRetrievalRun) bool {
+	left := 100 * (older.Hits*newer.Cases - newer.Hits*older.Cases)
+	right := DocumentGateRetrievalDropPoints * older.Cases * newer.Cases
+	return left > right
+}
+
+// sensitivityCheck answers the classification half of §8.4's 敏感信息 row — the half
+// that has a rule set in this build.
+//
+// A dataset classified restricted/confidential already has a consequence elsewhere:
+// answer delivery redacts the citations of any answer that cites it
+// (`citationRedactionReasons`), and the retrieval path pushes the same level down as a
+// metadata filter. Publishing new content into such a dataset automatically would be
+// the one place that ignores the classification the other two readers honour, so the
+// row is `advisory` — a person says yes — rather than a silent pass.
+//
+// Two things it deliberately does *not* claim:
+//
+//   - the redaction half (does the content contain something a rule would redact) has
+//     no rule set in this build, so a dataset that is not classified says `skipped`
+//     with that fact instead of `passed`. A row that passed by having nothing to look
+//     with is the substitution the four statuses exist to prevent.
+//   - "unclassified" is not treated as "sensitive". Failing closed here would freeze
+//     every dataset nobody has classified yet, and the consequence of the cautious
+//     reading (an advisory a reviewer clicks through) would train operators to click
+//     through advisories.
+func sensitivityCheck(evidence *DocumentGateSensitivityEvidence) DocumentGateCheck {
+	if evidence == nil {
+		return skip(DocumentGateSensitivity,
+			"the dataset's classification was not read in this pass, so \"this content may not be published automatically\" cannot be evaluated")
+	}
+	level := strings.TrimSpace(evidence.Level)
+	if evidence.Sensitive {
+		check := DocumentGateCheck{Key: DocumentGateSensitivity}
+		check.Status = DocumentGateAdvisory
+		check.Detail = fmt.Sprintf("this dataset is classified %q, so its citations are already redacted at answer time: publishing this revision needs a person confirming the new content may leave the boundary",
+			level)
+		return check
+	}
+	described := fmt.Sprintf("%q", level)
+	if level == "" {
+		described = "unclassified"
+	}
 	return skip(DocumentGateSensitivity,
-		"no redaction or classification rule set is configured in this build, so \"this content may not be published automatically\" cannot be evaluated")
+		fmt.Sprintf("the dataset is %s, so no classification rule is hit; the redaction half of this row has no rule set in this build. Configure a classification or a redaction rule set to unblock it", described))
 }
 
 func aclIntegrityCheck(verdict *DocumentGateACLVerdict) DocumentGateCheck {

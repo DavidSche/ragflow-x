@@ -1133,4 +1133,56 @@ describe("PublishQueuePanel", () => {
     // The rest of the diff still renders: an older summary is not a blank screen.
     expect(within(old).getByTestId("publish-queue-diff-fields").dataset.fields).toBe("none");
   });
+
+  // doc/384: two §8.4 rows stopped being `skipped` when their evidence arrived — the
+  // dataset's retrieval runs and the dataset's classification. Both are *advisory*, and
+  // an advisory is a measured row: it must count in the headline, must not be painted as
+  // a refusal, and must carry the sentence a reviewer decides on.
+  it("counts the two rows that became measurable and prints their evidence", async () => {
+    const checks = DOCUMENT_GATE_CHECKS.map((key) => {
+      if (key === "retrieval_regression") {
+        return {
+          key,
+          status: "advisory",
+          detail: "hit@k fell 8.0 points, from 80.0% (run-before, 100 questions) to 72.0% (run-after, 100 questions), beyond the 5-point bar",
+          measured: true,
+        };
+      }
+      if (key === "sensitivity") {
+        return {
+          key,
+          status: "advisory",
+          detail: "this dataset is classified \"confidential\", so its citations are already redacted at answer time",
+          measured: true,
+        };
+      }
+      return key === "parse_integrity"
+        ? { key, status: "passed", measured: true }
+        : { key, status: "skipped", detail: `nothing in this build can measure ${key}`, measured: false };
+    });
+    respondGet(queue([row({ id: "v1", document_name: "classified.md", blocked_reason: "needs_review", gate: { checks } })]));
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(1));
+    const classified = rowOf("classified.md");
+    const rendered = within(classified)
+      .getAllByTestId("publish-queue-gate-check")
+      .filter((check) => check.dataset.check === "retrieval_regression" || check.dataset.check === "sensitivity");
+    expect(rendered.map((check) => check.dataset.status)).toEqual(["advisory", "advisory"]);
+    for (const check of rendered) {
+      // An advisory asks a question; it does not paint the row as refused.
+      expect(check.querySelector('[data-testid="publish-queue-gate-status"]')?.className).not.toContain("text-destructive");
+      expect(check.querySelector('[data-testid="publish-queue-gate-detail"]')?.textContent?.length).toBeGreaterThan(0);
+    }
+    // Both rates and both run ids are on the same line: a reviewer has to be able to check
+    // the arithmetic that produced the refusal.
+    const retrieval = rendered[0];
+    expect(retrieval.textContent).toContain("run-before");
+    expect(retrieval.textContent).toContain("run-after");
+    // Two advisories are measured rows, so the headline is three of twelve — not one.
+    const headline = within(classified).getByTestId("publish-queue-gate-measured");
+    expect(headline.dataset.measured).toBe("3");
+    expect(headline.dataset.total).toBe("12");
+  });
 });

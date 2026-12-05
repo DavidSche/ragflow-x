@@ -151,6 +151,58 @@ func PublishDecisions() []string {
 	return []string{PublishDecisionApprove, PublishDecisionReject}
 }
 
+// publicationEvidence is everything the gate needs that is not the revision itself,
+// loaded once per dataset and then shared by every row of one queue listing.
+//
+// It exists because the gate grew two checks that need dataset-level facts (§8.4's
+// 检索回归 and 敏感信息 rows, doc/384). Loading them per row would have been three
+// queries per queue row; loading them per *dataset* is one, and the bundle makes it
+// impossible to hand one row a fresh retrieval comparison and the next row a stale one.
+//
+// A nil field still means "not read in this pass" and every check that needs it answers
+// `skipped`: a bundle built by a caller that has no trial runs is a truthful bundle,
+// not a broken one.
+type publicationEvidence struct {
+	ACL         map[string]model.SourceACLProjection
+	Sensitivity *model.DocumentGateSensitivityEvidence
+	Retrieval   *model.DocumentGateRetrievalEvidence
+}
+
+// aclVerdict is the permission half of this bundle. `ACL == nil` means the projections
+// were not loaded, and the gate reports `skipped` rather than a permission nobody
+// checked.
+func (e publicationEvidence) aclVerdict(version *model.DocumentVersion) *model.DocumentGateACLVerdict {
+	if e.ACL == nil {
+		return nil
+	}
+	return gateACLVerdict(version, e.ACL)
+}
+
+// gateEvidence folds the bundle into the model's evidence shape for one revision.
+func (e publicationEvidence) gateEvidence(version *model.DocumentVersion, summary *model.DocumentDiffSummary) model.DocumentGateEvidence {
+	evidence := model.DocumentGateEvidence{
+		ACL:         e.aclVerdict(version),
+		Sensitivity: e.Sensitivity,
+		// The retrieval evidence is dataset-level except for one field: the revision it
+		// is being compared against. The copy is shallow on the runs (they are read-only
+		// values) and fresh for that field, so a queue of ten revisions asks ten
+		// different questions of the same two runs.
+		Retrieval: e.retrievalFor(version),
+	}
+	evidence.Diff = summary
+	return evidence
+}
+
+// retrievalFor stamps the revision under judgement onto the dataset's two runs.
+func (e publicationEvidence) retrievalFor(version *model.DocumentVersion) *model.DocumentGateRetrievalEvidence {
+	if e.Retrieval == nil {
+		return nil
+	}
+	stamped := *e.Retrieval
+	stamped.RevisionCreatedAt = version.CreatedAt
+	return &stamped
+}
+
 // publicationVerdictFor is the pure half of the gate: no IO, so the queue can
 // evaluate a hundred revisions against one projection read, and a test can pin the
 // rule without a database.
@@ -163,11 +215,11 @@ func PublishDecisions() []string {
 // the function returned `needs_review` merely because that check came first,
 // approving the review would publish a revision whose ACL could not be proven — the
 // defect the `TestApprovingAReviewBlockRefusesWhenTheACLWentStale` case measured.
-func publicationVerdictFor(version *model.DocumentVersion, projections map[string]model.SourceACLProjection) publicationVerdict {
-	if acl := aclPublicationVerdict(version, projections); acl.Blocked {
+func publicationVerdictFor(version *model.DocumentVersion, evidence publicationEvidence) publicationVerdict {
+	if acl := aclPublicationVerdict(version, evidence.ACL); acl.Blocked {
 		return acl
 	}
-	gate := publicationGateReport(version, projections)
+	gate := publicationGateReport(version, evidence)
 	switch version.ProcessingStage {
 	case "", model.DocumentStageReady:
 		// An empty stage is a revision from a release before the column existed.
@@ -268,14 +320,12 @@ func aclPublicationVerdict(version *model.DocumentVersion, projections map[strin
 // permission it never checked. The rule itself stays in `aclPublicationVerdict` —
 // a second copy of it here would eventually disagree with the verdict that actually
 // refuses the publish.
-func publicationGateReport(version *model.DocumentVersion, projections map[string]model.SourceACLProjection) model.DocumentGateReport {
-	evidence := model.DocumentGateEvidence{ACL: gateACLVerdict(version, projections)}
+func publicationGateReport(version *model.DocumentVersion, bundle publicationEvidence) model.DocumentGateReport {
 	summary, err := model.ParseDocumentDiffSummary(version.DiffSummaryJSON)
 	if err != nil || !summary.DocumentDiffCoversVersion(version.ID) {
-		return model.DocumentGateFromEvidence(evidence)
+		return model.DocumentGateFromEvidence(bundle.gateEvidence(version, nil))
 	}
-	evidence.Diff = summary
-	return model.DocumentGateFromEvidence(evidence)
+	return model.DocumentGateFromEvidence(bundle.gateEvidence(version, summary))
 }
 
 // gateACLVerdict translates the publication verdict into the gate's permission row.
@@ -309,13 +359,133 @@ func (s *Service) datasetACLProjections(ctx context.Context, tenantID, datasetID
 	return out, nil
 }
 
+// publicationEvidence loads the dataset-level half of the gate in one place: the ACL
+// projections, the dataset's classification, and the two most recent completed
+// retrieval-only runs with their judged-case counts.
+//
+// One loader, because the three readers (the queue preview, the publish request, and
+// the approval that re-runs the gate) must build the *same* evidence. A second copy of
+// this wiring is how the approval would end up judging a revision against the queue's
+// stale idea of which run came last.
+//
+// Two runs, not "as many as exist": §8.4 compares a rate with the rate before it, and
+// the newest run is only evidence about this revision if it started after the revision
+// was created — a rule the model applies, because it is the check's rule and not the
+// loader's.
+func (s *Service) publicationEvidence(ctx context.Context, tenantID, datasetID string) (publicationEvidence, error) {
+	projections, err := s.datasetACLProjections(ctx, tenantID, datasetID)
+	if err != nil {
+		return publicationEvidence{}, err
+	}
+	evidence := publicationEvidence{ACL: projections}
+	link, err := s.Store.GetDatasetLink(ctx, tenantID, datasetID)
+	if err != nil {
+		return publicationEvidence{}, fmt.Errorf("load dataset classification: %w", err)
+	}
+	if link != nil {
+		// The rule is `normalizeSensitivity`, the same one answer delivery uses to decide
+		// whether this dataset's citations are redacted. Reusing it is the point: a gate
+		// with its own idea of "sensitive" would eventually publish content into a
+		// dataset whose citations the answer path already hides.
+		level, sensitive := normalizeSensitivity(link.Sensitivity)
+		evidence.Sensitivity = &model.DocumentGateSensitivityEvidence{Level: level, Sensitive: sensitive}
+	}
+	retrieval, err := s.gateRetrievalEvidence(ctx, tenantID, datasetID)
+	if err != nil {
+		return publicationEvidence{}, err
+	}
+	evidence.Retrieval = retrieval
+	return evidence, nil
+}
+
+// gateRetrievalEvidence reduces the dataset's two newest completed runs to the numbers
+// §8.4 compares. Both rates come from the run's own case rows: the denominator is the
+// number of questions the run could actually judge (`hit_at_k` non-nil), which is why
+// a run whose golden questions carry no expected citation produces no rate at all
+// rather than a confident 0%.
+//
+// A run with nothing judgeable is skipped in favour of an older one that has a rate —
+// but only for the *newer* side: the older side must be the immediately preceding run,
+// or the comparison would quietly span an arbitrary number of revisions and call a
+// three-revision drift a regression of the latest one.
+func (s *Service) gateRetrievalEvidence(ctx context.Context, tenantID, datasetID string) (*model.DocumentGateRetrievalEvidence, error) {
+	// Four rows to find two runs with a rate: a run whose golden questions name no
+	// expected citation has none, and a table where the two newest runs are both
+	// unjudgeable is a real state (an eval set that was edited), not an impossible one.
+	runs, err := s.Store.CompletedDatasetTrialRuns(ctx, tenantID, datasetID, 4)
+	if err != nil {
+		return nil, fmt.Errorf("load dataset trial runs: %w", err)
+	}
+	evidence := &model.DocumentGateRetrievalEvidence{}
+	for _, run := range runs {
+		if evidence.Newer != nil && evidence.Older != nil {
+			break
+		}
+		reduced, err := s.gateRetrievalRun(ctx, tenantID, run)
+		if err != nil {
+			return nil, err
+		}
+		if reduced == nil {
+			// No judgeable case: skipping it keeps "not judgeable" out of the comparison
+			// instead of entering it as a 0%, and the two runs that remain are still
+			// consecutive in the completed-run order.
+			continue
+		}
+		if evidence.Newer == nil {
+			evidence.Newer = reduced
+			continue
+		}
+		evidence.Older = reduced
+	}
+	return evidence, nil
+}
+
+// gateRetrievalRun is one run's contribution: a start time (the "did it exercise this
+// revision" question) and a judged hit count. `Newer` stays nil when the run judged no
+// case, and the model reads that as "there is no rate here" rather than as a zero.
+func (s *Service) gateRetrievalRun(ctx context.Context, tenantID string, run model.TrialRun) (*model.DocumentGateRetrievalRun, error) {
+	results, err := s.Store.ListTrialCaseResults(ctx, tenantID, run.ID)
+	if err != nil {
+		return nil, fmt.Errorf("load trial case results for run %s: %w", run.ID, err)
+	}
+	hits, judged := trialRunHitRate(results)
+	if judged == 0 {
+		return nil, nil
+	}
+	started := run.CreatedAt
+	if run.StartedAt != nil {
+		started = *run.StartedAt
+	}
+	return &model.DocumentGateRetrievalRun{
+		ID: run.ID, Hits: hits, Cases: judged,
+		StartedAt:   started,
+		EvalSetHash: run.EvalSetHash,
+	}, nil
+}
+
+// trialRunHitRate counts the judged cases and the ones that hit, mirroring
+// `buildTrialSummary`: `hit_at_k` is 1/0 and nil means "not judgeable". It is a second
+// reader of the same column rather than a call into the summary builder because the
+// summary is a JSON projection built for a different question ("what does this run
+// say"), and the gate needs only the two integers.
+func trialRunHitRate(results []model.TrialCaseResult) (hits, judged int) {
+	for _, row := range results {
+		if row.HitAtK == nil {
+			continue
+		}
+		judged++
+		hits += *row.HitAtK
+	}
+	return hits, judged
+}
+
 // publicationVerdict is the IO half for a single revision (the publish path).
 func (s *Service) publicationVerdict(ctx context.Context, tenantID, datasetID string, version *model.DocumentVersion) (publicationVerdict, error) {
-	projections, err := s.datasetACLProjections(ctx, tenantID, datasetID)
+	evidence, err := s.publicationEvidence(ctx, tenantID, datasetID)
 	if err != nil {
 		return publicationVerdict{}, err
 	}
-	return publicationVerdictFor(version, projections), nil
+	return publicationVerdictFor(version, evidence), nil
 }
 
 // publicationOverrideVerdict is the gate re-run behind an approval. It drops
@@ -350,7 +520,8 @@ func (s *Service) publicationOverrideVerdict(ctx context.Context, tenantID, data
 //
 // Cost is proportional to the queue, not to the dataset's history: one query for
 // the draft revisions, one for their logical document names, one for the open
-// intents, one for the ACL projections. Paging happens in Go over the
+// intents, and one bundle of dataset-level gate evidence (ACL projections,
+// classification, the two newest retrieval runs) shared by every row. Paging happens in Go over the
 // already-filtered queue because the dataset bounds the queue and the totals must
 // be computed before the filter — a SQL LIMIT with the wrong offset would make the
 // counters disagree with the rows on the same screen.
@@ -399,14 +570,14 @@ func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID stri
 	if err != nil {
 		return nil, err
 	}
-	projections, err := s.datasetACLProjections(ctx, tenantID, dataset.ID)
+	evidence, err := s.publicationEvidence(ctx, tenantID, dataset.ID)
 	if err != nil {
 		return nil, err
 	}
 	filtered := make([]PublishQueueItem, 0, len(versions))
 	for index := range versions {
 		version := versions[index]
-		verdict := publicationVerdictFor(&version, projections)
+		verdict := publicationVerdictFor(&version, evidence)
 		intent, hasIntent := intents[version.LogicalDocumentID]
 		item := PublishQueueItem{
 			DocumentVersion: version,
@@ -428,7 +599,7 @@ func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID stri
 			}
 		}
 		item.Diff = storedPublishQueueDiff(&item.DocumentVersion)
-		if report := publicationGateReport(&item.DocumentVersion, projections); len(report.Checks) > 0 {
+		if report := publicationGateReport(&item.DocumentVersion, evidence); len(report.Checks) > 0 {
 			item.Gate = &report
 		}
 		item.ProductStatus = item.ProjectProductStatus(verdict.Blocked)
@@ -758,11 +929,11 @@ func (s *Service) DecidePublishIntent(ctx context.Context, tenantID, userID, log
 	// above already enforced, so its projections are read once more here rather than
 	// reported as `skipped`: a decision response that says "ACL not checked" while the
 	// endpoint enforced it would teach the reader to distrust both.
-	projections, err := s.datasetACLProjections(ctx, tenantID, logical.DatasetID)
+	evidence, err := s.publicationEvidence(ctx, tenantID, logical.DatasetID)
 	if err != nil {
 		return nil, err
 	}
-	gate := publicationGateReport(version, projections)
+	gate := publicationGateReport(version, evidence)
 	if err := s.closePublishIntent(ctx, tenantID, userID, intent, model.VersionPublishFailed,
 		"approved by "+userID+": "+reason, "document_version.publish.approved", now); err != nil {
 		return nil, err

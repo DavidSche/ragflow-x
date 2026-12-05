@@ -34,22 +34,57 @@ const (
 	DocumentStageFailed      = "failed"
 )
 
-// DocumentStages is the closed set every writer validates against.
+// documentStageFacts is the one place a stage is declared (doc/384).
+//
+// Before this table there were two lists: `DocumentStages()` for "is this a stage"
+// and a `switch` in `DocumentStageIsMoving` for "will a worker advance it". Adding a
+// stage meant remembering both, and forgetting the second one produced no build
+// error — only a row that never refreshes, which looks exactly like a row that has
+// nothing to refresh. `TestEveryStageConstantIsInTheTable` now reads this file and
+// refuses a `DocumentStage*` constant that is not here, so the reminder is a red test
+// instead of a review comment.
+//
+// `moving` answers "may this row still change while somebody is looking at it". It is
+// a per-stage fact, not a property of the pipeline, because the three stages a person
+// settles wait for an act and polling them is pure noise.
+type documentStageFact struct {
+	stage  string
+	moving bool
+}
+
+var documentStageFacts = []documentStageFact{
+	{DocumentStageStaged, true},
+	{DocumentStageParsing, true},
+	{DocumentStageParsed, true},
+	{DocumentStageVerifying, true},
+	{DocumentStageVerified, true},
+	{DocumentStageEvaluating, true},
+	{DocumentStageEvaluated, true},
+	{DocumentStagePublishing, true},
+	// The three stages a person settles: `ready` waits for a publish click,
+	// `needs_review` for a decision, `failed` for a retry.
+	{DocumentStageReady, false},
+	{DocumentStageNeedsReview, false},
+	{DocumentStageFailed, false},
+}
+
+// DocumentStages is the closed set every writer validates against, in declaration
+// order. It is derived from `documentStageFacts` so the set and the moving flag can
+// never describe two different pipelines.
 func DocumentStages() []string {
-	return []string{
-		DocumentStageStaged, DocumentStageParsing, DocumentStageParsed,
-		DocumentStageVerifying, DocumentStageVerified, DocumentStageEvaluating,
-		DocumentStageEvaluated, DocumentStageReady, DocumentStagePublishing,
-		DocumentStageNeedsReview, DocumentStageFailed,
+	stages := make([]string, 0, len(documentStageFacts))
+	for _, fact := range documentStageFacts {
+		stages = append(stages, fact.stage)
 	}
+	return stages
 }
 
 // IsDocumentStage reports whether a string belongs to the closed set above. An
 // unknown stage written by a future release must be rejected at the boundary, not
 // stored and later read by a projection that cannot name it.
 func IsDocumentStage(stage string) bool {
-	for _, candidate := range DocumentStages() {
-		if candidate == stage {
+	for _, fact := range documentStageFacts {
+		if fact.stage == stage {
 			return true
 		}
 	}
@@ -61,28 +96,24 @@ func IsDocumentStage(stage string) bool {
 //
 // It exists because the console has to answer one question about a queue row — "may
 // this row still change while I look at it" — and the row cannot answer it from the
-// stage word alone without re-deriving the pipeline's shape. Two rules make the
-// answer usable as a *reading* rather than as a hint:
+// stage word alone without re-deriving the pipeline's shape.
 //
-//   - The three stages a person settles (`ready` waits for a publish click,
-//     `needs_review` for a decision, `failed` for a retry) are not moving. A row in
-//     one of them will look the same until someone acts, which is exactly what makes
-//     polling it pointless.
+// Two consequences of the reading are worth naming, because they are what makes it a
+// reading rather than a hint:
+//
 //   - An empty stage is **not** moving, and neither is an unknown one. This is
 //     deliberately not the negation of "settled": a revision written by an older
 //     release has no stage, and calling "we do not know" a state that is about to
-//     move would poll it forever. Positive membership, so a stage added to
-//     `DocumentStages()` later is treated as immobile until someone names it here —
-//     the failure mode is a stale row on screen, not a request loop.
-//
-// `staged` counts as moving even though no worker has touched the row yet: being
-// picked up is exactly what it is waiting for.
+//     move would poll it forever. A stage added to the table later must be given its
+//     flag on purpose; the failure mode of getting it wrong in the cautious direction
+//     is a stale row on screen, not a request loop.
+//   - `staged` counts as moving even though no worker has touched the row yet: being
+//     picked up is exactly what it is waiting for.
 func DocumentStageIsMoving(stage string) bool {
-	switch stage {
-	case DocumentStageStaged, DocumentStageParsing, DocumentStageParsed,
-		DocumentStageVerifying, DocumentStageVerified, DocumentStageEvaluating,
-		DocumentStageEvaluated, DocumentStagePublishing:
-		return true
+	for _, fact := range documentStageFacts {
+		if fact.stage == stage {
+			return fact.moving
+		}
 	}
 	return false
 }

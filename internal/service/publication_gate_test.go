@@ -118,7 +118,7 @@ func TestPublicationVerdictNamesTheRemedy(t *testing.T) {
 				projection.RAGFlowDocumentID = testCase.engineDoc
 				projections[projection.RAGFlowDocumentID] = projection
 			}
-			verdict := publicationVerdictFor(version, projections)
+			verdict := publicationVerdictFor(version, publicationEvidence{ACL: projections})
 			if verdict.Blocked != testCase.blocked {
 				t.Fatalf("blocked = %t, want %t (%+v)", verdict.Blocked, testCase.blocked, verdict)
 			}
