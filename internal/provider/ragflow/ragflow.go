@@ -665,7 +665,22 @@ type DocumentUpload struct {
 	Content []byte
 	Reader  io.Reader
 	Size    int64
+	// Status is the document's creation-time enable flag: "0" disabled, "1"
+	// enabled, empty means the engine's default (enabled). "Create it disabled" is a
+	// different instruction from "create it, then disable it" (doc/306 §8.2): the two
+	// leave the same row behind, so nothing measured afterwards can tell them apart,
+	// and only the request can say which one happened.
+	Status string
 }
+
+// The two values DocumentUpload.Status may carry. They are strings because the
+// engine's column is one, and a bool here would have to be omitted for the
+// default case — an omitted bool and an explicit `false` would then be the same
+// wire message, but they are not the same instruction.
+const (
+	DocumentStatusDisabled = "0"
+	DocumentStatusEnabled  = "1"
+)
 
 // Health reflects engine and its dependencies' status.
 type Health struct {

@@ -457,6 +457,21 @@ type documentStatusRecorder struct {
 	// is the engine saying no: the row must not claim `replaced` and the next scan
 	// must ask again.
 	failDisable map[string]bool
+	// failEnable makes the engine refuse to turn a document on. Staging now creates
+	// documents disabled (doc/306 §8.2), so the enable is on the critical path of every
+	// publish and "the engine said no" has to keep the revision staged rather than
+	// publish a row retrieval cannot serve.
+	failEnable map[string]bool
+	// offline is what the engine would answer with right now, per document: a
+	// document created disabled is offline until something enables it. It exists
+	// because `disabled` alone cannot say that — that map only records the status
+	// calls a test made, and a staged revision was never "disabled" by a call, it
+	// was born that way (doc/306 §8.2).
+	offline map[string]bool
+	// createdStatuses keeps the creation-time status of every upload in order, so a
+	// test can pin that the staging path asked for a disabled document at creation
+	// rather than asking afterwards.
+	createdStatuses []string
 }
 
 func (r *documentStatusRecorder) Name() string { return "http" }
@@ -483,10 +498,31 @@ func (r *documentStatusRecorder) ListDocuments(ctx context.Context, datasetID st
 	}
 	for index := range docs {
 		docs[index].Enabled = "1"
+		if r.offline[docs[index].ID] {
+			docs[index].Enabled = "0"
+		}
 		docs[index].ChunkCount = 1
 		docs[index].TokenCount = 1
 	}
 	return docs, nil
+}
+
+// CreateDocument records the requested creation status and, like the engine, hands
+// back a document that is not being served when it was created disabled.
+func (r *documentStatusRecorder) CreateDocument(ctx context.Context, datasetID string, doc *ragflow.DocumentUpload) (*ragflow.Document, error) {
+	created, err := r.Client.CreateDocument(ctx, datasetID, doc)
+	if err != nil {
+		return nil, err
+	}
+	r.createdStatuses = append(r.createdStatuses, doc.Status)
+	if doc.Status == ragflow.DocumentStatusDisabled {
+		if r.offline == nil {
+			r.offline = map[string]bool{}
+		}
+		r.offline[created.ID] = true
+		created.Enabled = "0"
+	}
+	return created, nil
 }
 
 func (r *documentStatusRecorder) ListDocumentChunks(ctx context.Context, datasetID, documentID string, page, pageSize int) ([]ragflow.Chunk, int64, error) {
@@ -507,7 +543,14 @@ func (r *documentStatusRecorder) SetDocumentsStatus(ctx context.Context, dataset
 		if !enabled && r.failDisable[documentID] {
 			return errors.New("engine refused to disable the document")
 		}
+		if enabled && r.failEnable[documentID] {
+			return errors.New("engine refused to enable the document")
+		}
 		r.disabled[documentID] = !enabled
+		if r.offline == nil {
+			r.offline = map[string]bool{}
+		}
+		r.offline[documentID] = !enabled
 		if enabled {
 			r.calls = append(r.calls, "enable:"+documentID)
 			continue

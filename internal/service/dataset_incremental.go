@@ -75,15 +75,45 @@ func (u documentUpload) sha256Hex() (string, error) {
 
 // enginePayload hands the provider a reader plus an exact size, and returns the
 // closer the caller must release. The bytes form keeps the old in-memory path.
+//
+// Both forms name the creation status: this function is only reached by the
+// staging write path, and a staged revision has no business being *described* as
+// served before a release names it (doc/306 §8.2). The flag is document-level: this
+// engine's retrieval filters chunk availability (`available_int`), which a parse
+// writes as available and a status switch flips — so the born-disabled document is
+// not what hides the staged chunks (that is the active-version filter plus the
+// disable publish performs on the superseded document). What it does buy is that the
+// document API stops reporting a revision as enabled while nobody has released it,
+// and that publish has to actually switch it on before the ledger may say `active`.
 func (u documentUpload) enginePayload(name string) (*ragflow.DocumentUpload, func(), error) {
 	if u.path == "" {
-		return &ragflow.DocumentUpload{Name: name, Content: u.content, Size: int64(len(u.content))}, func() {}, nil
+		return &ragflow.DocumentUpload{
+			Name: name, Content: u.content, Size: int64(len(u.content)),
+			Status: ragflow.DocumentStatusDisabled,
+		}, func() {}, nil
 	}
 	file, err := os.Open(u.path)
 	if err != nil {
 		return nil, nil, httperr.Internal("read uploaded document failed")
 	}
-	return &ragflow.DocumentUpload{Name: name, Reader: file, Size: u.size}, func() { _ = file.Close() }, nil
+	return &ragflow.DocumentUpload{
+		Name: name, Reader: file, Size: u.size,
+		Status: ragflow.DocumentStatusDisabled,
+	}, func() { _ = file.Close() }, nil
+}
+
+// enableStagedDocument turns a verified staged revision on. It is the engine half
+// of `启用新 → CAS active` (doc/306 §8.5 step 3) for the incremental path, and it
+// runs *before* the ledger claims the revision is active: the order is the whole
+// point, because the ledger row is what retrieval filtering and the operator queue
+// read. Code 50331 is the same code publication_engine.go uses for the same
+// failure ("enabling the target document failed"); one sentence per code, two
+// callers that both mean "the engine would not turn it on".
+func (s *Service) enableStagedDocument(ctx context.Context, dataset *model.DatasetLink, documentID string) error {
+	if err := s.RAGFlow.SetDocumentsStatus(ctx, dataset.RAGFlowDatasetID, []string{documentID}, true); err != nil {
+		return httperr.New(502, 50331, "enabling the staged document failed")
+	}
+	return nil
 }
 
 // IncrementalSourceEvent is a normalized connector batch item. An empty
@@ -943,14 +973,36 @@ func (s *Service) syncIncrementalLedgerForDataset(ctx context.Context, tenantID 
 						row.State = model.IncrementalStateNeedsReview
 						row.FailureReason = "embedding reference changed after parse"
 					} else if document.Enabled != "1" {
-						row.State = model.IncrementalStateNeedsReview
-						row.FailureReason = "verified document is disabled"
+						// doc/306 §8.2: a staged revision is *created* disabled, so a disabled
+						// document is the expected state here, not a defect. The enable is the
+						// first half of §8.5's step 3 (启用新 → CAS active): it only runs for a
+						// row still in `parsing`, i.e. the scan that is about to publish it.
+						//
+						// A row that is already `active` and is disabled is a different fact
+						// with the same symptom: someone turned it off (quarantine, parser
+						// quality, an empty parse). Re-enabling it here would let the scanner
+						// undo a human decision, so that case keeps its review.
+						if row.State == model.IncrementalStateParsing {
+							if enableErr := s.enableStagedDocument(ctx, dataset, document.ID); enableErr != nil {
+								// The row stays in `parsing` (the CAS below is guarded by
+								// `document.Enabled`), so the next scan asks again instead of
+								// publishing a revision the engine will not serve.
+								row.FailureReason = enableErr.Error()
+								failures = append(failures, enableErr)
+							} else {
+								document.Enabled = "1"
+							}
+						} else {
+							row.State = model.IncrementalStateNeedsReview
+							row.FailureReason = "verified document is disabled"
+						}
 					} else if err := s.verifyIncrementalChunkSample(ctx, dataset, &document); err != nil {
 						row.State = model.IncrementalStateNeedsReview
 						row.FailureReason = err.Error()
 					}
 				}
-				if row.State == model.IncrementalStateParsing || row.State == model.IncrementalStateNeedsReview {
+				if (row.State == model.IncrementalStateParsing || row.State == model.IncrementalStateNeedsReview) &&
+					(isMock || document.Enabled == "1") {
 					// A needs_review row can be caused by a transient provider
 					// verification failure (for example a version-specific
 					// chunk envelope). Once every objective check passes again,

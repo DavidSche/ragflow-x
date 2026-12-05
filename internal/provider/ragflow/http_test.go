@@ -516,3 +516,85 @@ func TestP0_PROVIDER_001_ListDocumentChunksNormalizesRC2Shape(t *testing.T) {
 		t.Fatalf("unexpected normalized chunk: %+v", chunk)
 	}
 }
+
+// TestCreateDocumentSendsTheCreationStatusOnlyWhenAsked pins the wire half of
+// doc/306 §8.2. Two facts matter and both are invisible from the service: the part
+// is present with the requested value, and it is absent when nothing was requested.
+// The second one is not pedantry — an empty `status` part is a third instruction
+// ("say nothing, but say it loudly") that the engine would have to guess at, and an
+// engine that predates the field must see exactly the same request it saw before.
+func TestCreateDocumentSendsTheCreationStatusOnlyWhenAsked(t *testing.T) {
+	type capture struct {
+		status []string
+		names  []string
+		sizes  []int64
+	}
+	cases := []struct {
+		name      string
+		upload    DocumentUpload
+		wantParts int
+		wantValue string
+	}{
+		{
+			name:      "in-memory content, disabled at creation",
+			upload:    DocumentUpload{Name: "policy.md", Content: []byte("thirty days"), Status: DocumentStatusDisabled},
+			wantParts: 1,
+			wantValue: "0",
+		},
+		{
+			name:      "in-memory content, nothing asked",
+			upload:    DocumentUpload{Name: "policy.md", Content: []byte("thirty days")},
+			wantParts: 0,
+		},
+		{
+			name:      "streamed bytes, disabled at creation",
+			upload:    DocumentUpload{Name: "policy.md", Reader: strings.NewReader("thirty days"), Size: int64(len("thirty days")), Status: DocumentStatusDisabled},
+			wantParts: 1,
+			wantValue: "0",
+		},
+		{
+			name:      "streamed bytes, nothing asked",
+			upload:    DocumentUpload{Name: "policy.md", Reader: strings.NewReader("thirty days"), Size: int64(len("thirty days"))},
+			wantParts: 0,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got capture
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if err := r.ParseMultipartForm(1 << 20); err != nil {
+					t.Fatalf("parse multipart: %v", err)
+				}
+				got.status = r.MultipartForm.Value["status"]
+				for field, headers := range r.MultipartForm.File {
+					for _, header := range headers {
+						got.names = append(got.names, field+"/"+header.Filename)
+						got.sizes = append(got.sizes, header.Size)
+					}
+				}
+				writeEnvelope(t, w, []map[string]interface{}{{"id": "doc-1", "name": "policy.md", "status": "1"}})
+			}))
+			defer srv.Close()
+
+			client := NewHTTPClient(srv.URL, "ragflow-test-key", 5*time.Second, 4)
+			upload := tc.upload
+			if _, err := client.CreateDocument(context.Background(), "ds-1", &upload); err != nil {
+				t.Fatalf("CreateDocument: %v", err)
+			}
+			if len(got.status) != tc.wantParts {
+				t.Fatalf("status parts = %v, want %d part(s)", got.status, tc.wantParts)
+			}
+			for _, value := range got.status {
+				if value != tc.wantValue {
+					t.Fatalf("status = %q, want %q", value, tc.wantValue)
+				}
+			}
+			if len(got.names) != 1 || got.names[0] != "file/policy.md" {
+				t.Fatalf("file parts = %v, want one under the field name `file`", got.names)
+			}
+			if got.sizes[0] != int64(len("thirty days")) {
+				t.Fatalf("file size = %d, want %d", got.sizes[0], len("thirty days"))
+			}
+		})
+	}
+}

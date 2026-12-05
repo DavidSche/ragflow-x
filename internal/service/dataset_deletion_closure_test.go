@@ -153,6 +153,11 @@ func TestRestoreIncrementalSourceRepublishesInsideTheWindow(t *testing.T) {
 		chunks: []ragflow.Chunk{{ID: "chunk-1", DocumentID: document.ID, Content: "Retention is thirty days.", Available: true}},
 	}
 	svc.RAGFlow = recorder
+	// The upload itself has already asked the engine for one status: a staged
+	// revision is created disabled (doc/306 §8.2) and the scan that publishes it
+	// turns it on. The two calls this test is about are the ones after that, so the
+	// boundary is taken here rather than counting from the beginning of time.
+	beforeRetirement := len(recorder.calls)
 
 	if _, err := svc.TombstoneIncrementalSource(ctx, tenant.ID, dataset.ID, sourceKey, "removed"); err != nil {
 		t.Fatalf("tombstone: %v", err)
@@ -176,8 +181,19 @@ func TestRestoreIncrementalSourceRepublishesInsideTheWindow(t *testing.T) {
 	if recorder.disabled[document.ID] {
 		t.Fatalf("a restore must re-enable the engine document, calls=%v", recorder.calls)
 	}
-	if len(recorder.calls) != 2 || !strings.HasPrefix(recorder.calls[1], "enable:") {
-		t.Fatalf("expected disable then enable, got %v", recorder.calls)
+	// One disable on retirement, and the switch back on. The count is not pinned to
+	// two: the republish path asks twice (the publication gate turns the target on, and
+	// a retry-safe re-enable follows it), and both calls are idempotent. What matters is
+	// the order — nothing may enable before the tombstone disabled, and nothing may
+	// disable after the restore enabled — which is what this loop checks.
+	retirement := recorder.calls[beforeRetirement:]
+	if len(retirement) < 2 || !strings.HasPrefix(retirement[0], "disable:") {
+		t.Fatalf("expected a disable then at least one enable, got %v (all calls %v)", retirement, recorder.calls)
+	}
+	for _, call := range retirement[1:] {
+		if !strings.HasPrefix(call, "enable:") {
+			t.Fatalf("a restore must only enable after the disable, got %v", retirement)
+		}
 	}
 
 	ledger, err := svc.Store.GetIncrementalLedger(ctx, tenant.ID, dataset.ID, sourceKey)

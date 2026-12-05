@@ -518,9 +518,22 @@ func (c *HTTPClient) CreateDocument(ctx context.Context, datasetID string, doc *
 // they are captured exactly, which lets the caller keep a real Content-Length:
 // chunked uploads are what some engine deployments reject, not large ones.
 func multipartDocumentBody(doc *DocumentUpload) (io.Reader, string, int64, error) {
+	// The status field is written before the file part and only when asked for:
+	// an engine that predates it ignores an unknown part, but an empty "status"
+	// part would be a third instruction ("say nothing, but say it loudly") that
+	// the engine would have to guess at.
+	writeStatus := func(writer *multipart.Writer) error {
+		if doc.Status == "" {
+			return nil
+		}
+		return writer.WriteField("status", doc.Status)
+	}
 	if doc.Reader == nil {
 		var buf bytes.Buffer
 		writer := multipart.NewWriter(&buf)
+		if err := writeStatus(writer); err != nil {
+			return nil, "", 0, err
+		}
 		fw, err := writer.CreateFormFile("file", doc.Name)
 		if err != nil {
 			return nil, "", 0, err
@@ -536,6 +549,9 @@ func multipartDocumentBody(doc *DocumentUpload) (io.Reader, string, int64, error
 
 	var head bytes.Buffer
 	writer := multipart.NewWriter(&head)
+	if err := writeStatus(writer); err != nil {
+		return nil, "", 0, err
+	}
 	if _, err := writer.CreateFormFile("file", doc.Name); err != nil {
 		return nil, "", 0, err
 	}
