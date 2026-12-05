@@ -323,7 +323,7 @@ func TestTheQueueAnswersWhetherTheOriginalIsStillThere(t *testing.T) {
 	withCopy := createLogicalRevision(t, svc, tenantID, "policy.md", hash)
 	withoutCopy := createLogicalRevision(t, svc, tenantID, "other.md", sha256HexOf("never here"))
 
-	queue, err := svc.ListPublishQueue(t.Context(), tenantID, datasetID, PublishQueueFilter{}, 1, 50)
+	queue, err := svc.ListPublishQueue(t.Context(), tenantID, datasetID, PublishQueueQuery{}, 1, 50)
 	if err != nil {
 		t.Fatalf("list publish queue: %v", err)
 	}

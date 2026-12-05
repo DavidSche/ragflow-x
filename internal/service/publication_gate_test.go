@@ -362,7 +362,7 @@ func TestPublishQueueCountsBeforeFiltering(t *testing.T) {
 		t.Fatalf("request publish: %v", err)
 	}
 
-	queue, err := svc.ListPublishQueue(ctx, tenant.ID, dataset.ID, PublishQueueFilter{}, 1, 50)
+	queue, err := svc.ListPublishQueue(ctx, tenant.ID, dataset.ID, PublishQueueQuery{}, 1, 50)
 	if err != nil {
 		t.Fatalf("list queue: %v", err)
 	}
@@ -374,7 +374,7 @@ func TestPublishQueueCountsBeforeFiltering(t *testing.T) {
 	}
 
 	blockedOnly := true
-	filtered, err := svc.ListPublishQueue(ctx, tenant.ID, dataset.ID, PublishQueueFilter{Blocked: &blockedOnly}, 1, 50)
+	filtered, err := svc.ListPublishQueue(ctx, tenant.ID, dataset.ID, PublishQueueQuery{Filter: PublishQueueFilter{Blocked: &blockedOnly}}, 1, 50)
 	if err != nil {
 		t.Fatalf("list filtered queue: %v", err)
 	}
@@ -394,7 +394,7 @@ func TestPublishQueueCountsBeforeFiltering(t *testing.T) {
 		t.Fatalf("blocked row product status = %q", filtered.Items[0].ProductStatus)
 	}
 
-	stageFiltered, err := svc.ListPublishQueue(ctx, tenant.ID, dataset.ID, PublishQueueFilter{Stage: model.DocumentStageReady}, 1, 50)
+	stageFiltered, err := svc.ListPublishQueue(ctx, tenant.ID, dataset.ID, PublishQueueQuery{Filter: PublishQueueFilter{Stage: model.DocumentStageReady}}, 1, 50)
 	if err != nil {
 		t.Fatalf("list by stage: %v", err)
 	}
@@ -419,14 +419,14 @@ func TestQueuePagesWithoutChangingTheDenominator(t *testing.T) {
 			t.Fatalf("stage version %d: %v", index, err)
 		}
 	}
-	first, err := svc.ListPublishQueue(ctx, tenant.ID, dataset.ID, PublishQueueFilter{}, 1, 2)
+	first, err := svc.ListPublishQueue(ctx, tenant.ID, dataset.ID, PublishQueueQuery{}, 1, 2)
 	if err != nil {
 		t.Fatalf("page 1: %v", err)
 	}
 	if len(first.Items) != 2 {
 		t.Fatalf("page 1 size = %d, want 2", len(first.Items))
 	}
-	second, err := svc.ListPublishQueue(ctx, tenant.ID, dataset.ID, PublishQueueFilter{}, 2, 2)
+	second, err := svc.ListPublishQueue(ctx, tenant.ID, dataset.ID, PublishQueueQuery{}, 2, 2)
 	if err != nil {
 		t.Fatalf("page 2: %v", err)
 	}

@@ -838,7 +838,7 @@ func contractSupersedeLogicalDocumentVersion() {}
 // contractListDocumentPublishQueue documents GET /api/v1/datasets/{id}/publish-queue.
 //
 // @Summary 待发布队列：这个数据集里还等着上线的 revision
-// @Description doc/306 §11.4：`items` 是当前页，`totals` 是过滤之前的整个队列，两者分母不同、必须分开读：`ready + blocked == total`，而 `decisions` 是 `blocked` 的子集（原因可被人决策越过的那部分），不是第三个桶。每行的 `can_publish`/`can_decide` 由服务端算好，客户端不得从 `product_status` 反推；`decide_refusal` 说明为什么这一行不该给按钮。`blocked` 过滤参数缺省表示不过滤，`stage`/`reason` 只接受闭集，未知值回 400 而不是空页。
+// @Description doc/306 §11.4：`items` 是当前页，`totals` 是过滤之前的整个队列，两者分母不同、必须分开读：`ready + blocked == total`，而 `decisions` 是 `blocked` 的子集（原因可被人决策越过的那部分），不是第三个桶。每行的 `can_publish`/`can_decide` 由服务端算好，客户端不得从 `product_status` 反推；`decide_refusal` 说明为什么这一行不该给按钮。`blocked` 过滤参数缺省表示不过滤，`stage`/`reason` 只接受闭集，未知值回 400 而不是空页。`order` 是**这一次读的顺序**（doc/377）：`oldest_first`（缺省，等得最久的在前）、`newest_first`、`document_name`；排序在**过滤之后、切页之前**完成，三种顺序都以 `id` 收尾，所以同一批行翻页不会重复也不会漏行——客户端不得对 `items` 再排序，那只会排到这一页。未知 `order` 与未知过滤参数一样回 400，静默回落到缺省等于让调用方以为自己看到的是排过序的。
 // @Tags dataset
 // @ID listDocumentPublishQueue
 // @Produce json
@@ -848,8 +848,9 @@ func contractSupersedeLogicalDocumentVersion() {}
 // @Param blocked query string false "只看被拦住的（true）或只看可发布的（false），缺省为全部"
 // @Param stage query string false "按处理阶段过滤（`model.DocumentStages()` 闭集）"
 // @Param reason query string false "按阻塞原因过滤（`model.PublishBlockedReasons()` 闭集）"
+// @Param order query string false "排序（`model.PublishQueueOrders()` 闭集：oldest_first/newest_first/document_name），缺省 oldest_first"
 // @Success 200 {object} PublishQueueEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40090（过滤参数不在闭集）"
+// @Failure 400 {object} docs.Envelope "错误码 40090（过滤参数或排序不在闭集）"
 // @Failure 404 {object} docs.Envelope "数据集不存在或不可见"
 // @Security BearerAuth
 // @Router /api/v1/datasets/{id}/publish-queue [get]

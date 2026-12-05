@@ -299,6 +299,44 @@ func PublishBlockedReasons() []string {
 	}
 }
 
+// The orders the staging queue can be walked in (doc/377, D7).
+//
+// Why this is a closed set and not a free-form `ORDER BY`: the queue is paged in
+// the service, so the order has to be decided *before* the slice — a caller that
+// sorts the page it got back is sorting a window, and the two windows of the same
+// queue then claim an order the whole queue does not have. Naming the orders here
+// means the handler validates one list, the service sorts by one switch, and the
+// panel mirrors one array.
+const (
+	// PublishQueueOrderOldestFirst is the default and the reason the queue is
+	// shaped this way at all: the row that has been waiting longest is the one a
+	// person should look at first.
+	PublishQueueOrderOldestFirst = "oldest_first"
+	// PublishQueueOrderNewestFirst answers the other question ("what did we just
+	// stage"), which is what an operator asks while checking their own upload.
+	PublishQueueOrderNewestFirst = "newest_first"
+	// PublishQueueOrderDocumentName answers "which document is this", for the
+	// operator who has a name and not an id.
+	PublishQueueOrderDocumentName = "document_name"
+)
+
+// PublishQueueOrders is the closed set above, in one place, so the handler can
+// refuse an unknown order (silently falling back to the default would let a caller
+// believe a sorted screen it never got) and the panel has one array to mirror.
+func PublishQueueOrders() []string {
+	return []string{PublishQueueOrderOldestFirst, PublishQueueOrderNewestFirst, PublishQueueOrderDocumentName}
+}
+
+// IsPublishQueueOrder reports membership in the set above.
+func IsPublishQueueOrder(order string) bool {
+	for _, candidate := range PublishQueueOrders() {
+		if candidate == order {
+			return true
+		}
+	}
+	return false
+}
+
 // OpenVersionPublishStates is the single definition of "this attempt is still the
 // document's live coordination record". Three readers depend on it and they must
 // not drift: the partial unique index (a second insert must be refused), the

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -86,6 +87,20 @@ type PublishQueueFilter struct {
 	Blocked *bool
 	Stage   string
 	Reason  string
+}
+
+// PublishQueueQuery is the shape of one queue read: what to keep (Filter) and how
+// to order what is kept (Order). They are two fields and not one list because the
+// order is applied *after* filtering and *before* paging — a filter changes which
+// rows exist, an order only changes who comes first, and a caller that reordered
+// the page it received would be sorting a window (doc/377).
+//
+// `Order` empty means "the default", which is `oldest_first`; an unknown value is
+// refused rather than replaced, because answering a sorted-looking page in a
+// different order is a silence a caller cannot detect.
+type PublishQueueQuery struct {
+	Filter PublishQueueFilter
+	Order  string
 }
 
 // PublishOutcome is what a publish request returns. Exactly one member is set:
@@ -307,7 +322,17 @@ func (s *Service) publicationOverrideVerdict(ctx context.Context, tenantID, data
 // already-filtered queue because the dataset bounds the queue and the totals must
 // be computed before the filter — a SQL LIMIT with the wrong offset would make the
 // counters disagree with the rows on the same screen.
-func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID string, filter PublishQueueFilter, page, pageSize int) (*PublishQueue, error) {
+func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID string, query PublishQueueQuery, page, pageSize int) (*PublishQueue, error) {
+	// Not trimmed: the handler does not trim either, and `" newest_first"` is a caller
+	// that built the query string wrong. Quietly accepting it would let that caller keep
+	// the bug and see a screen that is right for the wrong reason.
+	order := query.Order
+	if order == "" {
+		order = model.PublishQueueOrderOldestFirst
+	}
+	if !model.IsPublishQueueOrder(order) {
+		return nil, httperr.BadRequest(40090, "unknown publish queue order: "+order)
+	}
 	dataset, err := s.resolveDataset(ctx, tenantID, datasetID)
 	if err != nil {
 		return nil, err
@@ -393,11 +418,15 @@ func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID stri
 		} else {
 			queue.Totals.Ready++
 		}
-		if !publishQueueMatches(item, filter) {
+		if !publishQueueMatches(item, query.Filter) {
 			continue
 		}
 		filtered = append(filtered, item)
 	}
+	// The order belongs here, between "which rows" and "which window": sorting after
+	// the slice would give each page its own private order, and the union of two pages
+	// would then contain one row twice and miss another (doc/377).
+	sortPublishQueueItems(filtered, order)
 	start := (page - 1) * pageSize
 	if start > len(filtered) {
 		start = len(filtered)
@@ -408,6 +437,49 @@ func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID stri
 	}
 	queue.Items = filtered[start:end]
 	return queue, nil
+}
+
+// sortPublishQueueItems puts the filtered queue in the order the caller asked for.
+//
+// Every order ends with the same tie-break on `id`: `created_at` is a second, two
+// uploads in one second are ordinary, and an order that is not total is an order
+// whose page boundary depends on the sort implementation. `document_name`
+// compares case-insensitively for the same reason a person does: byte order puts
+// every capitalised name before every lower-case one, which reads as alphabetical
+// only by accident.
+//
+// The `id` tie-break is a second declaration of an order the draft read already
+// returns (`ListDraftDocumentVersionsByDataset`: `created_at ASC, id ASC`), so
+// today no test can tell it apart from `return false` — the mutation is
+// equivalent, and doc/377 §7 records it that way rather than manufacturing a
+// fixture that pretends otherwise. It stays because the contract is this
+// function's, not SQL's: `sort.SliceStable` is stable only while the input is
+// already in the intended order, and that is a property of a query in another
+// package that the queue's paging silently depends on.
+func sortPublishQueueItems(items []PublishQueueItem, order string) {
+	sort.SliceStable(items, func(i, j int) bool {
+		left, right := &items[i], &items[j]
+		switch order {
+		case model.PublishQueueOrderNewestFirst:
+			if !left.CreatedAt.Equal(right.CreatedAt) {
+				return left.CreatedAt.After(right.CreatedAt)
+			}
+		case model.PublishQueueOrderDocumentName:
+			leftName := strings.ToLower(left.DocumentName)
+			rightName := strings.ToLower(right.DocumentName)
+			if leftName != rightName {
+				return leftName < rightName
+			}
+			if !left.CreatedAt.Equal(right.CreatedAt) {
+				return left.CreatedAt.Before(right.CreatedAt)
+			}
+		default: // model.PublishQueueOrderOldestFirst
+			if !left.CreatedAt.Equal(right.CreatedAt) {
+				return left.CreatedAt.Before(right.CreatedAt)
+			}
+		}
+		return left.ID < right.ID
+	})
 }
 
 // storedPublishQueueDiff parses the revision's stored summary and drops anything

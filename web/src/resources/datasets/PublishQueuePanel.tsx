@@ -57,6 +57,9 @@ import { useDatasetFacts } from "@/lib/dataset-refresh";
 import {
   PUBLISH_BLOCKED_REASONS,
   PUBLISH_QUEUE_FILTERS,
+  PUBLISH_QUEUE_ORDERS,
+  PUBLISH_QUEUE_ORDER_DEFAULT,
+  knownPublishQueueOrder,
   blockedReasonLabelKey,
   decidable,
   diffShowsSomething,
@@ -75,6 +78,7 @@ import {
   type PublishQueue,
   type PublishQueueFilterValue,
   type PublishQueueItem,
+  type PublishQueueOrder,
 } from "./publish-queue-types";
 
 /**
@@ -492,6 +496,12 @@ export const PublishQueuePanel = () => {
 
   const [filter, setFilter] = useState<PublishQueueFilterValue>("");
   const [reason, setReason] = useState("");
+  // Which order the *server* walked the queue in. The panel never sorts `items`: the
+  // queue is paged server-side, so sorting a page would order the window and leave the
+  // rest of the queue in the default order — with page 2 repeating a row page 1 showed.
+  // The value is sent on every read (not only when it differs from the default), so the
+  // dropdown's claim and the request can never disagree.
+  const [order, setOrder] = useState<PublishQueueOrder>(PUBLISH_QUEUE_ORDER_DEFAULT);
   // Paging is server-side, and the order it walks is stable (`created_at ASC, id ASC` in
   // `ListDraftDocumentVersionsByDataset`), so a page is a window on a deterministic
   // sequence rather than on "whatever the rows came back in". `page` is not reset by a
@@ -515,6 +525,7 @@ export const PublishQueuePanel = () => {
           params: {
             page,
             page_size: pageSize,
+            order,
             ...(blocked === undefined ? {} : { blocked }),
             ...(reason ? { reason } : {}),
           },
@@ -530,7 +541,7 @@ export const PublishQueuePanel = () => {
     } finally {
       setLoading(false);
     }
-  }, [datasetId, filter, notify, page, pageSize, reason, t]);
+  }, [datasetId, filter, notify, order, page, pageSize, reason, t]);
 
   useEffect(() => {
     void load();
@@ -566,6 +577,30 @@ export const PublishQueuePanel = () => {
               {t(value === "" ? "datasets.publish_queue_filter_all" : `datasets.publish_queue_filter_${value}`, {
                 _: value,
               })}
+            </option>
+          ))}
+        </select>
+        <label className="text-xs text-muted-foreground" htmlFor="publish-queue-order">
+          {t("datasets.publish_queue_order")}
+        </label>
+        <select
+          id="publish-queue-order"
+          className="h-7 rounded-md border bg-background px-1 text-xs"
+          value={order}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (!knownPublishQueueOrder(next)) return;
+            setOrder(next);
+            // A different order is a different sequence, so page 3 of the old one is not
+            // page 3 of the new one: keeping it would show rows that only look like the
+            // continuation of what was on screen a moment ago.
+            setPage(1);
+          }}
+          data-testid="publish-queue-order"
+        >
+          {PUBLISH_QUEUE_ORDERS.map((value) => (
+            <option key={value} value={value}>
+              {t(`datasets.publish_queue_order_${value}`)}
             </option>
           ))}
         </select>

@@ -2770,6 +2770,10 @@ const enMessages = {
     publish_queue_subtitle:
       "Per staging revision: what can be published, what the gate refused, and whether that refusal is a person's to settle",
     publish_queue_filter: "Filter",
+publish_queue_order: "Order",
+publish_queue_order_oldest_first: "Waiting longest first",
+publish_queue_order_newest_first: "Most recently staged first",
+publish_queue_order_document_name: "By document name",
     publish_queue_filter_all: "All revisions",
     publish_queue_filter_blocked: "Blocked only",
     publish_queue_filter_ready: "Publishable only",

@@ -26,18 +26,39 @@ import (
 func listDocumentPublishQueue(c *gin.Context) {
 	tenantID := c.GetString(middleware.ContextTenantID)
 	page, pageSize := pageParams(c)
-	filter, ok := publishQueueFilter(c)
+	query, ok := publishQueueQuery(c)
 	if !ok {
 		return
 	}
 	queue, err := handlerFrom(c).Service.ListPublishQueue(
-		c.Request.Context(), tenantID, c.Param("id"), filter, page, pageSize,
+		c.Request.Context(), tenantID, c.Param("id"), query, page, pageSize,
 	)
 	if err != nil {
 		response.Err(c, err)
 		return
 	}
 	response.OK(c, queue)
+}
+
+// publishQueueQuery validates the read's filters and its order. An unknown stage,
+// reason or order is a 400 rather than "no rows" or "the default order": silently
+// answering an empty page would tell the operator the queue is empty, and silently
+// ignoring `order` would tell them the screen is sorted when it is not.
+func publishQueueQuery(c *gin.Context) (service.PublishQueueQuery, bool) {
+	query := service.PublishQueueQuery{}
+	filter, ok := publishQueueFilter(c)
+	if !ok {
+		return query, false
+	}
+	query.Filter = filter
+	if order := c.Query("order"); order != "" {
+		if !model.IsPublishQueueOrder(order) {
+			response.Fail(c, 400, 40090, "unknown publish queue order: "+order)
+			return query, false
+		}
+		query.Order = order
+	}
+	return query, true
 }
 
 // publishQueueFilter validates the three read filters. An unknown stage or reason

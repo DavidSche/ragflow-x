@@ -238,3 +238,73 @@ func TestDocumentStatusSurfacesTheBlockedReason(t *testing.T) {
 		t.Fatalf("status must name who asked and which intent is open: %+v", status.Publication)
 	}
 }
+
+// doc/377 (D7): the order is a query parameter of the same read, and it is validated
+// the same way the filters are. Two answers a client cannot tell apart are refused
+// here rather than served: a silently ignored `order` (the screen says "by name" and
+// is "oldest first") and a silently replaced one.
+func TestPublishQueueRefusesAnUnknownOrderAndHonoursAKnownOne(t *testing.T) {
+	fixture := newPublishIntentFixture(t)
+	base := "/api/v1/datasets/" + fixture.fixture.dataset + "/publish-queue"
+	// Two documents whose names sort differently from their creation order: `Zulu`
+	// first, `alpha` second. Under the default (oldest first) the queue starts with
+	// `Zulu`; by name it must start with `alpha`. Without the second document, a
+	// handler that dropped `order` on the floor would still look correct.
+	alpha := newHandlerTestLogicalDocument(t, fixture.fixture.svc, fixture.fixture.tenant, fixture.fixture.dataset, "alpha")
+	for index, logical := range []string{fixture.logical, alpha} {
+		if _, _, err := fixture.fixture.svc.CreateDocumentVersion(t.Context(), fixture.fixture.tenant, logical, "admin", service.DocumentVersionInput{
+			ContentHash:       fmt.Sprintf("%064d", 71+index),
+			ChangeSummary:     "d7",
+			EffectiveFrom:     time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
+			RAGFlowDocumentID: fixture.engineID,
+		}); err != nil {
+			t.Fatalf("create version %d: %v", index, err)
+		}
+	}
+
+	names := func(query string) []string {
+		t.Helper()
+		recorder := fixture.fixture.do(t, http.MethodGet, base+query, nil)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("%s: status=%d body=%s", query, recorder.Code, recorder.Body.String())
+		}
+		var body struct {
+			Data service.PublishQueue `json:"data"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode %s: %v", query, err)
+		}
+		out := make([]string, 0, len(body.Data.Items))
+		for _, item := range body.Data.Items {
+			out = append(out, item.DocumentName)
+		}
+		return out
+	}
+
+	if got := names(""); len(got) != 2 || got[0] != "Gated Policy" {
+		t.Fatalf("default order = %v, want the first-staged document first", got)
+	}
+	if got := names("?order=" + model.PublishQueueOrderDocumentName); len(got) != 2 || got[0] != "alpha" {
+		t.Fatalf("name order = %v, want alpha first", got)
+	}
+	if got := names("?order=" + model.PublishQueueOrderNewestFirst); len(got) != 2 || got[0] != "alpha" {
+		// `alpha` is staged second, so newest first agrees with name order here — the
+		// assertion that matters is that the parameter reached the service at all.
+		t.Fatalf("newest order = %v, want alpha first", got)
+	}
+	for _, query := range []string{"?order=name", "?order=" + model.PublishQueueOrderDocumentName + "-ish"} {
+		refused := fixture.fixture.do(t, http.MethodGet, base+query, nil)
+		if refused.Code != http.StatusBadRequest {
+			t.Fatalf("%s: status=%d body=%s", query, refused.Code, refused.Body.String())
+		}
+		var failure struct {
+			Code int `json:"code"`
+		}
+		if err := json.Unmarshal(refused.Body.Bytes(), &failure); err != nil {
+			t.Fatalf("decode failure for %s: %v", query, err)
+		}
+		if failure.Code != 40090 {
+			t.Fatalf("%s: code = %d, want 40090", query, failure.Code)
+		}
+	}
+}

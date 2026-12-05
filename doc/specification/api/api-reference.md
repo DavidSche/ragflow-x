@@ -5232,7 +5232,7 @@
 - 所需权限：`read:dataset`
 - 业务错误码：`40090`
 - operationId：`listDocumentPublishQueue`
-- 描述：doc/306 §11.4：`items` 是当前页，`totals` 是过滤之前的整个队列，两者分母不同、必须分开读：`ready + blocked == total`，而 `decisions` 是 `blocked` 的子集（原因可被人决策越过的那部分），不是第三个桶。每行的 `can_publish`/`can_decide` 由服务端算好，客户端不得从 `product_status` 反推；`decide_refusal` 说明为什么这一行不该给按钮。`blocked` 过滤参数缺省表示不过滤，`stage`/`reason` 只接受闭集，未知值回 400 而不是空页。
+- 描述：doc/306 §11.4：`items` 是当前页，`totals` 是过滤之前的整个队列，两者分母不同、必须分开读：`ready + blocked == total`，而 `decisions` 是 `blocked` 的子集（原因可被人决策越过的那部分），不是第三个桶。每行的 `can_publish`/`can_decide` 由服务端算好，客户端不得从 `product_status` 反推；`decide_refusal` 说明为什么这一行不该给按钮。`blocked` 过滤参数缺省表示不过滤，`stage`/`reason` 只接受闭集，未知值回 400 而不是空页。`order` 是**这一次读的顺序**（doc/377）：`oldest_first`（缺省，等得最久的在前）、`newest_first`、`document_name`；排序在**过滤之后、切页之前**完成，三种顺序都以 `id` 收尾，所以同一批行翻页不会重复也不会漏行——客户端不得对 `items` 再排序，那只会排到这一页。未知 `order` 与未知过滤参数一样回 400，静默回落到缺省等于让调用方以为自己看到的是排过序的。
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -5242,11 +5242,12 @@
 | `blocked` | query | string | 否 | 只看被拦住的（true）或只看可发布的（false），缺省为全部 |
 | `stage` | query | string | 否 | 按处理阶段过滤（`model.DocumentStages()` 闭集） |
 | `reason` | query | string | 否 | 按阻塞原因过滤（`model.PublishBlockedReasons()` 闭集） |
+| `order` | query | string | 否 | 排序（`model.PublishQueueOrders()` 闭集：oldest_first/newest_first/document_name），缺省 oldest_first |
 
 | 状态码 | 说明 | 响应 schema |
 | --- | --- | --- |
 | 200 | OK | application/json → `internal_handler.PublishQueueEnvelope` |
-| 400 | 错误码 40090（过滤参数不在闭集） | application/json → `docs.Envelope` |
+| 400 | 错误码 40090（过滤参数或排序不在闭集） | application/json → `docs.Envelope` |
 | 404 | 数据集不存在或不可见 | application/json → `docs.Envelope` |
 
 ### POST `/api/v1/datasets/{id}/retrieval-test`

@@ -657,4 +657,82 @@ describe("PublishQueuePanel", () => {
       expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({ params: { page: 1 } }),
     );
   });
+  /**
+   * Order guards (doc/377, D7).
+   *
+   * The queue is paged server-side, so the order has to be a parameter of the read. Sorting the
+   * `items` a page arrived in would order the window and leave the rest of the queue in the default
+   * order — the two pages would then show one row twice and miss another, and nothing on screen
+   * would look wrong. Three assertions follow from that:
+   *
+   *  * the panel says which order it is showing, on every read (not only when it differs from the
+   *    default), so the dropdown and the request cannot disagree;
+   *  * a new order is a new sequence, so paging restarts at 1 instead of continuing an offset that
+   *    belonged to the old order;
+   *  * the rows are rendered in the order the server sent them, even when that contradicts what the
+   *    panel could have derived locally.
+   */
+  it("sends the order it displays, including the default one", async () => {
+    respondGet(queue([row({ id: "v1", document_name: "oldest.md" })]));
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("publish-queue-row")).toBeInTheDocument());
+    expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({
+      params: expect.objectContaining({ order: "oldest_first" }),
+    });
+    expect((screen.getByTestId("publish-queue-order") as HTMLSelectElement).value).toBe("oldest_first");
+    // The three labels are translated keys, not the raw closed-set words.
+    expect(screen.getByText("datasets.publish_queue_order_oldest_first")).toBeTruthy();
+    expect(screen.getByText("datasets.publish_queue_order_newest_first")).toBeTruthy();
+    expect(screen.getByText("datasets.publish_queue_order_document_name")).toBeTruthy();
+  });
+
+  it("renders the server's order instead of reordering the page", async () => {
+    // A deliberate contradiction: the panel is on the default order, and the rows arrive newest
+    // first. A local sort would "fix" this and hide a server that ignored the parameter.
+    respondGet(
+      queue([
+        row({ id: "v3", document_name: "newest.md" }),
+        row({ id: "v2", document_name: "middle.md" }),
+        row({ id: "v1", document_name: "oldest.md" }),
+      ]),
+    );
+
+    render(<PublishQueuePanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(3));
+    const rendered = screen.getAllByTestId("publish-queue-document").map((node) => node.textContent);
+    expect(rendered).toEqual(["newest.md", "middle.md", "oldest.md"]);
+  });
+
+  it("asks for the new order and restarts paging when the order changes", async () => {
+    const firstPage = queue(
+      Array.from({ length: 50 }, (_, index) => row({ id: `v${index}`, document_name: `page1-${index}.md` })),
+      { total: 120, ready: 0, blocked: 120, decisions: 120 },
+    );
+    mocks.apiGet.mockResolvedValueOnce({ data: { data: firstPage } });
+
+    render(<PublishQueuePanel />);
+    await waitFor(() => expect(screen.getAllByTestId("publish-queue-row")).toHaveLength(50));
+
+    mocks.apiGet.mockResolvedValueOnce({
+      data: { data: queue([row({ id: "v50", document_name: "page2-0.md" })], firstPage.totals) },
+    });
+    await userEvent.click(screen.getByTestId("publish-queue-next"));
+    await waitFor(() =>
+      expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({
+        params: expect.objectContaining({ page: 2, order: "oldest_first" }),
+      }),
+    );
+
+    mocks.apiGet.mockResolvedValueOnce({ data: { data: firstPage } });
+    await userEvent.selectOptions(screen.getByTestId("publish-queue-order"), "document_name");
+
+    await waitFor(() =>
+      expect(mocks.apiGet.mock.calls.at(-1)?.[1]).toMatchObject({
+        params: expect.objectContaining({ page: 1, order: "document_name" }),
+      }),
+    );
+  });
 });

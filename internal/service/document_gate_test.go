@@ -37,7 +37,7 @@ func requestPublish(t *testing.T, fixture *versionPublishReconcilerFixture) *Pub
 
 func queueItemFor(t *testing.T, fixture *versionPublishReconcilerFixture, versionID string) PublishQueueItem {
 	t.Helper()
-	queue, err := fixture.svc.ListPublishQueue(fixture.ctx, fixture.tenant.ID, fixture.dataset.ID, PublishQueueFilter{}, 1, 50)
+	queue, err := fixture.svc.ListPublishQueue(fixture.ctx, fixture.tenant.ID, fixture.dataset.ID, PublishQueueQuery{}, 1, 50)
 	if err != nil {
 		t.Fatalf("list queue: %v", err)
 	}

@@ -51,6 +51,29 @@ export const PUBLISH_QUEUE_FILTERS = ["", "blocked", "ready"] as const;
 export type PublishQueueFilterValue = (typeof PUBLISH_QUEUE_FILTERS)[number];
 
 /**
+ * Closed set, mirroring `model.PublishQueueOrders()` (doc/377).
+ *
+ * The order is a *query parameter of the read*, not a sort of the page. The queue is paged by the
+ * service, so a console that sorted `items` after receiving them would show `page_size` rows in the
+ * requested order and the rest of the queue in the default one — and the second page would then
+ * repeat a row the first page already showed. There is nothing on screen that looks wrong, which is
+ * why the panel sends the order it displays and never reorders what it got.
+ *
+ * `oldest_first` is the default because the queue's question is "what can I publish next": the row
+ * that has waited longest is the one to look at.
+ */
+export const PUBLISH_QUEUE_ORDERS = ["oldest_first", "newest_first", "document_name"] as const;
+
+export type PublishQueueOrder = (typeof PUBLISH_QUEUE_ORDERS)[number];
+
+/** The order a fresh panel opens on; also what the backend does when `order` is absent. */
+export const PUBLISH_QUEUE_ORDER_DEFAULT: PublishQueueOrder = "oldest_first";
+
+/** Membership, so an i18n label is never printed for a word this build does not know. */
+export const knownPublishQueueOrder = (value: string | undefined): value is PublishQueueOrder =>
+  (PUBLISH_QUEUE_ORDERS as readonly string[]).includes(value ?? "");
+
+/**
  * One row, mirroring `service.PublishQueueItem` (which embeds `model.DocumentVersion`).
  *
  * Only the fields the panel reads are named. The embedded revision carries ~40 more; listing
