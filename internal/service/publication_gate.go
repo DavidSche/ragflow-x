@@ -41,14 +41,22 @@ type publicationVerdict struct {
 // re-deriving the gate in TypeScript.
 type PublishQueueItem struct {
 	model.DocumentVersion
-	DocumentName     string `json:"document_name"`
-	Blocked          bool   `json:"blocked"`
-	BlockedReason    string `json:"blocked_reason,omitempty"`
-	BlockedDetail    string `json:"blocked_detail,omitempty"`
-	PublishIntentID  string `json:"publish_intent_id,omitempty"`
-	PublishIntentBy  string `json:"publish_intent_requested_by,omitempty"`
-	CanPublish       bool   `json:"can_publish"`
-	CanDecide        bool   `json:"can_decide"`
+	DocumentName    string `json:"document_name"`
+	Blocked         bool   `json:"blocked"`
+	BlockedReason   string `json:"blocked_reason,omitempty"`
+	BlockedDetail   string `json:"blocked_detail,omitempty"`
+	PublishIntentID string `json:"publish_intent_id,omitempty"`
+	PublishIntentBy string `json:"publish_intent_requested_by,omitempty"`
+	CanPublish      bool   `json:"can_publish"`
+	CanDecide       bool   `json:"can_decide"`
+	// StageMoving is "a worker will advance this row on its own" (doc/383) — the one
+	// reading a console needs in order to decide whether to keep re-reading the queue.
+	// Computed here, from `model.DocumentStageIsMoving`, and never re-derived on the
+	// client: the same rule already applies to `can_decide`, and for the same reason —
+	// a console that re-derived it from `processing_stage` would keep working until the
+	// day the pipeline grows a stage, and then it would poll a queue that cannot move
+	// (or stop watching one that can).
+	StageMoving      bool   `json:"stage_moving"`
 	DecideRefusalMsg string `json:"decide_refusal,omitempty"`
 	// Diff is the stored change summary (P1c). It is parsed here rather than left as
 	// the raw column string so the panel cannot render a diff it has not validated:
@@ -407,6 +415,7 @@ func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID stri
 			BlockedReason:   verdict.Reason,
 			BlockedDetail:   verdict.Detail,
 			CanPublish:      !verdict.Blocked,
+			StageMoving:     model.DocumentStageIsMoving(version.ProcessingStage),
 		}
 		if hasIntent {
 			item.PublishIntentID = intent.ID

@@ -2823,6 +2823,16 @@ publish_queue_order_document_name: "By document name",
     publish_queue_page_past_end:
       "This page is past the end of the queue: it held rows that have since been settled or filtered away.",
     publish_queue_page_first: "Back to the first page",
+    // doc/383: the timer owes the reader a statement of what it is doing, and of why it stopped.
+    publish_queue_poll_watching:
+      "Watching %{count} revision(s) that a worker will advance — re-reading every %{seconds}s.",
+    publish_queue_poll_hidden:
+      "%{count} revision(s) are still being advanced by a worker; re-reading pauses while this tab is hidden.",
+    publish_queue_poll_stopped:
+      "Nothing changed in the last %{count} reads, so this page stopped re-reading: a stalled stage must not become a request loop.",
+    publish_queue_poll_reload: "Start watching again",
+    // On a row that was on screen and is not in the newest read. Kept on screen on purpose.
+    publish_queue_departed: "no longer in the queue",
     publish_queue_diff_title: "What changed",
     publish_queue_diff_total: "chunks %{previous} → %{current}",
     publish_queue_diff_modified: "%{count} modified",

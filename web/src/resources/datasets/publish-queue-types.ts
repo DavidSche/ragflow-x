@@ -90,6 +90,15 @@ export interface PublishQueueItem {
   version: number;
   status: string;
   processing_stage?: string;
+  /**
+   * Whether a worker will advance this row on its own (doc/383). Computed by the backend from the
+   * stage column, printed, never re-derived here: a console that decided this from
+   * `processing_stage` would keep working until the pipeline grew a stage, and then it would poll a
+   * queue that cannot move — or stop watching one that can. A revision with no stage is `false`
+   * ("we do not know" is not "about to move"), which is what keeps a page open on an old dataset
+   * from sending a request every few seconds forever.
+   */
+  stage_moving?: boolean;
   /** Computed by the backend on read (doc/306 §5.3). Printed, never derived. */
   product_status?: string;
   product_blocked_reason?: string;
@@ -127,6 +136,24 @@ export interface PublishQueueItem {
    */
   content_snapshot_status?: string;
 }
+
+/**
+ * How many of these rows the page may expect to change without anybody acting (doc/383).
+ *
+ * `stage_moving` is read, not derived, and only `=== true` counts: a backend that predates the
+ * field sends nothing, and "no answer" must not become "something is moving" — that would make an
+ * old deployment poll a queue whose next read is identical.
+ */
+export const queueRowsMovingByThemselves = (items: readonly PublishQueueItem[]): number =>
+  items.filter((item) => item.stage_moving === true).length;
+
+/**
+ * The stage part of each row's identity, so a reader can tell "the queue changed" from "the read
+ * came back the same". Position is part of it: the queue is ordered by the server, and a reorder is
+ * a change a person can see. Ids are included because two rows swapping stages must not hash alike.
+ */
+export const queueStageFingerprint = (items: readonly PublishQueueItem[]): string =>
+  items.map((item) => `${item.id}:${item.processing_stage ?? ""}`).join("|");
 
 /** The unfiltered denominator. `ready + blocked == total`, and `decisions` is a subset. */
 export interface PublishQueueTotals {

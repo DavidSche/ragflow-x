@@ -15489,6 +15489,16 @@ export type components = {
              *     indexed→verified is verification lag, verified→published is approval lag.
              */
             source_updated_at?: string;
+            /**
+             * @description StageMoving is "a worker will advance this row on its own" (doc/383) — the one
+             *     reading a console needs in order to decide whether to keep re-reading the queue.
+             *     Computed here, from `model.DocumentStageIsMoving`, and never re-derived on the
+             *     client: the same rule already applies to `can_decide`, and for the same reason —
+             *     a console that re-derived it from `processing_stage` would keep working until the
+             *     day the pipeline grows a stage, and then it would poll a queue that cannot move
+             *     (or stop watching one that can).
+             */
+            stage_moving?: boolean;
             staged_at?: string;
             status?: string;
             superseded_at?: string;

@@ -2742,6 +2742,13 @@ publish_queue_order_document_name: "按文档名",
     publish_queue_next: "下一页",
     publish_queue_page_past_end: "这一页已经越过队尾：原本在这一页的行被处理或筛选掉了。",
     publish_queue_page_first: "回到第一页",
+    // doc/383：自动重读必须说明自己在做什么、为什么停了。
+    publish_queue_poll_watching: "有 %{count} 个版本正在被 worker 推进，每 %{seconds} 秒重读一次。",
+    publish_queue_poll_hidden: "还有 %{count} 个版本在被 worker 推进；这个标签页不可见时暂停重读。",
+    publish_queue_poll_stopped: "连续 %{count} 次读到的内容完全一样，本页已停止重读：卡住的阶段不能变成一个请求循环。",
+    publish_queue_poll_reload: "重新开始重读",
+    // 打在「刚才在屏幕上、这次读回来不在了」的行上。这一行是故意留着的。
+    publish_queue_departed: "已不在队列中",
     publish_queue_diff_title: "改了什么",
     publish_queue_diff_total: "分块 %{previous} → %{current}",
     publish_queue_diff_modified: "改写 %{count} 块",

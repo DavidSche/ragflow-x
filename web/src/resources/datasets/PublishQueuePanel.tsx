@@ -40,11 +40,20 @@
  *      than repaired — it means the totals and the page were read at different moments.
  *
  * Deliberately absent: a "publish all ready" button (every publish owes its own gate run and its
- * own audit row), a create-intent action (there is no such route on purpose — `POST
+ * own audit row), and a create-intent action (there is no such route on purpose — `POST
  * /logical-documents/:id/supersede` *is* the request, and it answers 202 with the recorded intent
- * when the gate refuses), and any timer (the queue is not self-driving; a person is the point).
+ * when the gate refuses).
+ *
+ * doc/383 added a timer, and only because the earlier "no timer" was a claim about the wrong thing.
+ * Settling a row is still a person's job; the rows that move by themselves are the ones a worker in
+ * the engine is advancing (`parsing → parsed → verifying → …`), and no call this page makes returns
+ * from that work, so nothing can be announced (doc/375's `dataset-refresh.ts` has no writer to hook).
+ * The panel therefore re-reads on an interval *while a row can still move*, and stops in three
+ * situations it can name: nothing is in flight, the tab is hidden, or the queue answered the same
+ * thing for five minutes (a stalled stage must not become a request loop). "May this row still
+ * change by itself" is `stage_moving`, read off the row — never derived here from the stage word.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useCanAccess, useNotify, useRecordContext, useTranslate } from "ra-core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,6 +63,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { CircleAlert, ListChecks, RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import { useDatasetFacts } from "@/lib/dataset-refresh";
+import { POLL_INTERVAL_MS, usePollWhileMoving } from "@/lib/page-freshness";
 import {
   PUBLISH_BLOCKED_REASONS,
   PUBLISH_QUEUE_FILTERS,
@@ -68,6 +78,8 @@ import {
   gateChecks,
   gateMeasured,
   gateStatusLabelKey,
+  queueRowsMovingByThemselves,
+  queueStageFingerprint,
   revisionText,
   rowDiffHasCounts,
   rowIdentityLabelKey,
@@ -641,6 +653,38 @@ const DecisionForm = ({
   );
 };
 
+/** How many rows that left the queue stay on screen. One page's worth; the rest are noise. */
+export const DEPARTED_LIMIT = 5;
+
+/**
+ * Which rows to keep after a read, from the rows this page showed before (doc/383).
+ *
+ * A polled re-read must never *delete* a row under the pointer: the row that just left the queue may
+ * be the one whose decision form the operator is typing into, and a timer that silently shortens the
+ * list is worse than a stale list — the operator loses the sentence they wrote and cannot tell why.
+ * So rows that vanished are kept, marked, and only for the same window:
+ *
+ *  - `sameWindow` false means the page/filter/order changed, which redefines what "this list" is.
+ *    A row missing from a different window did not leave the queue; the window moved.
+ *  - a row that comes *back* is no longer departed, otherwise a filtered-away-and-back row would
+ *    wear the badge forever.
+ *  - at most `limit` of them, because an unbounded list would keep rows from an hour ago on screen
+ *    and would make "the queue" mean two different things on one page.
+ */
+export const departedAfter = (
+  previous: readonly PublishQueueItem[],
+  next: readonly PublishQueueItem[],
+  existing: readonly PublishQueueItem[],
+  options: { sameWindow: boolean; limit?: number },
+): PublishQueueItem[] => {
+  if (!options.sameWindow) return [];
+  const present = new Set(next.map((item) => item.id));
+  const kept = existing.filter((row) => !present.has(row.id));
+  const keptIds = new Set(kept.map((row) => row.id));
+  const gone = previous.filter((item) => !present.has(item.id) && !keptIds.has(item.id));
+  return kept.concat(gone).slice(0, options.limit ?? DEPARTED_LIMIT);
+};
+
 /**
  * `datasetId` travels as a prop rather than being read from the row: the endpoint is already
  * scoped, and a module-level "current dataset" would make two panels on one page write to
@@ -650,10 +694,13 @@ const QueueRow = ({
   item,
   canDecide,
   onSettled,
+  departed = false,
 }: {
   item: PublishQueueItem;
   canDecide: boolean;
   onSettled: (refreshed: boolean) => void;
+  /** The row is no longer in the queue, but it was on screen when the last read came back. */
+  departed?: boolean;
 }) => {
   const t = useTranslate();
   const [open, setOpen] = useState(false);
@@ -680,7 +727,18 @@ const QueueRow = ({
             {t("datasets.publish_queue_intent_by", { user: item.publish_intent_requested_by })}
           </span>
         )}
-        {canDecide && decidable(item) && !open && (
+        {departed && (
+          /*
+           * Not deleted, and not silently kept either: the chip is the sentence "this row is not in
+           * the queue any more". Opening a *new* decision on it is not offered (the intent is closed,
+           * so the server would refuse); a form that is already open stays open, because that is the
+           * case the whole rule exists for.
+           */
+          <span className="text-muted-foreground" data-testid="publish-queue-departed">
+            {t("datasets.publish_queue_departed")}
+          </span>
+        )}
+        {canDecide && decidable(item) && !open && !departed && (
           <Button
             type="button"
             size="sm"
@@ -720,6 +778,48 @@ const QueueRow = ({
   );
 };
 
+/**
+ * One line about the timer, because a page that re-reads itself owes the person looking at it a
+ * statement of what it is doing — and, when it stops, of why. Silence plus "stopped" would be
+ * indistinguishable from "the queue is empty".
+ */
+const PollLine = ({
+  mode,
+  moving,
+  idleTicks,
+  onReload,
+}: {
+  mode: "still" | "watching" | "hidden" | "stopped";
+  moving: number;
+  idleTicks: number;
+  onReload: () => void;
+}) => {
+  const t = useTranslate();
+  if (mode === "still") return null;
+  if (mode === "watching") {
+    return (
+      <div className="text-xs text-muted-foreground" data-testid="publish-queue-poll" data-mode="watching">
+        {t("datasets.publish_queue_poll_watching", { count: moving, seconds: POLL_INTERVAL_MS / 1000 })}
+      </div>
+    );
+  }
+  if (mode === "hidden") {
+    return (
+      <div className="text-xs text-muted-foreground" data-testid="publish-queue-poll" data-mode="hidden">
+        {t("datasets.publish_queue_poll_hidden", { count: moving })}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="publish-queue-poll" data-mode="stopped">
+      <span>{t("datasets.publish_queue_poll_stopped", { count: idleTicks })}</span>
+      <button type="button" className="underline hover:text-foreground" onClick={onReload} data-testid="publish-queue-poll-reload">
+        {t("datasets.publish_queue_poll_reload")}
+      </button>
+    </div>
+  );
+};
+
 export const PublishQueuePanel = () => {
   const record = useRecordContext<{ id?: string }>();
   const datasetId = record?.id;
@@ -748,6 +848,21 @@ export const PublishQueuePanel = () => {
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
+  // doc/383: rows that were on screen and are not in the newest read. See `departedAfter`.
+  const [departed, setDeparted] = useState<PublishQueueItem[]>([]);
+  // The rows and the window of the last successful read. Refs, not state: `load` compares them with
+  // the read it just made, and a state copy would be one render behind — which is exactly the window
+  // in which a poll fires.
+  const previousItems = useRef<PublishQueueItem[]>([]);
+  const previousQuery = useRef("");
+  // A read caused by settling a row is supposed to shrink the list: that row was published or
+  // rejected, so keeping it as "left the queue" would dress up the queue working as an anomaly.
+  const settling = useRef(false);
+
+  // The window this read is about. A row that is missing from a read of a *different* window did not
+  // leave the queue — the page, the filter or the order moved, and comparing across that boundary
+  // would report every row on page 1 as departed when the operator turns to page 2.
+  const queryKey = `${page}/${pageSize}/${order}/${filter}/${reason}`;
 
   const load = useCallback(async () => {
     if (!datasetId) return;
@@ -767,6 +882,14 @@ export const PublishQueuePanel = () => {
         }),
       );
       setQueue(next);
+      // Read the refs *now*: the updater below runs during the next render, by which time these two
+      // have already been moved on to this read — and comparing a read with itself reports nothing.
+      const previous = previousItems.current;
+      const sameWindow = previousQuery.current === queryKey && !settling.current;
+      setDeparted((rows) => departedAfter(previous, next.items, rows, { sameWindow }));
+      previousItems.current = next.items;
+      previousQuery.current = queryKey;
+      settling.current = false;
     } catch (error) {
       setFailed(true);
       setQueue(null);
@@ -776,13 +899,33 @@ export const PublishQueuePanel = () => {
     } finally {
       setLoading(false);
     }
-  }, [datasetId, filter, notify, order, page, pageSize, reason, t]);
+    // `queryKey` is the expanded form of the five fields above; it is in the dependency list because
+    // `load` reads it, and a stale copy would compare the new read against an old window.
+  }, [datasetId, filter, notify, order, page, pageSize, queryKey, reason, t]);
+
+  /** A manual reload, or a read after settling: both start a clean list, so nothing is "departed". */
+  const reload = useCallback(() => {
+    settling.current = true;
+    setDeparted([]);
+    setReloadTick((tick) => tick + 1);
+  }, []);
 
   useEffect(() => {
     void load();
   }, [load, reloadTick]);
   // A restore re-publishes a revision, which moves what is and is not still waiting in this queue.
   useDatasetFacts(["publication"], load);
+
+  // doc/383: re-read while a row can still move, and only then. `inFlight` is a reading off the rows
+  // (`stage_moving`), never a guess about the pipeline; a failed read stops the timer too, so a
+  // broken endpoint is not asked every five seconds.
+  const queueItems = queue?.items ?? [];
+  const movingCount = queueRowsMovingByThemselves(queueItems);
+  const poll = usePollWhileMoving({
+    inFlight: movingCount > 0 && !failed,
+    fingerprint: queueStageFingerprint(queueItems),
+    onTick: load,
+  });
 
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -862,7 +1005,7 @@ export const PublishQueuePanel = () => {
         <button
           type="button"
           className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-          onClick={() => setReloadTick((tick) => tick + 1)}
+          onClick={reload}
           aria-label={t("datasets.publish_queue_refresh")}
           data-testid="publish-queue-refresh"
         >
@@ -898,6 +1041,14 @@ export const PublishQueuePanel = () => {
   }
 
   const items = queue?.items ?? [];
+  // One list, queue rows first and rows that left the queue after them. They are rendered by the same
+  // `.map` (keyed by row id) on purpose: React matches keyed children by key, so a row moving from
+  // "in the queue" to "left the queue" keeps its component instance — which is what preserves an open
+  // decision form and the reason typed into it.
+  const rows: { item: PublishQueueItem; departed: boolean }[] = [
+    ...items.map((item) => ({ item, departed: false })),
+    ...departed.map((item) => ({ item, departed: true })),
+  ];
   const totals = queue?.totals ?? { total: 0, ready: 0, blocked: 0, decisions: 0 };
   const mayDecide = canAccess === true && !isPending;
   const consistent = totalsConsistent(totals);
@@ -959,7 +1110,8 @@ export const PublishQueuePanel = () => {
             <span>{t("datasets.publish_queue_totals_inconsistent")}</span>
           </div>
         )}
-        {items.length === 0 ? (
+        <PollLine mode={poll.mode} moving={movingCount} idleTicks={poll.idleTicks} onReload={reload} />
+        {rows.length === 0 ? (
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="publish-queue-empty">
             <span>{t(pastTheEnd ? "datasets.publish_queue_page_past_end" : emptyKey)}</span>
             {pastTheEnd && (
@@ -975,12 +1127,13 @@ export const PublishQueuePanel = () => {
           </div>
         ) : (
           <div className="space-y-1" data-testid="publish-queue-list">
-            {items.map((item) => (
+            {rows.map((row) => (
               <QueueRow
-                key={item.id}
-                item={item}
+                key={row.item.id}
+                item={row.item}
                 canDecide={mayDecide}
-                onSettled={() => setReloadTick((tick) => tick + 1)}
+                departed={row.departed}
+                onSettled={reload}
               />
             ))}
           </div>

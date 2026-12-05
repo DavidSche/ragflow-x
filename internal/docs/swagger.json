@@ -12992,6 +12992,10 @@
                         "description": "The six timestamps of doc/306 §5.4 A. None of them can stand in for\nanother: source→observed is detection lag, staged→indexed is parsing lag,\nindexed→verified is verification lag, verified→published is approval lag.",
                         "type": "string"
                     },
+                    "stage_moving": {
+                        "description": "StageMoving is \"a worker will advance this row on its own\" (doc/383) — the one\nreading a console needs in order to decide whether to keep re-reading the queue.\nComputed here, from `model.DocumentStageIsMoving`, and never re-derived on the\nclient: the same rule already applies to `can_decide`, and for the same reason —\na console that re-derived it from `processing_stage` would keep working until the\nday the pipeline grows a stage, and then it would poll a queue that cannot move\n(or stop watching one that can).",
+                        "type": "boolean"
+                    },
                     "staged_at": {
                         "type": "string"
                     },

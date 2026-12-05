@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentVersionTimeline } from "./DocumentVersionTimeline";
@@ -156,6 +156,28 @@ describe("DocumentVersionTimeline", () => {
     const cell = screen.getByTestId("logical-document-version-snapshot-word");
     expect(cell.getAttribute("data-state")).toBe("unknown");
     expect(cell.textContent).toBe("quarantined");
+  });
+
+  // doc/383: a revision list changes without this page doing anything (a publish, a re-parse), so
+  // returning to the tab re-reads once. One read per return, none while hidden.
+  it("re-reads when the operator comes back to the tab", async () => {
+    mockRows([row()]);
+    renderPanel();
+    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(1));
+
+    // The two transitions are separated by a flush on purpose: the hook records "was hidden" in an
+    // effect, so a hidden/visible pair fired in one batch is a tab that was never hidden.
+    await act(async () => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(mocks.apiGet).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(2));
   });
 
   it("shows an unknown product status verbatim and no empty state over real rows", async () => {

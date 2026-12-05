@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CitationImpactCard } from "./CitationImpactCard";
 import type { CitationImpact } from "./citation-impact-types";
@@ -138,6 +138,29 @@ describe("CitationImpactCard", () => {
     const cut = await screen.findByTestId("citation-impact-chats-truncated");
     expect(cut.textContent).toContain('"count":1');
     expect(screen.getByTestId("citation-impact-totals").textContent).toContain('"chats":2');
+  });
+
+  // doc/383: this card has no timer (nothing it shows moves by itself), so the only freshness it has
+  // is the one a person asks for by coming back to the tab. Without the wiring below, a card left open
+  // on a second monitors keeps reporting the citations of whatever was true when it was opened.
+  it("re-reads when the operator comes back to the tab", async () => {
+    answer(offlineImpact);
+    render(<CitationImpactCard logicalDocumentID="doc-1" />);
+    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(1));
+
+    // The two transitions are separated by a flush on purpose: the hook records "was hidden" in an
+    // effect, so a hidden/visible pair fired in one batch is a tab that was never hidden.
+    await act(async () => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(mocks.apiGet).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(2));
   });
 
   it("shows a load failure instead of an empty survey", async () => {

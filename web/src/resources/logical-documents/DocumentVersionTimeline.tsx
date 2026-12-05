@@ -26,6 +26,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
+import { useVisibleReload } from "@/lib/page-freshness";
 import {
   VERSION_TIMELINE,
   knownContentSnapshotStatus,
@@ -115,6 +116,10 @@ export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocument
   useEffect(() => {
     void load();
   }, [load]);
+  // doc/383: nothing on this card moves on its own, so there is no timer — but the revision this card
+  // describes *can* be published, superseded or re-parsed from another tab, and coming back to this
+  // one is the moment the operator asks whether it happened. One read per return, none while hidden.
+  useVisibleReload(load);
 
   if (!documentID) return null;
 

@@ -56,6 +56,37 @@ func IsDocumentStage(stage string) bool {
 	return false
 }
 
+// DocumentStageIsMoving reports whether a worker will advance this stage on its own,
+// with no person acting (doc/383).
+//
+// It exists because the console has to answer one question about a queue row — "may
+// this row still change while I look at it" — and the row cannot answer it from the
+// stage word alone without re-deriving the pipeline's shape. Two rules make the
+// answer usable as a *reading* rather than as a hint:
+//
+//   - The three stages a person settles (`ready` waits for a publish click,
+//     `needs_review` for a decision, `failed` for a retry) are not moving. A row in
+//     one of them will look the same until someone acts, which is exactly what makes
+//     polling it pointless.
+//   - An empty stage is **not** moving, and neither is an unknown one. This is
+//     deliberately not the negation of "settled": a revision written by an older
+//     release has no stage, and calling "we do not know" a state that is about to
+//     move would poll it forever. Positive membership, so a stage added to
+//     `DocumentStages()` later is treated as immobile until someone names it here —
+//     the failure mode is a stale row on screen, not a request loop.
+//
+// `staged` counts as moving even though no worker has touched the row yet: being
+// picked up is exactly what it is waiting for.
+func DocumentStageIsMoving(stage string) bool {
+	switch stage {
+	case DocumentStageStaged, DocumentStageParsing, DocumentStageParsed,
+		DocumentStageVerifying, DocumentStageVerified, DocumentStageEvaluating,
+		DocumentStageEvaluated, DocumentStagePublishing:
+		return true
+	}
+	return false
+}
+
 // Product status projection (doc/306 §5.3): computed, never stored. It exists so
 // the UI and the alerting rules read one word instead of re-deriving it from
 // `status + processing_stage + blocker` — two derivations of the same word is how

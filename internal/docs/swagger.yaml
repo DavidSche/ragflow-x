@@ -9254,6 +9254,16 @@ components:
             another: source→observed is detection lag, staged→indexed is parsing lag,
             indexed→verified is verification lag, verified→published is approval lag.
           type: string
+        stage_moving:
+          description: |-
+            StageMoving is "a worker will advance this row on its own" (doc/383) — the one
+            reading a console needs in order to decide whether to keep re-reading the queue.
+            Computed here, from `model.DocumentStageIsMoving`, and never re-derived on the
+            client: the same rule already applies to `can_decide`, and for the same reason —
+            a console that re-derived it from `processing_stage` would keep working until the
+            day the pipeline grows a stage, and then it would poll a queue that cannot move
+            (or stop watching one that can).
+          type: boolean
         staged_at:
           type: string
         status:
