@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 // doc/398 — the conversation centre's target panel is a column on a desktop and a
 // drawer on a phone. A spec that wants the target list has to say so: on a phone the
@@ -13,6 +13,67 @@ const MD_BREAKPOINT = 768;
 
 function isPhone(page: Page): boolean {
   return (page.viewportSize()?.width ?? 0) < MD_BREAKPOINT;
+}
+
+/**
+ * Wait until `locator` has stopped moving **and** sits inside the viewport.
+ *
+ * Why this is not `waitFor({ state: "visible" })`: a Radix drawer is visible on its
+ * first frame. It slides in with a transform, so between "visible" and "on screen"
+ * there is ~500ms in which the node exists, has a real box, and that box is still
+ * off the right edge. `v0.7.3`'s `fe-e2e` went red exactly in that gap — `click` on
+ * the session row threw `Element is outside of the viewport`, and `force: true` did
+ * not save it because the row genuinely was outside: a phone user could not have
+ * tapped it at that moment either. Measuring the box twice is what makes the next
+ * tap a tap a person could make.
+ */
+async function waitUntilStill(
+  page: Page,
+  locator: Locator,
+  timeoutMs = 5_000,
+): Promise<{ width: number; height: number }> {
+  const viewport = page.viewportSize() ?? { width: 0, height: 0 };
+  const deadline = Date.now() + timeoutMs;
+  // A desktop panel is a scrolling column: the row can be real, still, and below the
+  // fold (y=735 in a 720px viewport — measured). `click` scrolls for you; a `boundingBox`
+  // does not, so the check has to bring it into view first or it judges a position the
+  // user was never looking at.
+  await locator.scrollIntoViewIfNeeded().catch(() => undefined);
+  let previous = await locator.boundingBox();
+  let last = previous;
+  while (Date.now() < deadline) {
+    await page.waitForTimeout(25);
+    const box = await locator.boundingBox();
+    if (!box) throw new Error("the locator left the page before it stopped moving");
+    last = box;
+    const still =
+      previous !== null &&
+      Math.abs(box.x - previous.x) < 0.5 &&
+      Math.abs(box.y - previous.y) < 0.5 &&
+      Math.abs(box.width - previous.width) < 0.5 &&
+      Math.abs(box.height - previous.height) < 0.5;
+    const inside =
+      box.x >= -1 &&
+      box.y >= -1 &&
+      box.x + box.width <= viewport.width + 1 &&
+      box.y + box.height <= viewport.height + 1;
+    if (still && inside) return viewport;
+    previous = box;
+  }
+  throw new Error(
+    `the locator never settled inside the ${viewport.width}x${viewport.height} viewport` +
+      (last ? ` (last box x=${last.x.toFixed(1)} y=${last.y.toFixed(1)} w=${last.width.toFixed(1)} h=${last.height.toFixed(1)})` : ""),
+  );
+}
+
+/**
+ * Click something that lives inside an animated container: wait for the box to be
+ * still and on screen first, then click **without** `force`. A forced click would
+ * hide the very defect this wait exists to expose.
+ */
+export async function clickWhenStill(page: Page, locator: Locator): Promise<void> {
+  await waitUntilStill(page, locator);
+  await locator.click();
 }
 
 export async function openTargetPanel(page: Page): Promise<void> {
@@ -31,6 +92,8 @@ export async function openTargetPanel(page: Page): Promise<void> {
   }
   await page.getByTestId("conversation-sidebar-trigger").click();
   await drawer.waitFor({ state: "visible" });
+  // The drawer is visible from the first frame of the slide; callers tap rows.
+  await waitUntilStill(page, drawer);
 }
 
 // The other half of the same fact: an open drawer covers the conversation (Radix

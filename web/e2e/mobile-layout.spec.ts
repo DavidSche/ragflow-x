@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { mockBackend } from "./support/backend-mock";
+import { clickWhenStill } from "./support/target-panel";
 
 // doc/398 — the phone layout, measured instead of described.
 //
@@ -63,10 +64,12 @@ test("the conversation centre opens its target panel as a drawer, not a column",
 
   // Picking a target puts the conversation back in front of the user: the drawer
   // closes on the choice, not on a second tap at the ×.
-  // `force` because the drawer is still sliding in: the target row is real and
-  // visible, it is just moving, and a phone user taps exactly this way — during the
-  // animation, not after it.
-  await drawer.getByText("Contract Assistant").first().click({ force: true });
+  //
+  // No `force`: the drawer is sliding in and its rows move during those ~500ms, so
+  // "visible" is not "where a thumb can land". `clickWhenStill` waits for the row to
+  // stop and to be inside the viewport, then clicks like a person would. Forcing it
+  // was measuring the runner's speed, not the product (v0.7.3's `fe-e2e` red).
+  await clickWhenStill(page, drawer.getByText("Contract Assistant").first());
   await expect(drawer).toBeHidden();
   await expect(page.getByPlaceholder("输入问题；/ 切换类型，@ 选择目标")).toBeVisible();
   expect(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("targetId")).toBe("chat-1");
@@ -129,6 +132,15 @@ test("every control the thumb has to find is a thumb-sized target", async ({ pag
   await page.getByTestId("conversation-sidebar-trigger").click();
   await expect(page.getByTestId("conversation-sidebar-drawer")).toBeVisible();
 
+  // 先等那些**行**在，再扫：这一条在并行跑的时候红过两次，而单独跑是绿的——
+  // 因为单独跑时会话行还没渲出来，扫到的控件更少（`counted` 仍然 > 0，于是"没扫到"和
+  // "扫干净了"印的是同一行）。已知的两行必须在，分母才有意义。
+  await expect(
+    page.getByTestId("conversation-sidebar-drawer").getByText("Existing session"),
+  ).toBeVisible();
+  await expect(
+    page.getByTestId("conversation-sidebar-drawer").getByText("新会话"),
+  ).toBeVisible();
   const drawer = await sweep(page, '[data-testid="conversation-sidebar-drawer"]');
   expect(drawer.counted, "the drawer was not on screen when the sweep ran").toBeGreaterThan(0);
   expect(
@@ -138,11 +150,10 @@ test("every control the thumb has to find is a thumb-sized target", async ({ pag
 
   // The composer only exists once a target is chosen, so it is swept after the
   // choice - which is also when a real thumb first meets it.
-  await page
-    .getByTestId("conversation-sidebar-drawer")
-    .getByText("Contract Assistant")
-    .first()
-    .click({ force: true });
+  await clickWhenStill(
+    page,
+    page.getByTestId("conversation-sidebar-drawer").getByText("Contract Assistant").first(),
+  );
   await expect(page.getByTestId("conversation-sidebar-drawer")).toBeHidden();
 
   // The textarea's own parent, not a class guess: `div.rounded` never matched

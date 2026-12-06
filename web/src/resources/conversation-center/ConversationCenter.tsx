@@ -2556,6 +2556,9 @@ export function ConversationCenter({
                   </span>
                   <Button
                     size="sm"
+                    // 手机上这是一颗拇指要按的按钮：`size="sm"` 的 32px 在扫查里被点名过
+                    // （doc/401 的 44px 口径）。桌面保持原来的密度。
+                    className="min-h-11 md:min-h-0"
                     variant={context ? "outline" : "default"}
                     disabled={
                       (kind === "agent"
@@ -2592,7 +2595,7 @@ export function ConversationCenter({
                               key={item.id}
                               type="button"
                               aria-current={context?.id === item.id}
-                              className={`w-full rounded px-2 py-1 text-left text-sm hover:bg-muted ${context?.id === item.id ? "bg-muted" : ""}`}
+                              className={`min-h-11 w-full rounded px-2 py-1 text-left text-sm hover:bg-muted md:min-h-0 ${context?.id === item.id ? "bg-muted" : ""}`}
                               onClick={() => {
                                 closePanelAfterChoice();
                                 void selectContext(item);

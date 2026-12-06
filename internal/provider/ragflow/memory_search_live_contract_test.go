@@ -172,6 +172,7 @@ func TestLiveMemorySearchFilterContractWithFixture(t *testing.T) {
 	}
 	if stored == nil {
 		t.Fatalf("stored message did not preserve canonical tenant-prefixed attribution user_id %q", userID)
+		return
 	}
 	t.Logf("canonical tenant-prefixed attribution accepted: user_id=%q message_id=%d", stored.UserID, stored.MessageID)
 

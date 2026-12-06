@@ -66,7 +66,10 @@ func (s *store) citationAggregate(ctx context.Context, query string, args ...any
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	// The error is not actionable here: the query has already run and the caller is
+	// about to receive whatever was scanned. What *is* actionable is the exit, so the
+	// close stays a defer and the discard stays explicit (errcheck).
+	defer func() { _ = rows.Close() }()
 	scanned := make([]citationAggregateRow, 0)
 	for rows.Next() {
 		var row citationAggregateRow

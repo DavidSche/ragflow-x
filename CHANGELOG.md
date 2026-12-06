@@ -14,6 +14,23 @@
 
 （下一个版本还没有在改的东西；改动落地时按 `### 修复（范围：一句话）` 起一行。）
 
+### 修复（管道：`go-lint` 的 7 条，和 `fe-e2e` 那条没人读过日志的红）
+
+- **`go-lint` 的 7 条都是真告警**：1 条 errcheck（`defer rows.Close()` 的返回值没人看，连接归还失败
+  时一声不响）+ 6 条 SA5011（`t.Fatalf` 之后继续往下走，对可能为 nil 的指针解引用——`t.Fatalf` 只终止
+  当前 goroutine 的用例，不终止这段代码）。改法是 `defer func() { _ = rows.Close() }()` 与
+  `return`，本机 `golangci-lint run ./...` = 0 issues。
+- **`fe-e2e` 的红是三个东西叠在一起**：Radix 抽屉「visible」但还在滑（日志里那句
+  `Element is outside of the viewport` 就是滑动途中一帧，`force: true` 不该救它——真人那一刻也点不到）；
+  桌面端那一行静止地在折叠线以下（`y=735.0 / 720`，`click` 会滚动、`boundingBox` 不会）；
+  以及 spec 自己读错了元素——选择目标是异步的（先问一次 `getTarget`），在它落地前**列表里那一行
+  本来就写着同一个名字**，`.first()` 在还没生效时就通过，于是下一步以为抽屉已收、点下去的会话行
+  100ms 后连同抽屉一起卸载。改法：`waitUntilStill` / `clickWhenStill`（量盒子两次 + 先
+  `scrollIntoViewIfNeeded`，不带 `force`）与读标题（`getByRole("heading", …)`）。
+- **手机上那两颗按钮真的不到 44px**：「新会话」=32px、会话行=28px。并行跑时才被扫查抓到，单独跑是绿的
+  ——因为那些行还没渲出来，而分母只断言了 `> 0`（「没扫到」与「扫干净」印成同一行）。产品补
+  `min-h-11 md:min-h-0`，门禁补「那两行必须在屏上」的前置断言。三处各留一次「改回去就红」的读数。
+
 ### 修复（发布流水线：两次发版的说明都写着「不提供容器镜像」）
 
 `docker/build-push-action@v7` 已经没有 `metadata-file` 输入，传了只打一行 warning、不写文件，

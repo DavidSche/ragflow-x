@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { json, mockBackend } from "./support/backend-mock";
-import { closeTargetPanel, openTargetPanel } from "./support/target-panel";
+import { clickWhenStill, closeTargetPanel, openTargetPanel } from "./support/target-panel";
 
 
 test("unified center completes chat, search and agent conversations", async ({ page }) => {
@@ -36,12 +36,19 @@ test("unified center completes chat, search and agent conversations", async ({ p
   await openTargetPanel(page);
   await page.getByRole("button", { name: "统一助手" }).click();
   await page.getByRole("button", { name: /Operations Agent/ }).last().click();
-  await expect(page.getByText("Operations Agent").first()).toBeVisible();
+  // 读标题，不读「带这个名字的任何文字」：选择是**异步**的（先问一次 `getTarget`），在它落地
+  // 之前，列表里那一行本来就写着「Operations Agent」——`.first()` 会在选择还没生效时就通过，
+  // 于是下一步以为抽屉已经收走、其实还没收，点下去的会话行在 100ms 后被连抽屉一起卸载。
+  // 标题只在选择落地后才存在，所以它证明的是「这次选择已经生效」。
+  await expect(page.getByRole("heading", { name: "Operations Agent" })).toBeVisible();
   await expect(page.getByText("Background Pipeline")).toHaveCount(0);
   // 选完应用抽屉就收走了；会话列表还在抽屉里，再打开一次。
   await openTargetPanel(page);
-  // 手机上抽屉还在滑入（500ms）时，行一直在动；这一下本来就是"动画里点的"。
-  await page.getByText("Agent session").last().click({ force: true });
+  // 抽屉的滑入是 500ms 的 transform，所以 `visible` 不等于「在屏上」。这一下等行真的停在
+  // 视口里再点（`clickWhenStill`），而不是用 `force` 把「那一刻点不到」盖过去：
+  // v0.7.3 的 `fe-e2e` 正是红在这里——CI 上点的时候行还在右边缘外面。
+  // 会话行在桌面是列的一部分、在手机在抽屉里：不给它挑容器，只要求它「停下且在屏上」。
+  await clickWhenStill(page, page.getByText("Agent session").last());
   await page.getByPlaceholder("输入问题；/ 切换类型，@ 选择目标").fill("run agent");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("agent answer")).toBeVisible();

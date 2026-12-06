@@ -90,6 +90,7 @@ func storedDiff(t *testing.T, svc *Service, tenantID, versionID string) *model.D
 	}
 	if version == nil {
 		t.Fatalf("version %s disappeared", versionID)
+		return nil // t.Fatalf marks the test failed but does not stop the goroutine
 	}
 	summary, err := model.ParseDocumentDiffSummary(version.DiffSummaryJSON)
 	if err != nil {
@@ -110,6 +111,7 @@ func TestPublishRequestStoresTheDiffBeforeRecordingTheIntent(t *testing.T) {
 	summary := storedDiff(t, fixture.svc, fixture.tenant.ID, fixture.new.ID)
 	if summary == nil {
 		t.Fatal("the blocked intent carries no diff: the approver would see an empty panel")
+		return
 	}
 	if summary.Status != model.DocumentDiffComputed {
 		t.Fatalf("diff status = %q (%s), want computed", summary.Status, summary.Reason)
