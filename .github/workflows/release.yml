@@ -34,9 +34,16 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 1.2.3; tag pushes take the tag)"
+        description: "Release version, bare, no leading v (e.g. 1.2.3; tag pushes take the tag)"
         required: false
         type: string
+
+# A manual re-run must rebuild *the tag*, not whatever `main` happens to be when the
+# button is pressed: the artifacts it publishes are attached to the tag's release page,
+# so a binary built from another commit would make `ragflow-x-0.7.3-src.tar.gz` describe a
+# tree the tag does not contain. Tag pushes keep using `github.ref` (already the tag).
+env:
+  RELEASE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.version != '' && format('refs/tags/v{0}', inputs.version) || github.ref }}
 
 permissions:
   contents: read
@@ -70,6 +77,7 @@ jobs:
           # The gate scopes gofmt / migration checks to "changed since the
           # previous release tag", which needs tags to be present.
           fetch-depth: 0
+          ref: ${{ env.RELEASE_REF }}
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -119,6 +127,8 @@ jobs:
       tag: ${{ steps.meta.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_REF }}
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -336,6 +346,8 @@ jobs:
       pushed: ${{ steps.published.outputs.pushed }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_REF }}
 
       - name: Set up QEMU (arm64 emulation)
         uses: docker/setup-qemu-action@v4
@@ -390,18 +402,15 @@ jobs:
             VERSION=${{ needs.build.outputs.tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          # The manifest-list digest of what this step pushed. Everything after this
-          # point verifies *that* digest, not the tag: a tag can be repointed, and then
-          # "we verified the image" would be a claim about a name.
-          #
-          # The path must be inside the workspace, not `/tmp`. `docker/build-push-action`
-          # runs as a container action, so `/tmp/push-meta.json` was written inside that
-          # container and thrown away with it — the very next step then read a missing file
-          # and reported `FileNotFoundError` for 46808250357 (v0.7.2's docker leg), after a
-          # perfectly good image had already been pushed. A path belongs to whoever executes
-          # it: doc/304 §4 E191 taught the caller-vs-script half of this, this is the
-          # action-container half (E195).
-          metadata-file: ${{ github.workspace }}/push-meta.json
+          # No `metadata-file:` here, and that is the fix for two releases' worth of red.
+          # `docker/build-push-action@v7` does **not** have that input any more: passing it
+          # only prints `Unexpected input(s) 'metadata-file'` and writes nothing, so the next
+          # step read a missing file and reported it as a verdict on the image — after a
+          # perfectly good manifest list had already been pushed (v0.7.2 `46808250357`,
+          # v0.7.3 `47634811283`). The digest comes from the action's own metadata instead:
+          # `steps.buildpush.outputs.digest` is `containerimage.digest`, the list digest.
+          # (doc/304 §4 E195 blamed the action container's /tmp for this; the path was
+          # never the problem — the input no longer exists. See E198.)
 
       # The fourth equation (doc/304 §4 E164, doc/310 §22.4 T310-12): the tarballs carry
       # the committed contract, and so must the image — `docker/Dockerfile` compiles Go a
@@ -415,18 +424,21 @@ jobs:
           VERSION: ${{ needs.build.outputs.tag }}
         run: |
           IMAGE="${IMAGE,,}"
-          META="${GITHUB_WORKSPACE}/push-meta.json"
-          if [ ! -f "$META" ]; then
-            # Say which step was supposed to write it and what that means, because the
-            # previous wording ("No such file") read like a verdict on the image.
-            echo "::error::the build step did not leave metadata at $META — nothing is known about what was pushed, so this is not a verdict on the image"
-            echo "          (docker/build-push-action writes metadata-file inside its own container: the path must be under the workspace)"
-            exit 1
+          VERSION="${{ needs.build.outputs.tag }}"
+          # The list digest of what the build step pushed, from the action's own metadata.
+          # Everything after this point verifies *that* digest, not the tag: a tag can be
+          # repointed, and then "we verified the image" would be a claim about a name.
+          LIST="${{ steps.buildpush.outputs.digest }}"
+          if [ -z "$LIST" ]; then
+            # The output is the primary reading; the registry is the fallback, because
+            # reading the digest is not the check — running the container is. Say which
+            # one answered, so a fallback is visible rather than inferred.
+            echo "the build step reported no digest; reading it back from the registry"
+            LIST=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{.Manifest.Digest}}' 2>/dev/null || true)
           fi
-          LIST=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["containerimage.digest"])' "$META")
           case "$LIST" in
             sha256:*) ;;
-            *) echo "::error::no manifest-list digest from the build step ('$LIST')"; exit 1 ;;
+            *) echo "::error::no manifest-list digest (action output empty, registry read failed) — nothing is known about what was pushed, so this is not a verdict on the image"; exit 1 ;;
           esac
           echo "pushed manifest list: $LIST"
           docker buildx imagetools inspect "${IMAGE}:${VERSION}" || true
@@ -436,6 +448,12 @@ jobs:
       # job reads a fact ("is the image pullable?") instead of an intention.
       - name: Record whether the image was published
         id: published
+        # `always()`, not the default `success()`: this step records a fact the release
+        # notes read (`pushed`). Running it only after a green job meant that a failure in
+        # the *verification* step — by definition after a successful push — made the notes
+        # say "no image in this release" while the registry had one. v0.7.2 and v0.7.3
+        # both published that sentence; the registry answered 200 for both tags.
+        if: always()
         run: |
           if [ "${{ steps.buildpush.outcome }}" = "success" ]; then
             echo "pushed=true" >> "$GITHUB_OUTPUT"
@@ -489,6 +507,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ref: ${{ env.RELEASE_REF }}
 
       - name: Download release artifacts
         uses: actions/download-artifact@v8
@@ -603,7 +622,11 @@ jobs:
             else
               echo
               echo "> 本版本**不提供容器镜像**：请使用上面的 release 二进制包（前端已内嵌）。"
-              echo "> 需要镜像时可从源码构建：`cd docker && docker compose up -d --build`。"
+              # Single quotes: inside double quotes the backticks would be command
+              # substitution, so the runner *ran* `cd docker && docker compose up -d --build`
+              # (it failed on a missing RGX_DB_PASSWORD) and the sentence lost its code span,
+              # publishing "需要镜像时可从源码构建：。" — an instruction with a hole in it.
+              echo '> 需要镜像时可从源码构建：`cd docker && docker compose up -d --build`（需先 `cp .env.example .env`）。'
             fi
             echo
             echo "### 校验"
