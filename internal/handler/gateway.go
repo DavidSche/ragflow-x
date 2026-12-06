@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -193,13 +194,27 @@ func (h *Handler) GatewaySearchApp(c *gin.Context) {
 		return
 	}
 	if input.Stream {
-		c.Header("Content-Type", "text/event-stream")
 		c.Header("Cache-Control", "no-cache")
 		c.Header("Connection", "keep-alive")
-		c.Writer.WriteHeader(200)
+		// doc/394: the 200 is committed by the first byte, not by this line. Every
+		// refusal this service can find before it speaks - the assistant is gone
+		// (404), the caller does not own it (40305), the upstream is unreachable
+		// (50278), the quota ran out (42930) - used to travel as HTTP 200 with a
+		// `data: {"error": ...}` frame, so an OpenAI-compatible client could not
+		// tell a refused request from a broken answer. Same split as the workbench
+		// and chat-app routes (doc/393): the status is the contract, and the error
+		// frame stays reserved for a stream that really did start (doc/227 C3.3).
+		deferral := newDeferredStreamWriter(c.Writer)
 		var captured bytes.Buffer
-		stream := newGovernanceStreamWriter(io.MultiWriter(c.Writer, &captured), requestID)
+		stream := newGovernanceStreamWriter(io.MultiWriter(deferral, &captured), requestID)
 		if err := h.Service.StreamSearchAppCompletion(ctx, key.TenantID, key.UserID, searchAppID, input.Question, requestID, false, stream); err != nil {
+			if !deferral.Committed() {
+				// Nothing reached the client: this is a refused request, so the
+				// governance writer is dropped unclosed (no frames to release) and the
+				// caller gets the ordinary envelope with its own status and code.
+				h.gatewayStreamRefused(c, ctx, key, "search-app", searchAppID, requestID, idempotencyState, err)
+				return
+			}
 			// Release the held terminal frame without a governance frame: the caller is
 			// about to receive a gateway error, and claiming governance success next to
 			// it would be a second, contradictory answer.
@@ -215,6 +230,12 @@ func (h *Handler) GatewaySearchApp(c *gin.Context) {
 		defer bookCancel()
 		ctx = bookCtx
 		_ = stream.Close(true)
+		if !deferral.Committed() {
+			// A stream that ended without a single frame still owes the client a
+			// 200 text/event-stream: "nothing to say" is a decision, not an empty
+			// body with no status.
+			deferral.commit()
+		}
 		h.Service.CompleteGatewayIdempotency(ctx, idempotencyState, requestID, captured.String())
 		h.Service.FinalizeGatewayQuotaWithBucket(ctx, key, requestID, h.Service.EstimateGatewayTokens(body)+int64(captured.Len()/2))
 		h.RecordAudit(ctx, &model.AuditLog{TenantID: key.TenantID, UserID: key.UserID, Action: "gateway.search_app.stream", Resource: "search-app", ResourceID: searchAppID, IP: c.ClientIP(), TraceID: requestID})
@@ -291,13 +312,19 @@ func (h *Handler) GatewayAgent(c *gin.Context) {
 		return
 	}
 	if input.Stream {
-		c.Header("Content-Type", "text/event-stream")
 		c.Header("Cache-Control", "no-cache")
 		c.Header("Connection", "keep-alive")
-		c.Writer.WriteHeader(200)
+		// doc/394: see gatewaySearchApp. A pipeline canvas answers 400/40162 here,
+		// and before this line it answered "200 plus a frame" - the exact shape the
+		// conversation centre had to guess at (doc/393 §6).
+		deferral := newDeferredStreamWriter(c.Writer)
 		var captured bytes.Buffer
-		stream := newGovernanceStreamWriter(io.MultiWriter(c.Writer, &captured), requestID)
+		stream := newGovernanceStreamWriter(io.MultiWriter(deferral, &captured), requestID)
 		if err := h.Service.StreamAgentChatCompletion(ctx, key.TenantID, agentID, key.UserID, input.Messages, input.Files, requestID, input.SessionID, stream); err != nil {
+			if !deferral.Committed() {
+				h.gatewayStreamRefused(c, ctx, key, "agent", agentID, requestID, idempotencyState, err)
+				return
+			}
 			_ = stream.Close(false)
 			h.gatewayStreamFailed(c, key, "agent", agentID, requestID, idempotencyState, err)
 			return
@@ -308,6 +335,9 @@ func (h *Handler) GatewayAgent(c *gin.Context) {
 		defer bookCancel()
 		ctx = bookCtx
 		_ = stream.Close(true)
+		if !deferral.Committed() {
+			deferral.commit()
+		}
 		h.Service.CompleteGatewayIdempotency(ctx, idempotencyState, requestID, captured.String())
 		h.Service.FinalizeGatewayQuotaWithBucket(ctx, key, requestID, h.Service.EstimateGatewayTokens(body)+int64(captured.Len()/2))
 		h.RecordAudit(ctx, &model.AuditLog{TenantID: key.TenantID, UserID: key.UserID, Action: "gateway.agent.stream", Resource: "agent", ResourceID: agentID, IP: c.ClientIP(), TraceID: requestID})
@@ -413,6 +443,32 @@ func (h *Handler) gatewayScopeFailed(c *gin.Context, ctx context.Context, key *m
 	response.Err(c, err)
 }
 
+// gatewayStreamRefused answers a stream request that was refused before the first
+// byte, and keeps the bookkeeping honest while doing it.
+//
+// doc/architecture/233 defines `gateway.stream_error` as "the stream failed after
+// 200 was committed", so a refusal must not write that row (doc/393 §6 for the
+// workbench route, doc/394 for the three API-key streams). The idempotency record
+// still says the attempt failed - a replay must not report a success that never
+// happened - and a 4xx stays at INFO because it is the caller's mistake, not a
+// broken upstream.
+func (h *Handler) gatewayStreamRefused(c *gin.Context, ctx context.Context, key *model.APIKey, resource, resourceID, requestID string, state *service.GatewayIdempotencyState, err error) {
+	if c.Request.Context().Err() != nil {
+		// The client left before the first byte: nothing can be written back and no
+		// terminal frame is owed (doc/316 §十).
+		logger.Info("gateway stream abandoned by client before the first byte", "tenant_id", key.TenantID, "user_id", key.UserID, "key_id", key.ID, "request_id", requestID, "resource", resource, "resource_id", resourceID)
+		h.Service.FailGatewayIdempotency(context.Background(), state, requestID, err.Error())
+		return
+	}
+	h.Service.FailGatewayIdempotency(ctx, state, requestID, err.Error())
+	if internal, code := streamRefusalSeverity(err); internal {
+		logger.Error("gateway stream refused by an internal failure", "tenant_id", key.TenantID, "user_id", key.UserID, "key_id", key.ID, "request_id", requestID, "resource", resource, "resource_id", resourceID, "code", code, "error", err)
+	} else {
+		logger.Info("gateway stream refused before the first byte", "tenant_id", key.TenantID, "user_id", key.UserID, "key_id", key.ID, "request_id", requestID, "resource", resource, "resource_id", resourceID, "code", code)
+	}
+	response.Err(c, err)
+}
+
 func (h *Handler) gatewayStreamFailed(c *gin.Context, key *model.APIKey, resource, resourceID, requestID string, state *service.GatewayIdempotencyState, err error) {
 	// The request is still recorded as failed either way — an idempotency replay
 	// must not report a success that never happened. What is skipped when the
@@ -440,24 +496,17 @@ func (h *Handler) gatewayChatApp(c *gin.Context, ctx context.Context, key *model
 		var captured bytes.Buffer
 		_, _, err := h.Service.StreamChatAppCompletion(ctx, key, chatID, sessionID, body, io.MultiWriter(streamWriter, &captured), requestID)
 		if err != nil {
+			if !streamWriter.Committed() {
+				// Nothing was written, so this is a refused request: the ordinary
+				// envelope with its own status and code (doc/393, doc/394).
+				h.gatewayStreamRefused(c, ctx, key, "chat", chatID, requestID, idempotencyState, err)
+				return
+			}
 			if c.Request.Context().Err() != nil {
 				logger.Info("gateway chat stream abandoned by client", "tenant_id", key.TenantID, "user_id", key.UserID, "key_id", key.ID, "request_id", c.GetString("request_id"))
 				return
 			}
 			h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID, err.Error())
-			if !streamWriter.Committed() {
-				// Same split as the workbench handler: nothing was written, so
-				// this is a refused request. Audit the failure of the attempt
-				// through idempotency (above) but do not claim a delivery failed,
-				// and keep a caller's 4xx out of the ERROR stream.
-				if internal, code := streamRefusalSeverity(err); internal {
-					logger.Error("gateway chat app stream refused by an internal failure", "tenant_id", key.TenantID, "user_id", key.UserID, "key_id", key.ID, "request_id", c.GetString("request_id"), "code", code, "error", err)
-				} else {
-					logger.Info("gateway chat app stream refused before the first byte", "tenant_id", key.TenantID, "user_id", key.UserID, "key_id", key.ID, "request_id", c.GetString("request_id"), "code", code)
-				}
-				response.Err(c, err)
-				return
-			}
 			logger.Error("gateway chat app stream failed", "tenant_id", key.TenantID, "user_id", key.UserID, "key_id", key.ID, "request_id", c.GetString("request_id"), "error", err)
 			auditCtx, auditCancel := service.StreamBookkeepingContext(ctx)
 			defer auditCancel()
@@ -488,11 +537,42 @@ func (h *Handler) gatewayChatApp(c *gin.Context, ctx context.Context, key *model
 // gatewayModelRoute keeps the existing model-route forwarding path.
 func (h *Handler) gatewayModelRoute(c *gin.Context, ctx context.Context, key *model.APIKey, body []byte, stream bool, requestID string, idempotencyState *service.GatewayIdempotencyState) {
 	if stream {
-		c.Writer.Header().Set("Content-Type", "text/event-stream")
-		c.Writer.WriteHeader(200)
+		c.Header("Cache-Control", "no-cache")
+		c.Header("Connection", "keep-alive")
+		// doc/394: the model route is the third stream behind the API key, and it
+		// had the same early 200. An unreachable or refusing provider answered
+		// "200 plus an error frame", so a client that checks the status (the way
+		// every OpenAI SDK does) saw a successful request whose body was an error.
+		deferral := newDeferredStreamWriter(c.Writer)
 		var captured bytes.Buffer
-		_, _, err := h.Service.WriteStreamCompletion(ctx, key, body, io.MultiWriter(c.Writer, &captured), requestID)
+		_, _, err := h.Service.WriteStreamCompletion(ctx, key, body, io.MultiWriter(deferral, &captured), requestID)
+		var upstreamRefusal *service.UpstreamStreamRefusal
+		if errors.As(err, &upstreamRefusal) {
+			// The provider answered before streaming anything (502 from a model
+			// endpoint that is down, 429 from its rate limit). The non-stream route
+			// has always forwarded that status; this route had already sent 200, so
+			// the provider's error document arrived as if it were a chat answer.
+			// Nothing was served: forward the provider's own status and body, and
+			// claim no metering beyond the idempotency record of what happened.
+			modelName := gatewayModelName(body)
+			notify.Emit(ctx, notify.Event{
+				Title: "gateway stream provider returned an error status", Severity: "warning",
+				TenantID: key.TenantID, Resource: "chat", Type: "provider_error", ResourceID: modelName,
+				Detail: fmt.Sprintf("request %s was refused by the provider before the first byte with HTTP %d; the request completes with no metering (nothing was served)", requestID, upstreamRefusal.Status),
+			})
+			h.Service.CompleteGatewayIdempotency(ctx, idempotencyState, requestID, string(upstreamRefusal.Body))
+			contentType := upstreamRefusal.ContentType
+			if contentType == "" {
+				contentType = "application/json"
+			}
+			c.Data(upstreamRefusal.Status, contentType, upstreamRefusal.Body)
+			return
+		}
 		if err != nil {
+			if !deferral.Committed() {
+				h.gatewayStreamRefused(c, ctx, key, "chat", gatewayModelName(body), requestID, idempotencyState, err)
+				return
+			}
 			logger.Error("gateway stream failed", "tenant_id", key.TenantID, "user_id", key.UserID, "key_id", key.ID, "request_id", c.GetString("request_id"), "error", err)
 			modelName := gatewayModelName(body)
 			h.RecordAudit(ctx, &model.AuditLog{
@@ -502,6 +582,9 @@ func (h *Handler) gatewayModelRoute(c *gin.Context, ctx context.Context, key *mo
 			gatewayStreamError(c.Writer, err)
 			h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID, err.Error())
 			return
+		}
+		if !deferral.Committed() {
+			deferral.commit()
 		}
 		h.Service.CompleteGatewayIdempotency(ctx, idempotencyState, requestID, captured.String())
 		return

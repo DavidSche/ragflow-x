@@ -47,8 +47,8 @@ describe("the canvas refusal code", () => {
   // about which targets are pipelines, or a target refused eagerly would be accepted
   // lazily (and vice versa).
   it("agrees with the list-level guard about what is a conversation", () => {
-    const pipeline = { id: "a1", kind: "agent" as const, canvasCategory: "dataflow_canvas" };
-    const agent = { id: "a2", kind: "agent" as const, canvasCategory: "agent_canvas" };
+    const pipeline = { id: "a1", kind: "agent" as const, name: "pipeline", canvasCategory: "dataflow_canvas" };
+    const agent = { id: "a2", kind: "agent" as const, name: "agent", canvasCategory: "agent_canvas" };
     expect(isConversationTarget(pipeline)).toBe(false);
     expect(isConversationTarget(agent)).toBe(true);
   });

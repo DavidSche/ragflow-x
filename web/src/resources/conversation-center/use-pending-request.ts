@@ -35,7 +35,14 @@ export interface ComposerDraft {
 }
 
 export interface PendingRequestError {
+  /** The reason word the failure is reported under ("unsupported_target", "model_failure"). */
   code?: string;
+  /**
+   * The envelope's business code (doc/393). It is what the caller branches on - a 400
+   * can be a pipeline canvas (40162), a bad field (40000) or an expired run - so it is
+   * kept as the number the server sent, not flattened into the reason word.
+   */
+  businessCode?: number;
   message: string;
   stage: PendingStage;
   failureKind: PendingFailureKind;

@@ -12,6 +12,14 @@
 
 ## [Unreleased]
 
+### 修复（API-key 网关与工作台：四条流还在替服务抢答 200）
+
+- **网关与工作台的拒绝现在带着真状态码**：`/api/v1/search-apps/:id/completion/stream`、`/v1/search-apps/:id/completions`、`/v1/agents/:id/completions`、`/v1/chat/completions`（模型路由）四条流仍在调用服务之前写 `200 + text/event-stream`，于是 `404`（应用不存在）、`400/40162`（流水线画布）、`40305`、`50278` 都以「已开始的流」到达客户端：OpenAI 兼容 SDK 看到 200 就去读 `choices`，读到的是一段错误文档。四条流统一改用既有的 `deferredStreamWriter`，拒绝走一个新的 `gatewayStreamRefused`（客户端已走 → 不写；idempotency 记失败；4xx INFO / 5xx ERROR 沿用 `streamRefusalSeverity`；最后普通信封）。一个字节都没有的**成功**流仍补一个 200。
+- **供应商的失败状态码不再被丢**：模型路由把上游 `>= 300` 的正文 `io.Copy` 进已提交的 200 并返回 `nil` 错误，供应商的 502 变成了一段「模型回答」。现在服务读回（有上限的）正文、释放预留、返回 `UpstreamStreamRefusal` 错误类型，网关原样转发供应商的 status / 正文 / `Content-Type`，并在通知中心留一条 `provider_error`；流式请求因此第一次和它的非流式分支行为一致。
+- **「真的开始了」仍然是 200 + 帧**：新增两条控制用例（OpenAI 兼容 `{"error":...}` 帧与 RAGFlow `{"code":500,...}` 终止帧各一条）钉住 doc/227 C3.3——先出一帧、再断线的请求不许被当成拒绝。
+- **doc/393 的前端类型证据是一张空证书**：`web/tsconfig.json` 是 `"files": []` + `references` 的 solution 文件，`tsc --noEmit -p tsconfig.json` 不构建被引用的工程，退出码 0 不代表任何一行代码通过。真正的读数是 `tsc -b`（`s08.fe-typecheck`），它报出四个错误，其中两个正是 doc/393 写下的 `code: 40162`——业务码被塞进了 `PendingRequestError.code?: string`（原因词的位置）。现在业务码有自己的字段 `businessCode?: number`，两个错误点随之改名，`logic.test.ts` 的两个目标字面量补上 `name`。
+- **`s25.openapi-freshness` 在 doc/393 合并时就是红的**：`cmd/apicontract` 靠 `c.Header("Content-Type")` / `c.Status(200)` 判断「这条 handler 会答 SSE」，doc/393 恰好删掉了这两句，于是它拒答 `no success call found in StreamAgentChatCompletion`。给 `declaredContracts` 增加 `streamAs()`（两条只有「推迟的 writer」、没有响应助手可观测的流），契约文件仍 fresh、门禁恢复 PASS。
+
 ### 修复（对话中心：agent / 助手类型应用）
 
 - **「服务端说是流水线画布，界面说模型失败了」现在是一句话**：`400/40162` 以前到不了分支点——流式传输层另写了一个错误解析器，非 2xx 时用 HTTP 状态顶掉业务码、把整段 JSON 当消息，于是「这是数据管道画布，不是对话智能体」只能以引擎的英文原句出现在回答气泡里。现在 axios 拦截器与流式适配器共用一个 `apiErrorFromEnvelope`，业务码随事件一路带到底，三条到达路径（开会话被拒 / 流里带 40162 / 启动抛 40162）落成同一句话、同一个「拒绝」气泡、并且**没有重试按钮**（重试只是让流水线再拒一次）。

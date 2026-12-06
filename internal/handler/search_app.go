@@ -323,11 +323,22 @@ func (h *Handler) StreamSearchAppCompletion(c *gin.Context) {
 		return
 	}
 	searchAppID := c.Param("id")
-	c.Header("Content-Type", "text/event-stream; charset=utf-8")
 	c.Header("Cache-Control", "no-cache")
 	c.Header("Connection", "keep-alive")
-	c.Status(200)
-	if err := h.Service.StreamSearchAppCompletion(ctx, tenantID, userID, searchAppID, req.Question, c.GetString("request_id"), false, c.Writer); err != nil {
+	// doc/394: the 200 is committed by the first byte, not here. Every refusal the
+	// service can find before it speaks (404 for a search app in another tenant,
+	// 40094 for an empty question, 40305 for a conversation it is not allowed to
+	// start) used to travel as `200 text/event-stream` plus a code-500 frame, so the
+	// caller could not tell "this was refused" from "the answer broke". The frame
+	// is reserved for a stream that really started (doc/227 C3.3).
+	deferral := newDeferredStreamWriter(c.Writer)
+	if err := h.Service.StreamSearchAppCompletion(ctx, tenantID, userID, searchAppID, req.Question, c.GetString("request_id"), false, deferral); err != nil {
+		if !deferral.Committed() {
+			// Nothing was written: answer with the ordinary envelope and its own
+			// status, the way the non-stream route does.
+			response.Err(c, err)
+			return
+		}
 		// Stream already started; send an OpenAI-style error frame unless the
 		// upstream already reported the failure in-band (doc/227 C3.3).
 		if !service.IsReportedStreamFailure(err) {
@@ -339,6 +350,12 @@ func (h *Handler) StreamSearchAppCompletion(c *gin.Context) {
 		}
 		c.Writer.Flush()
 		return
+	}
+	if !deferral.Committed() {
+		// A search app that answered with nothing still owes the caller a 200
+		// stream: the client subscribed for frames, and an empty body is not a
+		// status.
+		deferral.commit()
 	}
 	h.RecordAudit(ctx, &model.AuditLog{TenantID: tenantID, UserID: userID, Action: "search_app.completion.stream", Resource: "search-app", ResourceID: searchAppID, IP: c.ClientIP(), TraceID: c.GetString("request_id")})
 }

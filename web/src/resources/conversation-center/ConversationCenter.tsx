@@ -1793,7 +1793,7 @@ export function ConversationCenter({
               target: targetForSubmission,
             });
             requestState.failPending({
-              code: event.error.businessCode,
+              businessCode: event.error.businessCode,
               message: sentence,
               stage: "stream",
               failureKind: "deterministic",
@@ -1906,7 +1906,7 @@ export function ConversationCenter({
         });
         setStatus("FAILED");
         requestState.failPending({
-          code: error.code,
+          businessCode: error.code,
           message: sentence,
           stage: "submit",
           failureKind: "deterministic",

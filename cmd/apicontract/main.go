@@ -898,6 +898,15 @@ var declaredContracts = map[string]func(scanResult) []success{
 	// inventing a struct the engine does not have; the document says "free-form" instead.
 	"GET /api/v1/system/config":            jsonAs("docs.FreeFormObject"),
 	"POST /api/v1/system/config/preflight": jsonAs("docs.FreeFormObject"),
+	// The two stream-only completions endpoints hand their writer to
+	// `newDeferredStreamWriter`, which commits the 200 *and* the
+	// `text/event-stream` header on the first byte rather than in the handler - the
+	// change doc/393 and doc/394 made, so that a refusal before the first byte can
+	// still answer 400/404 with an envelope. No response helper is called on the
+	// stream path any more, so there is nothing for the analyser to observe; the
+	// media type is a fact about the route, not a guess about its body.
+	"POST /api/v1/agents/{id}/chat/completions/stream": streamAs(),
+	"POST /api/v1/search-apps/{id}/completion/stream":  streamAs(),
 }
 
 // jsonAs declares a 200 whose JSON body is the named type. `stream` marks the same
@@ -906,6 +915,14 @@ var declaredContracts = map[string]func(scanResult) []success{
 func jsonAs(typ string) func(scanResult) []success {
 	return func(in scanResult) []success {
 		return []success{{Status: 200, Kind: "json", Type: typ}}
+	}
+}
+
+// streamAs declares the 200 that is written through a response writer by a handler
+// whose body is the frames themselves, not a response helper's call.
+func streamAs() func(scanResult) []success {
+	return func(in scanResult) []success {
+		return []success{{Status: 200, Kind: "media", Media: "text/event-stream"}}
 	}
 }
 

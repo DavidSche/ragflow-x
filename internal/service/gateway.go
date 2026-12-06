@@ -72,6 +72,26 @@ func (s *Service) ChatCompletion(ctx context.Context, key *model.APIKey, rawReq 
 	return &ChatCompletionResult{Status: resp.StatusCode, Body: body}, nil
 }
 
+// UpstreamStreamRefusal is a provider answering a *stream* request before it
+// streamed anything: a model endpoint that is down (502), the provider's own rate
+// limit (429), an upstream credit that ran out. The status, the content type and
+// the body are the provider's.
+//
+// It is returned as an error, not as a status, so the caller cannot commit a 200
+// for a request that was never served. That is the defect doc/394 reproduces: the
+// model-route stream used to copy this body into an already-committed 200, so an
+// OpenAI-compatible client - which reads the status before the first chunk - saw
+// a successful completion whose body happened to be an error document.
+type UpstreamStreamRefusal struct {
+	Status      int
+	ContentType string
+	Body        []byte
+}
+
+func (r *UpstreamStreamRefusal) Error() string {
+	return fmt.Sprintf("provider refused the stream request with HTTP %d", r.Status)
+}
+
 // WriteStreamCompletion forwards a streaming request, passing the SSE stream
 // through to w while scanning usage chunks to meter the request.
 func (s *Service) WriteStreamCompletion(ctx context.Context, key *model.APIKey, rawReq []byte, w io.Writer, requestID string) (int, string, error) {
@@ -110,8 +130,13 @@ func (s *Service) WriteStreamCompletion(ctx context.Context, key *model.APIKey, 
 		ct = "text/event-stream"
 	}
 	if resp.StatusCode >= 300 {
-		_, _ = io.Copy(w, resp.Body)
-		return resp.StatusCode, ct, nil
+		// Nothing has been streamed, so the caller still owns the status line. The
+		// body is bounded here and forwarded by the caller with the provider's own
+		// status; nothing was served, so the reservation is released (the same
+		// accounting as ChatCompletion's >= 300 branch).
+		refusalBody, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return resp.StatusCode, ct, &UpstreamStreamRefusal{Status: resp.StatusCode, ContentType: ct, Body: refusalBody}
 	}
 
 	br := bufio.NewReader(resp.Body)
