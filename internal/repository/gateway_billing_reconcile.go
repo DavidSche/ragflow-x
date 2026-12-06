@@ -215,22 +215,26 @@ func (s *store) GatewayBillingSnapshot(ctx context.Context, tenantID, day string
 	var balances []model.QuotaLimit
 	if err := s.WithContext(ctx).Model(&model.QuotaLimit{}).
 		Where("tenant_id = ? AND period_start >= ?", tenantID, from.AddDate(0, -1, 0).Format("2006-01")).
-		Select("key_id, period_start, tokens_used").
+		Select("key_id, period_start, tokens_used, requests_used").
 		Find(&balances).Error; err != nil {
 		return nil, err
 	}
 	for _, balance := range balances {
-		var settled int64
+		var settled struct {
+			Tokens   int64
+			Requests int64
+		}
 		if err := s.WithContext(ctx).Model(&model.QuotaReservation{}).
 			Where("tenant_id = ? AND key_id = ? AND period_start = ? AND status = ?",
 				tenantID, balance.KeyID, balance.PeriodStart, model.QuotaReservationFinalized).
-			Select("COALESCE(SUM(actual_tokens), 0)").
+			Select("COALESCE(SUM(actual_tokens), 0) AS tokens, COUNT(*) AS requests").
 			Scan(&settled).Error; err != nil {
 			return nil, err
 		}
 		snapshot.Buckets = append(snapshot.Buckets, model.GatewayBillingBucketDrift{
 			KeyID: balance.KeyID, PeriodStart: balance.PeriodStart,
-			ExpectedTokens: settled, ActualTokens: balance.TokensUsed,
+			ExpectedTokens: settled.Tokens, ActualTokens: balance.TokensUsed,
+			ExpectedRequests: settled.Requests, ActualRequests: balance.RequestsUsed,
 		})
 	}
 	return snapshot, nil

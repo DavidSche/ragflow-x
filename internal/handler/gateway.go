@@ -95,6 +95,9 @@ func (h *Handler) GatewayChat(c *gin.Context) {
 		return
 	}
 
+	settlement := h.trackGatewayQuota(ctx, key, requestID)
+	defer settlement.refuse()
+
 	var meta struct {
 		Stream bool `json:"stream"`
 	}
@@ -120,7 +123,7 @@ func (h *Handler) GatewayChat(c *gin.Context) {
 			response.Err(c, err)
 			return
 		}
-		h.gatewayChatApp(c, ctx, key, chatID, sessionID, body, meta.Stream, requestID, idempotencyState)
+		h.gatewayChatApp(c, ctx, key, chatID, sessionID, body, meta.Stream, requestID, idempotencyState, settlement)
 		return
 	}
 	modelName := gatewayModelName(body)
@@ -136,7 +139,7 @@ func (h *Handler) GatewayChat(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	h.gatewayModelRoute(c, ctx, key, body, meta.Stream, requestID, idempotencyState)
+	h.gatewayModelRoute(c, ctx, key, body, meta.Stream, requestID, idempotencyState, settlement)
 }
 
 // GatewaySearchApp exposes a controlled Search App execution path for API
@@ -174,6 +177,8 @@ func (h *Handler) GatewaySearchApp(c *gin.Context) {
 		h.gatewayQuotaFailed(c, ctx, key, "search-app", requestID, idempotencyState, qerr)
 		return
 	}
+	settlement := h.trackGatewayQuota(ctx, key, requestID)
+	defer settlement.refuse()
 	var input struct {
 		Question string `json:"question"`
 		Stream   bool   `json:"stream"`
@@ -219,7 +224,7 @@ func (h *Handler) GatewaySearchApp(c *gin.Context) {
 			// about to receive a gateway error, and claiming governance success next to
 			// it would be a second, contradictory answer.
 			_ = stream.Close(false)
-			h.gatewayStreamFailed(c, key, "search-app", searchAppID, requestID, idempotencyState, err)
+			h.gatewayStreamFailed(c, key, "search-app", searchAppID, requestID, idempotencyState, settlement, captured.Len(), err)
 			return
 		}
 		// Close before Complete so the replayed bytes include the governance frame: a
@@ -237,7 +242,7 @@ func (h *Handler) GatewaySearchApp(c *gin.Context) {
 			deferral.commit()
 		}
 		h.Service.CompleteGatewayIdempotency(ctx, idempotencyState, requestID, captured.String())
-		h.Service.FinalizeGatewayQuotaWithBucket(ctx, key, requestID, h.Service.EstimateGatewayTokens(body)+int64(captured.Len()/2))
+		settlement.served(h.Service.EstimateGatewayTokens(body) + int64(captured.Len()/2))
 		h.RecordAudit(ctx, &model.AuditLog{TenantID: key.TenantID, UserID: key.UserID, Action: "gateway.search_app.stream", Resource: "search-app", ResourceID: searchAppID, IP: c.ClientIP(), TraceID: requestID})
 		return
 	}
@@ -249,7 +254,7 @@ func (h *Handler) GatewaySearchApp(c *gin.Context) {
 		return
 	}
 	h.Service.CompleteGatewayIdempotency(ctx, idempotencyState, requestID, "search-app:"+requestID)
-	h.Service.FinalizeGatewayQuotaWithBucket(ctx, key, requestID, h.Service.EstimateGatewayTokens(body)+int64(len([]rune(result.Answer))/2))
+	settlement.served(h.Service.EstimateGatewayTokens(body) + int64(len([]rune(result.Answer))/2))
 	h.RecordAudit(ctx, &model.AuditLog{TenantID: key.TenantID, UserID: key.UserID, Action: "gateway.search_app", Resource: "search-app", ResourceID: searchAppID, IP: c.ClientIP(), TraceID: requestID})
 	governance := h.Service.GatewayGovernanceFor(result.Answer, result.Reference)
 	setGatewayGovernanceHeaders(c, governance)
@@ -290,6 +295,8 @@ func (h *Handler) GatewayAgent(c *gin.Context) {
 		h.gatewayQuotaFailed(c, ctx, key, "agent", requestID, idempotencyState, qerr)
 		return
 	}
+	settlement := h.trackGatewayQuota(ctx, key, requestID)
+	defer settlement.refuse()
 	var input struct {
 		SessionID string                   `json:"session_id"`
 		Stream    bool                     `json:"stream"`
@@ -326,7 +333,7 @@ func (h *Handler) GatewayAgent(c *gin.Context) {
 				return
 			}
 			_ = stream.Close(false)
-			h.gatewayStreamFailed(c, key, "agent", agentID, requestID, idempotencyState, err)
+			h.gatewayStreamFailed(c, key, "agent", agentID, requestID, idempotencyState, settlement, captured.Len(), err)
 			return
 		}
 		// The stream is over; the bookkeeping must not inherit the client's
@@ -339,7 +346,7 @@ func (h *Handler) GatewayAgent(c *gin.Context) {
 			deferral.commit()
 		}
 		h.Service.CompleteGatewayIdempotency(ctx, idempotencyState, requestID, captured.String())
-		h.Service.FinalizeGatewayQuotaWithBucket(ctx, key, requestID, h.Service.EstimateGatewayTokens(body)+int64(captured.Len()/2))
+		settlement.served(h.Service.EstimateGatewayTokens(body) + int64(captured.Len()/2))
 		h.RecordAudit(ctx, &model.AuditLog{TenantID: key.TenantID, UserID: key.UserID, Action: "gateway.agent.stream", Resource: "agent", ResourceID: agentID, IP: c.ClientIP(), TraceID: requestID})
 		return
 	}
@@ -355,7 +362,7 @@ func (h *Handler) GatewayAgent(c *gin.Context) {
 	if resp.Usage != nil {
 		tokens = resp.Usage.PromptTokens + resp.Usage.CompletionTokens
 	}
-	h.Service.FinalizeGatewayQuotaWithBucket(ctx, key, requestID, h.Service.EstimateGatewayTokens(body)+tokens)
+	settlement.served(h.Service.EstimateGatewayTokens(body) + tokens)
 	h.RecordAudit(ctx, &model.AuditLog{TenantID: key.TenantID, UserID: key.UserID, Action: "gateway.agent", Resource: "agent", ResourceID: agentID, IP: c.ClientIP(), TraceID: requestID})
 	answer := ""
 	if len(resp.Choices) > 0 {
@@ -428,6 +435,70 @@ func (h *Handler) authorizeGatewayPath(c *gin.Context, ctx context.Context, key 
 	return nil
 }
 
+// gatewayQuotaSettlement is the reservation's single exit (doc/400).
+//
+// A reservation is taken before anything is known about the request, so every return
+// after it has to answer one question: was anything served? The four API-key
+// entrypoints used to answer it by hand in ten places, with three recollections of
+// the rule. The two stream routes that refuse *inside* the service answered it
+// nowhere, so a refused stream held its units until the opportunistic reaper
+// (one minute, and only when the key was used again) put them back: with a request
+// budget of N, N refusals in a minute exhausted the key, and the next legitimate
+// request was told "insufficient quota" for a key that had served nothing.
+//
+// A `defer` cannot be forgotten by the next branch someone adds. `served` commits the
+// meter; the deferred `refuse` refunds whatever is still unsettled. Both are
+// idempotent, so a service that already refunded its own reservation is not counted
+// twice.
+type gatewayQuotaSettlement struct {
+	h         *Handler
+	key       *model.APIKey
+	requestID string
+	// ctx is detached from the request on purpose: the interesting case is a client
+	// that hung up before the first byte, and inheriting its cancellation would make
+	// the refund fail exactly then, leaving the units held until the reaper.
+	ctx     context.Context
+	settled bool
+}
+
+// trackGatewayQuota starts the settlement for a reservation that was just taken.
+func (h *Handler) trackGatewayQuota(ctx context.Context, key *model.APIKey, requestID string) *gatewayQuotaSettlement {
+	return &gatewayQuotaSettlement{h: h, key: key, requestID: requestID, ctx: context.WithoutCancel(ctx)}
+}
+
+// served commits what the caller received. It is called on every path that produced
+// an answer, including a stream that started and then broke: the provider did the
+// work, and a caller able to abort after the first token would otherwise never be
+// charged for one. doc/400 - the line is "started", not "finished".
+func (q *gatewayQuotaSettlement) served(tokens int64) {
+	if q == nil || q.settled {
+		return
+	}
+	q.settled = true
+	q.h.Service.FinalizeGatewayQuotaWithBucket(q.ctx, q.key, q.requestID, tokens)
+}
+
+// settledByService closes the settlement when the call that owns the usage numbers
+// already wrote the meter itself (the chat-app and model-route paths finalize inside
+// the service). It writes nothing: the ledger is already right, and a second
+// finalize would be a no-op that pretended otherwise.
+func (q *gatewayQuotaSettlement) settledByService() {
+	if q == nil {
+		return
+	}
+	q.settled = true
+}
+
+// refuse refunds an unanswered request. Every entrypoint defers it right after the
+// reservation, so the refund is the default rather than a branch someone remembers.
+func (q *gatewayQuotaSettlement) refuse() {
+	if q == nil || q.settled {
+		return
+	}
+	q.settled = true
+	q.h.Service.ReleaseGatewayQuotaWithBucket(q.ctx, q.key, q.requestID)
+}
+
 func (h *Handler) gatewayQuotaFailed(c *gin.Context, ctx context.Context, key *model.APIKey, resource, requestID string, state *service.GatewayIdempotencyState, qerr error) {
 	if he, ok := qerr.(*httperr.Error); ok && he.Status == http.StatusTooManyRequests {
 		h.RecordAudit(ctx, &model.AuditLog{TenantID: key.TenantID, UserID: key.UserID, Action: "gateway.quota_exceeded", Resource: resource, DetailJSON: qerr.Error(), IP: c.ClientIP(), TraceID: requestID})
@@ -469,7 +540,7 @@ func (h *Handler) gatewayStreamRefused(c *gin.Context, ctx context.Context, key 
 	response.Err(c, err)
 }
 
-func (h *Handler) gatewayStreamFailed(c *gin.Context, key *model.APIKey, resource, resourceID, requestID string, state *service.GatewayIdempotencyState, err error) {
+func (h *Handler) gatewayStreamFailed(c *gin.Context, key *model.APIKey, resource, resourceID, requestID string, state *service.GatewayIdempotencyState, settlement *gatewayQuotaSettlement, delivered int, err error) {
 	// The request is still recorded as failed either way — an idempotency replay
 	// must not report a success that never happened. What is skipped when the
 	// client left is the noise: an ERROR line and an audit entry for a socket
@@ -484,11 +555,24 @@ func (h *Handler) gatewayStreamFailed(c *gin.Context, key *model.APIKey, resourc
 	defer auditCancel()
 	h.RecordAudit(auditCtx, &model.AuditLog{TenantID: key.TenantID, UserID: key.UserID, Action: "gateway.stream_error", Resource: resource, ResourceID: resourceID, DetailJSON: err.Error(), IP: c.ClientIP(), TraceID: requestID})
 	gatewayStreamError(c.Writer, err)
+	// doc/400: the caller received part of an answer, so the request costs one unit
+	// plus what was delivered. That is the same rule the model-route passthrough
+	// applies inside its own meter; charging nothing here (the old behaviour, via the
+	// reaper's eventual refund) made an aborted stream free.
+	settlement.served(estimateDeliveredTokens(delivered))
 	h.Service.FailGatewayIdempotency(context.Background(), state, requestID, err.Error())
 }
 
+// estimateDeliveredTokens turns the byte count of an interrupted stream into the
+// conservative token figure the ledger is charged with. Two bytes per token is the
+// same ratio the completed-stream paths use, so an aborted answer is never charged
+// more than the identical answer would have cost had it finished.
+func estimateDeliveredTokens(deliveredBytes int) int64 {
+	return int64(deliveredBytes / 2)
+}
+
 // gatewayChatApp routes to a RAGFlow chat assistant (retrieval-backed).
-func (h *Handler) gatewayChatApp(c *gin.Context, ctx context.Context, key *model.APIKey, chatID, sessionID string, body []byte, stream bool, requestID string, idempotencyState *service.GatewayIdempotencyState) {
+func (h *Handler) gatewayChatApp(c *gin.Context, ctx context.Context, key *model.APIKey, chatID, sessionID string, body []byte, stream bool, requestID string, idempotencyState *service.GatewayIdempotencyState, settlement *gatewayQuotaSettlement) {
 	if stream {
 		// Commit on the first byte, for the same reason as the workbench route: a
 		// `report_context` refusal must be a real 400, not a frame inside a 200 stream.
@@ -502,6 +586,13 @@ func (h *Handler) gatewayChatApp(c *gin.Context, ctx context.Context, key *model
 				h.gatewayStreamRefused(c, ctx, key, "chat", chatID, requestID, idempotencyState, err)
 				return
 			}
+			// doc/400: the answer started, so the provider's work is what is charged -
+			// the same rule the model route's passthrough applies, and the opposite of
+			// the refund this path inherited from the service. It is charged before the
+			// client-gone branch below, because a caller that hangs up after the first
+			// token is the exact case "started" is supposed to cover: leaving is not a
+			// refund, it only means there is nobody to tell.
+			settlement.served(h.Service.EstimateGatewayTokens(body) + estimateDeliveredTokens(captured.Len()))
 			if c.Request.Context().Err() != nil {
 				logger.Info("gateway chat stream abandoned by client", "tenant_id", key.TenantID, "user_id", key.UserID, "key_id", key.ID, "request_id", c.GetString("request_id"))
 				return
@@ -517,7 +608,11 @@ func (h *Handler) gatewayChatApp(c *gin.Context, ctx context.Context, key *model
 			gatewayStreamError(c.Writer, err)
 			return
 		}
+		// The service metered this stream itself (`StreamChatAppCompletion` finalizes
+		// with the tokens it counted); closing the settlement only keeps the deferred
+		// refund silent.
 		h.Service.CompleteGatewayIdempotency(ctx, idempotencyState, requestID, captured.String())
+		settlement.settledByService()
 		return
 	}
 	res, err := h.Service.ChatAppCompletion(ctx, key, chatID, sessionID, body, requestID)
@@ -531,11 +626,12 @@ func (h *Handler) gatewayChatApp(c *gin.Context, ctx context.Context, key *model
 		IP: c.ClientIP(), TraceID: c.GetString("request_id"),
 	})
 	h.Service.CompleteGatewayIdempotency(ctx, idempotencyState, requestID, string(res.Body))
+	settlement.settledByService()
 	c.Data(res.Status, "application/json", res.Body)
 }
 
 // gatewayModelRoute keeps the existing model-route forwarding path.
-func (h *Handler) gatewayModelRoute(c *gin.Context, ctx context.Context, key *model.APIKey, body []byte, stream bool, requestID string, idempotencyState *service.GatewayIdempotencyState) {
+func (h *Handler) gatewayModelRoute(c *gin.Context, ctx context.Context, key *model.APIKey, body []byte, stream bool, requestID string, idempotencyState *service.GatewayIdempotencyState, settlement *gatewayQuotaSettlement) {
 	if stream {
 		c.Header("Cache-Control", "no-cache")
 		c.Header("Connection", "keep-alive")
@@ -588,12 +684,17 @@ func (h *Handler) gatewayModelRoute(c *gin.Context, ctx context.Context, key *mo
 			})
 			gatewayStreamError(c.Writer, err)
 			h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID, err.Error())
+			// Started and then broke: the passthrough's own deferred meter has already
+			// committed the tokens it counted, so closing the settlement is all that is
+			// left (doc/400).
+			settlement.settledByService()
 			return
 		}
 		if !deferral.Committed() {
 			deferral.commit()
 		}
 		h.Service.CompleteGatewayIdempotency(ctx, idempotencyState, requestID, captured.String())
+		settlement.settledByService()
 		return
 	}
 	res, err := h.Service.ChatCompletion(ctx, key, body, requestID)
@@ -634,6 +735,7 @@ func (h *Handler) gatewayModelRoute(c *gin.Context, ctx context.Context, key *mo
 		return
 	}
 	h.Service.CompleteGatewayIdempotency(ctx, idempotencyState, requestID, string(res.Body))
+	settlement.settledByService()
 	c.Data(res.Status, "application/json", res.Body)
 }
 

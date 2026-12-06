@@ -37,15 +37,17 @@ const (
 
 // gatewayBillingOutcome is the pure result of comparing one snapshot.
 type gatewayBillingOutcome struct {
-	Checked              int
-	Findings             int
-	Counts               map[string]int
-	QuotaDriftBuckets    int
-	QuotaExpectedTokens  int64
-	QuotaActualTokens    int64
-	UsageMeteredRequests int64
-	UsageBilledRequests  int64
-	Rows                 []model.GatewayBillingReconcileFinding
+	Checked               int
+	Findings              int
+	Counts                map[string]int
+	QuotaDriftBuckets     int
+	QuotaExpectedTokens   int64
+	QuotaActualTokens     int64
+	QuotaExpectedRequests int64
+	QuotaActualRequests   int64
+	UsageMeteredRequests  int64
+	UsageBilledRequests   int64
+	Rows                  []model.GatewayBillingReconcileFinding
 }
 
 // reconcileGatewayBilling compares the four ledgers of one tenant-day.
@@ -140,21 +142,35 @@ func reconcileGatewayBilling(snapshot *model.GatewayBillingSnapshot) gatewayBill
 				gatewayBillingStaleReservationGrace, ref.Estimated, ref.PeriodStart))
 	}
 
+	// Two dimensions, one finding kind (doc/400). The request counter is not a
+	// rounding of the token counter: it is bumped by its own statement, and the
+	// refund path that touches it is exactly the one that used to be forgotten. A
+	// token-only comparison would call a shrinking monthly request budget "settled".
 	for _, bucket := range snapshot.Buckets {
 		out.Checked++
 		out.QuotaExpectedTokens += bucket.ExpectedTokens
 		out.QuotaActualTokens += bucket.ActualTokens
+		out.QuotaExpectedRequests += bucket.ExpectedRequests
+		out.QuotaActualRequests += bucket.ActualRequests
 		drift := bucket.ExpectedTokens - bucket.ActualTokens
 		if drift < 0 {
 			drift = -drift
 		}
-		if drift <= gatewayBillingDriftToleranceTokens {
+		if drift > gatewayBillingDriftToleranceTokens {
+			out.QuotaDriftBuckets++
+			add(model.GatewayBillingFindingQuotaDrift, "", bucket.KeyID,
+				fmt.Sprintf("period %s settled %d tokens, counter says %d",
+					bucket.PeriodStart, bucket.ExpectedTokens, bucket.ActualTokens))
 			continue
 		}
-		out.QuotaDriftBuckets++
-		add(model.GatewayBillingFindingQuotaDrift, "", bucket.KeyID,
-			fmt.Sprintf("period %s settled %d tokens, counter says %d",
-				bucket.PeriodStart, bucket.ExpectedTokens, bucket.ActualTokens))
+		// No tolerance here on purpose: a request is a whole unit. "Two requests
+		// unexplained" is not rounding, it is a door that charged without serving.
+		if bucket.ExpectedRequests != bucket.ActualRequests {
+			out.QuotaDriftBuckets++
+			add(model.GatewayBillingFindingQuotaDrift, "", bucket.KeyID,
+				fmt.Sprintf("period %s settled %d requests, counter says %d",
+					bucket.PeriodStart, bucket.ExpectedRequests, bucket.ActualRequests))
+		}
 	}
 
 	// The daily aggregate cannot be compared per request (it has no request ids), so
@@ -241,6 +257,11 @@ func (s *Service) ReconcileGatewayBillingDay(ctx context.Context, tenantID, day 
 	}
 
 	outcome := reconcileGatewayBilling(snapshot)
+	if outcome.QuotaExpectedRequests != outcome.QuotaActualRequests {
+		logger.Warn("gateway billing reconcile: request counter disagrees with the settlement ledger",
+			"tenant_id", tenantID, "day", day,
+			"settled_requests", outcome.QuotaExpectedRequests, "counter_requests", outcome.QuotaActualRequests)
+	}
 	for i := range outcome.Rows {
 		outcome.Rows[i].ID = id.New()
 		outcome.Rows[i].TenantID = tenantID

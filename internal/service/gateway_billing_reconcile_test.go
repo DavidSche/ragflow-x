@@ -219,6 +219,32 @@ func TestReconcileGatewayBillingPure(t *testing.T) {
 			wantChecked: 2,
 		},
 		{
+			// doc/400: the request counter is its own dimension. Tokens can agree to
+			// the unit while the monthly request budget has been spent on requests that
+			// were refused - which is exactly the shape the missing refund produced.
+			name: "requests that disagree are quota_drift even when the tokens agree",
+			snapshot: model.GatewayBillingSnapshot{
+				Buckets: []model.GatewayBillingBucketDrift{
+					{KeyID: "k1", PeriodStart: "2026-08", ExpectedTokens: 900, ActualTokens: 900,
+						ExpectedRequests: 3, ActualRequests: 1},
+				},
+			},
+			wantKinds:   []string{model.GatewayBillingFindingQuotaDrift},
+			wantChecked: 2,
+		},
+		{
+			// The control for the case above, and the reason there is no tolerance on
+			// this dimension: nothing to report when both pairs agree.
+			name: "matching token and request pairs have no finding",
+			snapshot: model.GatewayBillingSnapshot{
+				Buckets: []model.GatewayBillingBucketDrift{
+					{KeyID: "k1", PeriodStart: "2026-08", ExpectedTokens: 900, ActualTokens: 901,
+						ExpectedRequests: 4, ActualRequests: 4},
+				},
+			},
+			wantChecked: 2,
+		},
+		{
 			name: "metering count away from the usage aggregate is usage_drift",
 			snapshot: model.GatewayBillingSnapshot{
 				Metered:       []string{"r1", "r2"},

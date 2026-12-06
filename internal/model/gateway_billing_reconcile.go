@@ -206,9 +206,18 @@ type GatewayBillingReservationRef struct {
 
 // GatewayBillingBucketDrift is one (key, period) balance pair: what the settled
 // reservations say was spent, and what the key's counter says.
+//
+// Both dimensions are carried because a key can be metered in tokens and refused in
+// requests, and the two counters are bumped by different statements: a refund that
+// only touched the request counter would leave the token pair agreeing while a
+// monthly request budget quietly shrank (doc/400).
 type GatewayBillingBucketDrift struct {
 	KeyID          string
 	PeriodStart    string
 	ExpectedTokens int64
 	ActualTokens   int64
+	// ExpectedRequests is the number of settled reservations in the period;
+	// ActualRequests is the key's own `requests_used` counter.
+	ExpectedRequests int64
+	ActualRequests   int64
 }

@@ -214,11 +214,18 @@ func (s *Service) StreamChatAppCompletion(ctx context.Context, key *model.APIKey
 // answer and returns the error the gateway must surface (doc/227 C3.3).
 //
 // A provider transport error, a write failure and an in-band upstream error
-// frame are the same business event: the answer was not delivered, so the
-// quota reservation is released, the answer snapshot is written as failed and
-// nothing is metered. They differ only in who already told the client - with an
-// in-band frame the upstream did, and the gateway must not append a second
-// terminal signal on top of it.
+// frame are the same business event: the answer was not delivered, so the answer
+// snapshot is written as failed and nothing is metered. They differ only in who
+// already told the client - with an in-band frame the upstream did, and the gateway
+// must not append a second terminal signal on top of it.
+//
+// The quota reservation is deliberately *not* settled here (doc/400): only the
+// caller knows whether the answer had started. A stream that died before its first
+// byte was refused and must be refunded; one that delivered part of an answer spent
+// the provider's tokens and is charged for what it delivered. The gateway handler
+// holds that knowledge (`newDeferredStreamWriter`), so it owns the settlement -
+// refunding here made an aborted stream free, and it made the chat path disagree with
+// the model-route passthrough about the same event.
 func (s *Service) failChatAppStream(ctx context.Context, key *model.APIKey, chatID, sessionID, requestID, question string, capture *knowledgeOpsStreamCapture, startedAt time.Time, streamErr, flushErr error) error {
 	// Detached here as well as at the call site: this function's whole job is
 	// writing down a failure, and a failure is exactly when the caller's context
@@ -242,7 +249,6 @@ func (s *Service) failChatAppStream(ctx context.Context, key *model.APIKey, chat
 		Title: "ragflow stream chat completion failed", Severity: "error", TenantID: key.TenantID,
 		Resource: "chat", Type: "provider_error", ResourceID: chatID, Detail: detail,
 	})
-	s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 	s.recordKnowledgeEvent(ctx, knowledgeEvent(key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, "", 0, capture.tokensIn, capture.tokensOut, time.Since(startedAt).Milliseconds()))
 	s.recordFailedAnswerDelivery(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, capture.answer.String(), detail)
 	failure := httperr.New(502, 50231, "ragflow stream chat completion failed")
