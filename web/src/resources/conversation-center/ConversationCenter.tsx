@@ -17,6 +17,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { api, ApiError } from "../../lib/api";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { ConversationShell } from "../workbench/ConversationShell";
 import type { ConversationScrollPinningApi } from "../workbench/ConversationShell";
 import { ConversationCitationViewer } from "./CitationViewer";
@@ -658,6 +659,7 @@ export function ConversationCenter({
       return;
     }
     if (nextKind === kind) return;
+    // 换类型不关抽屉：用户刚点开的就是这一类应用，抽屉一关就把列表藏起来了。
     discardActiveRun();
     syncUrl(nextKind, null, null);
     saveDraft(draftKey);
@@ -672,6 +674,19 @@ export function ConversationCenter({
     setStatus("IDLE");
     restoreDraft(conversationKey(scopeKey, nextKind, "none", "new"));
   };
+
+  // doc/398：抽屉只在"用户真的选了"之后关。目标也会被自动选上（第一个可进的应用、
+  // 一条恢复的最近使用），那不是选择：把手刚拉开的抽屉在眼前自己关上，就是这条
+  // 计数器存在的原因。
+  const [sidebarCloseToken, setSidebarCloseToken] = useState(0);
+  // 手机上把面板收走只需要改状态；把光标塞进输入框会顺带弹出软键盘，
+  // 而且"焦点跑到抽屉外面"这件事本身会让抽屉立刻关掉。所以只在桌面端抢焦点。
+  const isMobileLayout = useIsMobile();
+
+  // 抽屉里每一次"选择"都要把它收走：目标、类型、会话。抽屉不知道一次点击意味着
+  // 什么，所以由拿着这些状态的地方显式记账（doc/398）。
+  const closePanelAfterChoice = () =>
+    setSidebarCloseToken((token) => token + 1);
 
   const selectTarget = (nextTarget: ConversationTargetRef) => {
     discardActiveRun();
@@ -1417,7 +1432,8 @@ export function ConversationCenter({
           nextTarget.id,
         );
         setRecentTargets(nextRecent);
-        inputRef.current?.focus();
+        // 这一行已经不可用了，但用户还在挑：抽屉留着。桌面端把光标放回输入框。
+        if (!isMobileLayout) inputRef.current?.focus();
         notify(t("conversationCenter.agent_type_denied"), { type: "warning" });
         return;
       }
@@ -1430,6 +1446,7 @@ export function ConversationCenter({
         return;
       }
       selectTarget(liveTarget);
+      closePanelAfterChoice();
       inputRef.current?.focus();
       if (remainingText && !activePending) {
         try {
@@ -1499,7 +1516,8 @@ export function ConversationCenter({
           nextTarget.id,
         );
         setRecentTargets(nextRecent);
-        inputRef.current?.focus();
+        // 同上：这一行没了不代表选择结束，抽屉里还有别的应用可选。
+        if (!isMobileLayout) inputRef.current?.focus();
         notify(t("conversationCenter.restore_invalid"), { type: "warning" });
         return;
       }
@@ -2349,7 +2367,9 @@ export function ConversationCenter({
   return (
     <div className="h-full min-h-0 overflow-hidden p-4">
       <ConversationShell
-        className="h-full max-md:flex-col"
+        className="h-full"
+        sidebarLabel={t("conversationCenter.sidebar_toggle")}
+        sidebarCloseToken={sidebarCloseToken}
         messages={messages}
         busy={busy}
         emptyText={target ? t("conversationCenter.empty") : ""}
@@ -2357,7 +2377,7 @@ export function ConversationCenter({
         scrollSessionKey={context ? `${kind}:${context.id}` : draftKey}
         scrollPinningRef={scrollPinningRef}
         messagesAriaLabel={t("conversationCenter.title")}
-        sidebarClassName="max-md:h-[30dvh] overflow-y-auto shrink-0 border-b pr-3 md:w-80 md:border-b-0 md:border-r"
+        sidebarClassName="w-80 shrink-0 overflow-y-auto border-r pr-3"
         beforeMessages={
           // No `assistantId` on purpose: this branch only renders when no
           // assistant is selected, so there is no id to scope readiness to. The
@@ -2381,7 +2401,7 @@ export function ConversationCenter({
                         ? "default"
                         : "outline"
                     }
-                    className="h-9 w-full"
+                    className="h-11 w-full md:h-9"
                     disabled={!chatAccess && !agentAccess}
                     aria-label={t("conversationCenter.tab_unified")}
                     aria-pressed={kind === "chat" || kind === "agent"}
@@ -2404,7 +2424,7 @@ export function ConversationCenter({
                   <Button
                     size="icon"
                     variant={kind === "search" ? "default" : "outline"}
-                    className="h-9 w-full"
+                    className="h-11 w-full md:h-9"
                     disabled={!searchAccess}
                     aria-label={t("conversationCenter.kind_search")}
                     aria-pressed={kind === "search"}
@@ -2451,7 +2471,7 @@ export function ConversationCenter({
                         target?.id === entry.target.id &&
                         target?.kind === entry.target.kind
                       }
-                      className={`w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted ${target?.id === entry.target.id && target?.kind === entry.target.kind ? "bg-muted" : ""}`}
+                      className={`w-full rounded px-2 py-2.5 text-left text-sm hover:bg-muted ${target?.id === entry.target.id && target?.kind === entry.target.kind ? "bg-muted" : ""}`}
                       onClick={() => void chooseValidatedTarget(entry.target)}
                     >
                       <div className="truncate">{entry.displayName}</div>
@@ -2479,7 +2499,7 @@ export function ConversationCenter({
                   aria-current={
                     target?.id === item.id && target?.kind === item.kind
                   }
-                  className={`w-full rounded px-2 py-2 text-left hover:bg-muted ${target?.id === item.id && target?.kind === item.kind ? "bg-muted" : ""}`}
+                  className={`w-full rounded px-2 py-2.5 text-left hover:bg-muted ${target?.id === item.id && target?.kind === item.kind ? "bg-muted" : ""}`}
                   onClick={() => void chooseValidatedTarget(item)}
                 >
                   <TargetMeta target={item} translate={t} />
@@ -2547,7 +2567,10 @@ export function ConversationCenter({
                         : !chatSessionCreate || !adapters.chat.createSession)
                     }
                     aria-current={!context}
-                    onClick={() => void resetContext()}
+                    onClick={() => {
+                      closePanelAfterChoice();
+                      void resetContext();
+                    }}
                   >
                     {t("conversationCenter.new_context")}
                   </Button>
@@ -2570,7 +2593,10 @@ export function ConversationCenter({
                               type="button"
                               aria-current={context?.id === item.id}
                               className={`w-full rounded px-2 py-1 text-left text-sm hover:bg-muted ${context?.id === item.id ? "bg-muted" : ""}`}
-                              onClick={() => void selectContext(item)}
+                              onClick={() => {
+                                closePanelAfterChoice();
+                                void selectContext(item);
+                              }}
                             >
                               <div className="truncate">
                                 {contextTitle(item) ||

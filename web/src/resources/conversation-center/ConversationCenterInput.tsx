@@ -86,7 +86,7 @@ export function ConversationCenterInput({
                 <span className="max-w-40 truncate">{item.name}</span>
                 {item.status === "uploading" && <Loader2 className="size-3 animate-spin" />}
                 {item.status === "error" && <span className="text-destructive">!</span>}
-                <Button size="icon" variant="ghost" className="size-4" onClick={() => onRemoveAttachment(item.id)}><X className="size-3" /></Button>
+                <Button size="icon" variant="ghost" className="max-md:size-11 md:size-4" aria-label={t("conversationCenter.remove_attachment")} onClick={() => onRemoveAttachment(item.id)}><X className="size-3" /></Button>
               </div>
             ))}
           </div>

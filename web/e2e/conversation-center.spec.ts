@@ -1,160 +1,15 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-interface Envelope {
-  code: number;
-  message: string;
-  data: unknown;
-}
+import { json, mockBackend } from "./support/backend-mock";
+import { closeTargetPanel, openTargetPanel } from "./support/target-panel";
 
-function json(data: unknown): string {
-  const body: Envelope = { code: 0, message: "", data };
-  return JSON.stringify(body);
-}
-
-async function mockBackend(
-  page: Page,
-  options: { newSessionMessages?: unknown[] } = {},
-): Promise<void> {
-  await page.route("**/api/v1/**", async (route) => {
-    const method = route.request().method();
-    const path = new URL(route.request().url()).pathname;
-
-    if (method === "POST" && path === "/api/v1/auth/login") {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        headers: { "Set-Cookie": "rgx_access_token=test-token; Path=/" },
-        body: json({ token: "test-token", refresh_token: "test-refresh" }),
-      });
-      return;
-    }
-    if (path === "/api/v1/auth/me") {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: json({
-          id: "user-1",
-          username: "operator",
-          tenant_id: "tenant-1",
-          role: "member",
-          platform: true,
-          permissions: [{ resource: "*", action: "*", effect: "allow" }],
-        }),
-      });
-      return;
-    }
-    if (path === "/api/v1/branding/public" || path === "/api/v1/branding") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: json({ name: "RAGFlow-X", logo: "" }) });
-      return;
-    }
-    if (path === "/api/v1/system/setup/status") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: json({ initialized: true }) });
-      return;
-    }
-
-    if (path === "/api/v1/conversation/assistants" && method === "GET") {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: json({
-          items: [
-            { id: "chat-1", kind: "chat", name: "Contract Assistant", status: "active", updated_at: new Date().toISOString() },
-            { id: "agent-1", kind: "agent", name: "Operations Agent", status: "active", updated_at: new Date().toISOString() },
-          ],
-          total: 2,
-        }),
-      });
-      return;
-    }
-
-    if (path === "/api/v1/chats" && method === "GET") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: json({ items: [{ id: "chat-1", name: "Contract Assistant" }], total: 1 }) });
-      return;
-    }
-    if (path === "/api/v1/chats/chat-1" && method === "GET") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: json({ id: "chat-1", name: "Contract Assistant" }) });
-      return;
-    }
-    if (path === "/api/v1/chats/chat-1/config" && method === "GET") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: json({ id: "chat-1", name: "Contract Assistant", kb_names: ["Contracts"], llm_id: "deepseek-v4-flash" }) });
-      return;
-    }
-    if (path === "/api/v1/chats/chat-1/sessions" && method === "GET") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: json({ items: [{ id: "session-1", name: "Existing session" }], total: 1 }) });
-      return;
-    }
-    if (path === "/api/v1/chats/chat-1/sessions/session-1/messages" && method === "GET") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: json({ items: [{ id: "m-restored", role: "assistant", content: "restored answer" }], next_cursor: undefined }) });
-      return;
-    }
-    if (path === "/api/v1/chats/chat-1/sessions/session-new/messages" && method === "GET") {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: json({
-          items: options.newSessionMessages ?? [
-            { id: "m-restored", role: "assistant", content: "restored answer" },
-          ],
-          next_cursor: undefined,
-        }),
-      });
-      return;
-    }
-    if (path === "/api/v1/chat/completions" && method === "POST") {
-      await route.fulfill({
-        status: 200,
-        contentType: "text/event-stream",
-        body: [
-          'data: {"code":0,"data":{"answer":"Hel"}}\n\n',
-          'data: {"code":0,"data":{"answer":"lo","session_id":"session-new"}}\n\n',
-          "data: [DONE]\n\n",
-        ].join(""),
-      });
-      return;
-    }
-
-    if (path === "/api/v1/search-apps" && method === "GET") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: json({ items: [{ id: "search-1", name: "Legal Search" }], total: 1 }) });
-      return;
-    }
-    if (path === "/api/v1/search-apps/search-1" && method === "GET") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: json({ id: "search-1", name: "Legal Search" }) });
-      return;
-    }
-    if (path === "/api/v1/search-apps/search-1/completion/stream" && method === "POST") {
-      await route.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: {"code":0,"data":{"answer":"search answer"}}\n\ndata: [DONE]\n\n' });
-      return;
-    }
-
-    if (path === "/api/v1/agents" && method === "GET") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: json({ items: [{ id: "agent-1", title: "Operations Agent", canvas_category: "agent_canvas" }, { id: "dataflow-agent", title: "Background Pipeline", canvas_category: "dataflow_canvas" }], total: 2 }) });
-      return;
-    }
-    if (path === "/api/v1/agents/agent-1/detail" && method === "GET") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: json({ id: "agent-1", title: "Operations Agent", canvas_category: "agent_canvas" }) });
-      return;
-    }
-    if (path === "/api/v1/agents/agent-1/sessions" && method === "GET") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: json({ items: [{ id: "agent-session-1", name: "Agent session" }], total: 1 }) });
-      return;
-    }
-    if (path === "/api/v1/agents/agent-1/sessions/agent-session-1/messages" && method === "GET") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: json({ items: [] }) });
-      return;
-    }
-    if (path === "/api/v1/agents/agent-1/chat/completions/stream" && method === "POST") {
-      await route.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: {"choices":[{"delta":{"content":"agent answer"}}]}\n\ndata: [DONE]\n\n' });
-      return;
-    }
-
-    await route.fulfill({ status: 200, contentType: "application/json", body: json(null) });
-  });
-}
 
 test("unified center completes chat, search and agent conversations", async ({ page }) => {
   await mockBackend(page);
   await page.goto("/#/conversation-center?kind=chat");
+  await openTargetPanel(page);
   await expect(page.getByText("Contract Assistant").first()).toBeVisible();
+  await closeTargetPanel(page);
   await page.getByPlaceholder("输入问题；/ 切换类型，@ 选择目标").fill("review contract");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("Hello")).toBeVisible();
@@ -168,28 +23,37 @@ test("unified center completes chat, search and agent conversations", async ({ p
 
   await page.reload();
   await expect(page.getByText("restored answer")).toBeVisible();
+  await openTargetPanel(page);
   await page.getByRole("button", { name: "企业搜索" }).click();
   await expect(page.getByText("Legal Search").first()).toBeVisible();
+  // 换类型留在抽屉里（列表就是用户刚点开的东西），但打字前要把它放回去。
+  await closeTargetPanel(page);
   await page.getByPlaceholder("输入问题；/ 切换类型，@ 选择目标").fill("find contracts");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("search answer")).toBeVisible();
   expect(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).has("contextId")).toBe(false);
 
+  await openTargetPanel(page);
   await page.getByRole("button", { name: "统一助手" }).click();
   await page.getByRole("button", { name: /Operations Agent/ }).last().click();
   await expect(page.getByText("Operations Agent").first()).toBeVisible();
   await expect(page.getByText("Background Pipeline")).toHaveCount(0);
-  await page.getByText("Agent session").click();
+  // 选完应用抽屉就收走了；会话列表还在抽屉里，再打开一次。
+  await openTargetPanel(page);
+  // 手机上抽屉还在滑入（500ms）时，行一直在动；这一下本来就是"动画里点的"。
+  await page.getByText("Agent session").last().click({ force: true });
   await page.getByPlaceholder("输入问题；/ 切换类型，@ 选择目标").fill("run agent");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("agent answer")).toBeVisible();
   expect(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("contextId")).toBe("agent-session-1");
 
-  await page.getByRole("button", { name: /Contract Assistant/ }).first().click();
+  // 回到对话类应用：在手机上，那个列表还在抽屉里。
+  await openTargetPanel(page);
+  await page.getByRole("button", { name: /Contract Assistant/ }).last().click();
   await expect(page).toHaveURL(/kind=chat&targetId=chat-1/);
 });
 
-test("removes an unavailable recent target without requesting its sessions", async ({ page }) => {
+test("removes an unavailable recent target without requesting its sessions", async ({ page, isMobile }) => {
   let sessionsRequested = false;
   await mockBackend(page);
   await page.route("**/api/v1/agents/stale-agent/sessions", async (route) => {
@@ -211,12 +75,27 @@ test("removes an unavailable recent target without requesting its sessions", asy
   });
 
   await page.goto("/#/conversation-center?kind=chat");
+
+  await openTargetPanel(page);
   await expect(page.getByText("Stale Agent")).toBeVisible();
   await page.getByText("Stale Agent").click();
   await expect(page.getByText("Stale Agent")).toBeHidden();
   expect(sessionsRequested).toBe(false);
-  const inputFocused = await page.getByPlaceholder("输入问题；/ 切换类型，@ 选择目标").evaluate((element) => element === document.activeElement);
-  expect(inputFocused).toBe(true);
+  if (isMobile) {
+    // 手机上面板是一个抽屉：删掉一行不代表选择结束，用户还在挑别的应用，
+    // 所以抽屉留着。也正因如此不会抢着把光标塞进输入框（那会弹软键盘）。
+    await expect(page.getByTestId("conversation-sidebar-drawer")).toBeVisible();
+    await expect(page.getByText("Contract Assistant").first()).toBeVisible();
+  } else {
+    // 桌面上面板是一列，光标直接回到输入框。
+    await expect
+      .poll(() =>
+        page
+          .getByPlaceholder("输入问题；/ 切换类型，@ 选择目标")
+          .evaluate((element) => element === document.activeElement),
+      )
+      .toBe(true);
+  }
 });
 
 test("does not pull the user back while a flagged stream arrives after scrolling up", async ({ page }) => {
@@ -238,7 +117,10 @@ test("does not pull the user back while a flagged stream arrives after scrolling
   });
 
   await page.goto("/#/conversation-center?kind=chat");
+
+  await openTargetPanel(page);
   await expect(page.getByText("Contract Assistant").first()).toBeVisible();
+  await closeTargetPanel(page);
   await page.getByPlaceholder("输入问题；/ 切换类型，@ 选择目标").fill("review contract");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
@@ -278,7 +160,10 @@ test("keeps the message container scrollable inside its wrapper without manual h
   });
 
   await page.goto("/#/conversation-center?kind=chat");
+
+  await openTargetPanel(page);
   await expect(page.getByText("Contract Assistant").first()).toBeVisible();
+  await closeTargetPanel(page);
   await page.getByPlaceholder("输入问题；/ 切换类型，@ 选择目标").fill("review contract");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText(/naturally scrollable answer/)).toBeVisible();
@@ -320,6 +205,8 @@ test("shows a non-interactive 24px top fade only when scrolled away from the top
   });
 
   await page.goto("/#/conversation-center?kind=chat");
+
+  await openTargetPanel(page);
   await expect(page.getByText("Contract Assistant").first()).toBeVisible();
   await page.getByPlaceholder("输入问题；/ 切换类型，@ 选择目标").fill("review a very long contract");
   await page.getByRole("button", { name: "发送" }).click();
@@ -410,6 +297,7 @@ test("routes a question, binds the selected assistant, and bootstraps its sessio
     await route.fulfill({ status: 200, contentType: "application/json", body: json({ route_selection_id: "rs-1", bootstrap_operation_id: "boot-1", bootstrap_type: "CREATE_SESSION", kind: "chat", target_id: "chat-1", session_id: "session-new", selection_state: "RESERVED", bootstrap_state: "SUCCEEDED" }) });
   });
   await page.goto("/#/conversation-center?kind=chat");
+  // 这里不碰面板：目标是"问完之后路由推荐的"，列表为空。
   await page.getByPlaceholder("输入问题；/ 切换类型，@ 选择目标").fill("review the enterprise contract");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("匹配度")).toBeVisible();
@@ -428,6 +316,7 @@ test("keeps the conversation center and new session action within a 1080p viewpo
   await mockBackend(page);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/#/conversation-center?kind=chat");
+  await openTargetPanel(page);
 
   await expect(page.getByText("Contract Assistant").first()).toBeVisible();
   const newSession = page.getByRole("button", { name: "新会话", exact: true });
@@ -444,6 +333,7 @@ test("keeps the conversation center and new session action within a 1080p viewpo
 test("applies the theme interaction contract in light and dark modes", async ({ page }) => {
   await mockBackend(page);
   await page.goto("/#/conversation-center?kind=chat");
+  await openTargetPanel(page);
   const focusTarget = page.getByRole("button", { name: "新会话", exact: true });
   await expect(focusTarget).toBeVisible();
 
@@ -467,6 +357,10 @@ test("applies the theme interaction contract in light and dark modes", async ({ 
       radius: ".625rem",
     });
 
+  // 抽屉是一个 modal：它是被鼠标点开的，浏览器的"最近一次交互"因此是鼠标，
+  // `:focus-visible` 不会亮。这里要验证的是键盘用户能看见焦点环，
+  // 所以先按一次 Tab 把模态切回键盘。
+  await page.keyboard.press("Tab");
   await focusTarget.focus();
   const focusStyles = await focusTarget.evaluate((element) => {
     const styles = getComputedStyle(element);

@@ -831,6 +831,8 @@ const zhMessages = {
   // ─── Workbench ──────────────────────────────────────────────────
   conversationCenter: {
     title: "对话中心",
+    sidebar_toggle: "应用与会话",
+    remove_attachment: "移除附件",
     loading: "正在加载对话中心…",
     no_access:
       "当前账号没有可用的对话入口，请联系管理员分配 Chat、检索应用或智能体权限。",

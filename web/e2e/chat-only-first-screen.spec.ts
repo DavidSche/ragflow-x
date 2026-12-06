@@ -20,6 +20,8 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { openTargetPanel } from "./support/target-panel";
+
 interface Envelope {
   code: number;
   message: string;
@@ -200,8 +202,10 @@ test("① a chat-only user lands on the conversation centre and can ask a questi
   // 第三块：真的说一句话。首屏渲染出来不等于能发消息——发送要 `chat|session:create`，
   // 而 E176 的第二个 bug 正是在"权限还在查"的窗口里把它判成了"没有权限"。
   //
-  // 目标应用在主内容区里点：侧栏也可能有同名的"最近使用"，两处都合法，但只有
-  // 主内容区那一个会把会话打开。
+  // 目标应用在面板里点：导航侧栏也可能有同名的"最近使用"，两处都合法，但只有
+  // 面板里那一个会把会话打开。手机上面板是抽屉（doc/398），先把它拉开——顺序放在
+  // 导航断言之后，抽屉打开时会盖住导航侧栏的开关。
+  await openTargetPanel(page);
   const targets = page.getByRole("button", { name: /合同助手/ });
   await expect(targets.last()).toBeVisible({ timeout: 15_000 });
   await targets.last().click();
@@ -228,6 +232,8 @@ test("② the app root never paints the dashboard for a chat-only user", async (
   await mockBackend(page);
   await login(page);
 
+  await expect(page).toHaveURL(/#\/conversation-center/, { timeout: 15_000 });
+  await openTargetPanel(page);
   await expect(page.getByText("合同助手").first()).toBeVisible({ timeout: 15_000 });
 
   // 断言的对象是"这些请求一次都没有发出"，它对"闪一下"和"一直停在那儿"同样敏感
@@ -285,6 +291,7 @@ test.describe("⑤ a 390x844 phone", () => {
     await mockBackend(page);
     await login(page);
     await expect(page).toHaveURL(/#\/conversation-center/, { timeout: 15_000 });
+    await openTargetPanel(page);
 
     const targets = page.getByRole("button", { name: /合同助手/ });
     await expect(targets.last()).toBeVisible({ timeout: 15_000 });

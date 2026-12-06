@@ -76,7 +76,8 @@ export function CrossAppSessionIndex({ refreshToken = 0, className }: CrossAppSe
         <Button
           size="icon"
           variant="ghost"
-          className="h-7 w-7"
+          // doc/398：`h-7` 是 28px，拇指按不中；手机上 44px，`md` 之后回到原样。
+          className="max-md:size-11 md:h-7 md:w-7"
           onClick={() => void load(query.trim())}
           disabled={loading}
           aria-label={translate("workbench.refresh_sessions")}
@@ -92,7 +93,7 @@ export function CrossAppSessionIndex({ refreshToken = 0, className }: CrossAppSe
             onChange={(event) => setQuery(event.target.value)}
             placeholder={translate("workbench.search_cross_app_sessions")}
             aria-label={translate("workbench.search_cross_app_sessions")}
-            className="h-7 pl-7 text-sm"
+            className="h-11 pl-7 text-sm md:h-7"
           />
         </div>
       </div>

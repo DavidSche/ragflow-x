@@ -317,3 +317,94 @@ func TestAWorkbenchSearchAppStreamStillAnswersFramesOnceStarted(t *testing.T) {
 		t.Fatalf("the armed fault must have been consumed once, got %d", got)
 	}
 }
+
+// TestAGatewayRefusalIsNotReplayedAsAnAnswer is doc/398's live finding, pinned.
+//
+// The request meter was already right: on the live deployment three refused
+// requests against a `request_quota=2` key were all served, the advertised
+// remaining never fell, and the two control requests that followed spent exactly
+// one each. What was wrong was the *idempotency record*. A provider's 502 was
+// written with `CompleteGatewayIdempotency`, i.e. "this request finished and this
+// is its answer", and `gatewayIdempotencyReplay` answers a completed record with
+// HTTP 200. Retrying with the same Idempotency-Key therefore turned a failure
+// into a success whose body was an error document — the one shape an
+// OpenAI-style client has no way to interpret.
+//
+// The rule these cases hold: a refusal leaves a record that says "failed", and no
+// replay of it is ever a 2xx.
+func TestAGatewayRefusalIsNotReplayedAsAnAnswer(t *testing.T) {
+	providerSrv := newFailingProvider(t)
+	defer providerSrv.Close()
+
+	app := newTestApp(t)
+	defer app.close()
+	token := app.login(t)
+
+	provBody := fmt.Sprintf(`{"provider_type":"openai","name":"refusing","base_url":%q,"api_key":"sk-refuse","model_name":"m","register":false}`, providerSrv.URL)
+	resp, body := app.doAuth(t, http.MethodPost, "/api/v1/model-providers", token, []byte(provBody))
+	if resp.StatusCode != 200 {
+		t.Fatalf("create provider: %d %s", resp.StatusCode, body)
+	}
+	var prov struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &prov); err != nil {
+		t.Fatal(err)
+	}
+	routeBody := fmt.Sprintf(`{"provider_id":%q,"model_alias":"refusing-model","target_model":"m"}`, prov.Data.ID)
+	resp, body = app.doAuth(t, http.MethodPost, "/api/v1/model-routes", token, []byte(routeBody))
+	if resp.StatusCode != 200 {
+		t.Fatalf("create route: %d %s", resp.StatusCode, body)
+	}
+	secret := gatewayAPIKey(t, app, token, "gw-replay", "")
+
+	for _, stream := range []bool{false, true} {
+		payload := `{"model":"refusing-model","messages":[{"role":"user","content":"hi"}]}`
+		if stream {
+			payload = `{"model":"refusing-model","stream":true,"messages":[{"role":"user","content":"hi"}]}`
+		}
+		key := fmt.Sprintf("replay-key-%v", stream)
+
+		first, firstBody := gatewayPostIdem(t, app, "/v1/chat/completions", secret, payload, key)
+		if first.StatusCode != http.StatusBadGateway {
+			t.Fatalf("stream=%v: the first attempt must forward the provider's 502, got %d %s", stream, first.StatusCode, firstBody)
+		}
+
+		replay, replayBody := gatewayPostIdem(t, app, "/v1/chat/completions", secret, payload, key)
+		if replay.StatusCode >= 200 && replay.StatusCode < 300 {
+			t.Fatalf(
+				"stream=%v: replaying a refused request answered HTTP %d — a failure must never be replayed as an answer: %s",
+				stream, replay.StatusCode, replayBody,
+			)
+		}
+		if replay.StatusCode == http.StatusBadGateway && !strings.Contains(string(replayBody), "50241") {
+			t.Fatalf("stream=%v: the replay must say the request previously failed, got %s", stream, replayBody)
+		}
+		if strings.Contains(string(replayBody), "model endpoint is down") && replay.StatusCode == http.StatusOK {
+			t.Fatalf("stream=%v: the provider's error body came back as an answer: %s", stream, replayBody)
+		}
+	}
+}
+
+// gatewayPostIdem is gatewayPost with an Idempotency-Key, so the same request can
+// be sent twice and the replay path exercised.
+func gatewayPostIdem(t *testing.T, app *testApp, path, secret, payload, idempotencyKey string) (*http.Response, []byte) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, app.ts.URL+path, bytes.NewReader([]byte(payload)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+secret)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", idempotencyKey)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	buf := new(bytes.Buffer)
+	_, _ = buf.ReadFrom(resp.Body)
+	return resp, buf.Bytes()
+}

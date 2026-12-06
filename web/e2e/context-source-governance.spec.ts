@@ -1,6 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+import { openTargetPanel } from "./support/target-panel";
+
 interface Envelope {
   code: number;
   message: string;
@@ -134,6 +136,7 @@ async function mockBackend(
     await route.fulfill(json(null));
   });
   await page.goto("/#/conversation-center?kind=chat");
+  await openTargetPanel(page);
   await expect(page.getByText("Contract Assistant").first()).toBeVisible();
   await page.getByRole("button", { name: "Governed session" }).click();
   await page.getByPlaceholder("输入问题；/ 切换类型，@ 选择目标").fill("enterprise question");

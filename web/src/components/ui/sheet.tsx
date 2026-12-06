@@ -73,7 +73,9 @@ function SheetContent({
         {...props}
       >
         {children}
-        <SheetPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-secondary absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none">
+        {/* doc/398：关闭按钮在手机上是 16×16 的图标本身，拇指点不中。
+            手机上给它 44px 的命中区并居中，`md` 之后回到原来的小图标。 */}
+        <SheetPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-secondary absolute top-2 right-2 flex size-11 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none md:top-4 md:right-4 md:size-auto md:rounded-xs">
           <XIcon className="size-4" />
           <span className="sr-only">{t("ra.action.close")}</span>
         </SheetPrimitive.Close>

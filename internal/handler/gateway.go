@@ -560,7 +560,14 @@ func (h *Handler) gatewayModelRoute(c *gin.Context, ctx context.Context, key *mo
 				TenantID: key.TenantID, Resource: "chat", Type: "provider_error", ResourceID: modelName,
 				Detail: fmt.Sprintf("request %s was refused by the provider before the first byte with HTTP %d; the request completes with no metering (nothing was served)", requestID, upstreamRefusal.Status),
 			})
-			h.Service.CompleteGatewayIdempotency(ctx, idempotencyState, requestID, string(upstreamRefusal.Body))
+			// doc/398: the refusal must be remembered as a failure, not as a
+			// completion. `CompleteGatewayIdempotency` stored the provider's error
+			// document as the response body, and `gatewayIdempotencyReplay` replays a
+			// completed record as `200` — so a client that retried with the same
+			// Idempotency-Key was handed HTTP 200 whose body was an error document.
+			// Nothing was served, so there is nothing to replay as an answer.
+			h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID,
+				fmt.Sprintf("upstream returned HTTP %d before streaming anything", upstreamRefusal.Status))
 			contentType := upstreamRefusal.ContentType
 			if contentType == "" {
 				contentType = "application/json"
@@ -614,6 +621,17 @@ func (h *Handler) gatewayModelRoute(c *gin.Context, ctx context.Context, key *mo
 			Detail: fmt.Sprintf("request %s received HTTP %d from the provider; the request completes with no metering (nothing was served)",
 				requestID, res.Status),
 		})
+		// doc/398: an upstream refusal is a *failure*, not a completion.
+		// `CompleteGatewayIdempotency` stored the provider's body, and a replay of a
+		// completed record answers `200` — so the same Idempotency-Key, retried,
+		// came back as HTTP 200 carrying an error document. Measured on the live
+		// deployment (`gateway_quota_refusal.py`): 502 first, then 200 with the
+		// provider's body. It also keeps the reconciler's own verdict true: a failed
+		// request may carry no cost row, and it must not be readable as served.
+		h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID,
+			fmt.Sprintf("upstream returned HTTP %d; nothing was served", res.Status))
+		c.Data(res.Status, "application/json", res.Body)
+		return
 	}
 	h.Service.CompleteGatewayIdempotency(ctx, idempotencyState, requestID, string(res.Body))
 	c.Data(res.Status, "application/json", res.Body)

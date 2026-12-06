@@ -852,6 +852,8 @@ const enMessages = {
   // ─── Workbench ──────────────────────────────────────────────────
   conversationCenter: {
     title: "Conversation Center",
+    sidebar_toggle: "Apps & conversations",
+    remove_attachment: "Remove attachment",
     loading: "Loading Conversation Center…",
     no_access:
       "No conversation entry is available. Ask an administrator for Chat, Search App, or Agent permission.",
