@@ -56,3 +56,84 @@ func TestAgentChatRefusesPipelineCanvas(t *testing.T) {
 		t.Fatalf("conversational canvas must still answer: %v", err)
 	}
 }
+
+// canvas_category is caller supplied, so a data-pipeline canvas can reach the
+// platform with the column left at its default. Reading only the column let
+// those canvases through: the live 151 probe on 2026-12-06 created the lab
+// data-pipeline DSL through POST /agents without the category and got HTTP 200
+// whose answer frame carried `component "File" invoke: ... inputs missing
+// doc_id` — the exact shape doc/393 set out to remove. The guard now reads the
+// component set as well (doc/395).
+func TestAgentChatRefusesAnUnlabelledPipelineCanvas(t *testing.T) {
+	ctx := context.Background()
+	svc := newAuthzSvc(t)
+	tenant, err := svc.CreateTenant(ctx, "TenantA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// No category: the canvas was created by an API call that never sent one.
+	pipeline, err := svc.CreateAgent(ctx, tenant.ID, "imported pipeline", pipelineCanvasDsl(), false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conversation, err := svc.CreateAgent(ctx, tenant.ID, "chat canvas", conversationalCanvasDsl(), false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	messages := []ragflow.Message{{Role: "user", Content: "hi"}}
+
+	_, chatErr := svc.AgentChatCompletion(ctx, tenant.ID, pipeline.ID, "user-1", messages, nil, "req-unlabelled", "")
+	var httpErr *httperr.Error
+	if !errors.As(chatErr, &httpErr) || httpErr.Code != 40162 || httpErr.Status != 400 {
+		t.Fatalf("want 400/40162 for an unlabelled pipeline canvas, got %#v", chatErr)
+	}
+	streamErr := svc.StreamAgentChatCompletion(ctx, tenant.ID, pipeline.ID, "user-1", messages, nil, "req-unlabelled-stream", "", io.Discard)
+	if !errors.As(streamErr, &httpErr) || httpErr.Code != 40162 {
+		t.Fatalf("want 40162 on the stream path, got %#v", streamErr)
+	}
+
+	// The control matters: the fallback must not classify a chat canvas by a
+	// component a chat canvas legitimately contains (Retrieval, LLM, Message).
+	if _, err := svc.AgentChatCompletion(ctx, tenant.ID, conversation.ID, "user-1", messages, nil, "req-unlabelled-chat", ""); err != nil {
+		t.Fatalf("an unlabelled chat canvas must still answer: %v", err)
+	}
+}
+
+// pipelineCanvasDsl is the runnable shape the ingestion stages give a canvas:
+// a File source feeding a Parser.
+func pipelineCanvasDsl() map[string]interface{} {
+	return map[string]interface{}{
+		"components": map[string]interface{}{
+			"File": map[string]interface{}{
+				"obj":        map[string]interface{}{"component_name": "File"},
+				"downstream": []interface{}{"parser"},
+			},
+			"parser": map[string]interface{}{
+				"obj":      map[string]interface{}{"component_name": "Parser"},
+				"upstream": []interface{}{"File"},
+			},
+		},
+	}
+}
+
+// conversationalCanvasDsl is a chat canvas: no document ever enters it.
+func conversationalCanvasDsl() map[string]interface{} {
+	return map[string]interface{}{
+		"components": map[string]interface{}{
+			"begin": map[string]interface{}{
+				"obj":        map[string]interface{}{"component_name": "Begin", "params": map[string]interface{}{"mode": "conversational"}},
+				"downstream": []interface{}{"retrieval"},
+			},
+			"retrieval": map[string]interface{}{
+				"obj":        map[string]interface{}{"component_name": "Retrieval"},
+				"upstream":   []interface{}{"begin"},
+				"downstream": []interface{}{"message"},
+			},
+			"message": map[string]interface{}{
+				"obj":      map[string]interface{}{"component_name": "Message"},
+				"upstream": []interface{}{"retrieval"},
+			},
+		},
+	}
+}

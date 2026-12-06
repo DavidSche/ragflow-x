@@ -49,11 +49,45 @@ func (s *Service) rejectPipelineCanvasChat(ctx context.Context, agentID string) 
 	if err != nil || live == nil {
 		return nil
 	}
-	if live.CanvasCategory != model.AgentCanvasCategoryDataflow {
+	if !agentIsDataPipeline(live) {
 		return nil
 	}
 	return httperr.BadRequest(40162,
 		"this canvas is a data pipeline, not a conversational agent: bind it to a dataset parse instead of sending chat messages")
+}
+
+// agentIsDataPipeline decides from the live canvas, not from one column.
+//
+// canvas_category is caller supplied: POST /agents takes it from the request
+// body and defaults to agent_canvas, and a canvas imported from a DSL file
+// carries whatever the file said (often nothing). Reading only the column let
+// exactly those canvases through the guard — a live 151 probe on 2026-12-06
+// created the lab data-pipeline DSL without the category and got HTTP 200 with
+// the engine's node-level failure inside the answer frame, the shape doc/393
+// set out to remove. The engine's own IsIngestionCanvas already falls back to
+// the component set for this reason; the platform guard had no fallback.
+//
+// A File node is conclusive on its own: no conversational canvas reads a
+// document as its input. The parse stages are listed so a pipeline whose File
+// node was renamed still refuses.
+func agentIsDataPipeline(live *ragflow.Agent) bool {
+	if live == nil {
+		return false
+	}
+	if live.CanvasCategory == model.AgentCanvasCategoryDataflow {
+		return true
+	}
+	graph := agentGraphOf(ragflow.PrepareAgentDslForEngine(live.Dsl))
+	for _, id := range graph.order {
+		switch graph.nodes[id].component {
+		case "file", "parser", "tokenizer", "extractor", "compiler",
+			"chunker", "tokenchunker", "generalchunker", "titlechunker", "grouptitlechunker",
+			"hierarchytitlechunker", "manualchunker", "onechunker", "pagechunker", "qachunker",
+			"tablechunker":
+			return true
+		}
+	}
+	return false
 }
 
 // ListAgents returns the tenant's agents (or all tenants for scopeAll).

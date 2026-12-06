@@ -12,6 +12,12 @@
 
 ## [Unreleased]
 
+### 修复（对话中心：一张画布的分类是调用方给的）
+
+- **数据管道画布不再从旁路问到节点错误**：`POST /api/v1/agents` 的 `canvas_category` 直接取自请求体，从 DSL 文件导入的画布通常不带它。平台那道「这张画布不是对话型」的门只读这一列，于是同一份 `File → Parser → Chunker` 的 DSL：从 UI 的「数据管道」入口建出来答 `400/40162`，用 API 或导入建出来答 `200`，并把引擎的 `component "File" invoke: … inputs missing doc_id or file[0].name` 塞进回答帧（`finish_reason: "error"`）——正是 doc/393 要消除的形状（151 实测，2026-12-06）。门现在读画布本身：先看列，再看归一化后的组件集（`File` 单独成立，解析阶段全列，绝不含 `Message`/`Retrieval`）。
+- **控制用例与主用例同生同死**：新增用例断言「不带分类的对话画布必须仍能回答」，删除其中一半就不成立；变异 5/5（放宽到 `message`/`retrieval`、只留非流式入口、`File` 不再单独成立，各自被一条断言杀掉）。
+- **同一处泄漏在引擎侧仍然存在**（未修，随引擎发车）：`ragflow/internal/handler/agent_webhook.go` 判 dataflow 画布同样只读这一列，不带分类的数据管道画布可以建 webhook 凭据并被外部触发。
+
 ### 修复（API-key 网关与工作台：四条流还在替服务抢答 200）
 
 - **网关与工作台的拒绝现在带着真状态码**：`/api/v1/search-apps/:id/completion/stream`、`/v1/search-apps/:id/completions`、`/v1/agents/:id/completions`、`/v1/chat/completions`（模型路由）四条流仍在调用服务之前写 `200 + text/event-stream`，于是 `404`（应用不存在）、`400/40162`（流水线画布）、`40305`、`50278` 都以「已开始的流」到达客户端：OpenAI 兼容 SDK 看到 200 就去读 `choices`，读到的是一段错误文档。四条流统一改用既有的 `deferredStreamWriter`，拒绝走一个新的 `gatewayStreamRefused`（客户端已走 → 不写；idempotency 记失败；4xx INFO / 5xx ERROR 沿用 `streamRefusalSeverity`；最后普通信封）。一个字节都没有的**成功**流仍补一个 200。
