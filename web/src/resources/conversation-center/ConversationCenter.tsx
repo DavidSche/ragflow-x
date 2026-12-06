@@ -292,9 +292,16 @@ export function ConversationCenter({
      */
     reportContext: ReportContextRef | null;
   } | null>(null);
-  const [agentSessionUnknown, setAgentSessionUnknown] = useState(false);
+  const [unknownSessionTarget, setUnknownSessionTarget] =
+    useState<ConversationTargetRef | null>(null);
 
   const abortRef = useRef<ConversationStream | null>(null);
+  const sessionInFlightRef = useRef<{
+    key: string;
+    promise: Promise<
+      { context: ConversationContext } | { refusal: SessionEnsureRefusal }
+    >;
+  } | null>(null);
   const activeRunRef = useRef<ActiveRun | null>(null);
   const sinkRef = useRef<{
     push: (event: import("./types").ConversationEvent, run: ActiveRun) => void;
@@ -355,8 +362,18 @@ export function ConversationCenter({
   );
   const busy =
     status === "PREPARING" || status === "STREAMING" || status === "CANCELLING";
-  const agentContextMissing =
-    kind === "agent" && (!context || context.type !== "session");
+  // doc/391: 「还没有会话」不是「不能说话」。This screen opens the session the first
+  // question needs (doc/388), so locking the composer on `context === null` made
+  // that path unreachable for a person - jsdom delivered `fireEvent.change` to the
+  // disabled textarea anyway, so the suite proved the handler and hid the lock.
+  // What still locks it is the one case with no way forward: a settled "no" on
+  // `session:create` with nothing already open. A probe still in flight is not
+  // that, and neither is an agent target that simply has no thread yet.
+  const agentSessionLocked =
+    kind === "agent" &&
+    (!context || context.type !== "session") &&
+    agentSessionCreateKnown &&
+    !agentSessionCreate;
   const [inputFocusNonce, setInputFocusNonce] = useState(0);
   useEffect(() => {
     if (inputFocusNonce > 0) inputRef.current?.focus();
@@ -541,7 +558,7 @@ export function ConversationCenter({
     setTarget(null);
     setContext(null);
     setMessages([]);
-    setAgentSessionUnknown(false);
+    setUnknownSessionTarget(null);
     setAttachments([]);
     resetContexts();
     resetTargets();
@@ -552,6 +569,10 @@ export function ConversationCenter({
   const selectTarget = (nextTarget: ConversationTargetRef) => {
     discardActiveRun();
     const nextKind = nextTarget.kind;
+    // doc/391: the unanswered-create banner belongs to the target it failed on.
+    // Carrying it across a target switch would offer a retry for a conversation
+    // the operator is no longer looking at.
+    setUnknownSessionTarget(null);
     const stagedFiles = attachments.filter(
       (item) => item.status === "staged" && item.file,
     );
@@ -609,7 +630,7 @@ export function ConversationCenter({
     try {
       const snapshot = await activeAdapter.loadContext(safeContext);
       if (!mountedRef.current) return null;
-      setAgentSessionUnknown(false);
+      setUnknownSessionTarget(null);
       setMessages(snapshot.messages);
       setMessageCursor(snapshot.nextCursor);
       setStatus("READY");
@@ -663,7 +684,7 @@ export function ConversationCenter({
    * It creates and *loads* the session: `agent`'s `start()` requires an existing
    * session context, so "created but not bound" is not a usable answer.
    */
-  const ensureTargetSession = async (
+  const openTargetSession = async (
     ref: ConversationTargetRef,
   ): Promise<
     { context: ConversationContext } | { refusal: SessionEnsureRefusal }
@@ -686,8 +707,9 @@ export function ConversationCenter({
     } catch (error) {
       if (error instanceof ApiError && error.status === 0) {
         // The probe said yes and the network said nothing: neither a refusal nor
-        // a success, and the sidebar already has a banner for that state.
-        setAgentSessionUnknown(true);
+        // a success. doc/391 keeps *which* target that was, so the banner can
+        // offer the one action that makes sense - ask again.
+        setUnknownSessionTarget(ref);
         return { refusal: "unknown" };
       }
       notify(
@@ -700,13 +722,57 @@ export function ConversationCenter({
     }
   };
 
+  /**
+   * doc/391: one target, one create. Two entry points that land on the same
+   * empty target (a double click on "new", an `@` mention while the first
+   * create is still in flight) each called `createSession`: the server is
+   * idempotent, the screen answered twice. The share is keyed by the target - a
+   * different target must not inherit someone else's promise, or a click would
+   * open a conversation for a target the operator is not looking at.
+   */
+  const ensureTargetSession = (ref: ConversationTargetRef) => {
+    const key = `${ref.kind}:${ref.id}`;
+    const inFlight = sessionInFlightRef.current;
+    if (inFlight && inFlight.key === key) return inFlight.promise;
+    const promise = openTargetSession(ref).finally(() => {
+      if (sessionInFlightRef.current?.promise === promise)
+        sessionInFlightRef.current = null;
+    });
+    sessionInFlightRef.current = { key, promise };
+    return promise;
+  };
+
   const reportSessionRefusal = (
     refusal: SessionEnsureRefusal,
     kind: "agent" | "chat",
   ) => {
+    // doc/391: three kinds of news, three weights. "Still checking your
+    // permissions" is a fact on its way, not a warning about a refusal; a
+    // refusal that can be fixed by asking someone is a warning; a call that
+    // threw is an error.
     notify(t(sessionEnsureMessageKey(refusal, kind)), {
-      type: refusal === "failed" ? "error" : "warning",
+      type:
+        refusal === "permission-pending"
+          ? "info"
+          : refusal === "failed"
+            ? "error"
+            : "warning",
     });
+  };
+
+  /**
+   * doc/391: the retry asks the same question again. The probes already said yes
+   * - that is how the screen got to `unknown` - so what is replayed here is the
+   * create, not the permission check. If the network is still down it lands on
+   * the same banner, which is the truth, and the typed question is still there.
+   */
+  const retryUnknownSession = async () => {
+    const ref = unknownSessionTarget;
+    if (!ref) return;
+    setUnknownSessionTarget(null);
+    const ensured = await ensureTargetSession(ref);
+    if ("refusal" in ensured)
+      reportSessionRefusal(ensured.refusal, ref.kind === "chat" ? "chat" : "agent");
   };
 
   const chooseRouteCandidate = async (
@@ -1412,8 +1478,10 @@ export function ConversationCenter({
       (!context || context.type !== "session")
     ) {
       if (!chatSessionCreateKnown) {
+        // doc/391: same weight as the agent path — a probe still in flight is
+        // news, not a warning about a refusal.
         notify(t("conversationCenter.session_permission_pending"), {
-          type: "warning",
+          type: "info",
         });
         return;
       }
@@ -2356,6 +2424,32 @@ export function ConversationCenter({
                 </Button>
               </div>
             ) : null}
+            {unknownSessionTarget ? (
+              <div
+                role="alert"
+                className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+              >
+                <span>
+                  {t(
+                    sessionEnsureMessageKey(
+                      "unknown",
+                      unknownSessionTarget.kind === "chat" ? "chat" : "agent",
+                    ),
+                  )}
+                </span>
+                {/* doc/391: the sentence alone left the operator with nothing to
+                    do but guess. The retry replays the create for the same
+                    target; the question stays in the composer either way. */}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void retryUnknownSession()}
+                >
+                  {t("conversationCenter.retry")}
+                </Button>
+              </div>
+            ) : null}
             {router.decision &&
             ((!target && router.status !== "routing") ||
               router.status === "selecting" ||
@@ -2399,7 +2493,7 @@ export function ConversationCenter({
             activeOptionId={activeOptionId}
             commandOptions={commandOptions}
             targetOptions={targetOptions}
-            disabled={agentContextMissing}
+            disabled={agentSessionLocked}
             busy={busy}
             canAttach={
               capabilities.attachments ||

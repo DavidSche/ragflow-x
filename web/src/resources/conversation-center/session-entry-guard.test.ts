@@ -31,20 +31,29 @@ describe("the conversation centre has one place that opens a session", () => {
     expect(count("createSession.call(")).toBe(1);
   });
 
-  // b. Three entry points, one call each: `new`, `@`, and the first message.
-  //    Fewer means an entry point stopped opening a session it needs; more means a
-  //    fourth path appeared without this file being updated.
-  it("reaches that place from the three entry points and nowhere else", () => {
-    expect(count("await ensureTargetSession(")).toBe(3);
+  // b. One call each from the entry points: `new`, `@`, the first message, and
+  //    (doc/391) the retry on the unanswered-create banner. Fewer means an entry
+  //    point stopped opening a session it needs; more means a fifth path appeared
+  //    without this file being updated.
+  it("reaches that place from its entry points and nowhere else", () => {
+    expect(count("await ensureTargetSession(")).toBe(4);
+  });
+
+  // b2. doc/391: the retry is a second *call*, not a second implementation. One
+  //     definition of the opener, and it is the only place `createSession.call`
+  //     lives.
+  it("defines the opener once", () => {
+    expect(count("const openTargetSession = async (")).toBe(1);
+    expect(count("const ensureTargetSession = (")).toBe(1);
   });
 
   // c. Every refusal is reported through the one map, so a new failure word cannot
   //    be answered by a sentence written on the spot (`agent_requires_context` used
-  //    to be the sentence for three different situations). Four call sites: two on
+  //    to be the sentence for three different situations). Five call sites: two on
   //    the `new` path (no target to open / the target refused), one at `@`, one on
-  //    the first message.
+  //    the first message, and (doc/391) one in the retry.
   it("reports every refusal through one mapping", () => {
-    expect(count("reportSessionRefusal(")).toBe(4);
+    expect(count("reportSessionRefusal(")).toBe(5);
     expect(count("conversationCenter.agent_requires_context")).toBe(1);
   });
 

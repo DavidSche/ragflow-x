@@ -296,10 +296,11 @@ describe("ConversationCenter permission probe window", () => {
       const { container } = renderChat();
       await sendFirstMessage(container);
 
+      // doc/391: "still asking" is news, not a warning about a refusal.
       await waitFor(() =>
         expect(notify).toHaveBeenCalledWith(
           "conversationCenter.session_permission_pending",
-          { type: "warning" },
+          { type: "info" },
         ),
       );
       expect(notify).not.toHaveBeenCalledWith(
@@ -868,7 +869,7 @@ describe("ConversationCenter agent entry points (doc/387-389)", () => {
       await waitFor(() =>
         expect(notify).toHaveBeenCalledWith(
           "conversationCenter.session_permission_pending",
-          { type: "warning" },
+          { type: "info" },
         ),
       );
       expect(notify).not.toHaveBeenCalledWith(
@@ -880,6 +881,193 @@ describe("ConversationCenter agent entry points (doc/387-389)", () => {
     } finally {
       accessState.pendingKeys.delete("agents:session:create");
     }
+  });
+});
+
+// doc/391: the surface itself was locked. Every case above drove the handler
+// with fireEvent, which jsdom happily delivers to a disabled textarea — so the
+// suite proved the create-then-send path while a real person could not type the
+// first character. "No session yet" is not "cannot speak": the screen opens one.
+describe("ConversationCenter agent composer reachability (doc/391)", () => {
+  const restoredAgent = {
+    id: "agent-1",
+    kind: "agent" as const,
+    name: "Approval Workflow",
+    canvasCategory: "agent_canvas",
+  };
+  const freshAgentContext = {
+    id: "session-fresh",
+    targetId: "agent-1",
+    kind: "agent" as const,
+    type: "session" as const,
+    title: "新会话",
+  };
+
+  const primeNoSession = () => {
+    adapter.getTarget.mockReset();
+    adapter.listContexts.mockReset();
+    adapter.loadContext.mockReset();
+    adapter.createSession.mockReset();
+    adapter.start.mockReset();
+    notify.mockClear();
+    adapter.getTarget.mockResolvedValue(restoredAgent);
+    adapter.listContexts.mockResolvedValue({ items: [], total: 0 });
+    adapter.loadContext.mockResolvedValue({
+      context: freshAgentContext,
+      messages: [],
+      nextCursor: undefined,
+    });
+    adapter.createSession.mockResolvedValue(freshAgentContext);
+  };
+
+  const renderAgent = () =>
+    render(
+      <MemoryRouter initialEntries={["/conversation-center?kind=agent&targetId=agent-1"]}>
+        <Routes>
+          <Route path="/conversation-center" element={<ConversationCenter />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it("lets the operator type the first question before any session exists", async () => {
+    primeNoSession();
+    const { container } = renderAgent();
+    await waitFor(() => expect(container.querySelector("textarea")).not.toBeNull());
+    const textarea = container.querySelector("textarea")!;
+    expect(textarea).not.toBeDisabled();
+    fireEvent.change(textarea, { target: { value: "帮我看看这份合同" } });
+    expect(textarea).toHaveValue("帮我看看这份合同");
+    expect(
+      screen.getByRole("button", { name: "conversationCenter.send" }),
+    ).not.toBeDisabled();
+  });
+
+  it("locks the composer only when the account may not open a session", async () => {
+    primeNoSession();
+    accessState.denied.add("agents:session:create");
+    try {
+      const { container } = renderAgent();
+      await waitFor(() => expect(container.querySelector("textarea")).not.toBeNull());
+      await waitFor(() =>
+        expect(container.querySelector("textarea")).toBeDisabled(),
+      );
+    } finally {
+      accessState.denied.delete("agents:session:create");
+    }
+  });
+
+  // doc/391: two entries into the same empty target must not open two sessions.
+  it("opens one session when two entry points fire at once", async () => {
+    primeNoSession();
+    let resolveCreate: (value: typeof freshAgentContext) => void = () => {};
+    adapter.createSession.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        }),
+    );
+    const { container } = renderAgent();
+    const button = await screen.findByRole("button", {
+      name: "conversationCenter.new_context",
+    });
+    await waitFor(() => expect(button).not.toBeDisabled());
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(adapter.createSession).toHaveBeenCalledTimes(1));
+    resolveCreate(freshAgentContext);
+    await waitFor(() => expect(adapter.loadContext).toHaveBeenCalledTimes(1));
+    expect(container.querySelector("textarea")).not.toBeNull();
+  });
+
+  // doc/391: the share is keyed by target. Lending one target's promise to
+  // another would open a conversation for an app the operator is not looking at.
+  it("does not lend one target's in-flight create to another target", async () => {
+    primeNoSession();
+    const secondAgent = {
+      id: "agent-2",
+      kind: "agent" as const,
+      name: "Second Workflow",
+      canvasCategory: "agent_canvas",
+    };
+    adapter.getTarget.mockImplementation((id: string) =>
+      Promise.resolve(id === "agent-2" ? secondAgent : restoredAgent),
+    );
+    let resolveFirst: (value: typeof freshAgentContext) => void = () => {};
+    adapter.createSession.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+    assistantDirectoryTargets = [
+      ...assistantDirectoryTargets,
+      { id: "agent-2", kind: "agent", name: "Second Workflow" },
+    ];
+    const { container } = renderAgent();
+    const button = await screen.findByRole("button", {
+      name: "conversationCenter.new_context",
+    });
+    await waitFor(() => expect(button).not.toBeDisabled());
+    fireEvent.click(button);
+    await waitFor(() => expect(adapter.createSession).toHaveBeenCalledTimes(1));
+
+    const input = container.querySelector("textarea")!;
+    fireEvent.change(input, { target: { value: "总结 @" } });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("option", { name: /Second Workflow/ }),
+      ).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("option", { name: /Second Workflow/ }));
+
+    await waitFor(() =>
+      expect(adapter.createSession).toHaveBeenCalledWith("agent-2"),
+    );
+    resolveFirst(freshAgentContext);
+  });
+
+  // doc/391: the third weight. "Still asking" is info, "may not" is a warning,
+  // and a call that threw is an error - three kinds of news, three levels, each
+  // asserted, or the claim in the doc is just a comment.
+  it("reports a thrown create as an error, not as a warning", async () => {
+    const { ApiError } = await import("../../lib/api");
+    primeNoSession();
+    adapter.createSession.mockRejectedValueOnce(new ApiError(500, 50000, "boom"));
+    const { container } = renderAgent();
+    const button = await screen.findByRole("button", {
+      name: "conversationCenter.new_context",
+    });
+    await waitFor(() => expect(button).not.toBeDisabled());
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith("conversationCenter.agent_new_failed", {
+        type: "error",
+      }),
+    );
+    expect(container.querySelector("textarea")).not.toBeNull();
+  });
+
+  // doc/391: an unanswered create leaves a banner with a way to ask again.
+  it("keeps a retry next to an unanswered create, and the retry opens the session", async () => {
+    const { ApiError } = await import("../../lib/api");
+    primeNoSession();
+    adapter.createSession.mockRejectedValueOnce(new ApiError(0, 0, "network down"));
+    const { container } = renderAgent();
+    await waitFor(() => expect(container.querySelector("textarea")).not.toBeNull());
+    const input = container.querySelector("textarea")!;
+    fireEvent.change(input, { target: { value: "帮我看看这份合同" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    expect(
+      container.querySelector("textarea") as HTMLTextAreaElement,
+    ).toHaveValue("帮我看看这份合同");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "conversationCenter.retry" }),
+    );
+    await waitFor(() => expect(adapter.createSession).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(adapter.loadContext).toHaveBeenCalledWith(freshAgentContext);
   });
 });
 
