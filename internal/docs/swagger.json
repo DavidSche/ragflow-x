@@ -3541,10 +3541,17 @@
                     "missing_meter": {
                         "type": "integer"
                     },
+                    "quota_actual_requests": {
+                        "type": "integer"
+                    },
                     "quota_actual_tokens": {
                         "type": "integer"
                     },
                     "quota_drift_buckets": {
+                        "type": "integer"
+                    },
+                    "quota_expected_requests": {
+                        "description": "The same pair on the request dimension. Kept as columns rather than as a line in\nthe WARN that saw them: a number that only lives in a log is unreadable the day\nafter, and this dimension is exactly the one a token comparison cannot stand in\nfor (doc/400 §5).",
                         "type": "integer"
                     },
                     "quota_expected_tokens": {

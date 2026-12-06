@@ -287,6 +287,8 @@ func (s *Service) ReconcileGatewayBillingDay(ctx context.Context, tenantID, day 
 	run.UsageDrift = outcome.Counts[model.GatewayBillingFindingUsageDrift]
 	run.QuotaExpectedTokens = outcome.QuotaExpectedTokens
 	run.QuotaActualTokens = outcome.QuotaActualTokens
+	run.QuotaExpectedRequests = outcome.QuotaExpectedRequests
+	run.QuotaActualRequests = outcome.QuotaActualRequests
 	run.UsageMeteredRequests = outcome.UsageMeteredRequests
 	run.UsageBilledRequests = outcome.UsageBilledRequests
 	run.FinishedAt = &finished

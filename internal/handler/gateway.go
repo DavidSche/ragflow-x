@@ -106,19 +106,16 @@ func (h *Handler) GatewayChat(c *gin.Context) {
 	chatID, sessionID := h.Service.ResolveChatTarget(body)
 	if chatID != "" {
 		if err := h.Service.AuthorizeAPIKeyScope(key, service.APIKeyScopeRoutes, "chat"); err != nil {
-			h.Service.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 			h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID, err.Error())
 			response.Err(c, err)
 			return
 		}
 		if err := h.Service.AuthorizeAPIKeyScope(key, service.APIKeyScopeChatApps, chatID); err != nil {
-			h.Service.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 			h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID, err.Error())
 			response.Err(c, err)
 			return
 		}
 		if err := h.Service.AuthorizeChatTarget(ctx, key, chatID, sessionID); err != nil {
-			h.Service.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 			h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID, err.Error())
 			response.Err(c, err)
 			return
@@ -128,13 +125,11 @@ func (h *Handler) GatewayChat(c *gin.Context) {
 	}
 	modelName := gatewayModelName(body)
 	if err := h.Service.AuthorizeAPIKeyScope(key, service.APIKeyScopeModels, modelName); err != nil {
-		h.Service.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 		h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID, err.Error())
 		response.Err(c, err)
 		return
 	}
 	if err := h.Service.AuthorizeAPIKeyScope(key, service.APIKeyScopeRoutes, "chat"); err != nil {
-		h.Service.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 		h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID, err.Error())
 		response.Err(c, err)
 		return
@@ -184,7 +179,6 @@ func (h *Handler) GatewaySearchApp(c *gin.Context) {
 		Stream   bool   `json:"stream"`
 	}
 	if err := json.Unmarshal(body, &input); err != nil || strings.TrimSpace(input.Question) == "" {
-		h.Service.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 		h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID, "question is required")
 		response.Fail(c, 400, 40000, "question is required")
 		return
@@ -248,7 +242,6 @@ func (h *Handler) GatewaySearchApp(c *gin.Context) {
 	}
 	result, err := h.Service.SearchAppCompletion(ctx, key.TenantID, key.UserID, searchAppID, input.Question, requestID, false)
 	if err != nil {
-		h.Service.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 		h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID, err.Error())
 		response.Err(c, err)
 		return
@@ -304,7 +297,6 @@ func (h *Handler) GatewayAgent(c *gin.Context) {
 		Files     []map[string]interface{} `json:"files"`
 	}
 	if err := json.Unmarshal(body, &input); err != nil || len(input.Messages) == 0 {
-		h.Service.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 		h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID, "messages are required")
 		response.Fail(c, 400, 40000, "messages are required")
 		return
@@ -352,7 +344,6 @@ func (h *Handler) GatewayAgent(c *gin.Context) {
 	}
 	resp, err := h.Service.AgentChatCompletion(ctx, key.TenantID, agentID, key.UserID, input.Messages, input.Files, requestID, input.SessionID)
 	if err != nil {
-		h.Service.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 		h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID, err.Error())
 		response.Err(c, err)
 		return
@@ -507,8 +498,12 @@ func (h *Handler) gatewayQuotaFailed(c *gin.Context, ctx context.Context, key *m
 	response.Err(c, qerr)
 }
 
+// gatewayScopeFailed records a refused scope. It deliberately does not release the
+// reservation: every caller has already installed `defer settlement.refuse()`
+// (doc/400), and a second release here would be the same hand-written recollection
+// this refactor set out to delete - with the worse context, since the refund that
+// matters is the one that still happens after the client hung up.
 func (h *Handler) gatewayScopeFailed(c *gin.Context, ctx context.Context, key *model.APIKey, resource, resourceID, requestID string, state *service.GatewayIdempotencyState, err error) {
-	h.Service.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 	h.Service.FailGatewayIdempotency(ctx, state, requestID, err.Error())
 	h.RecordAudit(ctx, &model.AuditLog{TenantID: key.TenantID, UserID: key.UserID, Action: "gateway.scope_denied", Resource: resource, ResourceID: resourceID, DetailJSON: err.Error(), IP: c.ClientIP(), TraceID: requestID})
 	response.Err(c, err)

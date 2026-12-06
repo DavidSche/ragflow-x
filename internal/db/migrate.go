@@ -4164,6 +4164,24 @@ var migrations = []Migration{
 			return nil
 		},
 	},
+	{
+		Version: 204,
+		Name:    "gateway_billing_reconcile_request_dimension",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/400 §5: the reconciler learned to compare the *request* dimension
+			// (settled reservations vs the key's request counter) because a refund that
+			// forgot the request counter left the token pair in perfect agreement while
+			// a month's request budget quietly shrank.
+			//
+			// The two numbers were computed and then logged, and only logged: the run
+			// row - the durable evidence an operator reads the next day - stored the
+			// token pair alone, so the dimension the check exists for was unreadable
+			// after the log rotated. Additive columns with a default of 0, because a run
+			// written before this migration genuinely did not measure them, and a
+			// backfill would have to invent a snapshot.
+			return tx.AutoMigrate(&model.GatewayBillingReconcileRun{})
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`

@@ -123,6 +123,12 @@ type GatewayBillingReconcileRun struct {
 	// run examined. Both raw numbers, so a reader can redo the subtraction.
 	QuotaExpectedTokens int64 `gorm:"column:quota_expected_tokens;not null;default:0" json:"quota_expected_tokens"`
 	QuotaActualTokens   int64 `gorm:"column:quota_actual_tokens;not null;default:0" json:"quota_actual_tokens"`
+	// The same pair on the request dimension. Kept as columns rather than as a line in
+	// the WARN that saw them: a number that only lives in a log is unreadable the day
+	// after, and this dimension is exactly the one a token comparison cannot stand in
+	// for (doc/400 §5).
+	QuotaExpectedRequests int64 `gorm:"column:quota_expected_requests;not null;default:0" json:"quota_expected_requests"`
+	QuotaActualRequests   int64 `gorm:"column:quota_actual_requests;not null;default:0" json:"quota_actual_requests"`
 	// UsageMeteredRequests / UsageBilledRequests are the two sides of the third
 	// ledger pair. Stored even when they agree: "0 vs 0" and "40 vs 40" are different
 	// statements about the day, and only one of them means requests happened.

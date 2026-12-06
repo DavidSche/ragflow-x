@@ -50,6 +50,7 @@ func TestGatewayBillingReconcileMigrationCreatesTables(t *testing.T) {
 		"checked", "findings", "missing_meter", "missing_cost", "charged_after_failure",
 		"duplicate_request", "stale_reservation", "quota_drift_buckets", "usage_drift",
 		"quota_expected_tokens", "quota_actual_tokens",
+		"quota_expected_requests", "quota_actual_requests",
 		"usage_metered_requests", "usage_billed_requests", "failure_reason",
 	} {
 		if !gdb.Migrator().HasColumn(&model.GatewayBillingReconcileRun{}, column) {
