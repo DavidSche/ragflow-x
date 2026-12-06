@@ -100,6 +100,12 @@ export interface ConversationUsage {
 export interface ConversationError {
   errorCode: string;
   displayMessage: string;
+  /**
+   * Business code from the backend envelope (doc/393). The HTTP status says how the
+   * request failed; this says *which* refusal it was, and it is the only field a
+   * caller may branch on - `400` covers a canvas, a bad field and an expired run.
+   */
+  businessCode?: number;
   httpStatus?: number;
   failureKind: "deterministic" | "unknown";
   retryAuthorization: "none" | "safe-retry";

@@ -10,6 +10,9 @@ import {
   replaceInputToken,
   stripLeadingCommand,
   groupContextsByTime,
+  CANVAS_NOT_CONVERSATIONAL,
+  isCanvasNotConversational,
+  isConversationTarget,
 } from "./logic";
 import type { ConversationEvent } from "./types";
 
@@ -27,6 +30,29 @@ const baseEvent = {
   messageId: "m1",
   delta: "hi",
 } satisfies ConversationEvent;
+
+// doc/393: a data pipeline answers 40162, and that code - not the HTTP status - is
+// what the conversation screen branches on. `400` also covers a bad field and an
+// expired run, so branching on the status would refuse all three the same way.
+describe("the canvas refusal code", () => {
+  it("reads 40162 and nothing else as 'not a conversation'", () => {
+    expect(CANVAS_NOT_CONVERSATIONAL).toBe(40162);
+    expect(isCanvasNotConversational(40162)).toBe(true);
+    for (const other of [400, 403, 404, 40161, 40163, 500, 0, undefined]) {
+      expect(isCanvasNotConversational(other)).toBe(false);
+    }
+  });
+
+  // Two findings, one fact: the list-level guard and the server's answer must agree
+  // about which targets are pipelines, or a target refused eagerly would be accepted
+  // lazily (and vice versa).
+  it("agrees with the list-level guard about what is a conversation", () => {
+    const pipeline = { id: "a1", kind: "agent" as const, canvasCategory: "dataflow_canvas" };
+    const agent = { id: "a2", kind: "agent" as const, canvasCategory: "agent_canvas" };
+    expect(isConversationTarget(pipeline)).toBe(false);
+    expect(isConversationTarget(agent)).toBe(true);
+  });
+});
 
 describe("conversation logic", () => {
   it("isolates keys by scope, kind, target and context", () => {

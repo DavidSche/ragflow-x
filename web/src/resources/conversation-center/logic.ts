@@ -47,6 +47,21 @@ export function isConversationTarget(target: ConversationTargetRef): boolean {
   return target.kind !== "agent" || target.canvasCategory === "agent_canvas";
 }
 
+/**
+ * `40162` - "this canvas is a data pipeline, not a conversational agent".
+ *
+ * `isConversationTarget` refuses such a target before any request is made, but the
+ * check runs on what the *list* said. A target opened by URL, by a bookmarked link
+ * or by another screen's id can still reach the answer, and the backend answers
+ * 40162 for it. Both findings mean one thing, so both print one sentence
+ * (doc/393 §1).
+ */
+export const CANVAS_NOT_CONVERSATIONAL = 40162;
+
+export function isCanvasNotConversational(code: number | undefined): boolean {
+  return code === CANVAS_NOT_CONVERSATIONAL;
+}
+
 export type ConversationTimeGroup = "today" | "yesterday" | "earlier";
 
 export function conversationTimeGroup(timestamp: number | undefined, now: number = Date.now()): ConversationTimeGroup {

@@ -127,6 +127,39 @@ function refreshSession(): Promise<string> {
 }
 
 /**
+ * Read one backend error envelope from a raw response body.
+ *
+ * The backend answers every failure - HTTP-level or business-level - with the same
+ * `{ code, message, trace_id? }` shape, so the reader lives here once. Both the axios
+ * interceptor (which receives the body already parsed) and the streaming transport
+ * (which reads a `fetch` body by hand) go through it: a caller that parses the
+ * envelope a second time is a caller that can disagree about where the business code
+ * is, and doc/393 is the price of exactly that.
+ */
+export function apiErrorFromEnvelope(
+  httpStatus: number,
+  rawBody: string,
+  traceId?: string,
+): ApiError {
+  let body: { code?: number; message?: string; trace_id?: string } | undefined;
+  try {
+    body = JSON.parse(rawBody) as { code?: number; message?: string; trace_id?: string };
+  } catch {
+    body = undefined;
+  }
+  const code = typeof body?.code === "number" ? body.code : httpStatus;
+  const message =
+    (typeof body?.message === "string" && body.message) ||
+    (rawBody && body === undefined ? rawBody : "") ||
+    (httpStatus === 0
+      ? "无法连接服务器或请求超时：请检查网络后重试"
+      : httpStatus === 401
+        ? "认证信息异常，请重新登录"
+        : `请求失败 (${httpStatus})`);
+  return new ApiError(httpStatus, code, message, traceId ?? body?.trace_id);
+}
+
+/**
  * Extract the structured ApiError from an Axios error.
  *
  * The backend always returns `{ code, message, trace_id? }` in the
@@ -143,28 +176,13 @@ async function toApiError(error: unknown): Promise<ApiError> {
 
   const httpStatus = error.response?.status ?? 0;
   const rawBody = error.response?.data;
-  let body: { code?: number; message?: string; trace_id?: string } | undefined;
   if (rawBody instanceof Blob) {
-    try {
-      body = JSON.parse(await rawBody.text());
-    } catch {
-      body = undefined;
-    }
-  } else {
-    body = rawBody as { code?: number; message?: string; trace_id?: string } | undefined;
+    return apiErrorFromEnvelope(httpStatus, await rawBody.text().catch(() => ""));
   }
-
-  const code = body?.code ?? httpStatus;
-  const message =
-    body?.message ||
-    (httpStatus === 0
-      ? "无法连接服务器或请求超时：请检查网络后重试"
-      : httpStatus === 401
-        ? "认证信息异常，请重新登录"
-        : `请求失败 (${httpStatus})`);
-  const traceId = body?.trace_id;
-
-  return new ApiError(httpStatus, code, message, traceId);
+  return apiErrorFromEnvelope(
+    httpStatus,
+    typeof rawBody === "string" ? rawBody : JSON.stringify(rawBody ?? {}),
+  );
 }
 
 api.interceptors.response.use(

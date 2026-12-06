@@ -23,6 +23,19 @@ vi.mock("../../lib/api", () => ({
 
 const notify = vi.fn();
 const translate = vi.fn((key: string) => key);
+
+/**
+ * doc/393: "still checking your permissions" and "you may not" are questions, so
+ * they moved from a toast (which leaves after four seconds) to a banner (which
+ * stays next to the click that can change the answer). These helpers read the
+ * banner, because the sentence is only useful where a person can act on it.
+ */
+const expectBanner = (key: string) =>
+  waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(key));
+const expectNoBanner = (key: string) =>
+  expect(
+    screen.queryAllByRole("alert").map((node) => node.textContent ?? "").join(" "),
+  ).not.toContain(key);
 const target = { id: "chat-1", kind: "chat" as const, name: "Contract Assistant" };
 const unifiedAgentTarget = { id: "agent-1", kind: "agent" as const, name: "Approval Workflow", canvasCategory: "agent_canvas" };
 const context = { id: "session-1", targetId: "chat-1", kind: "chat" as const, type: "session" as const, title: "合同到期如何续签" };
@@ -254,11 +267,8 @@ describe("ConversationCenter chat session creation", () => {
       );
       fireEvent.click(screen.getByRole("option", { name: /Contract Assistant/ }));
 
-      await waitFor(() =>
-        expect(notify).toHaveBeenCalledWith("conversationCenter.chat_new_denied", {
-          type: "warning",
-        }),
-      );
+      await expectBanner("conversationCenter.chat_new_denied");
+      expect(notify).not.toHaveBeenCalled();
       expect(adapter.createSession).not.toHaveBeenCalled();
       expect(adapter.start).not.toHaveBeenCalled();
     } finally {
@@ -297,16 +307,9 @@ describe("ConversationCenter permission probe window", () => {
       await sendFirstMessage(container);
 
       // doc/391: "still asking" is news, not a warning about a refusal.
-      await waitFor(() =>
-        expect(notify).toHaveBeenCalledWith(
-          "conversationCenter.session_permission_pending",
-          { type: "info" },
-        ),
-      );
-      expect(notify).not.toHaveBeenCalledWith(
-        "conversationCenter.chat_new_denied",
-        expect.anything(),
-      );
+      // doc/393: and it stays on screen, with the re-check beside it.
+      await expectBanner("conversationCenter.session_permission_pending");
+      expectNoBanner("conversationCenter.chat_new_denied");
       expect(adapter.start).not.toHaveBeenCalled();
     } finally {
       accessState.pendingKeys.delete("chats:session:create");
@@ -341,14 +344,8 @@ describe("ConversationCenter permission probe window", () => {
     await sendFirstMessage(container);
 
     await waitFor(() => expect(adapter.start).toHaveBeenCalled());
-    expect(notify).not.toHaveBeenCalledWith(
-      "conversationCenter.session_permission_pending",
-      expect.anything(),
-    );
-    expect(notify).not.toHaveBeenCalledWith(
-      "conversationCenter.chat_new_denied",
-      expect.anything(),
-    );
+    expectNoBanner("conversationCenter.session_permission_pending");
+    expectNoBanner("conversationCenter.chat_new_denied");
   });
 
   it("refuses to start a new conversation the caller may not create", async () => {
@@ -359,11 +356,8 @@ describe("ConversationCenter permission probe window", () => {
       const { container } = renderChat();
       await sendFirstMessage(container);
 
-      await waitFor(() =>
-        expect(notify).toHaveBeenCalledWith("conversationCenter.chat_new_denied", {
-          type: "warning",
-        }),
-      );
+      await expectBanner("conversationCenter.chat_new_denied");
+      expect(notify).not.toHaveBeenCalled();
       expect(adapter.start).not.toHaveBeenCalled();
     } finally {
       accessState.denied.delete("chats:session:create");
@@ -843,11 +837,8 @@ describe("ConversationCenter agent entry points (doc/387-389)", () => {
       const { container } = renderAgent();
       await sendFirstMessage(container, "帮我看看这份合同");
 
-      await waitFor(() =>
-        expect(notify).toHaveBeenCalledWith("conversationCenter.agent_new_denied", {
-          type: "warning",
-        }),
-      );
+      await expectBanner("conversationCenter.agent_new_denied");
+      expect(notify).not.toHaveBeenCalled();
       expect(adapter.createSession).not.toHaveBeenCalled();
       expect(adapter.start).not.toHaveBeenCalled();
       expect((container.querySelector("textarea") as HTMLTextAreaElement).value).toBe(
@@ -866,16 +857,8 @@ describe("ConversationCenter agent entry points (doc/387-389)", () => {
       const { container } = renderAgent();
       await sendFirstMessage(container, "帮我看看这份合同");
 
-      await waitFor(() =>
-        expect(notify).toHaveBeenCalledWith(
-          "conversationCenter.session_permission_pending",
-          { type: "info" },
-        ),
-      );
-      expect(notify).not.toHaveBeenCalledWith(
-        "conversationCenter.agent_new_denied",
-        expect.anything(),
-      );
+      await expectBanner("conversationCenter.session_permission_pending");
+      expectNoBanner("conversationCenter.agent_new_denied");
       expect(adapter.createSession).not.toHaveBeenCalled();
       expect(adapter.start).not.toHaveBeenCalled();
     } finally {
@@ -1079,6 +1062,9 @@ describe("sessionEnsureMessageKey", () => {
     ["permission-pending", "conversationCenter.session_permission_pending", "conversationCenter.session_permission_pending"],
     ["permission-denied", "conversationCenter.agent_new_denied", "conversationCenter.chat_new_denied"],
     ["unsupported", "conversationCenter.agent_requires_context", "conversationCenter.chat_new_failed"],
+    // doc/393: a data pipeline is not a conversation - one fact, one sentence,
+    // whichever way it was discovered (the list said so, or the server said 40162).
+    ["not-conversational", "conversationCenter.agent_type_denied", "conversationCenter.chat_new_failed"],
     ["unknown", "conversationCenter.agent_session_unknown", "conversationCenter.chat_new_failed"],
     ["failed", "conversationCenter.agent_new_failed", "conversationCenter.chat_new_failed"],
   ];
@@ -1128,15 +1114,9 @@ describe("ConversationCenter agent session unknown", () => {
     fireEvent.change(input, { target: { value: "帮我看看这份合同" } });
     fireEvent.keyDown(input, { key: "Enter" });
 
-    await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith("conversationCenter.agent_session_unknown", {
-        type: "warning",
-      }),
-    );
-    expect(notify).not.toHaveBeenCalledWith(
-      "conversationCenter.agent_new_denied",
-      expect.anything(),
-    );
+    await expectBanner("conversationCenter.agent_session_unknown");
+    expectNoBanner("conversationCenter.agent_new_denied");
+    expect(notify).not.toHaveBeenCalled();
     expect(adapter.start).not.toHaveBeenCalled();
   });
 });

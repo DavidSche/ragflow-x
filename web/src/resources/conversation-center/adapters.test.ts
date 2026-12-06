@@ -324,6 +324,64 @@ describe("conversation adapters", () => {
     expect(view.completeness).toBe("partial");
   });
 
+  // doc/393: the envelope's `code` is the refusal; the HTTP status is only how it
+  // travelled. The transport used to throw `new ApiError(status, status, rawBody)`,
+  // which turned 40162 (a data pipeline) into "the model failed" with a JSON blob
+  // for a message - the screen could not tell the two apart.
+  it("keeps the business code from the envelope when a stream cannot start", async () => {
+    const envelopeBody = JSON.stringify({
+      code: 40162,
+      message: "this canvas is a data pipeline, not a conversational agent",
+      trace_id: "trace-40162",
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(envelopeBody, { status: 400, headers: { "content-type": "application/json" } })),
+    );
+
+    const stream = createAgentAdapter().start({
+      target: { id: "agent-1", kind: "agent" },
+      context: { id: "session-1", targetId: "agent-1", kind: "agent", type: "session" },
+      text: "question",
+      requestId: "run-40162",
+      conversationKey: "conversation-key",
+    });
+    const events = [];
+    for await (const event of stream.events) events.push(event);
+
+    const failure = events.find((event) => event.type === "error.occurred");
+    expect(failure).toBeDefined();
+    if (failure?.type !== "error.occurred") throw new Error("expected a failure event");
+    expect(failure.error.businessCode).toBe(40162);
+    expect(failure.error.httpStatus).toBe(400);
+    expect(failure.error.displayMessage).toBe(
+      "this canvas is a data pipeline, not a conversational agent",
+    );
+  });
+
+  // A body that is not JSON at all (a proxy's 502 page) still has to produce one
+  // readable sentence and the status, not a status doubling as a business code.
+  it("falls back to the status when a failure body is not an envelope", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("<html>bad gateway</html>", { status: 502 })),
+    );
+
+    const stream = createChatAdapter().start({
+      target: { id: "chat-1", kind: "chat" },
+      text: "question",
+      requestId: "run-502",
+      conversationKey: "conversation-key",
+    });
+    const events = [];
+    for await (const event of stream.events) events.push(event);
+
+    const failure = events.find((event) => event.type === "error.occurred");
+    if (failure?.type !== "error.occurred") throw new Error("expected a failure event");
+    expect(failure.error.businessCode).toBe(502);
+    expect(failure.error.displayMessage).toContain("bad gateway");
+  });
+
   it("creates chat sessions through the chat session endpoint", async () => {
     vi.mocked(api.post!).mockReturnValueOnce(envelope({ id: "chat-session-new" }));
     const adapter = createChatAdapter();

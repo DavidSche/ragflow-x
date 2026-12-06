@@ -561,14 +561,33 @@ func (h *Handler) StreamAgentChatCompletion(c *gin.Context) {
 		return
 	}
 	agentID := c.Param("id")
-	c.Header("Content-Type", "text/event-stream; charset=utf-8")
 	c.Header("Cache-Control", "no-cache")
 	c.Header("Connection", "keep-alive")
-	c.Status(200)
-	if err := h.Service.StreamAgentChatCompletion(ctx, tenantID, agentID, userID, req.Messages, req.Files, c.GetString("request_id"), req.SessionID, c.Writer); err != nil {
+	// doc/393: the 200 is committed by the first byte, not by this line. Every
+	// refusal this service can find before it speaks - the agent is gone (404), the
+	// canvas is a data pipeline (400/40162), the caller does not own it (40305), the
+	// upstream is unreachable (50278) - used to travel as HTTP 200 with a
+	// `data: {"error": "..."}` frame, so the conversation centre could only call it
+	// "the model failed" and print the engine's English sentence. The status is the
+	// contract: a refusal is a refusable status, and an error frame stays reserved
+	// for a stream that really did start (doc/227 C3.3, A14).
+	stream := newDeferredStreamWriter(c.Writer)
+	if err := h.Service.StreamAgentChatCompletion(ctx, tenantID, agentID, userID, req.Messages, req.Files, c.GetString("request_id"), req.SessionID, stream); err != nil {
 		// A client that walked away needs no terminal frame (doc/316 §十).
 		if c.Request.Context().Err() != nil {
 			logger.Info("agent stream abandoned by client", "tenant_id", tenantID, "user_id", userID, "agent_id", agentID, "request_id", c.GetString("request_id"))
+			return
+		}
+		if !stream.Committed() {
+			// Nothing was written: this was a refused request, not a broken stream.
+			// Answering with the ordinary envelope is the only way the caller can tell
+			// 40162 from a model that fell over.
+			if internal, code := streamRefusalSeverity(err); internal {
+				logger.Error("agent stream refused by an internal failure", "tenant_id", tenantID, "user_id", userID, "agent_id", agentID, "request_id", c.GetString("request_id"), "code", code, "error", err)
+			} else {
+				logger.Info("agent stream refused before the first byte", "tenant_id", tenantID, "user_id", userID, "agent_id", agentID, "request_id", c.GetString("request_id"), "code", code)
+			}
+			response.Err(c, err)
 			return
 		}
 		// The stream already started; append an OpenAI-style error frame unless
@@ -583,6 +602,12 @@ func (h *Handler) StreamAgentChatCompletion(c *gin.Context) {
 		}
 		c.Writer.Flush()
 		return
+	}
+	if !stream.Committed() {
+		// A successful call that produced no bytes still owes the client a 200 SSE
+		// response rather than an empty body with no status: the commitment is a
+		// decision, and "nothing to say" is still a decision.
+		stream.commit()
 	}
 	auditCtx, auditCancel := service.StreamBookkeepingContext(ctx)
 	defer auditCancel()

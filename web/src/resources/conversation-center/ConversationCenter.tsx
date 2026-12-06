@@ -55,6 +55,7 @@ import {
   RecentTargetStore,
   ConversationEventSink,
   assertConversationContext,
+  isCanvasNotConversational,
   conversationKey,
   contextTitle,
   groupContextsByTime,
@@ -140,8 +141,21 @@ export type SessionEnsureRefusal =
   | "permission-pending"
   | "permission-denied"
   | "unsupported"
+  // doc/393: not a permission problem and not a missing adapter - this canvas is a
+  // data pipeline, so there is nothing to open and nothing to be granted.
+  | "not-conversational"
   | "unknown"
   | "failed";
+
+/**
+ * doc/393: a refusal that stays on screen, together with the target it belongs to.
+ * A toast disappears before the operator can act on it, and "still checking your
+ * permissions" is a question with a next step, not a verdict.
+ */
+export interface SessionObstacle {
+  refusal: SessionEnsureRefusal;
+  target: ConversationTargetRef;
+}
 
 /** doc/389: one word -> one sentence, for both kinds and all three entry points. */
 export function sessionEnsureMessageKey(
@@ -151,6 +165,12 @@ export function sessionEnsureMessageKey(
   switch (refusal) {
     case "permission-pending":
       return "conversationCenter.session_permission_pending";
+    // Whichever of the two ways a pipeline was discovered - the list said so, or
+    // the server answered 40162 - it is one fact and one sentence (doc/393 §1).
+    case "not-conversational":
+      return kind === "agent"
+        ? "conversationCenter.agent_type_denied"
+        : "conversationCenter.chat_new_failed";
     case "permission-denied":
       return `conversationCenter.${kind}_new_denied`;
     // `unknown` is "we could not ask": for an agent the banner that already
@@ -292,8 +312,9 @@ export function ConversationCenter({
      */
     reportContext: ReportContextRef | null;
   } | null>(null);
-  const [unknownSessionTarget, setUnknownSessionTarget] =
-    useState<ConversationTargetRef | null>(null);
+  const [sessionObstacle, setSessionObstacle] = useState<SessionObstacle | null>(
+    null,
+  );
 
   const abortRef = useRef<ConversationStream | null>(null);
   const sessionInFlightRef = useRef<{
@@ -374,6 +395,14 @@ export function ConversationCenter({
     (!context || context.type !== "session") &&
     agentSessionCreateKnown &&
     !agentSessionCreate;
+  // doc/393: a grey composer with no sentence is the same defect one layer down, so
+  // the lock *is* an obstacle while it holds. Derived, not stored: the flag cannot
+  // outlive the permission it describes.
+  const sessionObstacleView: SessionObstacle | null =
+    sessionObstacle ??
+    (agentSessionLocked && target
+      ? { refusal: "permission-denied", target }
+      : null);
   const [inputFocusNonce, setInputFocusNonce] = useState(0);
   useEffect(() => {
     if (inputFocusNonce > 0) inputRef.current?.focus();
@@ -558,7 +587,7 @@ export function ConversationCenter({
     setTarget(null);
     setContext(null);
     setMessages([]);
-    setUnknownSessionTarget(null);
+    setSessionObstacle(null);
     setAttachments([]);
     resetContexts();
     resetTargets();
@@ -572,7 +601,7 @@ export function ConversationCenter({
     // doc/391: the unanswered-create banner belongs to the target it failed on.
     // Carrying it across a target switch would offer a retry for a conversation
     // the operator is no longer looking at.
-    setUnknownSessionTarget(null);
+    setSessionObstacle(null);
     const stagedFiles = attachments.filter(
       (item) => item.status === "staged" && item.file,
     );
@@ -630,7 +659,7 @@ export function ConversationCenter({
     try {
       const snapshot = await activeAdapter.loadContext(safeContext);
       if (!mountedRef.current) return null;
-      setUnknownSessionTarget(null);
+      setSessionObstacle(null);
       setMessages(snapshot.messages);
       setMessageCursor(snapshot.nextCursor);
       setStatus("READY");
@@ -686,15 +715,29 @@ export function ConversationCenter({
    */
   const openTargetSession = async (
     ref: ConversationTargetRef,
+    /**
+     * doc/393: a permission the operator just re-asked for. The render-closure copy
+     * of the probe is still the old one for a tick after `refetch()` resolves, so a
+     * manual re-check that trusted it would answer "you may not" to a permission it
+     * had just seen granted.
+     */
+    freshAnswer?: { settled: boolean },
   ): Promise<
     { context: ConversationContext } | { refusal: SessionEnsureRefusal }
   > => {
     if (ref.kind !== "agent" && ref.kind !== "chat")
       return { refusal: "unsupported" };
     const refKind = ref.kind;
-    const known =
-      refKind === "agent" ? agentSessionCreateKnown : chatSessionCreateKnown;
-    const settled = refKind === "agent" ? agentSessionCreate : chatSessionCreate;
+    const known = freshAnswer
+      ? true
+      : refKind === "agent"
+        ? agentSessionCreateKnown
+        : chatSessionCreateKnown;
+    const settled = freshAnswer
+      ? freshAnswer.settled
+      : refKind === "agent"
+        ? agentSessionCreate
+        : chatSessionCreate;
     if (!known) return { refusal: "permission-pending" };
     if (!settled) return { refusal: "permission-denied" };
     const createSession = adapters[refKind].createSession;
@@ -705,11 +748,15 @@ export function ConversationCenter({
       if (!loaded) return { refusal: "failed" };
       return { context: loaded };
     } catch (error) {
+      if (error instanceof ApiError && isCanvasNotConversational(error.code)) {
+        setSessionObstacle({ refusal: "not-conversational", target: ref });
+        return { refusal: "not-conversational" };
+      }
       if (error instanceof ApiError && error.status === 0) {
         // The probe said yes and the network said nothing: neither a refusal nor
         // a success. doc/391 keeps *which* target that was, so the banner can
         // offer the one action that makes sense - ask again.
-        setUnknownSessionTarget(ref);
+        setSessionObstacle({ refusal: "unknown", target: ref });
         return { refusal: "unknown" };
       }
       notify(
@@ -730,7 +777,13 @@ export function ConversationCenter({
    * different target must not inherit someone else's promise, or a click would
    * open a conversation for a target the operator is not looking at.
    */
-  const ensureTargetSession = (ref: ConversationTargetRef) => {
+  const ensureTargetSession = (
+    ref: ConversationTargetRef,
+    freshAnswer?: { settled: boolean },
+  ) => {
+    // A fresh answer must not be answered by a stale promise: the whole point of
+    // asking again is that the earlier answer is no longer the truth.
+    if (freshAnswer) return openTargetSession(ref, freshAnswer);
     const key = `${ref.kind}:${ref.id}`;
     const inFlight = sessionInFlightRef.current;
     if (inFlight && inFlight.key === key) return inFlight.promise;
@@ -745,19 +798,20 @@ export function ConversationCenter({
   const reportSessionRefusal = (
     refusal: SessionEnsureRefusal,
     kind: "agent" | "chat",
+    ref: ConversationTargetRef | null = target,
   ) => {
-    // doc/391: three kinds of news, three weights. "Still checking your
-    // permissions" is a fact on its way, not a warning about a refusal; a
-    // refusal that can be fixed by asking someone is a warning; a call that
-    // threw is an error.
-    notify(t(sessionEnsureMessageKey(refusal, kind)), {
-      type:
-        refusal === "permission-pending"
-          ? "info"
-          : refusal === "failed"
-            ? "error"
-            : "warning",
-    });
+    // doc/393: three kinds of news, three homes. "Still checking your permissions"
+    // and "you may not" are questions - they stay on screen next to the one click
+    // that can change the answer (doc/391 had them as toasts, which vanish before a
+    // person can act). A call that threw is news: the composer is untouched, and the
+    // toast is the right size for it.
+    if (refusal === "failed" || !ref) {
+      notify(t(sessionEnsureMessageKey(refusal, kind)), {
+        type: refusal === "failed" ? "error" : "warning",
+      });
+      return;
+    }
+    setSessionObstacle({ refusal, target: ref });
   };
 
   /**
@@ -767,12 +821,57 @@ export function ConversationCenter({
    * the same banner, which is the truth, and the typed question is still there.
    */
   const retryUnknownSession = async () => {
-    const ref = unknownSessionTarget;
-    if (!ref) return;
-    setUnknownSessionTarget(null);
-    const ensured = await ensureTargetSession(ref);
+    const obstacle = sessionObstacle;
+    if (!obstacle || obstacle.refusal !== "unknown") return;
+    setSessionObstacle(null);
+    const ensured = await ensureTargetSession(obstacle.target);
     if ("refusal" in ensured)
-      reportSessionRefusal(ensured.refusal, ref.kind === "chat" ? "chat" : "agent");
+      reportSessionRefusal(
+        ensured.refusal,
+        obstacle.target.kind === "chat" ? "chat" : "agent",
+        obstacle.target,
+      );
+  };
+
+  /**
+   * doc/393: "still checking" and "you may not" end with the same click - ask the
+   * permission probe again. A grant made in another tab, by an administrator who
+   * just saved it, used to need a page reload; the answer decides the word, the word
+   * decides the sentence, and a "yes" finishes the job the click started.
+   */
+  const recheckSessionPermission = async (obstacle: SessionObstacle) => {
+    const refKind = obstacle.target.kind === "chat" ? "chat" : "agent";
+    const probe =
+      refKind === "agent" ? agentSessionCreateResult : chatSessionCreateResult;
+    let answer: boolean | undefined;
+    try {
+      const fresh = await probe?.refetch?.();
+      answer = typeof fresh?.data === "boolean" ? fresh.data : undefined;
+    } catch {
+      answer = undefined;
+    }
+    if (answer === undefined) {
+      // Still no answer - the sentence says so again rather than pretending the
+      // click did something.
+      setSessionObstacle({
+        refusal: "permission-pending",
+        target: obstacle.target,
+      });
+      return;
+    }
+    if (!answer) {
+      setSessionObstacle({
+        refusal: "permission-denied",
+        target: obstacle.target,
+      });
+      return;
+    }
+    setSessionObstacle(null);
+    const ensured = await ensureTargetSession(obstacle.target, {
+      settled: true,
+    });
+    if ("refusal" in ensured)
+      reportSessionRefusal(ensured.refusal, refKind, obstacle.target);
   };
 
   const chooseRouteCandidate = async (
@@ -929,11 +1028,12 @@ export function ConversationCenter({
       if (!target) {
         // "New conversation" on an agent with no target selected has nothing to
         // open; the same words as before, so the answer stays predictable.
-        reportSessionRefusal("permission-denied", "agent");
+        reportSessionRefusal("permission-denied", "agent", target);
         return;
       }
       const ensured = await ensureTargetSession(target);
-      if ("refusal" in ensured) reportSessionRefusal(ensured.refusal, "agent");
+      if ("refusal" in ensured)
+        reportSessionRefusal(ensured.refusal, "agent", target);
       return;
     }
     saveDraft(draftKey);
@@ -1270,7 +1370,11 @@ export function ConversationCenter({
               // reason to throw the question away.
               requestState.cancelPending();
               setInput(remainingText);
-              reportSessionRefusal(ensured.refusal, liveTarget.kind);
+              reportSessionRefusal(
+                ensured.refusal,
+                liveTarget.kind === "chat" ? "chat" : "agent",
+                liveTarget,
+              );
               return;
             }
             if (!requestState.getPending()) return;
@@ -1462,7 +1566,7 @@ export function ConversationCenter({
     ) {
       const ensured = await ensureTargetSession(targetForSubmission);
       if ("refusal" in ensured) {
-        reportSessionRefusal(ensured.refusal, "agent");
+        reportSessionRefusal(ensured.refusal, "agent", targetForSubmission);
         return;
       }
       requestedContext = ensured.context;
@@ -1479,14 +1583,13 @@ export function ConversationCenter({
     ) {
       if (!chatSessionCreateKnown) {
         // doc/391: same weight as the agent path — a probe still in flight is
-        // news, not a warning about a refusal.
-        notify(t("conversationCenter.session_permission_pending"), {
-          type: "info",
-        });
+        // news, not a warning about a refusal. doc/393: and the same place: one
+        // sentence written in two literals was two voices for one fact.
+        reportSessionRefusal("permission-pending", "chat", targetForSubmission);
         return;
       }
       if (!chatSessionCreate) {
-        notify(t("conversationCenter.chat_new_denied"), { type: "warning" });
+        reportSessionRefusal("permission-denied", "chat", targetForSubmission);
         return;
       }
     }
@@ -1679,6 +1782,31 @@ export function ConversationCenter({
             (message) => ({ ...message, usage: event.usage }),
           );
         } else if (event.type === "error.occurred") {
+          if (isCanvasNotConversational(event.error.businessCode)) {
+            // doc/393: 40162 is not the model failing, it is this target refusing to
+            // be a conversation. It gets the sentence the list-level guard already
+            // prints, a bubble that says refused rather than broken, and a banner
+            // with no action - no permission will change a pipeline into an agent.
+            const sentence = t("conversationCenter.agent_type_denied");
+            setSessionObstacle({
+              refusal: "not-conversational",
+              target: targetForSubmission,
+            });
+            requestState.failPending({
+              code: event.error.businessCode,
+              message: sentence,
+              stage: "stream",
+              failureKind: "deterministic",
+              retryAuthorization: "none",
+            });
+            patchMessage(event.messageId ?? `assistant-${requestId}`, (message) => ({
+              ...message,
+              status: "failed",
+              error: sentence,
+              errorCode: "unsupported_target",
+            }));
+            continue;
+          }
           if (event.error.failureKind === "unknown") {
             requestState.markPending({
               state: "execution-unknown",
@@ -1770,6 +1898,28 @@ export function ConversationCenter({
         }
       }
     } catch (error) {
+      if (error instanceof ApiError && isCanvasNotConversational(error.code)) {
+        const sentence = t("conversationCenter.agent_type_denied");
+        setSessionObstacle({
+          refusal: "not-conversational",
+          target: targetForSubmission,
+        });
+        setStatus("FAILED");
+        requestState.failPending({
+          code: error.code,
+          message: sentence,
+          stage: "submit",
+          failureKind: "deterministic",
+          retryAuthorization: "none",
+        });
+        patchMessage(`assistant-${requestId}`, (item) => ({
+          ...item,
+          status: "failed",
+          error: sentence,
+          errorCode: "unsupported_target",
+        }));
+        return;
+      }
       const message =
         error instanceof ApiError
           ? error.displayMessage
@@ -2424,7 +2574,7 @@ export function ConversationCenter({
                 </Button>
               </div>
             ) : null}
-            {unknownSessionTarget ? (
+            {sessionObstacleView ? (
               <div
                 role="alert"
                 className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
@@ -2432,22 +2582,39 @@ export function ConversationCenter({
                 <span>
                   {t(
                     sessionEnsureMessageKey(
-                      "unknown",
-                      unknownSessionTarget.kind === "chat" ? "chat" : "agent",
+                      sessionObstacleView.refusal,
+                      sessionObstacleView.target.kind === "chat"
+                        ? "chat"
+                        : "agent",
                     ),
                   )}
                 </span>
                 {/* doc/391: the sentence alone left the operator with nothing to
-                    do but guess. The retry replays the create for the same
-                    target; the question stays in the composer either way. */}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void retryUnknownSession()}
-                >
-                  {t("conversationCenter.retry")}
-                </Button>
+                    do but guess. doc/393: the action follows the word - a create
+                    that never landed is replayed, a permission that may have
+                    changed is asked again, and a pipeline offers neither. */}
+                {sessionObstacleView.refusal === "permission-pending" ||
+                sessionObstacleView.refusal === "permission-denied" ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      void recheckSessionPermission(sessionObstacleView)
+                    }
+                  >
+                    {t("conversationCenter.recheck_permission")}
+                  </Button>
+                ) : sessionObstacleView.refusal === "unknown" ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void retryUnknownSession()}
+                  >
+                    {t("conversationCenter.retry")}
+                  </Button>
+                ) : null}
               </div>
             ) : null}
             {router.decision &&

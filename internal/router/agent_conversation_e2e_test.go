@@ -187,3 +187,65 @@ func TestAnAgentSessionIsNotOpenToEveryone(t *testing.T) {
 		t.Fatalf("the route table must be the gate; the handler re-checked and answered 40305: %s", body)
 	}
 }
+
+// TestAPipelineCanvasRefusalReachesTheWireWithItsCode is the boundary half of
+// doc/393 §1 — and the case that caught §6: the handler used to commit the 200
+// before the service spoke, so 40162 reached the browser as a frame inside a
+// stream that had already started.
+//
+// The service test (`TestAgentChatRefusesPipelineCanvas`) proves that
+// `rejectPipelineCanvasChat` answers 400/40162. It cannot prove that the *code*
+// reaches the browser: the conversation centre branches on `code`, not on the
+// status, and a handler that wrote a bare 400 (or a proxy that rewrote the body)
+// would leave the screen with nothing to tell "this canvas is a pipeline" from
+// "the model fell over". So this case reads the response the way the client does -
+// `status` and `code` out of the same envelope - through the production router.
+func TestAPipelineCanvasRefusalReachesTheWireWithItsCode(t *testing.T) {
+	app := newTestApp(t)
+	defer app.close()
+
+	env := seedConversationTenant(t, app, "p", "Ingest Pipeline")
+
+	pipeline, err := app.svc.CreateAgent(t.Context(), env.tenantID, "Ingest Pipeline (pipeline)",
+		map[string]interface{}{"nodes": []interface{}{}}, false, model.AgentCanvasCategoryDataflow)
+	if err != nil {
+		t.Fatalf("create pipeline canvas: %v", err)
+	}
+
+	// The refusal must not depend on a session existing: the caller may hold
+	// session:create and still have nothing to talk to.
+	streamBody, err := json.Marshal(map[string]interface{}{
+		"messages": []map[string]string{{"role": "user", "content": "how do I renew a contract"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, body := app.doAuth(t, http.MethodPost, "/api/v1/agents/"+pipeline.ID+"/chat/completions/stream", env.talker.token, streamBody)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("a pipeline canvas must be refused with 400, got %d %s", resp.StatusCode, body)
+	}
+	var envelope struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		t.Fatalf("refusal is not an envelope: %v (%s)", err, body)
+	}
+	if envelope.Code != 40162 {
+		t.Fatalf("the envelope must carry 40162 so the screen can name the refusal: %s", body)
+	}
+	if !strings.Contains(envelope.Message, "data pipeline") {
+		t.Fatalf("the refusal must say what the canvas is: %s", body)
+	}
+	// The engine's node-level error is what the old behaviour streamed into the
+	// answer bubble; it must not appear anywhere in a refusal.
+	if strings.Contains(string(body), "NodeRunError") {
+		t.Fatalf("refusal leaked an engine node error: %s", body)
+	}
+
+	// The same account can still talk to the workflow canvas it was seeded with:
+	// the guard is about the canvas category, not about the caller.
+	if _, body := app.doAuth(t, http.MethodGet, "/api/v1/agents/"+env.agentID+"/detail", env.talker.token, nil); len(body) == 0 {
+		t.Fatal("the seeded workflow canvas must still be readable")
+	}
+}

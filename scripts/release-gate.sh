@@ -843,6 +843,15 @@ if tier_selected static; then
   # `node scripts/api-types.mjs --check` so the row consumes the pinned wiring, not a copy.
   run_check "s35.fe-types-fresh" "static" 1 "the committed OpenAPI TypeScript baseline still equals a fresh generation from the spec (doc/specification/16 §5 S-6-b; the 474-line stale baseline that 33/33 could not see)"     bash -c 'cd web && npm run --silent check:types'
 
+  # doc/390 §8 records the defect this row answers: README §5 of doc/develop was once
+  # overwritten with a copy of doc/341 while rows 355–390 lived in the workspace only, so "the
+  # index of the current work" was false for 36 documents and nothing read the table. Writing
+  # the rows by hand again (doc/393) does not fix that. This row reads the table: every doc with
+  # a number ≥300 has exactly one row, each link resolves, a link-less row must say 占用, and the
+  # rows ascend. It never reads the summary cell — that is prose, and a checker that compared it
+  # would be comparing it with itself (its selftest refuses four broken indexes plus an absent one).
+  run_check "s37.develop-index" "static" 1 "doc/develop/README.md §5 indexes the band it claims: one ascending row per document ≥300, every link resolves, a reserved number says so (doc/390 §8; the 36 rows that only existed in a workspace)" doc bash scripts/release-gate/develop-index.sh
+
   # doc/304 §7 item 38: "it also passes in a fresh clone" had no entry point — three stumbles
   # in one round, two of them about the method rather than the code. This row runs the entry
   # point that now exists: a worktree of HEAD, one cheap row inside it, `--ci` so the doc

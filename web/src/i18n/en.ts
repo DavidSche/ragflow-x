@@ -954,6 +954,8 @@ const enMessages = {
     palette: "Conversation commands and targets",
     search_ephemeral: "This conversation is not saved to history",
     retry: "Retry",
+    recheck_permission:
+      "Check the permission again (if an administrator just granted it, no reload is needed).",
     stop: "Stop",
     send: "Send",
     input_placeholder: "Ask a question; / switches type, @ chooses a target",

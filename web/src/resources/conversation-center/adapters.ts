@@ -1,4 +1,4 @@
-import { api, ApiError, unwrap } from "../../lib/api";
+import { api, apiErrorFromEnvelope, ApiError, unwrap } from "../../lib/api";
 import { newId, restoredTurnId } from "../workbench/workbench-types";
 import {
   citationsFromReference,
@@ -88,15 +88,16 @@ function capabilities(overrides: Partial<typeof EMPTY_CAPABILITIES> = {}) {
 function conversationError(
   errorCode: string,
   displayMessage: string,
-  options: { httpStatus?: number; traceId?: string; failureKind?: "deterministic" | "unknown"; retryAuthorization?: "none" | "safe-retry" } = {},
+  options: { httpStatus?: number; businessCode?: number; traceId?: string; failureKind?: "deterministic" | "unknown"; retryAuthorization?: "none" | "safe-retry" } = {},
 ): ConversationError {
-  const { httpStatus } = options;
+  const { httpStatus, businessCode } = options;
   const unknown = options.failureKind === "unknown"
     || httpStatus === undefined || httpStatus === 0 || httpStatus === 408 || httpStatus === 425 || httpStatus === 429 || httpStatus >= 500;
   const retryAuthorization = options.retryAuthorization ?? (unknown ? "none" : "none");
   return {
     errorCode,
     displayMessage,
+    businessCode,
     httpStatus,
     failureKind: unknown ? "unknown" : "deterministic",
     retryAuthorization,
@@ -380,7 +381,7 @@ async function* consumeStream(
     }
     const apiError = error instanceof ApiError ? error : null;
     const message = apiError ? apiError.displayMessage : error instanceof Error ? error.message : String(error);
-    yield { ...eventBase(state, input, "error.occurred"), type: "error.occurred", context, messageId: messageStarted ? state.assistantId : undefined, error: conversationError("model_failure", message, { traceId: state.traceId ?? apiError?.traceId, httpStatus: apiError?.status }) };
+    yield { ...eventBase(state, input, "error.occurred"), type: "error.occurred", context, messageId: messageStarted ? state.assistantId : undefined, error: conversationError("model_failure", message, { traceId: state.traceId ?? apiError?.traceId, httpStatus: apiError?.status, businessCode: apiError?.code }) };
     yield { ...eventBase(state, input, "stream.completed"), type: "stream.completed", context, finalStatus: "failed", messageId: messageStarted ? state.assistantId : undefined };
   }
 }
@@ -440,7 +441,10 @@ function startStream(
       state.traceId = response.headers.get("X-Request-Id") ?? undefined;
       if (!response.ok || !response.body) {
         const raw = await response.text().catch(() => "");
-        throw new ApiError(response.status, response.status, raw || `Completion request failed (${response.status})`, state.traceId);
+        // doc/393: the envelope's `code` is the refusal, the HTTP status is only how
+        // it travelled. Replacing the former with the latter left the screen unable
+        // to tell a data-pipeline canvas (40162) from a model that fell over.
+        throw apiErrorFromEnvelope(response.status, raw, state.traceId);
       }
       yield* consumeStream(response, response.body, state, input, resetApplication);
     } catch (error) {
@@ -473,7 +477,7 @@ function startStream(
       const protocolError = conversationError(
         "model_failure",
         error instanceof ApiError ? error.displayMessage : error instanceof Error ? error.message : String(error),
-        { httpStatus: error instanceof ApiError ? error.status : undefined, traceId: error instanceof ApiError ? error.traceId : undefined },
+        { httpStatus: error instanceof ApiError ? error.status : undefined, businessCode: error instanceof ApiError ? error.code : undefined, traceId: error instanceof ApiError ? error.traceId : undefined },
       );
       const errorEvent: ConversationEvent = { ...eventBase(state, input, "error.occurred"), type: "error.occurred", context, error: protocolError };
       const completedEvent: ConversationEvent = { ...eventBase(state, input, "stream.completed"), type: "stream.completed", context, finalStatus: "failed" };

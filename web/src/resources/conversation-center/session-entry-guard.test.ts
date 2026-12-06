@@ -31,12 +31,13 @@ describe("the conversation centre has one place that opens a session", () => {
     expect(count("createSession.call(")).toBe(1);
   });
 
-  // b. One call each from the entry points: `new`, `@`, the first message, and
-  //    (doc/391) the retry on the unanswered-create banner. Fewer means an entry
-  //    point stopped opening a session it needs; more means a fifth path appeared
-  //    without this file being updated.
+  // b. One call each from the entry points: `new`, `@`, the first message,
+  //    (doc/391) the retry on the unanswered-create banner, and (doc/393) the
+  //    re-check that turns a granted permission into the session it was blocking.
+  //    Fewer means an entry point stopped opening a session it needs; more means
+  //    another path appeared without this file being updated.
   it("reaches that place from its entry points and nowhere else", () => {
-    expect(count("await ensureTargetSession(")).toBe(4);
+    expect(count("await ensureTargetSession(")).toBe(5);
   });
 
   // b2. doc/391: the retry is a second *call*, not a second implementation. One
@@ -49,12 +50,22 @@ describe("the conversation centre has one place that opens a session", () => {
 
   // c. Every refusal is reported through the one map, so a new failure word cannot
   //    be answered by a sentence written on the spot (`agent_requires_context` used
-  //    to be the sentence for three different situations). Five call sites: two on
+  //    to be the sentence for three different situations). Eight call sites: two on
   //    the `new` path (no target to open / the target refused), one at `@`, one on
-  //    the first message, and (doc/391) one in the retry.
+  //    the first message, two on the chat probe branch (doc/393 folded the two
+  //    literal `session_permission_pending` / `chat_new_denied` notifications into
+  //    it), one in the retry, and one in the re-check.
   it("reports every refusal through one mapping", () => {
-    expect(count("reportSessionRefusal(")).toBe(5);
+    expect(count("reportSessionRefusal(")).toBe(8);
     expect(count("conversationCenter.agent_requires_context")).toBe(1);
+  });
+
+  // c2. doc/393: two readers of the map, not five - the reporter (which chooses the
+  //     home) and the banner (which prints the sentence). A third read is a sentence
+  //     written on the spot with extra steps.
+  it("reads the refusal map in two places", () => {
+    // definition + reporter + banner. Anyone else calling it is a third voice.
+    expect(count("sessionEnsureMessageKey(")).toBe(3);
   });
 
   // d. doc/387: the two probes are read per kind. A merged `sessionCreateKnown`

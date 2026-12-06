@@ -970,6 +970,7 @@ const zhMessages = {
     attachment_blocked_hint: "附件已本地暂存，但当前尚未开放附件执行链路。",
     attachment_send_plain_text: "发送纯文本",
     agent_session_unknown: "新会话创建结果未知，请先确认会话列表后显式继续。",
+    recheck_permission: "重新检查权限（管理员刚刚授权的话，不用刷新页面）。",
     pending_conflict: "已有待执行请求，请先完成或取消。",
     session_permission_pending:
       "正在确认当前账号的权限，请稍后再试。",
