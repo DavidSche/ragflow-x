@@ -5,24 +5,26 @@
 # (or install a copy into .git/hooks/pre-commit). Delegates to
 # scripts/secret-scan.sh, which is shared with CI.
 #
-# One exception, and only one: `git commit --amend` that stages nothing. The scan's rule
-# "an empty input set is never clean" is right for a real commit — a commit whose content
-# was never scanned must not look scanned. But an amend that changes only the message
-# commits exactly the tree HEAD already holds, and that tree passed this hook when it was
-# written. Without this branch the only way to fix a typo in a commit message was
-# `--no-verify`, i.e. the rule's one honest boundary pushed the maintainer to disable the
-# rule entirely (done once in this repo, 2026-11-29, and recorded in
-# localenv/commit-queue/STATUS.md). The branch is narrow on purpose: amend *and* an index
-# that equals HEAD, nothing else.
-# The three facts the decision needs are gathered here, and judged in amend-only.sh —
-# a separate script so a control case can feed it every combination without manufacturing
-# an amend (the judgement is where the risk is, not the `git diff`).
+# One exception, and only one: a commit whose index equals HEAD's tree. There is nothing
+# staged for the scan to read, and the tree it records is the one HEAD already holds, which
+# passed this hook when it was written. In practice that is `git commit --amend` with
+# nothing staged (fixing a message) and `git commit --allow-empty`; a plain `git commit`
+# with a clean index reaches this point too and is then refused by git itself
+# ("nothing to commit"), so nothing unscanned can land through it.
+#
+# This branch used to require `GIT_REFLOG_ACTION == "commit (amend)"`. git 2.52 does not
+# deliver that variable to a `pre-commit` hook, so on this machine the exception never fired
+# and a message-only amend cost a `--no-verify` — the rule pushing the maintainer to switch
+# the rule off, which is the exact failure it was written to avoid. The judgement lives in
+# `amend-only.sh` so a control case can feed it every combination without manufacturing an
+# amend, and `git_hook_pre_commit_test.go` runs this hook for real in both directions
+# (a message-only amend goes through; a staged token is still blocked).
 has_head=0
 git rev-parse --verify -q HEAD >/dev/null 2>&1 && has_head=1
 index_equals_head=0
 [ "$has_head" = "1" ] && git diff --cached --quiet HEAD && index_equals_head=1
 if sh scripts/git-hooks/amend-only.sh "${GIT_REFLOG_ACTION:-}" "$has_head" "$index_equals_head"; then
-  echo "pre-commit: message-only amend — the tree is unchanged, so the staged scan has nothing to read; HEAD already passed this hook when it was written."
+  echo "pre-commit: nothing staged relative to HEAD (${GIT_REFLOG_ACTION:-no reflog action}), so the staged scan has nothing to read; HEAD's tree already passed this hook when it was written."
   exit 0
 fi
 
