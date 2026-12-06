@@ -14,6 +14,16 @@
 
 （下一个版本还没有在改的东西；改动落地时按 `### 修复（范围：一句话）` 起一行。）
 
+### 修复（发布流水线：两次发版的说明都写着「不提供容器镜像」）
+
+`docker/build-push-action@v7` 已经没有 `metadata-file` 输入，传了只打一行 warning、不写文件，
+于是「镜像里的契约是不是这一份」这一关自 `v0.6.5` 之后一次都没真正跑过；而记录「推没推成」那一步
+默认 `if: success()`，被前一步的失败 skip，Release 页面于是在镜像明明可拉的情况下写
+「本版本**不提供容器镜像**」。修法：digest 从动作自己的 `outputs.digest` 读（空则回落到 registry），
+记录步骤改 `if: always()`，`workflow_dispatch` 的 checkout 钉到 `env.RELEASE_REF`（重跑只重建 tag，
+不打包 `main`）；说明里那句源码构建改单引号 echo——原来反引号被当命令替换，runner 真的执行了
+`docker compose up -d --build`，印出「需要镜像时可从源码构建：。」。
+
 ## [0.7.3] - 2026-12-06
 
 ### 修复（网关：对账器的请求维度落盘，退款只剩一个出口）
