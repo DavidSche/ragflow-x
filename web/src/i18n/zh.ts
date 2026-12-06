@@ -962,6 +962,11 @@ const zhMessages = {
     chat_new_denied: "当前账号没有在该助手中发起新对话的权限，请联系管理员开通。",
     chat_new_failed: "发起对话失败，请稍后重试。",
     agent_type_denied: "数据管道和编译算子为后台任务类型，不能在对话中心使用。",
+    // doc/397：唯一一句不点名目标的拒绝。它读的是 chat/agent/search-app 上的
+    // `execute`，而这个答案分不清「角色没被授予」和「工作区关掉了」，所以句子只说
+    // 角色，并给出唯一能改变答案的动作。
+    kind_execute_denied:
+      "当前账号的角色不能执行这类应用（对话 / 智能体 / 企业搜索）。请联系管理员开通，然后点「重新检查权限」。",
     attach: "附件",
     voice_input: "语音输入",
     stop_voice_input: "停止语音输入",

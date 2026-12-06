@@ -909,6 +909,12 @@ const enMessages = {
     chat_new_failed: "Failed to start the conversation. Please try again.",
     agent_type_denied:
       "Data pipelines and compiler operators are background task types and cannot be used in Conversation Center.",
+    // doc/397: the one sentence that names no target. It is read from `execute`
+    // on chat/agent/search-app, and that answer cannot distinguish a role that was
+    // never granted it from a workspace that switched it off - so it says the role
+    // and offers the one action that can change the answer.
+    kind_execute_denied:
+      "Your role cannot execute this kind of app (chat / agent / enterprise search). Ask an administrator to grant it, then check the permission again.",
     attach: "Attachments",
     voice_input: "Voice input",
     stop_voice_input: "Stop voice input",

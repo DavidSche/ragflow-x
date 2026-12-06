@@ -157,9 +157,18 @@ export interface SessionObstacle {
   target: ConversationTargetRef;
 }
 
+/**
+ * doc/397: the whole vocabulary the center can put on screen. A session refusal
+ * names one target and ends with one replayable click; `kind-denied` names no
+ * target at all - the account may not *execute this kind of app* - which is why it
+ * is deliberately outside `SessionEnsureRefusal`: that union is the protocol of
+ * `openTargetSession`, and this word never comes out of a create call.
+ */
+export type ConversationRefusal = SessionEnsureRefusal | "kind-denied";
+
 /** doc/389: one word -> one sentence, for both kinds and all three entry points. */
 export function sessionEnsureMessageKey(
-  refusal: SessionEnsureRefusal,
+  refusal: ConversationRefusal,
   kind: "agent" | "chat",
 ): string {
   switch (refusal) {
@@ -186,6 +195,14 @@ export function sessionEnsureMessageKey(
       return kind === "agent"
         ? "conversationCenter.agent_requires_context"
         : "conversationCenter.chat_new_failed";
+    // doc/397: the one sentence that names no target, and the only one that is the
+    // same for all three kinds. It is read from `execute` on chat/agent/search-app
+    // - the very pair the middleware enforces - and that answer cannot tell "your
+    // role was not granted this" from "this workspace switched it off". So the
+    // sentence says the only thing the client knows, and offers the only action
+    // that can change it (ask the probe again after an administrator grants it).
+    case "kind-denied":
+      return "conversationCenter.kind_execute_denied";
     default:
       return `conversationCenter.${kind}_new_failed`;
   }
@@ -262,6 +279,40 @@ export function ConversationCenter({
   const agentSessionCreateKnown = !agentSessionCreatePending;
   const chatSessionCreateKnown = !chatSessionCreatePending;
   const contextSourceAccess = contextSourceAccessResult?.canAccess === true;
+  /**
+   * doc/397: "may this account *execute* this kind" - the question the RBAC
+   * middleware answers with a 403 for `/chat/completions`, `/agents/:id/chat/...`
+   * and `/search-apps/:id/completions`. It used to be asked only for navigation:
+   * the composer accepted a sentence, sent it, and the refusal arrived after the
+   * user's line was already rendered as sent.
+   *
+   * `known` and `allowed` are kept apart on purpose (doc/304 §4 E176): a probe in
+   * flight is neither, and reading `canAccess: undefined` as "no" would lock the
+   * input with a sentence that is not true yet.
+   */
+  const kindExecuteAnswer = (
+    targetKind: ConversationKind,
+  ): { known: boolean; allowed: boolean } => {
+    if (targetKind === "agent")
+      return {
+        known: agentAccessResult?.isPending !== true,
+        allowed: agentAccess,
+      };
+    if (targetKind === "search")
+      return {
+        known: searchAccessResult?.isPending !== true,
+        allowed: searchAccess,
+      };
+    if (targetKind === "report")
+      return {
+        known: reportAccessResult?.isPending !== true,
+        allowed: reportAccess,
+      };
+    return {
+      known: chatAccessResult?.isPending !== true,
+      allowed: chatAccess,
+    };
+  };
   const [searchParams, setSearchParams] = useSearchParams();
   const initialUrlKind = searchParams.get("kind");
   const [kind, setKind] = useState<ConversationKind>(
@@ -403,6 +454,33 @@ export function ConversationCenter({
     (agentSessionLocked && target
       ? { refusal: "permission-denied", target }
       : null);
+  // doc/397: the kind-level question is read from what is actually open, not from
+  // the tab that happens to be selected - `selectTarget`/`selectContext` keep the
+  // two in step, and the probe that decides a send is the target's.
+  const activeKind: ConversationKind = target?.kind ?? kind;
+  const activeExecute = kindExecuteAnswer(activeKind);
+  const kindExecuteDenied = activeExecute.known && !activeExecute.allowed;
+  // doc/397: a kind the account cannot execute greys the composer, and the banner
+  // above it is why. `agentSessionLocked` (doc/391) is the other honest reason.
+  const composerLocked = agentSessionLocked || kindExecuteDenied;
+  // One banner stack, two vocabularies: a target refusal (doc/393) and a kind
+  // refusal (doc/397) are both one sentence on screen with one action. The kind
+  // sentence is `kind`-independent, so it does not branch on the label.
+  const obstacleSentence: string | null = kindExecuteDenied
+    ? t(
+        sessionEnsureMessageKey(
+          "kind-denied",
+          activeKind === "agent" ? "agent" : "chat",
+        ),
+      )
+    : sessionObstacleView
+      ? t(
+          sessionEnsureMessageKey(
+            sessionObstacleView.refusal,
+            sessionObstacleView.target.kind === "chat" ? "chat" : "agent",
+          ),
+        )
+      : null;
   const [inputFocusNonce, setInputFocusNonce] = useState(0);
   useEffect(() => {
     if (inputFocusNonce > 0) inputRef.current?.focus();
@@ -872,6 +950,28 @@ export function ConversationCenter({
     });
     if ("refusal" in ensured)
       reportSessionRefusal(ensured.refusal, refKind, obstacle.target);
+  };
+
+  /**
+   * doc/397: 「重新检查权限」asks the `execute` probe the sentence was read from.
+   * Nothing is stored, so a "yes" needs no follow-up - the derived flag stops
+   * being denied and the banner leaves with it. A "no", or no answer at all,
+   * leaves the sentence where it is: the click told us nothing new.
+   */
+  const recheckKindExecute = async (targetKind: ConversationKind) => {
+    const probe =
+      targetKind === "agent"
+        ? agentAccessResult
+        : targetKind === "search"
+          ? searchAccessResult
+          : targetKind === "report"
+            ? reportAccessResult
+            : chatAccessResult;
+    try {
+      await probe?.refetch?.();
+    } catch {
+      // A failed re-check is not a new fact; the banner already says the old one.
+    }
   };
 
   const chooseRouteCandidate = async (
@@ -1554,6 +1654,15 @@ export function ConversationCenter({
       });
       return;
     }
+    // doc/397: the composer is locked while the kind probe says "no", but the lock
+    // belongs to the input, not to this function - a mention hand-off, a retry or a
+    // programmatic submit would still reach `start()` and learn "no" from the
+    // middleware *after* the user's line was rendered as sent. This refuses first.
+    // It needs no sentence of its own: the banner is derived from the same probe for
+    // the same kind (the guard's kind is the one on screen, because `selectTarget`
+    // sets the tab from the target).
+    const submitExecute = kindExecuteAnswer(targetForSubmission.kind);
+    if (submitExecute.known && !submitExecute.allowed) return;
     // doc/388: an agent target is chattable from the first message. The adapter
     // needs a session context, so the honest reading of "no session yet" is
     // "open one, then send" — not "please go click something on the left". The
@@ -2574,27 +2683,30 @@ export function ConversationCenter({
                 </Button>
               </div>
             ) : null}
-            {sessionObstacleView ? (
+            {obstacleSentence ? (
               <div
                 role="alert"
                 className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
               >
-                <span>
-                  {t(
-                    sessionEnsureMessageKey(
-                      sessionObstacleView.refusal,
-                      sessionObstacleView.target.kind === "chat"
-                        ? "chat"
-                        : "agent",
-                    ),
-                  )}
-                </span>
+                <span>{obstacleSentence}</span>
                 {/* doc/391: the sentence alone left the operator with nothing to
                     do but guess. doc/393: the action follows the word - a create
                     that never landed is replayed, a permission that may have
-                    changed is asked again, and a pipeline offers neither. */}
-                {sessionObstacleView.refusal === "permission-pending" ||
-                sessionObstacleView.refusal === "permission-denied" ? (
+                    changed is asked again, and a pipeline offers neither.
+                    doc/397: a *kind* refusal also ends with 「重新检查权限」: the
+                    allow may have been granted in another tab, and the probe is
+                    the only thing that can turn the sentence off. */}
+                {kindExecuteDenied ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void recheckKindExecute(activeKind)}
+                  >
+                    {t("conversationCenter.recheck_permission")}
+                  </Button>
+                ) : sessionObstacleView?.refusal === "permission-pending" ||
+                  sessionObstacleView?.refusal === "permission-denied" ? (
                   <Button
                     type="button"
                     size="sm"
@@ -2605,7 +2717,7 @@ export function ConversationCenter({
                   >
                     {t("conversationCenter.recheck_permission")}
                   </Button>
-                ) : sessionObstacleView.refusal === "unknown" ? (
+                ) : sessionObstacleView?.refusal === "unknown" ? (
                   <Button
                     type="button"
                     size="sm"
@@ -2660,7 +2772,7 @@ export function ConversationCenter({
             activeOptionId={activeOptionId}
             commandOptions={commandOptions}
             targetOptions={targetOptions}
-            disabled={agentSessionLocked}
+            disabled={composerLocked}
             busy={busy}
             canAttach={
               capabilities.attachments ||

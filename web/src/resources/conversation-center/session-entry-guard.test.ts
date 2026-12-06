@@ -63,9 +63,13 @@ describe("the conversation centre has one place that opens a session", () => {
   // c2. doc/393: two readers of the map, not five - the reporter (which chooses the
   //     home) and the banner (which prints the sentence). A third read is a sentence
   //     written on the spot with extra steps.
-  it("reads the refusal map in two places", () => {
-    // definition + reporter + banner. Anyone else calling it is a third voice.
-    expect(count("sessionEnsureMessageKey(")).toBe(3);
+  //     doc/397 added a *second vocabulary* to the same banner (a kind refusal names
+  //     no target), so the banner now reads the map once per vocabulary. The count is
+  //     still "definition + reporter + banner", not "definition + reporter + several
+  //     banners".
+  it("reads the refusal map in two places, one reading per vocabulary", () => {
+    // definition + reporter + two banner readings (target refusal, kind refusal).
+    expect(count("sessionEnsureMessageKey(")).toBe(4);
   });
 
   // d. doc/387: the two probes are read per kind. A merged `sessionCreateKnown`
