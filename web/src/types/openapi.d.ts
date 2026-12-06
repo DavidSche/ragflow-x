@@ -11763,8 +11763,16 @@ export type components = {
             id?: string;
             missing_cost?: number;
             missing_meter?: number;
+            quota_actual_requests?: number;
             quota_actual_tokens?: number;
             quota_drift_buckets?: number;
+            /**
+             * @description The same pair on the request dimension. Kept as columns rather than as a line in
+             *     the WARN that saw them: a number that only lives in a log is unreadable the day
+             *     after, and this dimension is exactly the one a token comparison cannot stand in
+             *     for (doc/400 §5).
+             */
+            quota_expected_requests?: number;
             /**
              * @description QuotaExpectedTokens is the sum of settled reservations and
              *     QuotaActualTokens the sum of the keys' used balances, over the buckets this

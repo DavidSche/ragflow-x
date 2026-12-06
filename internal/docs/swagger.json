@@ -33263,7 +33263,7 @@
     "info": {
         "description": "RAGFlow-X backend HTTP API, gateway and control-plane endpoints.",
         "title": "RAGFlow-X API",
-        "version": "0.7.2"
+        "version": "0.7.3"
     },
     "externalDocs": {
         "description": "",
