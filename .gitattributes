@@ -8,3 +8,11 @@ internal/service/testdata/gold/** -text
 # Shell scripts are run by bash, on Linux (CI) and on Windows (git-bash). CRLF in a
 # script turns into a stray carriage return at the end of every command; pin the bytes.
 *.sh text eol=lf
+# The workflow files are read line-by-line by tests (internal/engdocs pins the go-build
+# matrix and the release shape) and embed shell that runs under bash. On a Windows
+# checkout `* text=auto` hands them CRLF, every line then ends in a carriage return, and
+# a test that compares a line to `"  go-build:"` sees no job at all: on 2026-12-06 that
+# was `go-build (windows-latest)` red while the same commit was green on Linux. Pin the
+# bytes, and normalize in the readers too.
+*.yml text eol=lf
+*.yaml text eol=lf

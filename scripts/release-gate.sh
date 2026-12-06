@@ -852,6 +852,15 @@ if tier_selected static; then
   # would be comparing it with itself (its selftest refuses four broken indexes plus an absent one).
   run_check "s37.develop-index" "static" 1 "doc/develop/README.md §5 indexes the band it claims: one ascending row per document ≥300, every link resolves, a reserved number says so (doc/390 §8; the 36 rows that only existed in a workspace)" doc bash scripts/release-gate/develop-index.sh
 
+  # doc/403 §7.3: `ci.yml` was red on every push from 2026-12-05 and it never stopped a
+  # release, because preflight only runs this file's static tier and nothing read CI. The
+  # new preflight step asks `ci-signal.sh` for one GitHub fact (the newest `ci.yml` run for
+  # the commit being released). A step nobody checks is what got us here, so this row asks
+  # the script to refuse: green, red, half-finished, absent, unreadable — six refusals and
+  # one control, offline, with `--json` fixtures.
+  run_check "s38.ci-signal" "static" 1 "ci-signal.sh refuses a red / half-finished / absent / unreadable CI signal and still passes the green control (doc/403 §7.3: a pipeline that cannot make anything more expensive)" \
+    bash scripts/release-gate/ci-signal.sh --selftest
+
   # doc/304 §7 item 38: "it also passes in a fresh clone" had no entry point — three stumbles
   # in one round, two of them about the method rather than the code. This row runs the entry
   # point that now exists: a worktree of HEAD, one cheap row inside it, `--ci` so the doc

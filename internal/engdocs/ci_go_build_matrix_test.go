@@ -43,7 +43,15 @@ func readCIWorkflow(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("read .github/workflows/ci.yml: %v", err)
 	}
-	return string(raw)
+	// A checkout is not part of the contract. These assertions compare a line to
+	// `"  go-build:"` exactly, so a CRLF working tree (Git for Windows defaults to
+	// `core.autocrlf=true`) matches nothing and reports "job not found" — which is
+	// what the Windows runner did on 2026-12-06 while the same commit was green on
+	// Linux and on this workstation (LF clone). `.gitattributes` now pins `*.yml`
+	// to LF, but a test that can only be green on one EOL setting is a test that
+	// depends on the machine; normalize here as well.
+	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	return strings.ReplaceAll(text, "\r", "\n")
 }
 
 // jobBody returns the YAML text of one top-level job, from its `  <id>:` line up to the

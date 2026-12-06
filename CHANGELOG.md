@@ -14,6 +14,35 @@
 
 （下一个版本还没有在改的东西；改动落地时按 `### 修复（范围：一句话）` 起一行。）
 
+### 修复（CI：Windows runner 上一条从来没人跑到的红）
+
+`go-lint` 变绿之后，`go-build (windows-latest)` 第一次真的跑起来，于是暴露出一个一直在那里的缺陷：
+`internal/engdocs` 里那两条钉 `go-build` 矩阵的用例按行匹配 `"  go-build:"`，而 Git for Windows
+的 `core.autocrlf=true` 把 `ci.yml` 签出成 CRLF，每一行都多一个回车——两条用例都报「job not found」，
+在 Linux 和这台工作站（LF 克隆）上却是绿的。这正是这类用例最坏的形状：**它红的理由和它想测的事情无关**。
+
+修法与 `*.go`、`*.sh` 一样，落在 `.gitattributes`：`*.yml`/`*.yaml` 钉 `eol=lf`（工作流嵌着 bash，
+CRLF 在脚本里本来就是一个行尾伪字符）；同时读文件的地方把 `\r\n` 归一化——一条只在某一种换行设置下
+才能绿的检查，依赖的是机器而不是代码。
+
+### 变更（发布门槛：一条红的 CI 现在会让发版停下，并且这个决定是可读的）
+
+`ci.yml` 自 2026-12-05 起每次 push 都红，而它一次都没挡住发版——Release 的 `preflight` 只跑门禁的
+static 档，没有任何一步读 CI。于是「红着的管道」与「能发版」长期并存，等于没有 CI。
+
+现在 `preflight` 的第一步就问一个 GitHub 事实：**这次要发的那个 commit，最近一次 `ci.yml` 的结论
+是不是 `success`**。四种答案分开：
+
+- `success` → 过；
+- 红的 / 还在跑 / 压根没有那次运行 → 拒绝发版（「还没跑完」不是证书，「没人测过」也不是）；
+- 读不到（没有 token、API 403、网络不通）→ 也是拒绝，并且话里写明是**读不到**，不是「绿了」。
+
+覆盖开关 `allow_red_ci=true`（只在 `workflow_dispatch` 上有）保留，因为一次抽风的 runner 不该成为死锁；
+但它会把「这一版是在红的 CI 上发的」写进这次运行的 summary，也就是说覆盖是**留痕**的，跟
+`--no-verify` 一个形状。脚本 `scripts/release-gate/ci-signal.sh` 自带离线自测（绿/红/半途/无运行/
+读不到五种，六个拒绝 + 一个控制），并有 `s38.ci-signal` 这一行每次都跑它——一个没人检查的步骤，
+正是这件事的来由。
+
 ### 修复（管道：`go-lint` 的 7 条，和 `fe-e2e` 那条没人读过日志的红）
 
 - **`go-lint` 的 7 条都是真告警**：1 条 errcheck（`defer rows.Close()` 的返回值没人看，连接归还失败

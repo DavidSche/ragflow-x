@@ -8,6 +8,15 @@
 # Flow:
 #   0. preflight job: runs the release gate's static tier (scripts/release-gate.sh)
 #      on the tagged commit; `build` needs it, so a red gate produces no artifacts.
+#      It also asks `scripts/release-gate/ci-signal.sh` for one GitHub fact: the
+#      newest `ci.yml` run for the commit being released must have concluded
+#      `success`. That closes doc/403 §7.3 — CI was red on every push from
+#      2026-12-05 and never stopped a release, because nothing read it. A red or
+#      still-running CI refuses the release; the override
+#      `allow_red_ci=true` (workflow_dispatch only) exists as an escape hatch and
+#      writes the override into the run summary, so "released on a red CI" is a
+#      recorded fact rather than an invisible one (`--no-verify` is the same shape,
+#      see .github/release-notes/v0.7.3.md).
 #   1. build job: cross-compile Go binaries (linux/amd64, linux/arm64, darwin/amd64,
 #      windows/amd64) with the release version stamped into main.version, build the
 #      frontend, package everything into tarballs with SHA256SUMS
@@ -37,6 +46,12 @@ on:
         description: "Release version, bare, no leading v (e.g. 1.2.3; tag pushes take the tag)"
         required: false
         type: string
+      allow_red_ci:
+        description: "Release even though the newest ci.yml run for this commit is not green (recorded in the run summary)"
+        required: false
+        default: "false"
+        type: choice
+        options: ["false", "true"]
 
 # A manual re-run must rebuild *the tag*, not whatever `main` happens to be when the
 # button is pressed: the artifacts it publishes are attached to the tag's release page,
@@ -47,6 +62,10 @@ env:
 
 permissions:
   contents: read
+  # ci-signal.sh reads `/actions/workflows/ci.yml/runs`; without this the API answers 403
+  # and the step would be an unreadable check (exit 3 was refused loudly, which is also
+  # how the missing permission would have shown up).
+  actions: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -78,6 +97,41 @@ jobs:
           # previous release tag", which needs tags to be present.
           fetch-depth: 0
           ref: ${{ env.RELEASE_REF }}
+
+      # Cheap and first: a commit whose own CI is red (or still running) should not be
+      # worth 20 minutes of building. `ci-signal.sh` distinguishes "green" (0) from
+      # "red / half-finished / absent" (1) and "cannot read" (3) — the last one is not a
+      # pass. The override exists so a flaky runner is not a deadlock, but it writes
+      # itself into the run summary: the next reader learns that this page came from a
+      # red commit, which is the whole point of a signal.
+      - name: Refuse a red CI on the commit being released
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ALLOW_RED_CI: ${{ inputs.allow_red_ci || 'false' }}
+        run: |
+          set -o pipefail
+          sha="$(git rev-parse HEAD)"
+          echo "commit under release: $sha (${RELEASE_REF})"
+          # `if cmd; then` is not the shape to read a status from: an `if` with no else
+          # exits 0 even when its condition failed, so the code has to be captured on
+          # the very next statement (a check that prints the wrong exit code is how
+          # "exit 3" turns into "fine").
+          signal="$(bash scripts/release-gate/ci-signal.sh "$sha")"
+          code=$?
+          printf '%s\n' "$signal"
+          if [ "$code" -eq 0 ]; then
+            { echo "## CI signal"; echo; echo '```'; printf '%s\n' "$signal"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$ALLOW_RED_CI" = "true" ]; then
+            echo "::warning::releasing $sha with a CI signal that is not green (allow_red_ci=true)"
+            { echo "## CI signal: OVERRIDDEN"; echo; echo "This release page was produced from \`$sha\`, whose CI signal is not green."; echo; echo '```'; printf '%s\n' "$signal"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "::error::CI signal is not green for $sha (ci-signal.sh exit $code)."
+          echo "::error::Fix CI on that commit, or dispatch again with allow_red_ci=true - that override is written into the run summary."
+          exit 1
 
       - name: Set up Go
         uses: actions/setup-go@v5

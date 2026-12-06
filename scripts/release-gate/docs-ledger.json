@@ -6,9 +6,9 @@
   "sources": [
     {
       "path": "doc/develop/304-v0.7实施情况与跟踪：可信证据、问答收口与网关保障.md",
-      "sha256": "0e5bd713457bf92b4e9b6b7ce27b0c1399d21d32dbfa3b3192c7c8d17eb8634c",
-      "bytes": 695669,
-      "lines": 1219
+      "sha256": "e3a079fed0e2598719797a36f1b3c192230c42f81accd67396b558a7dccb5201",
+      "bytes": 698510,
+      "lines": 1221
     },
     {
       "path": "doc/develop/301-v0.7下一阶段工作计划：可信证据、问答收口与网关保障.md",
@@ -313,9 +313,9 @@
       },
       "304 §4": {
         "first": 41,
-        "last": 197,
-        "next": 198,
-        "rows": 157
+        "last": 198,
+        "next": 199,
+        "rows": 158
       }
     },
     "s2x_305": [
