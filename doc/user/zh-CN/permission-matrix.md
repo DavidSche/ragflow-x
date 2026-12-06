@@ -217,7 +217,7 @@ RAGFlow-X 是企业私有环境的 AI/RAG 控制面。产品语义使用 **工�
 - 验证（151 测试环境实测 6/6，探针在仓库 `scripts/probes/`）：
 
 ```
-RGX_BASE=http://192.168.4.151:19193 RGX_VERIFY_PASS=*** python t27_chat_only_role.py
+RGX_BASE=https://<你的平台地址> RGX_VERIFY_PASS=*** python t27_chat_only_role.py
 # S1 恰好四项 allow        S2 /auth/me 的 chat 面没有 manage
 # S3 列会话 + 开会话 200   S4 改/删助手 403、建助手 403、读 agent 403、读数据集 403
 # S5 视图 = conversation-center，更宽键 0

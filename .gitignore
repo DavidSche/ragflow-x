@@ -148,6 +148,12 @@ __pycache__/
 # The implementation archive is local (2026-11-28 policy above): decision records,
 # evidence, diagrams and scratch notes under doc/develop/ are all out of the index.
 /doc/develop/
+# 本地环境材料（红线，2026-12-06）：讲到某台具体机器的地址、账号、口令的
+# 手册与用例脚本一律不进索引 —— 换一套环境它们就是错的，而且它们把内网拓扑
+# 写进了发布物。文件留在工作区，`secret-scan` 也会把它们挡在提交之外。
+/doc/user/zh-CN/agent-lab/lab-151-runbook.md
+/doc/user/zh-CN/agent-lab/tools/
+
 # Rendered binaries are build artifacts, never repository content (doc/321).
 /doc/**/*.docx
 /doc/**/*.pdf

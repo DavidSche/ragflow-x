@@ -99,8 +99,28 @@ if [ "$MODE" = "--selftest" ]; then
     fails=$((fails + 1))
   fi
 
+  # Fifth case: the documentation red line. An RFC1918 address is a WARNING in
+  # code (a fixture may legitimately dial a private host), but under doc/ it is
+  # a lie the moment the reader is on another machine — and it publishes the
+  # internal topology. Both directions are checked, because "blocks everything"
+  # and "blocks the right thing" print the same green.
+  addr="192.168.""4.151"
+  mkdir -p "$work/docdirty/doc" "$work/codedirty/internal"
+  ( cd "$work/docdirty" && git init -q . && \
+    printf '连接 http://%s:19193/readyz\n' "$addr" > doc/runbook.md && git add -A ) >/dev/null 2>&1
+  if ( cd "$work/docdirty" && bash "$SELF" ) >/dev/null 2>&1; then
+    echo "SELFTEST FAIL: doc/ carrying a private address was not blocked" >&2
+    fails=$((fails + 1))
+  fi
+  ( cd "$work/codedirty" && git init -q . && \
+    printf 'url := "http://%s:19193"\n' "$addr" > internal/probe_test.go && git add -A ) >/dev/null 2>&1
+  if ! ( cd "$work/codedirty" && bash "$SELF" ) >/dev/null 2>&1; then
+    echo "SELFTEST FAIL: a private address in Go test code was blocked (it is a warning, not a red line)" >&2
+    fails=$((fails + 1))
+  fi
+
   if [ "$fails" -ne 0 ]; then exit 1; fi
-  echo "secret-scan: selftest ok (4/4 cases)" >&2
+  echo "secret-scan: selftest ok (5/5 cases)" >&2
   exit 0
 fi
 
@@ -205,21 +225,41 @@ scan_file() {
   out="$(grep -nE -- '-----BEGIN (RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|(^|[^A-Za-z0-9])(sk-[A-Za-z0-9]{24,}|ghp_[A-Za-z0-9]{24,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{20,})([^A-Za-z0-9]|$)|192\.168\.[0-9]+\.[0-9]+|10\.[0-9]+\.[0-9]+\.[0-9]+|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]+\.[0-9]+|/data/[A-Za-z0-9_-]+/|'"$local_needles" "$f" 2>/dev/null)"
   [ -n "$out" ] || return 0
 
+  # 一条 grep、一次分类。第一类是没有争议的硬阻断（真凭据）；第二类是私网地址，
+  # 第三类是本地路径。后两类在代码里可能是一个合法的夹具，在文档里永远是错的：
+  # 读者换一台机器它就不成立，而且它把内网拓扑写进了发布物。分界按路径判，不按
+  # 字符串判 —— 同一串 192.168.x.x 落在 `internal/..._test.go` 里是警告，落在
+  # `doc/` 下就是红线（2026-12-06）。
   aws="$(printf '%s\n' "$out" | awk -v fn="$f" '
     /PRIVATE KEY-----/ || /(^|[^A-Za-z0-9])(sk-[A-Za-z0-9]{24,}|ghp_[A-Za-z0-9]{24,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{20,})([^A-Za-z0-9]|$)/ {
-      print "HARD BLOCK: credential -> " fn ":" $1; exit 2
+      print "credential\t" $1; next
     }
-    {
-      print "WARN: RFC1918 address/local path -> " fn ":" $1
+    /192\.168\.[0-9]+\.[0-9]+|(^|[^0-9])10\.[0-9]+\.[0-9]+\.[0-9]+|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]+\.[0-9]+/ {
+      print "addr\t" $1; next
     }
+    /localenv\/|\/data\/compose\// {
+      print "localpath\t" $1; next
+    }
+    { print "path\t" $1 }
   ' 2>/dev/null)"
-  while IFS= read -r m; do
-    [ -n "$m" ] || continue
-    echo "$m" >&2
-    case "$m" in
-      HARD*) hard_failed=1 ;;
-      *) soft_count=$((soft_count + 1)) ;;
-    esac
+  while IFS="$(printf '\t')" read -r kind line; do
+    [ -n "$line" ] || continue
+    if [ "$kind" = "credential" ]; then
+      echo "HARD BLOCK: credential -> $f:$line" >&2
+      hard_failed=1
+      continue
+    fi
+    # `/data/ragflow-x/ragflow-x.db` 是产品自己的默认安装路径，写在文档里是对的；
+    # 只有「这台机器上的目录」（`localenv/`、`/data/compose/`）才算本地指纹。
+    if [ "${f#doc/}" != "$f" ] && [ "$kind" != "path" ]; then
+      what="私网地址"; [ "$kind" = "localpath" ] && what="这台机器上的目录"
+      echo "HARD BLOCK: doc/ 里出现了本地环境指纹（$what）-> $f:$line —— 文档不该长在任何一台机器上；" >&2
+      echo "HARD BLOCK: 换成 <平台地址> 这类占位符，真实地址只留在工作区。" >&2
+      hard_failed=1
+      continue
+    fi
+    echo "WARN: RFC1918 address/local path -> $f:$line" >&2
+    soft_count=$((soft_count + 1))
   done <<< "$aws"
 }
 
