@@ -116,8 +116,17 @@ export function DataTable<RecordType extends RaRecord = RaRecord>(
       empty={emptyProp ?? <DataTableEmpty />}
       {...rest}
     >
-      <div className={cn("rounded-md border", className)}>
-        <Table>
+      <div
+        className={cn(
+          "rounded-md border",
+          // doc/400 (follow-on of doc/399 §8): below `md` the frame is not a table
+          // but a stack of cards, so the single outer border would wrap the whole
+          // list instead of each row.
+          "max-md:rounded-none max-md:border-0",
+          className,
+        )}
+      >
+        <Table className="max-md:block">
           <DataTableRenderContext.Provider value="header">
             <DataTableHead>{columns}</DataTableHead>
           </DataTableRenderContext.Provider>
@@ -166,7 +175,9 @@ const DataTableHead = ({ children }: { children: ReactNode }) => {
     ? data.map((record) => record.id)
     : [];
   return (
-    <TableHeader>
+    // The header row is not deleted, it is moved: `sr-only` keeps the table's
+    // semantics for a screen reader while each card carries its own visible label.
+    <TableHeader className="max-md:sr-only">
       <TableRow>
         {hasBulkActions ? (
           <TableHead className="w-8">
@@ -197,7 +208,7 @@ const DataTableBody = <RecordType extends RaRecord = RaRecord>({
 }) => {
   const data = useDataTableDataContext();
   return (
-    <TableBody>
+    <TableBody className="max-md:block">
       {data?.map((record, rowIndex) => (
         <RecordContextProvider
           value={record}
@@ -270,7 +281,14 @@ const DataTableRow = ({
     <TableRow
       key={record.id}
       onClick={handleClick}
-      className={cn(rowClick !== false && "cursor-pointer", className)}
+      className={cn(
+        rowClick !== false && "cursor-pointer",
+        // A card on a phone: full width, its own surface, and the gap between
+        // cards is the only thing that separates them (there is no outer border
+        // below `md` to lean on).
+        "max-md:mb-2 max-md:block max-md:rounded-md max-md:bg-card max-md:p-3 max-md:shadow-sm",
+        className,
+      )}
     >
       {hasBulkActions ? (
         <TableCell className="flex w-8" onClick={handleToggle}>
@@ -484,6 +502,7 @@ function DataTableCell<
     render,
     field,
     source,
+    label,
     className,
     cellClassName,
     conditionalClassName,
@@ -492,6 +511,8 @@ function DataTableCell<
   const { storeKey, defaultHiddenColumns } = useDataTableStoreContext();
   const [hiddenColumns] = useStore<string[]>(storeKey, defaultHiddenColumns);
   const record = useRecordContext<RecordType>();
+  const resource = useResourceContext();
+  const translateLabel = useTranslateLabel();
   const isColumnHidden = hiddenColumns.includes(source!);
   if (isColumnHidden) return null;
   if (!render && !field && !children && !source) {
@@ -500,6 +521,16 @@ function DataTableCell<
     );
   }
 
+  // The card layout below `md` has no header row to say what a value means, so
+  // every cell carries its own label. It is the same string the header showed -
+  // read from the same translation call - because two vocabularies for one column
+  // is the failure this replaces.
+  const mobileLabel =
+    label ??
+    (source
+      ? translateLabel({ label: undefined, resource, source })
+      : undefined);
+
   return (
     <TableCell
       className={cn(
@@ -507,14 +538,34 @@ function DataTableCell<
         className,
         cellClassName,
         record && conditionalClassName?.(record),
+        // doc/399 §8.1: a phone user could only drag the table sideways. Below
+        // `md` a cell is a block, so it stacks under the one above it instead of
+        // widening the table; `whitespace-normal` is the other half - a long title
+        // wraps rather than pushing the page sideways.
+        //
+        // `:not(.hidden)` on purpose: pages hide the columns a phone cannot use
+        // with `hidden md:table-cell`, and a plain `max-md:block` here would win
+        // over that `hidden` (a media variant beats a base utility) and undo the
+        // one decision the page already made about this viewport.
+        "max-md:[&:not(.hidden)]:block max-md:whitespace-normal max-md:px-0 max-md:py-0.5",
       )}
     >
-      {children ??
-        (render
-          ? record && render(record)
-          : field
-            ? createElement(field, { source })
-            : get(record, source!))}
+      <div className="max-md:flex max-md:items-start max-md:justify-between max-md:gap-3">
+        {mobileLabel ? (
+          <span
+            data-testid="data-table-mobile-label"
+            className="hidden shrink-0 text-xs font-medium text-muted-foreground max-md:block"
+          >
+            {mobileLabel}
+          </span>
+        ) : null}
+        {children ??
+          (render
+            ? record && render(record)
+            : field
+              ? createElement(field, { source })
+              : get(record, source!))}
+      </div>
     </TableCell>
   );
 }

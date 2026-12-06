@@ -86,38 +86,73 @@ test("the conversation centre opens its target panel as a drawer, not a column",
   await noSidewaysScroll(page);
 });
 
+/** One scope of the sweep: which controls were counted, which were too small. */
+interface Sweep {
+  counted: number;
+  violations: string[];
+}
+
+async function sweep(page: Page, selector: string): Promise<Sweep> {
+  return page.evaluate(([sel, min]: [string, number]) => {
+    const root = document.querySelector(sel);
+    if (!root) return { counted: -1, violations: [`${sel} is not on screen`] };
+    let counted = 0;
+    const violations: string[] = [];
+    const controls = root.querySelectorAll<HTMLElement>(
+      "button, input, select, textarea, a[href]",
+    );
+    for (const control of Array.from(controls)) {
+      const box = control.getBoundingClientRect();
+      if (box.width === 0 && box.height === 0) continue; // not rendered
+      counted += 1;
+      if (box.height + 0.6 < min) {
+        const label =
+          control.getAttribute("aria-label") ??
+          control.textContent?.trim().slice(0, 24) ??
+          control.tagName;
+        violations.push(`${Math.round(box.width)}×${Math.round(box.height)} ${label}`);
+      }
+    }
+    return { counted, violations };
+  }, [selector, MIN_TOUCH] as [string, number]);
+}
+
+// A gate that only lists what is wrong cannot say how much it looked at: "0
+// violations" and "0 controls found" print the same line, and the second one is the
+// failure that survives forever (doc/385, doc/399 §8.2). The first version of this
+// case swept a scope it never reached - with no target picked the composer is not
+// rendered at all - and passed, because `if (!root) continue` made "absent" and
+// "clean" the same answer. Both scopes are now swept where they exist, and both
+// their denominators are asserted.
 test("every control the thumb has to find is a thumb-sized target", async ({ page }) => {
   await openCenter(page);
   await page.getByTestId("conversation-sidebar-trigger").click();
   await expect(page.getByTestId("conversation-sidebar-drawer")).toBeVisible();
 
-  const violations = await page.evaluate((min: number) => {
-    const scopes: Array<[string, Element | null]> = [
-      ["drawer", document.querySelector('[data-testid="conversation-sidebar-drawer"]')],
-      ["composer", document.querySelector("textarea")?.closest("div.rounded") ?? null],
-    ];
-    const out: string[] = [];
-    for (const [scope, root] of scopes) {
-      if (!root) continue;
-      const controls = root.querySelectorAll<HTMLElement>(
-        "button, input, select, textarea, a[href]",
-      );
-      for (const control of Array.from(controls)) {
-        const box = control.getBoundingClientRect();
-        if (box.width === 0 && box.height === 0) continue; // not rendered
-        if (box.height + 0.6 < min) {
-          const label =
-            control.getAttribute("aria-label") ??
-            control.textContent?.trim().slice(0, 24) ??
-            control.tagName;
-          out.push(`${scope}: ${Math.round(box.width)}×${Math.round(box.height)} ${label}`);
-        }
-      }
-    }
-    return out;
-  }, MIN_TOUCH);
+  const drawer = await sweep(page, '[data-testid="conversation-sidebar-drawer"]');
+  expect(drawer.counted, "the drawer was not on screen when the sweep ran").toBeGreaterThan(0);
+  expect(
+    drawer.violations,
+    `${drawer.counted} controls swept in the drawer; undersized:\n${drawer.violations.join("\n")}`,
+  ).toEqual([]);
 
-  expect(violations, `undersized touch targets:\n${violations.join("\n")}`).toEqual([]);
+  // The composer only exists once a target is chosen, so it is swept after the
+  // choice - which is also when a real thumb first meets it.
+  await page
+    .getByTestId("conversation-sidebar-drawer")
+    .getByText("Contract Assistant")
+    .first()
+    .click({ force: true });
+  await expect(page.getByTestId("conversation-sidebar-drawer")).toBeHidden();
+
+  // The textarea's own parent, not a class guess: `div.rounded` never matched
+  // `rounded-md`, which is why the old selector silently swept nothing.
+  const composer = await sweep(page, "div:has(> textarea)");
+  expect(composer.counted, "the composer scope was not found").toBeGreaterThan(0);
+  expect(
+    composer.violations,
+    `${composer.counted} controls swept in the composer; undersized:\n${composer.violations.join("\n")}`,
+  ).toEqual([]);
 });
 
 test("a zoomed-in phone still gets the model, not an iOS-zoomed viewport", async ({ page }) => {
