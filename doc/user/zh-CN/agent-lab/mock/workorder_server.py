@@ -24,8 +24,28 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.rstrip("/") in ("/health", "/"):
-            return self._json(200, {"status": "ok", "log": LOG})
+            return self._json(200, {"status": "ok", "log": LOG, "count": len(self._records())})
+        # GET /api/workorders is the read-back side: it answers with exactly the
+        # records that were appended, so a demo can prove "the canvas really sent
+        # this" without asking anyone to open a shell in the container.
+        if self.path.rstrip("/") == "/api/workorders":
+            return self._json(200, {"items": self._records()})
         return self._json(404, {"error": "not found"})
+
+    @staticmethod
+    def _records():
+        if not os.path.exists(LOG):
+            return []
+        out = []
+        with open(LOG, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    try:
+                        out.append(json.loads(line))
+                    except json.JSONDecodeError:
+                        out.append({"_unparsed": line})
+        return out
 
     def do_POST(self):
         if self.path.rstrip("/") != "/api/workorders":
