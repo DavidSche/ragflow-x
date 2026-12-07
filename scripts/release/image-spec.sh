@@ -279,7 +279,16 @@ verify_image() { # verify_image <ref>
 		args+=("$ref")
 		say ""
 		say "== $ref (platform $p, 127.0.0.1:$port) =="
-		MSYS_NO_PATHCONV=1 docker run "${args[@]}" >/dev/null 2>&1 || die "container did not start ($ref, platform $p)"
+		# The docker reason goes on screen, not into /dev/null. 2026-12-08 this row went red
+		# with "container did not start" and nothing else; the same command run by hand
+		# started in two seconds. A gate that reds for a reason it cannot print costs a
+		# rebuild and an hour to learn nothing — and "rerun it, it went green" is how a
+		# real refusal gets dismissed next time.
+		if ! MSYS_NO_PATHCONV=1 docker run "${args[@]}" >"$WORK/run-$idx.log" 2>&1; then
+			tail -8 "$WORK/run-$idx.log" >&2
+			docker inspect --format 'state: {{.State.Status}} exit={{.State.ExitCode}} err={{.State.Error}}' "$name" >&2 2>/dev/null
+			die "container did not start ($ref, platform $p) — the daemon said so above, this row does not guess"
+		fi
 		local served="$WORK/served-$idx.json" servedy="$WORK/served-$idx.yaml" code
 		say "transport: docker exec http://127.0.0.1:9191 (the published port is this host's convenience, not the contract)"
 		if ! wait_docs "$name" "$served"; then
