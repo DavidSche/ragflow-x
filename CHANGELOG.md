@@ -14,6 +14,8 @@
 
 （下一个版本还没有在改的东西；改动落地时按 `### 修复（范围：一句话）` 起一行。）
 
+## [0.7.4] - 2026-12-08
+
 ### 修复（前端：会话中心只显示最近 20 条，且没有「加载更多」）
 
 会话中心的第一页拿到了 `nextCursor` 却没有保存，于是 `loadMore` 在自己的「没有游标就返回」守卫上
@@ -1681,7 +1683,8 @@ Gateway）：不 Fork RAGFlow，通过官方 HTTP API 集成，在其之上补�
 - Agent 画布中"编译算子模板"能力开发中，创建入口已禁用。
 - K8s / Helm 编排为后续演进方向，当前推荐 Docker Compose 部署。
 
-[Unreleased]: https://github.com/DavidSche/ragflow-x/compare/v0.6.4...HEAD
+[Unreleased]: https://github.com/DavidSche/ragflow-x/compare/v0.7.4...HEAD
+[0.7.4]: https://github.com/DavidSche/ragflow-x/compare/v0.7.3...v0.7.4
 [0.6.4]: https://github.com/DavidSche/ragflow-x/compare/v0.6.3...v0.6.4
 [0.6.1]: https://github.com/DavidSche/ragflow-x/compare/v0.6.0...v0.6.1
 [0.5.2]: https://github.com/DavidSche/ragflow-x/compare/v0.5.1...v0.5.2
