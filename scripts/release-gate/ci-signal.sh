@@ -14,6 +14,15 @@
 # the shape doc/385 and doc/401 spent two rounds on. A commit nobody tested is `exit 1`,
 # not `exit 0`: "no run" is a missing certificate, not a passing one.
 #
+# Which run counts (fixed 2026-12-08, the v0.7.4 tag). `ci.yml` triggers on branches *and*
+# on `v*` tags, so pushing a release tag starts a **second** run of the same tree. On
+# v0.7.4 that second run (47892257258) had one job cancelled — the macOS leg — while the
+# branch run for the same commit (47892240247) was green. "Newest run for the sha" then
+# answered *failure*, and the tag could never be released no matter how green its branch
+# was: a duplicate of the certificate was allowed to veto it. The verdict now reads the
+# newest **branch** run (`refs/heads/…`); a commit whose only runs are tag runs is refused
+# with a sentence that says exactly that, because that case is `exit 1`, not a green.
+#
 # Usage:
 #   ci-signal.sh <sha> [--workflow ci.yml] [--json FILE]
 #   ci-signal.sh --selftest
@@ -67,6 +76,7 @@ read_verdict() { # read_verdict <json file> <sha>
 
   "$py" - "$1" "$2" <<'PY'
 import json
+import re
 import sys
 
 path, sha = sys.argv[1], sys.argv[2]
@@ -86,9 +96,34 @@ if not runs:
     print(f"ci-signal: FAIL - no ci run exists for {sha}; a commit nobody tested has no certificate")
     sys.exit(1)
 
+
+def is_branch_run(entry):
+    """A run of the commit on a branch, not the duplicate a tag push starts.
+
+    The list endpoint (`/actions/workflows/{id}/runs`) omits `ref`, so the tag is
+    recognised two ways: `ref` when it is there, otherwise the name in `head_branch` —
+    and the name test is the shape `release.yml` itself triggers on (`tags: ["v*"]`,
+    i.e. `v1.2.3`). Both miss one way: a branch literally named `v1.2.3` would be read as
+    a tag. That failure is a **refusal**, not a green (`no branch run for this commit`),
+    which is the direction an unreadable fact has to fail in.
+    """
+    ref = entry.get("ref")
+    if ref:
+        return not ref.startswith("refs/tags/")
+    branch = entry.get("head_branch") or ""
+    return not re.match(r"^v\d+\.\d+\.\d+", branch)
+
+
 # Newest first: the API returns them in reverse chronological order, and `run_attempt`
-# repeats a re-run of the same run, so take the first entry.
-run = runs[0]
+# repeats a re-run of the same run, so take the first entry that is a branch run.
+branch_runs = [r for r in runs if is_branch_run(r)]
+if not branch_runs:
+    tag_refs = ", ".join(sorted({(r.get("ref") or r.get("head_branch") or "?") for r in runs}))
+    print(f"ci-signal: FAIL - every ci run for {sha[:12]} is a tag run ({tag_refs});")
+    print("           a tag push re-tests bytes a branch already tested - the certificate")
+    print("           is the branch run, and there is none for this commit")
+    sys.exit(1)
+run = branch_runs[0]
 run_sha = (run.get("head_sha") or "")[:12]
 status = run.get("status") or "unknown"
 conclusion = run.get("conclusion")
@@ -119,15 +154,21 @@ PY
 
 # ── selftest ─────────────────────────────────────────────────────────────
 if [ "${SELFTEST:-0}" = "1" ]; then
-  say "selftest: can this check refuse? (green, red, half-finished, absent, unreadable)"
+  say "selftest: can this check refuse? (green, red, half-finished, absent, unreadable, tag-duplicate)"
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
 
-  fixture() { # fixture <file> <status> <conclusion> <sha>
-    cat > "$1" <<JSON
-{"total_count": 1, "workflow_runs": [{"id": 4711, "head_sha": "$4", "status": "$2", "conclusion": $3, "html_url": "https://example.invalid/run/4711"}]}
-JSON
-    printf '%s' "$1"
+  fixture() { # fixture <file> <status> <conclusion> <sha> [ref ...]
+    local file="$1" status="$2" conclusion="$3" sha="$4" refs="" sep="" i=0 ref
+    shift 4
+    [ "$#" -eq 0 ] && set -- refs/heads/main
+    for ref in "$@"; do
+      i=$((i + 1))
+      refs="${refs}${sep}{\"id\": $((4700 + i)), \"head_sha\": \"${sha}\", \"status\": \"${status}\", \"conclusion\": ${conclusion}, \"ref\": \"${ref}\", \"html_url\": \"https://example.invalid/run/$((4700 + i))\"}"
+      sep=,
+    done
+    printf '{"total_count": %s, "workflow_runs": [%s]}\n' "$i" "$refs" > "$file"
+    printf '%s' "$file"
   }
 
   sha=0123456789abcdef0123456789abcdef01234567
@@ -162,7 +203,43 @@ JSON
   expect_refusal 3 "the API answered with an error" \
     "$(printf '{"message": "Must have admin rights to Repository."}' > "$tmp/denied.json"; printf '%s' "$tmp/denied.json")" "$sha"
 
-  say "ci-signal: SELFTEST PASS (6 refusals, 1 control)"
+  # 2026-12-08, the v0.7.4 tag: the newest run for the commit was the tag's own duplicate
+  # (its macOS leg cancelled) while the branch run for the same commit was green. Reading
+  # "newest" made a green commit unreleasable. The branch run is the certificate.
+  cat > "$tmp/tag-red.json" <<JSON
+{"total_count": 2, "workflow_runs": [
+  {"id": 4702, "head_sha": "$sha", "status": "completed", "conclusion": "failure", "ref": "refs/tags/v0.7.4", "html_url": "https://example.invalid/run/4702"},
+  {"id": 4701, "head_sha": "$sha", "status": "completed", "conclusion": "success", "ref": "refs/heads/main", "html_url": "https://example.invalid/run/4701"}]}
+JSON
+  if out=$(read_verdict "$tmp/tag-red.json" "$sha"); then
+    case "$out" in
+      *"run 4701"*) say "ok      a red tag run does not veto a green branch run: $(printf '%s' "$out" | head -1)" ;;
+      *) say "SELFTEST FAIL: the branch run was not the one read"; printf '%s\n' "$out"; exit 1 ;;
+    esac
+  else
+    say "SELFTEST FAIL: a red tag run vetoed a green branch run - the v0.7.4 shape is back"
+    printf '%s\n' "$out"; exit 1
+  fi
+  expect_refusal 1 "every ci run for" \
+    "$(fixture "$tmp/tag-only.json" completed '"success"' "$sha" refs/tags/v0.7.4)" "$sha"
+
+  # The list endpoint omits `ref`; the tag then has to be recognised by `head_branch`.
+  # This is the payload shape the real API answered for v0.7.4 (tmp/ci-runs-987697b.json).
+  cat > "$tmp/no-ref.json" <<JSON
+{"total_count": 2, "workflow_runs": [
+  {"id": 4802, "head_sha": "$sha", "head_branch": "v0.7.4", "status": "completed", "conclusion": "failure"},
+  {"id": 4801, "head_sha": "$sha", "head_branch": "main", "status": "completed", "conclusion": "success"}]}
+JSON
+  if out=$(read_verdict "$tmp/no-ref.json" "$sha"); then
+    case "$out" in
+      *"run 4801"*) say "ok      without ref, the tag is read by head_branch: $(printf '%s' "$out" | head -1)" ;;
+      *) say "SELFTEST FAIL: the api shape without ref was not handled"; printf '%s\n' "$out"; exit 1 ;;
+    esac
+  else
+    say "SELFTEST FAIL: the ref-less api payload (the real one) still vetoes"; printf '%s\n' "$out"; exit 1
+  fi
+
+  say "ci-signal: SELFTEST PASS (7 refusals, 1 control, 2 tag-duplicate tolerances)"
   exit 0
 fi
 

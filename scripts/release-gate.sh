@@ -866,9 +866,13 @@ if tier_selected static; then
   # release, because preflight only runs this file's static tier and nothing read CI. The
   # new preflight step asks `ci-signal.sh` for one GitHub fact (the newest `ci.yml` run for
   # the commit being released). A step nobody checks is what got us here, so this row asks
-  # the script to refuse: green, red, half-finished, absent, unreadable — six refusals and
-  # one control, offline, with `--json` fixtures.
-  run_check "s38.ci-signal" "static" 1 "ci-signal.sh refuses a red / half-finished / absent / unreadable CI signal and still passes the green control (doc/403 §7.3: a pipeline that cannot make anything more expensive)" \
+  # the script to refuse: green, red, half-finished, absent, unreadable — seven refusals and
+  # one control, offline, with `--json` fixtures. The 2026-12-08 addition is the shape that
+  # cost the v0.7.4 tag an hour: `ci.yml` also runs on `v*` tags, so the tag's own duplicate
+  # run (macOS leg cancelled) was "the newest run" and vetoed a commit whose branch run was
+  # green. Two cases now pin it: a red tag run next to a green branch run must pass, and a
+  # commit whose only runs are tag runs must be refused with a sentence that says so.
+  run_check "s38.ci-signal" "static" 1 "ci-signal.sh refuses a red / half-finished / absent / unreadable CI signal, reads the branch run rather than the tag push's duplicate, and still passes the green control (doc/403 §7.3: a pipeline that cannot make anything more expensive)" \
     bash scripts/release-gate/ci-signal.sh --selftest
 
   # doc/403 §6, second half: `git push --no-verify` cannot be disabled, so the tag it
