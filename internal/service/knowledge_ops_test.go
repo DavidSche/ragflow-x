@@ -82,6 +82,53 @@ func TestKnowledgeOpsStreamCaptureAccumulatesSSE(t *testing.T) {
 	}
 }
 
+// flushSpy is an io.Writer that also implements Flush, the way the handler's SSE
+// writer does. One flush per provider chunk is the 2026-12-07 fix: without it the
+// frames waited in the writer and a long answer looked like a silent stream until
+// the handler returned.
+type flushSpy struct {
+	strings.Builder
+	flushes int
+}
+
+func (s *flushSpy) Flush() { s.flushes++ }
+
+func TestKnowledgeOpsStreamCaptureFlushesEveryProviderChunk(t *testing.T) {
+	writer := &flushSpy{}
+	capture := &knowledgeOpsStreamCapture{w: writer}
+
+	first := `data: {"data":{"answer":"第一段","session_id":"session-1"}}` + "\n\n"
+	if _, err := capture.Write([]byte(first)); err != nil {
+		t.Fatal(err)
+	}
+	if writer.flushes != 1 {
+		t.Fatalf("each provider chunk must reach the client as it arrives, got %d flushes", writer.flushes)
+	}
+	if !strings.Contains(writer.String(), "第一段") {
+		t.Fatalf("first chunk was not written before the next one: %q", writer.String())
+	}
+
+	second := `data: {"data":{"answer":"第二段"}}` + "\n\n"
+	if _, err := capture.Write([]byte(second)); err != nil {
+		t.Fatal(err)
+	}
+	if writer.flushes != 2 {
+		t.Fatalf("the second chunk must be flushed too, got %d flushes", writer.flushes)
+	}
+
+	// The handler's closing Flush is the last chance for whatever was already
+	// delivered; it must not be the only flush.
+	if err := capture.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if writer.flushes != 3 {
+		t.Fatalf("the terminal Flush must also forward, got %d flushes", writer.flushes)
+	}
+	if capture.answer.String() != "第一段第二段" {
+		t.Fatalf("flush bookkeeping changed the captured answer: %q", capture.answer.String())
+	}
+}
+
 func TestKnowledgeOpsStreamCaptureSuppressesThinkingSSE(t *testing.T) {
 	var output strings.Builder
 	capture := &knowledgeOpsStreamCapture{w: &output}

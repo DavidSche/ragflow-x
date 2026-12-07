@@ -391,3 +391,123 @@ describe("conversation adapters", () => {
     expect(context).toEqual({ id: "chat-session-new", targetId: "chat-1", kind: "chat", type: "session" });
   });
 });
+
+// 2026-12-07: a long answer was cut at exactly 30 s with "请求超时". The transport
+// budget was armed *before* `fetch` and never re-armed, so it was a wall clock over
+// the whole turn rather than an idle budget over the stream. RAGFlow legitimately
+// takes tens of seconds for retrieval + first token, so every healthy long answer
+// tripped it. These tests pin both halves of the contract: chunks keep the stream
+// alive past 30 s in total, and a genuinely silent stream is still abandoned.
+describe("conversation stream timeout budgets", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function sseBody() {
+    const encoder = new TextEncoder();
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        controller = c;
+      },
+    });
+    return {
+      body,
+      push(frame: unknown) {
+        controller.enqueue(encoder.encode(`data:${JSON.stringify(frame)}\n\n`));
+      },
+      close() {
+        try {
+          controller.close();
+        } catch {
+          // Already errored by an abort: the assertion, not this call, says so.
+        }
+      },
+      fail(reason: unknown) {
+        controller.error(reason);
+      },
+    };
+  }
+
+  function startChatStream() {
+    return createChatAdapter().start({
+      target: { id: "chat-1", kind: "chat" },
+      text: "一个需要长答案的问题",
+      requestId: "run-long",
+      conversationKey: "conversation-key",
+    });
+  }
+
+  function collect(events: Array<{ type: string; delta?: string; finalStatus?: string }>, stream: ReturnType<typeof startChatStream>) {
+    return (async () => {
+      for await (const event of stream.events) events.push(event);
+    })();
+  }
+
+  it("keeps a stream alive past 30 s in total while chunks keep arriving", async () => {
+    vi.useFakeTimers();
+    const sse = sseBody();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        // Make an abort actually reach `reader.read()`, as it would on a real
+        // socket. Without this the old absolute timer would fire unnoticed and
+        // this test would pass on the code it is meant to catch.
+        init?.signal?.addEventListener("abort", () => sse.fail(init.signal?.reason));
+        return new Response(sse.body, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }),
+    );
+
+    const events: Array<{ type: string; delta?: string; finalStatus?: string }> = [];
+    const drained = collect(events, startChatStream());
+
+    // Let `fetch` resolve and the generator arm the transport budget on the headers.
+    await vi.advanceTimersByTimeAsync(0);
+    sse.push({ code: 0, data: { answer: "第一段", session_id: "session-1" } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    // 20 s with no chunk, then a chunk: the idle budget is re-armed here.
+    await vi.advanceTimersByTimeAsync(20_000);
+    sse.push({ code: 0, data: { answer: "第二段" } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    // t = 40 s since the request started. The old absolute timer fired at t = 30 s
+    // and this answer ended as "请求超时" instead of completing.
+    await vi.advanceTimersByTimeAsync(20_000);
+    sse.close();
+    await drained;
+
+    const answer = events.filter((event) => event.type === "message.delta").map((event) => event.delta).join("");
+    expect(answer).toBe("第一段第二段");
+    expect(events.some((event) => event.type === "error.occurred")).toBe(false);
+    expect(events.at(-1)).toEqual(expect.objectContaining({ type: "stream.completed", finalStatus: "completed" }));
+  });
+
+  it("still abandons a stream that goes silent for 30 s", async () => {
+    vi.useFakeTimers();
+    const sse = sseBody();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        // The mock has no socket, so the abort has to reach the body explicitly for
+        // `reader.read()` to reject the way a real aborted fetch does.
+        init?.signal?.addEventListener("abort", () => sse.fail(init.signal?.reason));
+        return new Response(sse.body, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }),
+    );
+
+    const events: Array<{ type: string; delta?: string; finalStatus?: string }> = [];
+    const drained = collect(events, startChatStream());
+
+    await vi.advanceTimersByTimeAsync(0);
+    sse.push({ code: 0, data: { answer: "开头", session_id: "session-1" } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    await vi.advanceTimersByTimeAsync(30_001);
+    await drained;
+
+    expect(events.some((event) => event.type === "error.occurred")).toBe(true);
+    expect(events.at(-1)).toEqual(expect.objectContaining({ type: "stream.completed", finalStatus: "failed" }));
+  });
+});

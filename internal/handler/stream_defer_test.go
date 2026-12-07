@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"net/http"
@@ -62,6 +63,53 @@ func TestDeferredStreamWriterOutlivesServerWriteTimeout(t *testing.T) {
 		if !strings.Contains(string(body), fmt.Sprintf("data:%d", i)) {
 			t.Fatalf("frame %d missing: the write deadline was not extended, body=%q", i, body)
 		}
+	}
+}
+
+// TestDeferredStreamWriterFlushPushesFrameBeforeHandlerReturns pins the second
+// half of the 2026-12-07 idle timeouts: net/http's write buffer held a short SSE
+// frame until the handler returned, so a provider that streamed the answer over a
+// minute looked silent and the client's idle budget gave up. Flush has to reach
+// the socket at write time, not at return time.
+func TestDeferredStreamWriterFlushPushesFrameBeforeHandlerReturns(t *testing.T) {
+	held := make(chan struct{})
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	engine.GET("/sse", func(c *gin.Context) {
+		w := newDeferredStreamWriter(c.Writer)
+		if _, err := io.WriteString(w, "data:first\n\n"); err != nil {
+			return
+		}
+		w.Flush()
+		// Keep the handler alive: a frame still sitting in the buffer proves the
+		// flush never happened.
+		<-held
+	})
+	srv := httptest.NewServer(engine)
+	defer srv.Close()
+	defer close(held) // LIFO: releases the handler before srv.Close waits for it
+
+	resp, err := http.Get(srv.URL + "/sse")
+	if err != nil {
+		t.Fatalf("stream request failed: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if got := resp.Header.Get("Content-Type"); got != "text/event-stream" {
+		t.Fatalf("Flush must commit the SSE header, got Content-Type %q", got)
+	}
+
+	lines := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(resp.Body).ReadString('\n')
+		lines <- line
+	}()
+	select {
+	case line := <-lines:
+		if strings.TrimSpace(line) != "data:first" {
+			t.Fatalf("unexpected first frame: %q", line)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the first frame stayed buffered until the handler returned: Flush did not reach the socket")
 	}
 }
 

@@ -3511,6 +3511,7 @@
                         "type": "integer"
                     },
                     "checked": {
+                        "description": "Checked is the denominator of the disagreement ratio, and it is NOT a request\ncount: one unit per usage rollup examined, plus one per leaked reservation and\none per duplicate request (units of the same kind — a ledger row the check looked\nat). Twelve here can be twelve rollups covering hundreds of requests, so a reader\ncomparing it with a request count will conclude the check saw a tenth of the day.\ndoc/402 R8 asked for exactly this sentence to live where the number is read.",
                         "type": "integer"
                     },
                     "created_at": {

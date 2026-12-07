@@ -528,11 +528,14 @@ if tier_selected static; then
   # every Chinese-named file was C-quoted by git and skipped by `[ -f ]` in silence, so a tree
   # of 305 Chinese-named documents scanned 7 and printed "clean". A scanner that can be blind
   # is worse than no scanner, because it is trusted (doc/321 §4).
-  run_check "s01a.secret-scan-selftest" "static" 1 "the secret scanner still blocks a credential behind a non-ASCII filename, refuses an empty input set, and refuses --all outside the repository root (4 cases)" \
+  run_check "s01a.secret-scan-selftest" "static" 1 "the secret scanner still blocks a credential behind a non-ASCII filename, refuses an empty input set, refuses --all outside the repository root, and refuses a baselined warning that grew (8 cases)" \
     bash scripts/secret-scan.sh --selftest
 
-  run_check "s01.secret-scan" "static" 1 "no credential material or local-env fingerprints in the tree" \
-    bash scripts/secret-scan.sh --all
+  # The baseline (doc/403 §9) is what turns "WARNINGS=52, reviewed before push" into a
+  # reading: 52 were read once, each with a reason, and the 53rd reds. Before this, the
+  # number was the same on every run and nobody was comparing it to anything.
+  run_check "s01.secret-scan" "static" 1 "no credential material, and no local-env fingerprint beyond the 52 classified in scripts/release-gate/secret-scan.baseline" \
+    bash scripts/secret-scan.sh --all --baseline scripts/release-gate/secret-scan.baseline
 
   run_check "s02.gofmt-touched" "static" 1 "touched Go files are gofmt-clean (base: ${BASE:-none})" \
     bash -c '
@@ -580,8 +583,15 @@ if tier_selected static; then
   # Full suite. Local `go test ./...` picks up stray non-tracked directories
   # (test-results/... has shipped Go files in extracted toolchains); the product
   # surface is spelled out so the gate means the same thing everywhere.
-  run_check "s07.go-test-all" "static" 1 "backend test suite (cmd + internal)" \
-    go test ./cmd/... ./internal/... -count=1 -timeout 30m
+  # Package-level parallelism is pinned (doc/406 §2.4). On 2026-12-07 the default `-p`
+  # (= NumCPU, 32 here) ran the suite into `fatal error: out of memory` in six packages,
+  # twice in a row, while the same tree at `-p 2` was green in 370 s; the machine had
+  # 11 GB free of 32 GB. A gate that reds because *how many* test binaries link at once
+  # does not fit the workstation is red for a reason unrelated to the commit it is
+  # judging — and "rerun it until it passes" is exactly the habit this file exists to
+  # break. 4 is the default here; RGX_GO_TEST_P exists so a bigger machine can say so.
+  run_check "s07.go-test-all" "static" 1 "backend test suite (cmd + internal; ${RGX_GO_TEST_P:-4} packages at a time)" \
+    go test ./cmd/... ./internal/... -count=1 -timeout 30m -p "${RGX_GO_TEST_P:-4}"
 
   # s07 has two halves, and only one of them needs a server. On 2026-12-02 the same commit
   # ran it in 1063 s and in 2179 s, both green: the fast run had never exported
@@ -860,6 +870,15 @@ if tier_selected static; then
   # one control, offline, with `--json` fixtures.
   run_check "s38.ci-signal" "static" 1 "ci-signal.sh refuses a red / half-finished / absent / unreadable CI signal and still passes the green control (doc/403 §7.3: a pipeline that cannot make anything more expensive)" \
     bash scripts/release-gate/ci-signal.sh --selftest
+
+  # doc/403 §6, second half: `git push --no-verify` cannot be disabled, so the tag it
+  # produces has to be visible afterwards. Every v* tag not named in the baseline must
+  # be annotated and carry `Release-Gate: PASS` + `Release-Gate-Commit: <its commit>`;
+  # the selftest plants a lightweight tag, a tag without the block and a block naming
+  # another commit and requires all three to red — otherwise this row would only be a
+  # statement that today's tags happen to look right.
+  run_check "s39.tag-provenance" "static" 1 "every v* tag after the baseline says which report let it out (doc/403 §6: the --no-verify road stays open, so the trace has to close it)" \
+    bash scripts/release-gate/tag-provenance.sh --selftest
 
   # doc/304 §7 item 38: "it also passes in a fresh clone" had no entry point — three stumbles
   # in one round, two of them about the method rather than the code. This row runs the entry
