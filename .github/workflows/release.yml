@@ -9,8 +9,12 @@
 #   0. preflight job: runs the release gate's static tier (scripts/release-gate.sh)
 #      on the tagged commit; `build` needs it, so a red gate produces no artifacts.
 #      It also asks `scripts/release-gate/ci-signal.sh` for one GitHub fact: the
-#      newest `ci.yml` run for the commit being released must have concluded
-#      `success`. That closes doc/403 §7.3 — CI was red on every push from
+#      newest **branch** run of `ci.yml` for the commit being released must have
+#      concluded `success`. "Branch" is load-bearing: `ci.yml` also runs on `v*` tags,
+#      so the tag push starts a second run of the same tree — on v0.7.4 that duplicate
+#      had one cancelled job and it vetoed a commit whose branch run was green
+#      (`ci-signal.sh` explains it, `s38` pins both directions).
+#      That closes doc/403 §7.3 — CI was red on every push from
 #      2026-12-05 and never stopped a release, because nothing read it. A red or
 #      still-running CI refuses the release; the override
 #      `allow_red_ci=true` (workflow_dispatch only) exists as an escape hatch and
@@ -47,7 +51,7 @@ on:
         required: false
         type: string
       allow_red_ci:
-        description: "Release even though the newest ci.yml run for this commit is not green (recorded in the run summary)"
+        description: "Release even though the newest branch ci.yml run for this commit is not green (recorded in the run summary)"
         required: false
         default: "false"
         type: choice
