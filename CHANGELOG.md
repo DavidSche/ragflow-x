@@ -149,6 +149,15 @@ static 档，没有任何一步读 CI。于是「红着的管道」与「能发�
 不打包 `main`）；说明里那句源码构建改单引号 echo——原来反引号被当命令替换，runner 真的执行了
 `docker compose up -d --build`，印出「需要镜像时可从源码构建：。」。
 
+### 修复（发版门禁：那一行红只说「容器没起来」）
+
+`s31.release-image-spec` 在 `--tier all` 里红过一次，整行输出只有
+`FAIL container did not start (ragflow-x:gate-image, platform local)`——`docker run` 的真实原因
+被 `>/dev/null 2>&1` 吃掉了。同一条命令手打两秒就起来了，于是这一行红在了「daemon 那一下没答应」
+这种既不指向提交、也不指向镜像的事情上，而报告里一个可读的字都没有。现在输出落到
+`$WORK/run-<idx>.log`，失败时印最后 8 行再加一行 `docker inspect` 的 `state/exit/err`；
+`image-spec.sh --selftest` 仍 8/8（1 控制 + 5 拒绝 + 2 夹具）。
+
 ## [0.7.3] - 2026-12-06
 
 ### 修复（网关：对账器的请求维度落盘，退款只剩一个出口）
