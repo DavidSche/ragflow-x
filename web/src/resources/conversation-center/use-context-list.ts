@@ -26,7 +26,13 @@ export function useContextList({ adapter, identity, target, notify, translate }:
     setContextCursor(undefined);
     adapter.listContexts(target.id, { limit: CONTEXT_PAGE_LIMIT, signal: controller.signal })
       .then((result) => {
-        if (active) setContexts(result.items);
+        if (!active) return;
+        setContexts(result.items);
+        // The first page's cursor is what unlocks "加载更多". Until 2026-12-07 this was
+        // never set, so `loadMore` returned on its own guard (`!contextCursor`) for ever:
+        // a reader with 400 sessions could reach the 20 most recent and nothing else, and
+        // the button that would have said so was never rendered (doc/403 §4).
+        setContextCursor(result.nextCursor);
       })
       .catch((error) => {
         if (!active || error instanceof DOMException && error.name === "AbortError") return;

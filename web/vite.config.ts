@@ -2,6 +2,7 @@ import path from "path";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { shellPlugin } from "./pwa-sw/shell.ts";
 
 // `@` maps to this project's own src. Components from shadcn-admin-kit are
 // copied into src/components, src/hooks and src/lib following the kit's
@@ -22,7 +23,9 @@ const excludeMermaidInitialPreload = {
 const apiProxyTarget = process.env.RGX_API_PROXY_TARGET || "http://localhost:9191";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), excludeMermaidInitialPreload],
+  // `shellPlugin` emits `dist/sw.js` with the precache list read out of this build's own
+  // asset names (doc/403 §3); the unit test in pwa-sw/ reads the same module.
+  plugins: [react(), tailwindcss(), excludeMermaidInitialPreload, shellPlugin()],
   build: {
     rollupOptions: {
       output: {

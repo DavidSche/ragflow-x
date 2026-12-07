@@ -1120,3 +1120,62 @@ describe("ConversationCenter agent session unknown", () => {
     expect(adapter.start).not.toHaveBeenCalled();
   });
 });
+
+// doc/403 §4. The list is paged at 20 and "加载更多" appends — but the first page's cursor
+// was never stored, so `loadMore` returned on `!contextCursor` for ever and the button was
+// never rendered. A reader on the 151 environment with 400 sessions could reach the 20 most
+// recent and nothing else, with no sentence saying anything was missing. This test reds if
+// that cursor is dropped again: it is the only thing that makes the 21st session reachable.
+describe("ConversationCenter context pagination", () => {
+  it("remembers the first page's cursor and appends the next page", async () => {
+    const firstPage = Array.from({ length: 20 }, (_, index) => ({
+      id: `session-a-${index}`,
+      targetId: "chat-1",
+      kind: "chat" as const,
+      type: "session" as const,
+      title: `第一页 ${index}`,
+    }));
+    const secondPage = Array.from({ length: 5 }, (_, index) => ({
+      id: `session-b-${index}`,
+      targetId: "chat-1",
+      kind: "chat" as const,
+      type: "session" as const,
+      title: `第二页 ${index}`,
+    }));
+    // The case above leaves `getTarget` resolved to an *agent* target, and a chat list
+    // rendered against an agent target loads nothing — the first version of this test only
+    // passed when it ran alone (`--tier static` caught it, which is what the full-file run
+    // is for). Reset it to the chat target this URL names.
+    adapter.getTarget.mockReset();
+    adapter.getTarget.mockResolvedValue(target);
+    adapter.listContexts.mockReset();
+    adapter.listContexts.mockResolvedValueOnce({ items: firstPage, nextCursor: "2", total: 25 });
+    adapter.listContexts.mockResolvedValueOnce({ items: secondPage, nextCursor: undefined, total: 25 });
+
+    try {
+      render(
+        <MemoryRouter initialEntries={["/conversation-center?kind=chat&targetId=chat-1"]}>
+          <Routes>
+            <Route path="/conversation-center" element={<ConversationCenter />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      await waitFor(() => expect(screen.getByText("第一页 0")).toBeInTheDocument());
+      expect(screen.queryByText("第二页 0")).not.toBeInTheDocument();
+
+      const more = await screen.findByRole("button", { name: "conversationCenter.load_more" });
+      fireEvent.click(more);
+
+      await waitFor(() => expect(adapter.listContexts).toHaveBeenCalledTimes(2));
+      expect(adapter.listContexts).toHaveBeenLastCalledWith("chat-1", expect.objectContaining({ cursor: "2" }));
+      await waitFor(() => expect(screen.getByText("第二页 0")).toBeInTheDocument());
+      // the first page is still there: "加载更多" appends, it does not replace
+      expect(screen.getByText("第一页 0")).toBeInTheDocument();
+      // …and with no cursor left the button is gone, so the list cannot ask for a third page
+      await waitFor(() => expect(screen.queryByRole("button", { name: "conversationCenter.load_more" })).not.toBeInTheDocument());
+    } finally {
+      adapter.getTarget.mockResolvedValue(target);
+      adapter.listContexts.mockResolvedValue({ items: [context], total: 1 });
+    }
+  });
+});

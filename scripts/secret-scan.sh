@@ -28,6 +28,26 @@ set -u
 MODE="${1:-staged}"
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 
+# Remaining flags. Read in a loop rather than positionally: the previous reader
+# accepted `--allow-empty` only as `$2`, so `--all --baseline x --allow-empty` would have
+# silently dropped it (and `--baseline` did not exist at all).
+shift || true
+allow_empty=0
+baseline_file=""
+write_baseline=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --allow-empty) allow_empty=1 ;;
+    --baseline) baseline_file="${2:-}"; shift || true ;;
+    --write-baseline) write_baseline="${2:-}"; shift || true ;;
+    *)
+      echo "secret-scan: FAIL (unknown flag: $1) — use --all, --allow-empty, --baseline FILE, --write-baseline FILE" >&2
+      exit 1
+      ;;
+  esac
+  shift || true
+done
+
 # Mode names are normalised and unknown ones are refused. The scanner used to treat
 # *anything* that was not the literal word `staged` as "scan every tracked file", so
 # `--staged` (the obvious spelling, and the one the docs used) silently ran a
@@ -119,8 +139,30 @@ if [ "$MODE" = "--selftest" ]; then
     fails=$((fails + 1))
   fi
 
+  # Sixth case: the baseline. Three directions, because "known" and "silenced" print the same
+  # green: (a) a listed warning passes, (b) a second one in the same file reds (count grew),
+  # (c) an entry with no reason is refused.
+  mkdir -p "$work/baselined/internal"
+  ( cd "$work/baselined" && git init -q . && printf 'module x\n' > go.mod && \
+    printf 'url := "http://%s:19193"\n' "$addr" > internal/known_test.go && git add -A ) >/dev/null 2>&1
+  printf 'addr\tinternal/known_test.go\t1\tfixture\n' > "$work/baselined.baseline"
+  if ! ( cd "$work/baselined" && bash "$SELF" --all --baseline "$work/baselined.baseline" ) >/dev/null 2>&1; then
+    echo "SELFTEST FAIL: a baselined warning was rejected" >&2
+    fails=$((fails + 1))
+  fi
+  ( cd "$work/baselined" && printf 'other := "http://%s:19193"\n' "$addr" >> internal/known_test.go && git add -A ) >/dev/null 2>&1
+  if ( cd "$work/baselined" && bash "$SELF" --all --baseline "$work/baselined.baseline" ) >/dev/null 2>&1; then
+    echo "SELFTEST FAIL: a second warning in a baselined file was not reported as new" >&2
+    fails=$((fails + 1))
+  fi
+  printf 'addr\tinternal/known_test.go\t1\n' > "$work/baselined.baseline"
+  if ( cd "$work/baselined" && bash "$SELF" --all --baseline "$work/baselined.baseline" ) >/dev/null 2>&1; then
+    echo "SELFTEST FAIL: a baseline entry without a reason was accepted" >&2
+    fails=$((fails + 1))
+  fi
+
   if [ "$fails" -ne 0 ]; then exit 1; fi
-  echo "secret-scan: selftest ok (5/5 cases)" >&2
+  echo "secret-scan: selftest ok (8/8 cases)" >&2
   exit 0
 fi
 
@@ -151,7 +193,7 @@ if [ -s "$list_file" ]; then
 fi
 if [ "$list_size" -eq 0 ]; then
   rm -f "$list_file"
-  if [ "${2:-}" = "--allow-empty" ]; then
+  if [ "$allow_empty" -eq 1 ]; then
     echo "secret-scan: 0 file(s) to scan ($MODE), allowed by --allow-empty" >&2
     exit 0
   fi
@@ -180,6 +222,10 @@ fi
 
 hard_failed=0
 soft_count=0
+# Every soft warning is also written here as `kind<TAB>path`, so the baseline check
+# below can ask "is this one of the 52 we already read?" instead of a person re-reading
+# the same 52 lines on every release (doc/403 §9).
+warn_file="$(mktemp)"
 
 # path-based hard blocks: this project's red-line files must never be staged.
 path_redline() {
@@ -259,6 +305,7 @@ scan_file() {
       continue
     fi
     echo "WARN: RFC1918 address/local path -> $f:$line" >&2
+    printf '%s\t%s\n' "$kind" "$f" >> "$warn_file"
     soft_count=$((soft_count + 1))
   done <<< "$aws"
 }
@@ -288,9 +335,88 @@ fi
 echo "secret-scan: scanned $scanned file(s) [$MODE]" >&2
 
 if [ "$hard_failed" -ne 0 ]; then
+  rm -f "$warn_file"
   echo "secret-scan: FAIL (hard blocks found); fix before committing." >&2
   exit 1
 fi
+
+if [ -n "$write_baseline" ]; then
+  sort "$warn_file" | awk -F'\t' '{ n[$1 "\t" $2]++ } END { for (k in n) printf "%s\t%d\n", k, n[k] }' \
+    | sort > "$write_baseline"
+  entries=$(wc -l < "$write_baseline" | tr -d ' ')
+  rm -f "$warn_file"
+  echo "secret-scan: baseline written to $write_baseline ($entries file(s), $soft_count warning(s))." >&2
+  exit 0
+fi
+
+if [ -n "$baseline_file" ]; then
+  if [ ! -f "$baseline_file" ]; then
+    rm -f "$warn_file"
+    echo "secret-scan: FAIL (baseline not found: $baseline_file) — a baseline that is not there" >&2
+    echo "secret-scan: excuses nothing; drop --baseline or restore the file." >&2
+    exit 1
+  fi
+  # An entry with no reason is a blind spot wearing a baseline's clothes: the next reader
+  # cannot tell "we looked and it is a test fixture" from "someone silenced this in a hurry".
+  unreasoned="$(awk -F'\t' '
+    /^[[:space:]]*#/ { next }
+    NF == 0 { next }
+    NF < 4 || $4 ~ /^[[:space:]]*$/ { printf "%s:%s\n", $1, $2 }
+  ' "$baseline_file")"
+  if [ -n "$unreasoned" ]; then
+    rm -f "$warn_file"
+    echo "secret-scan: FAIL (baseline entries without a reason: $baseline_file)" >&2
+    printf '%s\n' "$unreasoned" | while IFS= read -r entry; do
+      [ -n "$entry" ] && echo "secret-scan: no reason -> $entry" >&2
+    done
+    echo "secret-scan: add a 4th column saying why this one is acceptable." >&2
+    exit 1
+  fi
+
+  # Counts per (kind, path), never line numbers: a line number moves when someone adds a
+  # comment above it, and a baseline keyed on line numbers turns every unrelated edit into
+  # either a false alarm or (once regenerated out of habit) a permanent blind spot.
+  report="$(awk -F'\t' '
+    NF == 0 || $1 ~ /^[[:space:]]*#/ { next }
+    FNR == NR { base[$1 "\t" $2] = $3 + 0; next }
+    { cur[$1 "\t" $2]++; kind[$1 "\t" $2] = $1; path[$1 "\t" $2] = $2 }
+    END {
+      newn = 0; known = 0
+      for (k in cur) {
+        if (cur[k] > base[k] + 0) { printf "NEW\t%s\t%s\t%d\n", kind[k], path[k], cur[k] - (base[k] + 0); newn++ }
+        else known += cur[k]
+      }
+      gone = 0
+      for (k in base) if (base[k] + 0 > cur[k] + 0) { printf "GONE\t%s\n", k; gone++ }
+      printf "TOTAL\t%d\t%d\t%d\n", known, newn, gone
+    }' "$baseline_file" "$warn_file")"
+  rm -f "$warn_file"
+  new_lines="$(printf '%s\n' "$report" | sed -n 's/^NEW\t\(.*\)$/\1/p')"
+  totals="$(printf '%s\n' "$report" | sed -n 's/^TOTAL\t//p')"
+  known="$(printf '%s' "$totals" | cut -f1)"
+  newn="$(printf '%s' "$totals" | cut -f2)"
+  gone="$(printf '%s' "$totals" | cut -f3)"
+  if [ "${newn:-0}" -gt 0 ]; then
+    printf '%s\n' "$new_lines" | while IFS="$(printf '\t')" read -r kind path delta; do
+      [ -n "$path" ] || continue
+      echo "NEW WARNING: $kind -> $path (+$delta) — this one is not in $baseline_file;" >&2
+    done
+    echo "secret-scan: FAIL (WARNINGS=$soft_count known=$known new=$newn) — a new local-environment" >&2
+    echo "secret-scan: fingerprint has to be read and either fixed or added to the baseline with a" >&2
+    echo "secret-scan: reason. Regenerating the baseline to get green is the one move that makes" >&2
+    echo "secret-scan: this file worthless." >&2
+    exit 1
+  fi
+  if [ "${gone:-0}" -gt 0 ]; then
+    echo "secret-scan: WARNINGS=$soft_count known=$known new=0 gone=$gone (baseline $baseline_file)" >&2
+    echo "secret-scan: note: $gone baseline entr(ies) no longer match — the baseline can shrink; see --write-baseline." >&2
+    exit 0
+  fi
+  echo "secret-scan: WARNINGS=$soft_count known=$known new=0 (baseline $baseline_file)." >&2
+  exit 0
+fi
+
+rm -f "$warn_file"
 if [ "$soft_count" -gt 0 ]; then
   echo "secret-scan: WARNINGS=$soft_count (review before push)." >&2
 else

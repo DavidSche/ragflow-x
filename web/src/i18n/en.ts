@@ -4802,6 +4802,9 @@ publish_queue_order_document_name: "By document name",
       subtitle: "Start from any step below; four steps later you get a cited answer.",
     },
   },
+  app: {
+    offline_notice: "You are offline: the shell still opens, but data requests will fail. Reconnect and try again.",
+  },
   resources: {
     tenants: { name: "Workspaces" },
     users: { name: "Users" },

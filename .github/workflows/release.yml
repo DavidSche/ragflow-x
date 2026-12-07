@@ -98,6 +98,38 @@ jobs:
           fetch-depth: 0
           ref: ${{ env.RELEASE_REF }}
 
+      # doc/403 §6: `git push --no-verify` cannot be prevented on the machine that tags, so
+      # the tag object is where the bypass is caught. A tag created by
+      # `scripts/release/tag-push.sh` is annotated and carries the report that let it out;
+      # anything else does not get published. This runs before the 20-minute build because a
+      # tag without provenance is a question about how it was made, not about its bytes.
+      - name: Refuse a release tag that carries no provenance
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAG:-}" ]; then
+            echo "not a tag run (dispatch) - provenance belongs to the tag object, so there is nothing to check"
+            exit 0
+          fi
+          type=$(git cat-file -t "refs/tags/$TAG")
+          if [ "$type" != "tag" ]; then
+            echo "::error::$TAG is a $type tag: it cannot carry Release-Gate-Commit. Recreate it with scripts/release/tag-push.sh"
+            exit 1
+          fi
+          commit=$(git rev-parse "refs/tags/$TAG^{commit}")
+          body=$(git cat-file -p "refs/tags/$TAG")
+          printf '%s\n' "$body"
+          if ! printf '%s\n' "$body" | grep -qx 'Release-Gate: PASS'; then
+            echo "::error::$TAG does not say 'Release-Gate: PASS' - it was pushed without the gate (--no-verify?), so there is no report behind these bytes"
+            exit 1
+          fi
+          if ! printf '%s\n' "$body" | grep -qx "Release-Gate-Commit: $commit"; then
+            echo "::error::$TAG names a different commit than the one it points at ($commit)"
+            exit 1
+          fi
+          echo "$TAG: annotated, Release-Gate: PASS, commit $commit"
+
       # Cheap and first: a commit whose own CI is red (or still running) should not be
       # worth 20 minutes of building. `ci-signal.sh` distinguishes "green" (0) from
       # "red / half-finished / absent" (1) and "cannot read" (3) — the last one is not a

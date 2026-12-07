@@ -74,12 +74,17 @@ PY
 expect() {
   # $5 is the object git hands the hook. It defaults to a throwaway sha (nothing peels),
   # and the annotated-tag cases pass a real tag object so the peel path is exercised.
-  local name="$1" want="$2" dir="$3" ref="$4" sha="${5:-$SHA}"
+  local name="$1" want="$2" dir="$3" ref="$4" sha="${5:-$SHA}" want_text="${6:-}"
   local out rc
   out=$(cd "$dir" && printf '%s %s %s %s\n' "$ref" "$sha" "$ref" "$ZERO" | sh "$HOOK" 2>&1)
   rc=$?
   local got=0
   [ "$rc" -ne 0 ] && got=1
+  if [ -n "$want_text" ] && ! printf '%s' "$out" | grep -qF -- "$want_text"; then
+    FAIL=$((FAIL + 1)); printf 'FAIL  %-46s (exit %s but no "%s")\n' "$name" "$rc" "$want_text"
+    printf '%s\n' "$out" | sed 's/^/      /'
+    return
+  fi
   if [ "$got" = "$want" ]; then
     PASS=$((PASS + 1))
     printf 'PASS  %-46s (hook exit %s)\n' "$name" "$rc"
@@ -146,6 +151,38 @@ PYMUT
     echo "OK    mutant hook 'no peel' was caught: $(grep -c '^FAIL' "$MUT/hook-no-peel.log" || true) case(s) went red"
   fi
 
+  # 7th mutant: the provenance rule itself (§6). Removing it is exactly what `--no-verify`
+  # (or a hand-typed `git tag -a` + `git push`) buys, so the suite has to refuse a tree that
+  # has it disabled: the cases in a real repository go red, the throwaway-sha ones never
+  # could have.
+  cp "$ROOT/scripts/git-hooks/pre-push" "$MUT/hook-prov.sh"
+  "$PY" - "$MUT/hook-prov.sh" <<'PYMUT'
+import io, sys
+path = sys.argv[1]
+s = io.open(path, encoding="utf-8").read()
+first = "grep -qx 'Release-Gate: PASS'"
+second = 'grep -qx "Release-Gate-Commit: $commit"'
+for needle in (first, second):
+    if s.count(needle) != 1:
+        sys.exit("provenance grep not found exactly once: %r" % needle)
+    s = s.replace(needle, "grep -q ''")
+io.open(path, "w", encoding="utf-8", newline=chr(10)).write(s)
+PYMUT
+  if [ $? -ne 0 ]; then
+    FAIL=$((FAIL + 1)); echo "FAIL  mutant 'the provenance rule' could not be built"
+  elif HOOK_OVERRIDE="$MUT/hook-prov.sh" GATE_OVERRIDE="$GATE" bash "$0" >"$MUT/hook-prov.log" 2>&1; then
+    FAIL=$((FAIL + 1)); echo "FAIL  mutant hook 'no provenance' still passed the suite"
+    sed 's/^/      /' "$MUT/hook-prov.log" | tail -5
+  else
+    FAILS=$(grep -c '^FAIL' "$MUT/hook-prov.log" || true)
+    if [ "$FAILS" -lt 2 ]; then
+      FAIL=$((FAIL + 1)); echo "FAIL  mutant hook 'no provenance' was caught by $FAILS case(s), want >=2"
+    else
+      KILLED=$((KILLED + 1))
+      echo "OK    mutant hook 'no provenance' was caught: $FAILS case(s) went red"
+    fi
+  fi
+
   # 6th mutant: the (version, rev) filter. With it removed the hook is back to "newest file
   # wins", which is green on every single-report case above and only 8d can see it — the
   # same shape as E188 itself: one release, two tags, no report was wrong.
@@ -170,11 +207,11 @@ PYMUT
   fi
 
   echo
-  if [ "$KILLED" -eq 6 ] && [ "$FAIL" -eq 0 ]; then
-    echo "SELFTEST OK: 6 mutants refused (4 gate rules + the pre-push peel + the report-selection filter)"
+  if [ "$KILLED" -eq 7 ] && [ "$FAIL" -eq 0 ]; then
+    echo "SELFTEST OK: 7 mutants refused (4 gate rules + the pre-push peel + the report-selection filter + the provenance rule)"
     exit 0
   fi
-  echo "SELFTEST FAIL: $KILLED of 6 mutants caught, $FAIL failure(s)"
+  echo "SELFTEST FAIL: $KILLED of 7 mutants caught, $FAIL failure(s)"
   exit 1
 fi
 
@@ -230,7 +267,13 @@ mkdir -p "$peel"
   git init -q .
   git -c user.email=selftest@example.invalid -c user.name=selftest commit -q --allow-empty -m one
   git -c user.email=selftest@example.invalid -c user.name=selftest commit -q --allow-empty -m two
-  git -c user.email=selftest@example.invalid -c user.name=selftest tag -a "$TAG" -m two
+  # The provenance block (§6) is part of a shippable tag now, so this fixture carries one:
+  # without it the case would still be green — for the other rule.
+  git -c user.email=selftest@example.invalid -c user.name=selftest tag -a "$TAG" -m two \
+    -m "Release-Gate: PASS" \
+    -m "Release-Gate-Commit: $(git rev-parse HEAD)" \
+    -m "Release-Gate-Report: tmp/release-gate-selftest" \
+    -m "Release-Gate-Built: 2026-12-07T00:00:00Z"
 )
 tag_obj=$(cd "$peel" && git rev-parse "refs/tags/$TAG")
 tag_commit=$(cd "$peel" && git rev-parse "refs/tags/$TAG^{commit}")
@@ -242,6 +285,42 @@ else
   expect "an annotated tag, peeled to its commit: allowed" 0 "$peel" "refs/tags/$TAG" "$tag_obj"
   make_report "$peel" PASS true "$tag_parent" "$TAG" "$NOW"
   expect "an annotated tag, peeled to another commit: refused" 1 "$peel" "refs/tags/$TAG" "$tag_obj"
+  expect "an annotated tag, peeled to another commit: names the commit" 1 "$peel" "refs/tags/$TAG" "$tag_obj" "no report names"
+
+  # §6 provenance, both directions, in a repository instead of a throwaway sha: the block
+  # is what makes a tag say which gate run it came from, and `--no-verify` is not an answer.
+  noblock="$WORK/no-block"; mkdir -p "$noblock"
+  (
+    cd "$noblock" || exit 1
+    git init -q .
+    git -c user.email=selftest@example.invalid -c user.name=selftest commit -q --allow-empty -m one
+    git -c user.email=selftest@example.invalid -c user.name=selftest tag -a "$TAG" -m "no provenance here"
+  )
+  nb_commit=$(cd "$noblock" && git rev-parse "refs/tags/$TAG^{commit}")
+  nb_obj=$(cd "$noblock" && git rev-parse "refs/tags/$TAG")
+  make_report "$noblock" PASS true "$nb_commit" "$TAG" "$NOW"
+  expect "an annotated tag without the block: refused" 1 "$noblock" "refs/tags/$TAG" "$nb_obj" "carries no provenance block"
+  ( cd "$noblock" && git -c user.email=selftest@example.invalid -c user.name=selftest tag -d "$TAG" >/dev/null \
+    && git -c user.email=selftest@example.invalid -c user.name=selftest tag "$TAG" )
+  nb_light=$(cd "$noblock" && git rev-parse "refs/tags/$TAG")
+  expect "a lightweight tag with a green report: refused" 1 "$noblock" "refs/tags/$TAG" "$nb_light" "is not an annotated tag"
+
+  # The block says *which* commit the gate ran on. A tag carrying a block copied from another
+  # release ("v0.7.3's line, v0.7.4's tag") is the same lie as no block at all, and the report
+  # check cannot see it: the report is green and names this tag's own commit.
+  wrongblock="$WORK/wrong-block"; mkdir -p "$wrongblock"
+  (
+    cd "$wrongblock" || exit 1
+    git init -q .
+    git -c user.email=selftest@example.invalid -c user.name=selftest commit -q --allow-empty -m one
+    git -c user.email=selftest@example.invalid -c user.name=selftest tag -a "$TAG" -m two \
+      -m "Release-Gate: PASS" \
+      -m "Release-Gate-Commit: 0000000000000000000000000000000000000000"
+  )
+  wb_commit=$(cd "$wrongblock" && git rev-parse "refs/tags/$TAG^{commit}")
+  wb_obj=$(cd "$wrongblock" && git rev-parse "refs/tags/$TAG")
+  make_report "$wrongblock" PASS true "$wb_commit" "$TAG" "$NOW"
+  expect "a block copied from another release: refused" 1 "$wrongblock" "refs/tags/$TAG" "$wb_obj" "carries no provenance block for"
 fi
 
 # 8d–8f. One release, several tags. 2026-12-01 pushed v0.7.1 and then v0.7.0 in the same

@@ -23,7 +23,7 @@ export default defineConfig({
       "default",
       ["json", { outputFile: "../test-results/vitest.json" }],
     ],
-    include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    include: ["src/**/*.{test,spec}.{ts,tsx}", "pwa-sw/**/*.test.ts"],
     exclude: [
       "node_modules/**",
       "dist/**",

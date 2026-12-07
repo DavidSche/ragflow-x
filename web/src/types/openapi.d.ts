@@ -11748,6 +11748,14 @@ export type components = {
         };
         "github_com_ragflow-x_ragflow-x_internal_model.GatewayBillingReconcileRun": {
             charged_after_failure?: number;
+            /**
+             * @description Checked is the denominator of the disagreement ratio, and it is NOT a request
+             *     count: one unit per usage rollup examined, plus one per leaked reservation and
+             *     one per duplicate request (units of the same kind — a ledger row the check looked
+             *     at). Twelve here can be twelve rollups covering hundreds of requests, so a reader
+             *     comparing it with a request count will conclude the check saw a tenth of the day.
+             *     doc/402 R8 asked for exactly this sentence to live where the number is read.
+             */
             checked?: number;
             created_at?: string;
             /**

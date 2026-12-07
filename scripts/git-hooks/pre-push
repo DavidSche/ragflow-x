@@ -11,6 +11,14 @@
 # is a fact about a file, not a claim in a PR description.
 #
 # What is enforced for refs/tags/v*:
+#   - the tag is **annotated** and carries the provenance block written by
+#     `scripts/release/tag-push.sh`:
+#         Release-Gate: PASS
+#         Release-Gate-Commit: <the commit the tag points at>
+#     (doc/403 §6). `--no-verify` is not preventable — so the block is also what
+#     `.github/workflows/release.yml` refuses to publish without, and what
+#     `scripts/release-gate/tag-provenance.sh` audits every later run. Tags named in
+#     `scripts/release-gate/tag-provenance.baseline` predate the rule and are exempt.
 #   - a tmp/release-gate-*/summary.json whose (version, git.rev) matches *this* tag and
 #     commit says verdict=PASS — the newest one among those, not simply the newest file
 #     (one release can push several tags; see the 2026-12-01 block below);
@@ -78,6 +86,33 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   # is not — the selftest feeds throwaway shas on purpose — fall back to the raw sha, which
   # keeps the old behaviour there and can never match a report written for a real commit.
   commit=$(git rev-parse -q --verify "$local_sha^{commit}" 2>/dev/null) || commit="$local_sha"
+
+  # Provenance (doc/403 §6). A baselined tag is allowed through without the block: those
+  # were pushed before the rule and their messages are history, not something to rewrite.
+  if ! awk '{print $1}' scripts/release-gate/tag-provenance.baseline 2>/dev/null | grep -qx -- "$tag"; then
+    # `git push` can only hand us an object this repository has, so "not in the object
+    # database" means the enforcement suite is feeding a throwaway sha (the same shape the
+    # peel below documents). A real tag lands in the `tag` or the default branch.
+    case "$(git cat-file -t "$local_sha" 2>/dev/null || echo none)" in
+      none) ;;
+      tag)
+        body=$(git cat-file -p "$local_sha" 2>/dev/null || echo "")
+        if ! printf '%s\n' "$body" | grep -qx 'Release-Gate: PASS' \
+           || ! printf '%s\n' "$body" | grep -qx "Release-Gate-Commit: $commit"; then
+          echo "pre-push: BLOCKED $tag carries no provenance block for $commit." >&2
+          echo "          use: bash scripts/release/tag-push.sh $tag (it writes the block from the report)" >&2
+          status=1
+          continue
+        fi
+        ;;
+      *)
+        echo "pre-push: BLOCKED $tag is not an annotated tag — it cannot carry Release-Gate-Commit." >&2
+        echo "          use: bash scripts/release/tag-push.sh $tag" >&2
+        status=1
+        continue
+        ;;
+    esac
+  fi
 
   # shellcheck disable=SC2086 # gate report paths are generated names and contain no spaces
   "$py" - "$tag" "$commit" "${RGX_GATE_MAX_AGE_HOURS:-72}" $reports <<'PY' || status=1

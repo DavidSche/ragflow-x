@@ -1,0 +1,24 @@
+# Tags that predate the provenance rule (2026-12-07, doc/403 §6).
+#
+# Format: one tag per line, `<tag>  <reason>`. The audit reads the first field only —
+# a reason is for the person who finds a line here and wonders whether it should be.
+#
+# Why a baseline and not "fix the old tags": a tag is a claim about bytes that were
+# published. v0.5.0's message cannot be improved after the fact without making it a
+# different object with the same name, which is the one thing a release tag may never
+# be. The rule therefore applies from the first tag created after it, and the older
+# ones are named here so the exemption is a written decision rather than a silent gap.
+v0.5.0  predates the rule; pushed before pre-push existed
+v0.5.1  predates the rule
+v0.5.2  predates the rule
+v0.5.3  predates the rule
+v0.6.0  predates the rule
+v0.6.1  predates the rule
+v0.6.2  predates the rule
+v0.6.3  predates the rule
+v0.6.4  predates the rule
+v0.6.5  predates the rule
+v0.7.0  predates the rule
+v0.7.1  predates the rule
+v0.7.2  predates the rule; the gate report existed but the tag message did not carry it
+v0.7.3  predates the rule; pushed with --no-verify because s31 could not run on the build machine

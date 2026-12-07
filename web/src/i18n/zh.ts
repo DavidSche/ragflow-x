@@ -4697,6 +4697,9 @@ publish_queue_order_document_name: "按文档名",
       subtitle: "从下面任一步开始，四步之后就能拿到带引用的回答。",
     },
   },
+  app: {
+    offline_notice: "当前处于离线状态：页面框架还能打开，但数据请求会失败。请恢复网络后重试。",
+  },
   resources: {
     tenants: { name: "工作区管理" },
     users: { name: "用户管理" },

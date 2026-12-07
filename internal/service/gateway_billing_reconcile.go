@@ -173,6 +173,15 @@ func reconcileGatewayBilling(snapshot *model.GatewayBillingSnapshot) gatewayBill
 		}
 	}
 
+	// The quota findings above carry an empty RequestID on purpose (doc/402 R7): the
+	// disagreement is arithmetic on a *bucket* — "settled 40 requests, the counter says 41"
+	// — and the repair is one owner's action on that bucket (re-sync the key's used
+	// balance), not a per-request audit. A finding per request would turn one broken
+	// counter into N identical rows and bury the sentence that names the bucket; the
+	// bucket key is in the finding, so a reader can still go and look at the requests
+	// under it. If an operations runbook ever needs "which request moved this number",
+	// that is a new query against the idempotency ledger, not a fifth kind of finding.
+
 	// The daily aggregate cannot be compared per request (it has no request ids), so
 	// it is compared as one count on each side. Symmetric by construction: every path
 	// that inserts a metering stamp also bills exactly one request.
