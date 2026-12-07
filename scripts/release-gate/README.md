@@ -538,5 +538,25 @@ export RGX_GATE_LOG_ERROR_PATTERN='"level":"ERROR"'   # 可选：计数的固定
 真的能匹配），并由必过项 `s16b.log-error-delta-selftest` 跑；`s16a.probes-selftest`
 把探针契约的 20 个种植违规也放进门禁——两个 `--selftest` 以前都只靠人记得跑。
 
+### 怎么填：151 那一台的一份现成形状
+
+上面这些变量在 151 上曾经只活在对话和 `localenv/151-test/env.local` 里，靠手打。现在有两份东西：
+
+- `localenv/151-test/live.env.example`：一份可抄的空格，**只写引用不写口令**
+  （`ADMIN_PASSWORD`/`DB_PASSWORD`/`RGX_TEST_METRICS_TOKEN` 从同目录 `env.local` 带过来）；
+- `localenv/151-test/gate-live.sh`：读 `live.env` → 从 `rgx-test-app` 容器
+  `docker inspect` 读引擎 key → 跑 `deploy.sh`（保证部署指纹 == 本机构建）→ 导出上面这些变量 →
+  `bash scripts/release-gate.sh --tier live`。
+
+```bash
+cp localenv/151-test/live.env.example localenv/151-test/live.env   # 首次，检查地址/版本号
+bash localenv/151-test/gate-live.sh                                # 部署 + live 门禁
+bash localenv/151-test/gate-live.sh --skip-deploy                   # 只验「正在跑的那套」
+```
+
+`--skip-deploy` 不是快捷方式而是**检查门禁会不会自己发现部署落后**的那一半：部署是旧的时候
+它必须红在 `l02.served-fingerprint` 上并点名两个 hash（`served=index-…js built=index-…js`）。
+先红一次再绿，否则「一条命令能跑」证明不了它会替你发现部署落后（doc/403 §10）。
+
 完整规范（用例矩阵、每轮抓到的缺陷、证据目录）见
 `doc/environment/verification/46_发版前检查规范-门槛分级与脚本-2026-11-20.md`。

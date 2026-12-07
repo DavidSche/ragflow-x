@@ -14,6 +14,24 @@
 
 （下一个版本还没有在改的东西；改动落地时按 `### 修复（范围：一句话）` 起一行。）
 
+### 文档（发版门禁：live tier 的环境前置收成一条命令）
+
+`--tier live` 从 12/17 到 17/17 的那一轮，靠的是手打 11 个环境变量外加「测试环境必须先重新部署」。
+现在这条规矩有一份可抄的形状：`scripts/release-gate/README.md` 新增「怎么填」一节，
+列出 `live.env` 与 `gate-live.sh` 的分工（口令只在 `env.local`、引擎 key 从容器读、**不落纸面**），
+并写明 `--skip-deploy` 不是快捷方式而是验收的另一半——部署落后时它必须红在
+`l02.served-fingerprint` 上并点名两个 hash。只跑绿的那半，「一条命令能跑」并不能证明它会替你
+发现部署落后。
+
+### 修复（引擎：webhook 的请求体从来没到过模板）
+
+测试环境里 `{begin@body.device_id}` 这类写法一直是「运行成功、结果为无」。三处缺陷叠在一起：
+请求体被写进 runner 的 `root` 而 `Workflow.Invoke` 拿到的是另一份 map（Begin 永远读到 `nil`）、
+Invoke 判「用户配了请求体」只看 `inputs` 里有没有同名的 `body` 键（Begin 正好把请求体那一段下传，
+于是变量分支被跳过、发出去的是空 body）、同一个撞名还让入站 webhook 的 header 能选出站请求的
+`Host`/`Authorization`。引擎侧的修复与用例在 `../ragflow`（本仓库不包含引擎源码），
+验证读数是「改一次请求体、工单里的值跟着变一次」。
+
 ### 修复（CI：Windows runner 上一条从来没人跑到的红）
 
 `go-lint` 变绿之后，`go-build (windows-latest)` 第一次真的跑起来，于是暴露出一个一直在那里的缺陷：
