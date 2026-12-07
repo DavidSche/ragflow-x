@@ -1,6 +1,6 @@
 # RAGFlow-X 接口参考（OpenAPI 3.1.0）
 
-> **本文件是生成物，不要手改。** 源 = `swagger.json`（`info.version 0.7.3`，480 条路径 / 658 个操作），
+> **本文件是生成物，不要手改。** 源 = `swagger.json`（`info.version 0.7.4`，480 条路径 / 658 个操作），
 > 生成命令：`bash scripts/release-gate/api-doc.sh gen`；
 > 门禁 `s28.api-doc` 会重新生成并**逐字节**比较，手改必红。
 
