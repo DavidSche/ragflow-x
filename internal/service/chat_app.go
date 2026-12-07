@@ -329,7 +329,24 @@ func (c *knowledgeOpsStreamCapture) Write(p []byte) (int, error) {
 			return 0, err
 		}
 	}
+	// One flush per provider chunk: the frames belong to the client as they are
+	// produced, not when the handler eventually returns.
+	c.flush()
 	return len(p), nil
+}
+
+// streamFlusher is implemented by the SSE writers that can push a frame to the
+// socket (`deferredStreamWriter`, gin's writer, net/http's ResponseRecorder).
+// io.Writer is deliberately the service's only contract, so this stays a type
+// assertion rather than a required method.
+type streamFlusher interface {
+	Flush()
+}
+
+func (c *knowledgeOpsStreamCapture) flush() {
+	if f, ok := c.w.(streamFlusher); ok {
+		f.Flush()
+	}
 }
 
 func (c *knowledgeOpsStreamCapture) writeLine(line string) error {
@@ -343,6 +360,7 @@ func (c *knowledgeOpsStreamCapture) Flush() error {
 		return nil
 	}
 	if len(c.pending) == 0 {
+		c.flush()
 		return nil
 	}
 	line := string(c.pending)
@@ -357,7 +375,9 @@ func (c *knowledgeOpsStreamCapture) Flush() error {
 			}
 		}
 	}
-	return c.writeLine(line)
+	err := c.writeLine(line)
+	c.flush()
+	return err
 }
 
 func (c *knowledgeOpsStreamCapture) sanitizeSSELine(line string) string {

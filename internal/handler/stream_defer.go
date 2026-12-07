@@ -83,6 +83,16 @@ func (d *deferredStreamWriter) Write(p []byte) (int, error) {
 	return d.w.Write(p)
 }
 
+// Flush exposes the underlying flusher so the service can push each provider
+// frame out as it arrives. Without it net/http's write buffer held small SSE
+// answers back until the handler returned, so the console saw nothing until the
+// whole answer was done (and the client's own idle timer fired first).
+func (d *deferredStreamWriter) Flush() {
+	d.commit()
+	d.extendWriteDeadline()
+	d.w.Flush()
+}
+
 // extendWriteDeadline pushes the connection's absolute write deadline forward by
 // one budget. Best-effort by design: httptest.ResponseRecorder has no deadlines
 // and gin may wrap a writer that cannot set them, and neither is a reason to drop

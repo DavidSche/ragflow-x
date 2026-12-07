@@ -265,10 +265,17 @@ async function* consumeStream(
   body: ReadableStream<Uint8Array>,
   state: StreamState,
   input: { target: { id: string; kind: ConversationTargetRef["kind"] }, context: ConversationContext | null, conversationKey: string, requestId: string },
+  onTransportData?: () => void,
   onApplicationEvent?: () => void,
 ): AsyncGenerator<ConversationEvent> {
   state.traceId = response.headers.get("X-Request-Id") ?? undefined;
-  const frames = readSse(body, undefined, onApplicationEvent);
+  // onTransportData keeps the transport budget an *idle* budget: RAGFlow spends
+  // tens of seconds on retrieval plus the first token, and a fixed 30 s wall
+  // clock from the request start killed healthy answers mid-sentence (the
+  // 2026-12-07 log shows every `/api/v1/chat/completions` cut at exactly 30000 ms
+  // with `chat stream abandoned by client`). Frames arriving now push the
+  // deadline forward, so only a silent stream is abandoned.
+  const frames = readSse(body, onTransportData, onApplicationEvent);
   let messageStarted = false;
   let context = input.context;
   let failed = false;
@@ -407,6 +414,12 @@ function startStream(
     timeoutKind = kind;
     controller.abort(new DOMException(`${kind} timeout`, "TimeoutError"));
   };
+  // The transport budget is an *idle* budget, not a wall clock: it is armed when
+  // the headers arrive and re-armed by every chunk (see `consumeStream`). Arming
+  // it before the fetch, and never re-arming it, made it a 30 s absolute limit
+  // that cut healthy answers mid-sentence and surfaced as "请求超时" — the
+  // 2026-12-07 log shows every `/api/v1/chat/completions` ending at exactly
+  // 30000 ms with `chat stream abandoned by client`.
   const resetTransport = () => {
     clearTimeout(transportTimer);
     transportTimer = setTimeout(() => failTimeout("transport"), 30_000);
@@ -423,7 +436,6 @@ function startStream(
   // Retrieval plus the first LLM token routinely takes longer than 15s on a
   // shared GPU cluster; a tight connect budget aborted perfectly healthy runs.
   connectTimer = setTimeout(() => failTimeout("connect"), 60_000);
-  resetTransport();
   resetApplication();
   const state: StreamState = { eventSequence: 0, assistantId: `assistant-${requestId}`, controller, streamId };
   const request = async () => fetch(url, {
@@ -446,7 +458,7 @@ function startStream(
         // to tell a data-pipeline canvas (40162) from a model that fell over.
         throw apiErrorFromEnvelope(response.status, raw, state.traceId);
       }
-      yield* consumeStream(response, response.body, state, input, resetApplication);
+      yield* consumeStream(response, response.body, state, input, resetTransport, resetApplication);
     } catch (error) {
       clearTimers();
       if (error instanceof DOMException && error.name === "AbortError") {
