@@ -109,7 +109,7 @@ func TestCanonicalTargetWebDAVDropsCredentialsAndQuery(t *testing.T) {
 }
 
 func TestCanonicalTargetDatabaseIsOneTable(t *testing.T) {
-	pg := spec("host", "192.168.4.151", "port", "5433", "database", "rgx_src",
+	pg := spec("host", "pg.corp.internal", "port", "5433", "database", "rgx_src",
 		"table", "kb_articles", "primary_key", "id", "content_columns", "title,body",
 		"page_size", "100", "sslmode", "prefer")
 	base := CanonicalTarget("postgresql", pg)
@@ -156,8 +156,8 @@ func TestCanonicalTargetDatabaseIsOneTable(t *testing.T) {
 
 	// Defaults are identity too: an omitted port/schema means the same source as the
 	// explicit default, and the default schema differs per dialect.
-	implicit := spec("host", "192.168.4.151", "port", "5432", "database", "rgx_src", "table", "kb_articles")
-	if got := CanonicalTarget("postgresql", spec("host", "192.168.4.151", "database", "rgx_src", "table", "kb_articles")); got != CanonicalTarget("postgresql", implicit) {
+	implicit := spec("host", "pg.corp.internal", "port", "5432", "database", "rgx_src", "table", "kb_articles")
+	if got := CanonicalTarget("postgresql", spec("host", "pg.corp.internal", "database", "rgx_src", "table", "kb_articles")); got != CanonicalTarget("postgresql", implicit) {
 		t.Fatalf("an omitted port must mean 5432, got %q", got)
 	}
 	myImplicit := CanonicalTarget("mysql", spec("host", "h", "database", "erp", "table", "t"))
