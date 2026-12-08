@@ -376,13 +376,35 @@ def case_r04(c: Ctx):
     expect(total_chunks > 0, "解析完成但 chunk 总数为 0")
     c.note(f"解析完成：{len(last)} 篇 / {total_chunks} chunks")
 
-    probe = c.admin.ok("POST", f"/api/v1/datasets/{ds_id}/retrieval-test",
-                       json_body={"question": QUESTION, "page_size": 5})
-    expect(int(probe.get("total") or 0) > 0, f"检索 0 命中：{probe}")
+    # The first retrieval right after the last document reports status=3 is not a
+    # deterministic read. Engine v1.1.0 answers it in ~21ms with zero chunks (the
+    # question is never embedded), and the same dataset answers five chunks a few
+    # seconds later — measured 2026-12-08 on two independent datasets
+    # (rgx_knowledge_ops_event: 21ms/0 citations at 12:43:17, 274ms/5 at 12:44:08).
+    # A single shot therefore encodes "the engine's index is visible within zero
+    # seconds", which is neither R04's claim (the corpus became searchable) nor a
+    # property any caller may rely on. Poll to a deadline and record how long it
+    # took, so a genuinely broken index still fails — it fails after the deadline
+    # with the last payload, not on the first unlucky read.
+    probe = None
+    started = time.time()
+    deadline = started + c.args.retrieval_timeout
+    while True:
+        probe = c.admin.ok("POST", f"/api/v1/datasets/{ds_id}/retrieval-test",
+                           json_body={"question": QUESTION, "page_size": 5})
+        if int(probe.get("total") or 0) > 0:
+            break
+        if time.time() >= deadline:
+            c.dump("04-retrieval-empty", probe)
+            expect(False,
+                   f"检索 {c.args.retrieval_timeout}s 内始终 0 命中（不是首读抖动）：{probe}")
+        time.sleep(2)
     chunks = probe.get("chunks") or []
     expect(chunks and chunks[0].get("content"), "检索结果缺 content")
     c.dump("04-retrieval", probe)
-    c.note(f"检索命中 {probe.get('total')}（top1 {str(chunks[0].get('similarity'))[:6]}）")
+    c.note(f"检索命中 {probe.get('total')}"
+           f"（top1 {str(chunks[0].get('similarity'))[:6]}，"
+           f"首读后 {time.time() - started:.1f}s 可见）")
 
 
 def case_r05(c: Ctx):
@@ -2283,6 +2305,8 @@ def parse_args(argv):
                         help="单个 revision 的生成等待上限（秒）")
     parser.add_argument("--parse-timeout", type=int, default=900,
                         help="语料解析等待上限（秒）")
+    parser.add_argument("--retrieval-timeout", type=int, default=90,
+                        help="解析完成后检索可见（0 命中转命中）的等待上限（秒）")
     return parser.parse_args(argv)
 
 
