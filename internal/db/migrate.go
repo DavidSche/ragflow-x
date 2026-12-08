@@ -4182,6 +4182,142 @@ var migrations = []Migration{
 			return tx.AutoMigrate(&model.GatewayBillingReconcileRun{})
 		},
 	},
+	{
+		Version: 205,
+		Name:    "change_event_binding_id_width",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/306 §6 / doc/340 S4: a change event carries the connector's
+			// `source_ownership_key` in `binding_id`, and that key is 71 characters
+			// ("src:v1:" + 64 hex). The column was declared varchar(32), a width no
+			// producer could satisfy.
+			//
+			// This is the class of defect only the production driver can show: SQLite
+			// stores text regardless of the declared width, so every unit test of the
+			// scan→event path passed while the first real `sync` against PostgreSQL
+			// died with SQLSTATE 22001 (value too long for character varying(32)) and
+			// rolled the whole batch back — the checkpoint too, because they share one
+			// transaction. Widening the column is the fix; truncating the binding would
+			// have made two logical sources share one identity.
+			//
+			// The width matches `rgx_connector.source_ownership_key` (128) so a future
+			// identity format with a longer prefix fits without another DDL step.
+			if !tx.Migrator().HasTable(&model.ChangeEvent{}) {
+				return nil
+			}
+			switch tx.Dialector.Name() {
+			case "postgres":
+				// Widening only: no USING clause is needed because every existing value
+				// already fits the wider type, and no rewrite of the table is required for
+				// varchar→varchar in PostgreSQL.
+				if err := tx.Exec(`ALTER TABLE rgx_change_event ALTER COLUMN binding_id TYPE varchar(128)`).Error; err != nil {
+					return err
+				}
+			case "mysql":
+				if err := tx.Exec(`ALTER TABLE rgx_change_event MODIFY COLUMN binding_id VARCHAR(128) NOT NULL`).Error; err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
+	{
+		Version: 206,
+		Name:    "audit_log_resource_id_width",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/306 §6 / doc/340 S4, the same class as 205 and found the same way: the
+			// incremental audit row stores the connector *source key* in `resource_id`
+			// (`connector:<32>:postgresql:<db>:id=3.md` is 66 characters), while the
+			// column was declared varchar(64). PostgreSQL refused the insert with
+			// SQLSTATE 22001 on every connector document event; SQLite stored it and
+			// said nothing, so no unit test could see it.
+			//
+			// The audit write is best-effort (the failure becomes a WARN), which is why
+			// this one was quieter than 205: the sync succeeded, the ledger converged,
+			// and only the audit chain quietly lost the row. An audit trail that drops
+			// exactly the events worth auditing is worse than one that is missing.
+			//
+			// 255 is the width the only producer of long resource ids declares
+			// (`rgx_incremental_ledger.source_key`), so the writer can never outgrow
+			// it without that table changing too.
+			if !tx.Migrator().HasTable(&model.AuditLog{}) {
+				return nil
+			}
+			switch tx.Dialector.Name() {
+			case "postgres":
+				return tx.Exec(`ALTER TABLE rgx_audit_log ALTER COLUMN resource_id TYPE varchar(255)`).Error
+			case "mysql":
+				return tx.Exec(`ALTER TABLE rgx_audit_log MODIFY COLUMN resource_id VARCHAR(255) NULL`).Error
+			}
+			return nil
+		},
+	},
+	{
+		Version: 207,
+		Name:    "connector_schema_fingerprint",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/409 T07 / doc/306 §8.4「schema 兼容」: a `content_columns: "*"`
+			// binding reads whatever columns the table has today. Adding a column
+			// silently changes what every document says, and renaming one silently
+			// empties a field — both are drift, and neither is visible in a run that
+			// merely succeeded.
+			//
+			// Two empty defaults, not one, because the pair has two different
+			// meanings: `schema_fingerprint = ''` reads as "no shape recorded yet"
+			// (the pre-207 state of every existing binding, which must keep running),
+			// and `schema_preview_fingerprint = ''` reads as "nobody has previewed
+			// since the last accepted shape". Backfilling either would be the guess
+			// this project keeps refusing to make.
+			return tx.AutoMigrate(&model.Connector{})
+		},
+	},
+	{
+		Version: 208,
+		Name:    "source_snapshot",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/306 §8.6/§11.6: deletion needs a completeness proof, and the proof
+			// has to be a row — "the run returned no error" is not evidence that a
+			// half-permissioned source was fully read.
+			//
+			// `primary_key_set_hash` and `scope_hash` are sized 80 because they carry
+			// a 9-byte `snap/v1:` prefix plus a 64-character hex digest, and a column
+			// that cannot hold its own producer's value is the mistake migration 205
+			// and 206 were written to repair.
+			return tx.AutoMigrate(&model.SourceSnapshot{})
+		},
+	},
+	{
+		Version: 209,
+		Name:    "source_mapping",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/306 §11.3: the mapping gets its own row, its own version and its own
+			// uniqueness. `mapping_version` is what turns "someone edited a column
+			// alias" into a new document revision; without the row, that edit is a
+			// spec_json diff nobody can point at.
+			//
+			// The unique index is `(tenant_id, binding_id, object_name)` and includes
+			// the tenant: a globally-unique `binding_id` would be an isolation that
+			// happens to hold, not one the schema enforces.
+			return tx.AutoMigrate(&model.SourceMapping{})
+		},
+	},
+	{
+		Version: 210,
+		Name:    "incremental_ledger_mapping_tag",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/409 T09's criterion is "mapping_version 递增产生新 revision". The
+			// mapping row and the tag folded into the connector's revision existed, but
+			// the engine-side dedupe compared only `(name, content_sha256,
+			// parser_policy_hash, embedding_ref)` — so an edited mapping produced a new
+			// cursor revision, the upload answered "unchanged", and nothing was
+			// re-rendered. The tag has to live in the ledger's identity for the edit to
+			// mean anything.
+			//
+			// Defaulted, not nullable: every pre-210 row was written by a run without a
+			// mapping, so `''` is the truth about it rather than a guess (doc/develop/313
+			// §7 C8: a column added to an existing table must be nullable or defaulted).
+			return tx.AutoMigrate(&model.IncrementalLedger{})
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`

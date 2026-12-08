@@ -6,6 +6,9 @@ package db
 // in a service comment is a schema with no invariants.
 
 import (
+	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +16,7 @@ import (
 
 	"github.com/ragflow-x/ragflow-x/internal/config"
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/connectorid"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
 )
 
@@ -287,3 +291,52 @@ func TestSourceEventHeadIsOneRowPerSourceKey(t *testing.T) {
 }
 
 func strPtr(s string) *string { return &s }
+
+// TestChangeEventBindingIDFitsOwnershipKey pins the one width in the change-event
+// schema that is not free to choose (doc/340 S4).
+//
+// `binding_id` is written from `rgx_connector.source_ownership_key`, whose shape is
+// fixed by connectorid.OwnershipKey: "src:v1:" plus 64 hex characters, i.e. 71 bytes
+// today. Declaring the column narrower than its own producer is silently survivable
+// on SQLite (text is unbounded there) and fatal on PostgreSQL, where the first real
+// connector scan dies with SQLSTATE 22001 and takes the checkpoint of its batch down
+// with the transaction. So the assertion is made against the producer, not against a
+// round number: whoever shortens the tag, or lengthens the key format, is told here.
+func TestChangeEventBindingIDFitsOwnershipKey(t *testing.T) {
+	field, ok := reflect.TypeOf(model.ChangeEvent{}).FieldByName("BindingID")
+	if !ok {
+		t.Fatal("model.ChangeEvent has no BindingID field")
+	}
+	tag := field.Tag.Get("gorm")
+	width := gormSizeOf(t, tag)
+	key := connectorid.OwnershipKey("tenant-1", "local_folder", "dataset-1", map[string]any{"root": "/srv/docs"})
+	if len(key) > width {
+		t.Fatalf("binding_id is varchar(%d) but OwnershipKey() is %d bytes (%q): PostgreSQL rejects the insert",
+			width, len(key), key)
+	}
+	// The column also has to be at least as wide as the connector column it copies,
+	// or two tables would disagree about how long one identity may be.
+	connectorField, _ := reflect.TypeOf(model.Connector{}).FieldByName("SourceOwnershipKey")
+	if connectorWidth := gormSizeOf(t, connectorField.Tag.Get("gorm")); connectorWidth > width {
+		t.Fatalf("rgx_change_event.binding_id (varchar(%d)) is narrower than rgx_connector.source_ownership_key (varchar(%d))",
+			width, connectorWidth)
+	}
+}
+
+// gormSizeOf reads the `size:N` fragment out of a GORM column tag.
+func gormSizeOf(t *testing.T, tag string) int {
+	t.Helper()
+	for _, fragment := range strings.Split(tag, ";") {
+		fragment = strings.TrimSpace(fragment)
+		if !strings.HasPrefix(fragment, "size:") {
+			continue
+		}
+		n, err := strconv.Atoi(strings.TrimPrefix(fragment, "size:"))
+		if err != nil {
+			t.Fatalf("unreadable size in tag %q: %v", tag, err)
+		}
+		return n
+	}
+	t.Fatalf("tag %q declares no size", tag)
+	return 0
+}

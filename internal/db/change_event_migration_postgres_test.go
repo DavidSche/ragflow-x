@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/connectorid"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
 )
 
@@ -93,4 +94,50 @@ func containsAll(haystack string, needles ...string) bool {
 		}
 	}
 	return true
+}
+
+// TestChangeEventBindingIDWidthPostgreSQL proves the width on the driver that
+// enforces it (doc/340 S4).
+//
+// The SQLite guard next door compares the model tag against the producer's key
+// length, which catches a shrink but cannot catch a database that was migrated before
+// the widening landed: the tag says 128 while the physical column is still 32, and
+// SQLite would not have noticed either way. So this reads `information_schema` and
+// then writes a real ownership key through GORM — the catalogue is the fact, the
+// insert is the consequence.
+func TestChangeEventBindingIDWidthPostgreSQL(t *testing.T) {
+	gdb := isolatedPostgresDB(t)
+	if err := Migrate(gdb); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	key := connectorid.OwnershipKey("tenant-1", "postgresql", "dataset-1", map[string]any{
+		"host": "db.example.internal", "database": "shop", "table": "kb_articles",
+	})
+	var width *int
+	row := gdb.Raw(`SELECT character_maximum_length FROM information_schema.columns
+		WHERE table_name = 'rgx_change_event' AND column_name = 'binding_id'`).Row()
+	if err := row.Scan(&width); err != nil {
+		t.Fatalf("rgx_change_event.binding_id is missing: %v", err)
+	}
+	if width == nil {
+		t.Fatal("rgx_change_event.binding_id has no declared width")
+	}
+	if *width < len(key) {
+		t.Fatalf("rgx_change_event.binding_id is varchar(%d), an ownership key is %d bytes", *width, len(key))
+	}
+
+	now := time.Now().UTC()
+	dataset := id.New()
+	event := changeEventFixture(now, dataset, id.New(), model.ChangeOpUpsert, model.ChangeEventPending, "dedupe-width")
+	event.BindingID = key
+	if err := gdb.Create(&event).Error; err != nil {
+		t.Fatalf("an event must accept its own binding id (%d bytes): %v", len(key), err)
+	}
+	var stored string
+	if err := gdb.Model(&model.ChangeEvent{}).Where("id = ?", event.ID).Pluck("binding_id", &stored).Error; err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	if stored != key {
+		t.Fatalf("binding_id round-trip = %q, want %q", stored, key)
+	}
 }
