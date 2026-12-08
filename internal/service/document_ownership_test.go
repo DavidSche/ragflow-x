@@ -92,7 +92,7 @@ func TestDeleteDatasetCleansDocumentOwnership(t *testing.T) {
 	if _, err := svc.UploadDocument(ctx, tenant.ID, dataset.ID, uploader.ID, "cleanup.md", []byte("cleanup content")); err != nil {
 		t.Fatalf("upload document: %v", err)
 	}
-	if err := svc.DeleteDataset(ctx, tenant.ID, dataset.ID); err != nil {
+	if _, err := svc.DeleteDataset(ctx, tenant.ID, dataset.ID); err != nil {
 		t.Fatalf("delete dataset: %v", err)
 	}
 	owners, err := svc.Store.ListDocumentOwners(ctx, tenant.ID, dataset.ID, []string{})

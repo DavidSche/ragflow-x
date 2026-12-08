@@ -290,23 +290,58 @@ func (s *Service) UpdateDatasetCompilationBudget(
 	return s.Store.UpdateDatasetLinkCompilationBudget(ctx, tenantID, datasetID, budget)
 }
 
+// DatasetDeleteOutcome records how the engine answered the delete, so the caller can put it
+// in the audit trail. Same contract as AgentDeleteOutcome (service/agent.go): a row removed
+// while the engine had already lost the dataset is a drift between the two systems, and the
+// row is gone afterwards, so this is the only place the evidence can live.
+type DatasetDeleteOutcome struct {
+	DatasetID string
+	// EngineRefused is true when the engine answered "not yours / not there" and the local
+	// rows were removed without it.
+	EngineRefused bool
+	// EngineMessage is the engine's own sentence, kept verbatim for the audit.
+	EngineMessage string
+}
+
 // DeleteDataset removes the dataset from RAGFlow and drops its link.
-func (s *Service) DeleteDataset(ctx context.Context, tenantID, datasetID string) error {
+//
+// An engine that answers "this id is not in your tenant" is not a failed delete: the
+// deployment may have been repointed at another engine, or an operator removed the library
+// in RAGFlow. The local shadow still has to go — otherwise the row is un-deletable (every
+// retry hits the same engine refusal) while the freshness panel keeps reporting it and every
+// document list for it answers 502. That is exactly the state 151 was left in after the
+// v1.1.0 switch (doc/409 T20): 33 of 44 datasets addressed the old engine and none of them
+// could be deleted. A genuine refusal or outage is still 502/50207 and still leaves the row
+// alone — only an *answer* proves the dataset is gone (ragflow.ErrResourceGone).
+func (s *Service) DeleteDataset(ctx context.Context, tenantID, datasetID string) (DatasetDeleteOutcome, error) {
+	outcome := DatasetDeleteOutcome{DatasetID: datasetID}
 	d, err := s.resolveDataset(ctx, tenantID, datasetID)
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	if err := s.RAGFlow.DeleteDataset(ctx, d.RAGFlowDatasetID); err != nil {
-		return httperr.New(502, 50207, "ragflow delete dataset failed")
+		if !errors.Is(err, ragflow.ErrResourceGone) {
+			return outcome, httperr.New(502, 50207, "ragflow delete dataset failed")
+		}
+		outcome.EngineRefused = true
+		outcome.EngineMessage = err.Error()
+		logger.Warn("engine dataset was already gone; removing the local shadow",
+			"dataset_id", datasetID, "ragflow_dataset_id", d.RAGFlowDatasetID, "error", err)
 	}
 	if err := s.Store.DeleteDocumentOwnershipByDataset(ctx, tenantID, datasetID); err != nil {
-		return httperr.Internal("delete document ownership failed")
+		return outcome, httperr.Internal("delete document ownership failed")
 	}
 	if err := s.Store.DeleteDatasetLinkByTenant(ctx, tenantID, datasetID); err != nil {
-		return err
+		return outcome, err
+	}
+	// The link is gone, so every unfinished change event for it is now unrequeueable. Close
+	// them here rather than leaving rows the workspace queue keeps handing out (see
+	// change_event_dataset_lifecycle.go).
+	if err := s.dismissDatasetChangeEvents(ctx, tenantID, datasetID); err != nil {
+		return outcome, err
 	}
 	s.invalidateDatasets()
-	return nil
+	return outcome, nil
 }
 
 // ListAllDatasets returns all datasets across tenants, used by platform admins.
@@ -333,21 +368,28 @@ func (s *Service) ListAllDatasets(ctx context.Context, filter repository.Dataset
 }
 
 // DeleteDatasets deletes multiple datasets for a tenant.
-func (s *Service) DeleteDatasets(ctx context.Context, tenantID string, ids []string) error {
+//
+// It stops at the first real failure and returns what it did manage, so a batch never lies
+// about how much of it happened. An engine-refused delete is not a failure (see
+// DeleteDataset) and is reported in the outcome for the audit trail.
+func (s *Service) DeleteDatasets(ctx context.Context, tenantID string, ids []string) ([]DatasetDeleteOutcome, error) {
 	if len(ids) == 0 || len(ids) > 100 {
-		return httperr.BadRequest(40011, "dataset ids must be between 1 and 100")
+		return nil, httperr.BadRequest(40011, "dataset ids must be between 1 and 100")
 	}
 	seen := map[string]bool{}
+	outcomes := make([]DatasetDeleteOutcome, 0, len(ids))
 	for _, id := range ids {
 		if id == "" || seen[id] {
-			return httperr.BadRequest(40011, "dataset ids must be unique and non-empty")
+			return nil, httperr.BadRequest(40011, "dataset ids must be unique and non-empty")
 		}
 		seen[id] = true
-		if err := s.DeleteDataset(ctx, tenantID, id); err != nil {
-			return err
+		outcome, err := s.DeleteDataset(ctx, tenantID, id)
+		if err != nil {
+			return outcomes, err
 		}
+		outcomes = append(outcomes, outcome)
 	}
-	return nil
+	return outcomes, nil
 }
 
 const datasetExportLimit = 10000

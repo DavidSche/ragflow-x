@@ -212,11 +212,20 @@ func (h *Handler) DeleteDataset(c *gin.Context) {
 	if h.approvalHoldForTenant(c, tenantID, crossTenant, model.ApprovalObjectDataset, model.ApprovalActionDelete, datasetID, map[string]any{}) {
 		return
 	}
-	if err := h.Service.DeleteDataset(ctx, tenantID, datasetID); err != nil {
+	outcome, err := h.Service.DeleteDataset(ctx, tenantID, datasetID)
+	if err != nil {
 		response.Err(c, err)
 		return
 	}
-	h.RecordAudit(ctx, &model.AuditLog{TenantID: tenantID, UserID: userID, Action: "dataset.delete", Resource: "dataset", ResourceID: datasetID, IP: c.ClientIP(), TraceID: c.GetString("request_id")})
+	// Same reasoning as agent delete: the engine's refusal is the audit's detail, because the
+	// row is gone by the time anyone reads the log.
+	detail := ""
+	if outcome.EngineRefused {
+		if encoded, mErr := json.Marshal(map[string]string{"engine_refused": outcome.EngineMessage}); mErr == nil {
+			detail = string(encoded)
+		}
+	}
+	h.RecordAudit(ctx, &model.AuditLog{TenantID: tenantID, UserID: userID, Action: "dataset.delete", Resource: "dataset", ResourceID: datasetID, DetailJSON: detail, IP: c.ClientIP(), TraceID: c.GetString("request_id")})
 	response.OK(c, DeleteDatasetResponse{ID: datasetID})
 }
 
@@ -242,11 +251,26 @@ func (h *Handler) DeleteDatasets(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	if err := h.Service.DeleteDatasets(ctx, tenantID, req.IDs); err != nil {
+	outcomes, err := h.Service.DeleteDatasets(ctx, tenantID, req.IDs)
+	if err != nil {
 		response.Err(c, err)
 		return
 	}
-	h.RecordAudit(ctx, &model.AuditLog{TenantID: tenantID, UserID: userID, Action: "dataset.delete.batch", Resource: "dataset", DetailJSON: strings.Join(req.IDs, ","), IP: c.ClientIP(), TraceID: c.GetString("request_id")})
+	// A dataset the engine no longer held is still deleted locally; those ids go into the
+	// audit detail so a later reader can tell a clean batch from one that repaired a drift.
+	detail := strings.Join(req.IDs, ",")
+	refused := make([]string, 0, len(outcomes))
+	for _, outcome := range outcomes {
+		if outcome.EngineRefused {
+			refused = append(refused, outcome.DatasetID)
+		}
+	}
+	if len(refused) > 0 {
+		if encoded, mErr := json.Marshal(map[string]any{"ids": req.IDs, "engine_refused": refused}); mErr == nil {
+			detail = string(encoded)
+		}
+	}
+	h.RecordAudit(ctx, &model.AuditLog{TenantID: tenantID, UserID: userID, Action: "dataset.delete.batch", Resource: "dataset", DetailJSON: detail, IP: c.ClientIP(), TraceID: c.GetString("request_id")})
 	response.OK(c, DeleteDatasetsResponse{Deleted: len(req.IDs)})
 }
 

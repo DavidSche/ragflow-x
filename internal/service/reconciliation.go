@@ -33,6 +33,19 @@ func (s *Service) ReconcileExternalResources(ctx context.Context, tenantID strin
 		if err := s.Store.DeleteDatasetLinkByTenant(ctx, tenantID, link.ID); err != nil {
 			return err
 		}
+		// Same rule as DeleteDataset: a link that is gone takes its unfinished events with
+		// it (change_event_dataset_lifecycle.go). The engine dataset was removed out-of-band
+		// — repointed deployment, operator action — and nobody can publish into it anymore.
+		if err := s.dismissDatasetChangeEvents(ctx, tenantID, link.ID); err != nil {
+			return err
+		}
+	}
+	// The loop above only sees datasets this tenant still shadows. A link dropped in an
+	// earlier round leaves its open events behind, and those rows are the ones the queue
+	// hands out and then 404s on. The reconciler is the only run that may say "this
+	// dataset has left", so the sweep lives here, right after the deletions it mirrors.
+	if err := s.dismissChangeEventsOfDatasetsWithoutLinks(ctx, tenantID); err != nil {
+		return err
 	}
 
 	liveChats, err := s.RAGFlow.ListChats(ctx)
@@ -66,6 +79,19 @@ func (s *Service) ReconcileExternalResources(ctx context.Context, tenantID strin
 
 // EnqueueResourceReconciliation schedules an idempotent tenant-scoped check.
 func (s *Service) EnqueueResourceReconciliation(ctx context.Context, tenantID string) (bool, error) {
+	return s.enqueueResourceReconciliationAt(ctx, tenantID, time.Now().UTC())
+}
+
+// enqueueResourceReconciliationAt is EnqueueResourceReconciliation with the clock handed
+// in, which is what makes "a second round is actually a second job" testable.
+//
+// The key carries a minute bucket for the same reason document_sync's does: `rgx_job.key`
+// is unique across the table, so a constant key means the reconciler runs **at most once
+// per tenant, ever**. It did — the platform tenant's single run was 2026-11-10, and the
+// 2026-12-08 engine repoint left 33 dataset links and their change events unrepaired with
+// nothing ever coming back to look. `CountActiveJobs` above is the real concurrency guard;
+// the bucket only stops two ticks of the same minute from queueing twice.
+func (s *Service) enqueueResourceReconciliationAt(ctx context.Context, tenantID string, now time.Time) (bool, error) {
 	if s.Runner == nil {
 		return false, httperr.Internal("async worker not initialized")
 	}
@@ -76,6 +102,6 @@ func (s *Service) EnqueueResourceReconciliation(ctx context.Context, tenantID st
 	if active > 0 {
 		return false, nil
 	}
-	key := "resource-reconciliation:" + tenantID
+	key := "resource-reconciliation:" + tenantID + ":" + now.UTC().Format("2006-01-02T15:04")
 	return s.Runner.Enqueue(ctx, model.JobKindResourceReconciliation, key, tenantID, "", time.Time{}, 3)
 }

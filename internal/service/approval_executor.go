@@ -536,10 +536,17 @@ func (s *Service) executeDatasetDelete(ctx context.Context, _ *Service, approval
 	if err != nil {
 		return nil, err
 	}
-	if err := s.DeleteDataset(ctx, targetTenantID, approval.ObjectID); err != nil {
+	outcome, err := s.DeleteDataset(ctx, targetTenantID, approval.ObjectID)
+	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"dataset_id": approval.ObjectID}, nil
+	result := map[string]any{"dataset_id": approval.ObjectID}
+	if outcome.EngineRefused {
+		// The approval record is what an auditor reads afterwards: a delete the engine had
+		// already forgotten about is drift, and the row no longer exists to point at it.
+		result["engine_refused"] = outcome.EngineMessage
+	}
+	return result, nil
 }
 
 func (s *Service) executeDatasetCreate(ctx context.Context, _ *Service, approval *model.Approval) (map[string]any, error) {

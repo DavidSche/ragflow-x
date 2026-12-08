@@ -42,6 +42,14 @@ const (
 var (
 	ErrCapabilityMissing = errors.New("ragflow: capability not supported")
 	ErrTransient         = errors.New("ragflow: transient error")
+	// ErrResourceGone marks a call the engine refused because the id is not in the
+	// caller's tenant any more. RAGFlow does not always have a distinct word for it:
+	// `DELETE /datasets` with an id the caller cannot see answers HTTP 200 with envelope
+	// code 403 `Permission denied`, while id-in-path routes answer 404. Both mean the
+	// same thing to a caller that owns the id locally — the object is not there — and
+	// conflating them with a broken engine is what leaves an un-deletable shadow row
+	// behind after a deployment is repointed at another engine (2026-12-08, doc/409 T20).
+	ErrResourceGone = errors.New("ragflow: resource is gone")
 )
 
 func (e *Error) Error() string {
@@ -77,6 +85,8 @@ func (e *Error) Is(target error) bool {
 		return e.Type == ErrorTypeCapability
 	case ErrTransient:
 		return e.IsRetryable()
+	case ErrResourceGone:
+		return e.IsResourceGone()
 	}
 	return false
 }
@@ -105,6 +115,24 @@ func (e *Error) IsRetryable() bool {
 // Note: only consumed by startup version probe; ordinary 404s do not use this.
 func (e *Error) IsCapabilityMissing() bool {
 	return e.Type == ErrorTypeCapability
+}
+
+// IsResourceGone reports whether the engine's refusal means "this id is not (or no longer)
+// in your tenant", as opposed to "the engine is unreachable or refused you".
+//
+// Enumerated from the engine's own answers, not guessed: HTTP 404 for id-in-path routes, and
+// HTTP 200 + envelope code 403 (`Permission denied`) for `DELETE /datasets`, which takes its
+// ids in the body. Code 102 (`invalid template name`, `dataset not found` in other handlers)
+// is a validation answer and is deliberately *not* included — a typo in a request must keep
+// failing loudly.
+func (e *Error) IsResourceGone() bool {
+	if e.Type != ErrorTypeBusiness {
+		return false
+	}
+	if e.HTTPStatus == http.StatusNotFound {
+		return true
+	}
+	return e.HTTPStatus == http.StatusOK && e.Code == 403
 }
 
 // truncate cuts off overly long body text for error messages.

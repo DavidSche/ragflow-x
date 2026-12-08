@@ -84,11 +84,11 @@ func openChangeEventInStream(events []model.ChangeEvent, stream string) *model.C
 // hashes alone, because "same bytes" is not "already published": a parse-policy or
 // embedding change means the same bytes must be parsed again, and treating that as a
 // no-op would leave the corpus on a stale parser forever.
-func observationMatchesActiveRevision(active *model.IncrementalLedger, name string, content []byte, config *ragflow.DatasetConfig) bool {
+func observationMatchesActiveRevision(active *model.IncrementalLedger, name string, content []byte, config *ragflow.DatasetConfig, mappingTag string) bool {
 	if active == nil {
 		return false
 	}
-	return incrementalRevisionMatches(active, name, incrementalSHA256Hex(content), parsePolicyHash(config), config.EmbeddingModel)
+	return incrementalRevisionMatches(active, name, incrementalSHA256Hex(content), parsePolicyHash(config), config.EmbeddingModel, mappingTag)
 }
 
 // observationRevertsToActiveRevision is question 2 asked the way a scan can ask it:
@@ -99,7 +99,7 @@ func observationMatchesActiveRevision(active *model.IncrementalLedger, name stri
 // answer can change the outcome: the newest ledger row is a *failed* attempt (or one
 // waiting for review). In the ordinary changed-content case the upload itself answers
 // the question by leaving a `parsing` row behind, and no extra call is made.
-func (s *Service) observationRevertsToActiveRevision(ctx context.Context, c *model.Connector, sourceKey, name string, content []byte) (bool, error) {
+func (s *Service) observationRevertsToActiveRevision(ctx context.Context, c *model.Connector, sourceKey, name, mappingTag string, content []byte) (bool, error) {
 	active, err := s.Store.FindActiveIncrementalLedger(ctx, c.TenantID, c.TargetDatasetID, sourceKey)
 	if err != nil {
 		return false, err
@@ -117,7 +117,7 @@ func (s *Service) observationRevertsToActiveRevision(ctx context.Context, c *mod
 	if err != nil {
 		return false, fmt.Errorf("read dataset parse policy: %w", err)
 	}
-	return observationMatchesActiveRevision(active, name, content, config), nil
+	return observationMatchesActiveRevision(active, name, content, config, mappingTag), nil
 }
 
 // openChangeEvent reads the source key's open work items and returns the one in the

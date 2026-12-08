@@ -183,7 +183,14 @@ type ChangeEvent struct {
 	ID        string `gorm:"column:id;primaryKey;size:32" json:"id"`
 	TenantID  string `gorm:"column:tenant_id;index;size:32;not null" json:"tenant_id"`
 	DatasetID string `gorm:"column:dataset_id;index;size:32;not null" json:"dataset_id"`
-	BindingID string `gorm:"column:binding_id;index;size:32;not null" json:"binding_id"`
+	// BindingID carries the connector's `source_ownership_key`, which is 71
+	// characters ("src:v1:" + 64 hex) and declared `size:128` on the connector
+	// itself. It used to be `size:32` here, a width no producer could satisfy: on
+	// SQLite the overflow was invisible, so the whole scan→event path passed its
+	// unit tests while the first `sync` on PostgreSQL failed with SQLSTATE 22001 and
+	// rolled back the transaction (checkpoint included). The width now matches the
+	// producer, and `TestChangeEventBindingIDFitsOwnershipKey` keeps it that way.
+	BindingID string `gorm:"column:binding_id;index;size:128;not null" json:"binding_id"`
 	SourceKey string `gorm:"column:source_key;type:text" json:"source_key"`
 	Op        string `gorm:"column:op;size:16;not null" json:"op"`
 

@@ -1044,7 +1044,7 @@ func (s *Service) CreateChatFromScenarioTemplate(
 	chat, err := s.CreateChatWithConfig(ctx, tenantID, name, datasetIDs, authoring)
 	if err != nil {
 		if len(createdDatasetIDs) > 0 {
-			if deleteErr := s.DeleteDatasets(ctx, tenantID, createdDatasetIDs); deleteErr != nil {
+			if _, deleteErr := s.DeleteDatasets(ctx, tenantID, createdDatasetIDs); deleteErr != nil {
 				logger.Warn("failed to roll back datasets after chat instantiation failure", "error", deleteErr)
 			}
 		}
