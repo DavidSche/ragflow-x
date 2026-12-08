@@ -157,10 +157,10 @@ describe("DatasetChangeEventsPanel", () => {
     expect(submit.disabled).toBe(true);
 
     // Whitespace is not a reason: the trimmed value is what the server would audit.
-    await user.type(screen.getByTestId("change-events-reason"), "   ");
+    await user.type(screen.getByTestId("change-events-requeue-reason"), "   ");
     expect(submit.disabled).toBe(true);
 
-    await user.type(screen.getByTestId("change-events-reason"), "engine 已恢复");
+    await user.type(screen.getByTestId("change-events-requeue-reason"), "engine 已恢复");
     expect(submit.disabled).toBe(false);
     expect(mocks.apiPost).not.toHaveBeenCalled();
   });
@@ -176,7 +176,7 @@ describe("DatasetChangeEventsPanel", () => {
     await waitFor(() => expect(screen.getByTestId("change-events-requeue")).toBeTruthy());
 
     await user.click(screen.getByTestId("change-events-requeue"));
-    await user.type(screen.getByTestId("change-events-reason"), " 引擎已恢复 ");
+    await user.type(screen.getByTestId("change-events-requeue-reason"), " 引擎已恢复 ");
     await user.click(screen.getByTestId("change-events-requeue-submit"));
 
     await waitFor(() =>
@@ -209,7 +209,7 @@ describe("DatasetChangeEventsPanel", () => {
     await waitFor(() => expect(screen.getByTestId("change-events-requeue")).toBeTruthy());
 
     await user.click(screen.getByTestId("change-events-requeue"));
-    await user.type(screen.getByTestId("change-events-reason"), "重投一次");
+    await user.type(screen.getByTestId("change-events-requeue-reason"), "重投一次");
     await user.click(screen.getByTestId("change-events-requeue-submit"));
 
     // The row we held is stale by definition — that is what 46002 says.
@@ -280,6 +280,8 @@ describe("DatasetChangeEventsPanel", () => {
     expect(within(rowOf("deleted-never-uploaded.md")).getByTestId("change-events-revision").textContent).toBe(
       "datasets.change_events_revision_unassociated",
     );
-    expect(within(rowOf("rev-7.md")).getByTestId("change-events-revision").textContent).toBe("rev 7");
+    // The cell repeats the payload number verbatim — the live probe copies it into an
+    // engine request by hand and fails a decorated cell ("rev 7"). Null stays a sentence.
+    expect(within(rowOf("rev-7.md")).getByTestId("change-events-revision").textContent).toBe("7");
   });
 });

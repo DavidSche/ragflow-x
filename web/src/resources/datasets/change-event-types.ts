@@ -125,9 +125,16 @@ export function requeueable(item: Pick<ChangeEventSummary, "can_requeue">): bool
   return item.can_requeue === true;
 }
 
-/** `rev 7` / 「未关联」 — never `rev 0` for null. */
+/** The revision number, verbatim — and 「未关联」 (null) rather than `rev 0`.
+ *
+ * The cell prints the digits alone on purpose: the live probe
+ * (`ui_change_events_probe.mjs` → `verdictRevision`) requires the rendered cell to
+ * repeat `ledger_revision` exactly and fails a decorated one (`rev 7`), because a
+ * reader copies this number into an engine request by hand. The null branch is what
+ * carries the rule that matters — a revision the ledger never associated is a
+ * sentence, never a zero. */
 export function ledgerRevisionText(item: Pick<ChangeEventSummary, "ledger_revision">): string | null {
-  return item.ledger_revision === null ? null : `rev ${item.ledger_revision}`;
+  return item.ledger_revision === null ? null : String(item.ledger_revision);
 }
 
 /**

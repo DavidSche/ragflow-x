@@ -143,7 +143,12 @@ const RequeueForm = ({
         className="text-xs"
         placeholder={t("datasets.change_events_reason_placeholder")}
         onChange={(event) => setReason(event.target.value)}
-        data-testid="change-events-reason"
+        // One name for the whole interaction: the probe that certifies this panel drives
+        // `change-events-requeue-reason`, and this field was the only member of the family
+        // called something else (`change-events-reason`). A live gate then spent its timeout
+        // waiting for a testid nothing rendered — a red that read like "the reason box is
+        // missing" while the box was on screen the whole time.
+        data-testid="change-events-requeue-reason"
       />
       <div className="flex items-center gap-2">
         <Button
