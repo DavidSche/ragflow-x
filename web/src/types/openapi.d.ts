@@ -2207,6 +2207,30 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connectors/{id}/mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出绑定的对象映射（只读）
+         * @description doc/306 §11.3：一个 binding 可以映射多张表，`mapping_version` 与 `model_version` 分开递增——前者是字段映射，后者是模板。客户端必须看得见这两个版本号，否则「保存成功」与「被拒绝」无法区分。
+         */
+        get: operations["listConnectorMappings"];
+        /**
+         * 写入绑定的一张对象映射
+         * @description doc/306 §11.3：`knowledge_model` 是闭集，本期只接受 `row`——存一个没有渲染器的模型会看起来配置完成却按 `row` 渲染。`object_name` 必须与绑定指向的表一致。`republished=true` 表示这次写入改变了渲染结果，下一次扫描会把整表按新 revision 重发；仅改扫描参数（回溯窗口、水位列、排序键）不动版本，也不触发重发。
+         */
+        put: operations["saveConnectorMapping"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connectors/{id}/preview": {
         parameters: {
             query?: never;
@@ -2301,6 +2325,26 @@ export type paths = {
          * @description SyncConnectorNow enqueues a durable manual sync job.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SyncConnectorNowResponse。声明了 5 个业务错误码：40305(403)、40330(404)、40334(400)、40336(409)、50000(500)（括号内是 HTTP 状态）
          */
         post: operations["syncConnectorNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connectors/{id}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出绑定来源的表与视图（只读）
+         * @description doc/409 T06：向导不该让人从 psql 里抄表名。这是对来源的一次读取——列名与类型来自 `information_schema`，视图也算，`columns` 按序号排列。超过 500 张表直接拒绝而不是截断：被截断的清单会被读成「这个库就这么大」。只支持结构化来源（mysql / postgresql），文件型与 REST 来源返回 40333。
+         */
+        get: operations["listConnectorTables"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10645,6 +10689,13 @@ export type components = {
             ip?: string;
             prev_hash?: string;
             resource?: string;
+            /**
+             * @description resource_id is sized against its longest producer, not against "looks like
+             *     an id": the incremental audit writes the *source key* here
+             *     (`connector:<connector id>:<provider>:<target>:<entry>.md`), and the ledger
+             *     declares that key at 255. At size:64 every connector document audit row died
+             *     with SQLSTATE 22001 on PostgreSQL while SQLite accepted it silently.
+             */
             resource_id?: string;
             result?: string;
             scope?: string;
@@ -10921,6 +10972,13 @@ export type components = {
             /** @description doc/225 F7 */
             schedule_tz_offset_min?: number;
             schedule_value?: number;
+            /**
+             * @description SchemaFingerprint is the table shape this binding is allowed to publish
+             *     through (doc/409 T07). The first successful run records it; a later run
+             *     that sees a different shape refuses instead of silently re-publishing
+             *     every row through columns nobody reviewed.
+             */
+            schema_fingerprint?: string;
             sensitive?: boolean;
             /**
              * @description SourceOwnershipKey is the canonical "one logical source, one connector"
@@ -11859,6 +11917,19 @@ export type components = {
             failure_reason?: string;
             id?: string;
             last_seen_at?: string;
+            /**
+             * @description MappingTag is the `rgx_source_mapping` revision tag the content was rendered
+             *     for (`map/…`), empty for a source that has no mapping row.
+             *
+             *     It sits in the revision identity for the same reason `ParserPolicyHash` does:
+             *     an upload that compared only the bytes would answer "unchanged" for a document
+             *     rendered by a mapping nobody has seen, which is exactly the failure doc/409 T09
+             *     exists to prevent (the edit becomes a new revision or it does nothing). The
+             *     width is 160 because a tag carries four version segments plus the renderer's
+             *     own prefix; a column that cannot hold its producer's value is migration 205's
+             *     mistake and this column is not going to repeat it.
+             */
+            mapping_tag?: string;
             name?: string;
             parse_task_id?: string;
             parser_policy_hash?: string;
@@ -13057,6 +13128,29 @@ export type components = {
             tenant_id?: string;
             updated_at?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_model.SourceMapping": {
+            binding_id?: string;
+            canonicalization_version?: string;
+            created_at?: string;
+            fields_json?: string;
+            filter_json?: string;
+            id?: string;
+            knowledge_model?: string;
+            lookback_seconds?: number;
+            mapping_version?: number;
+            model_config_json?: string;
+            model_version?: number;
+            object_name?: string;
+            primary_key_json?: string;
+            renderer_version?: string;
+            schema_fingerprint?: string;
+            soft_delete_column?: string;
+            stable_identity?: boolean;
+            tenant_id?: string;
+            tie_breaker?: string;
+            updated_at?: string;
+            watermark_column?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_model.SourceRoutingRule": {
             active?: boolean;
             assistant_id?: string;
@@ -13306,6 +13400,10 @@ export type components = {
             tenant_id?: string;
             updated_at?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_provider_connector.ColumnInfo": {
+            name?: string;
+            type?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_provider_connector.FieldSpec": {
             default?: unknown;
             key?: string;
@@ -13322,11 +13420,24 @@ export type components = {
              *     so the wizard cannot be driven by a single field name.
              */
             cred_fields?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_connector.FieldSpec"][];
+            /**
+             * @description Discovery says the wizard can ask the source what tables it has
+             *     (`GET /connectors/:id/tables`) instead of making a human type one.
+             *     It is a capability flag, not a promise: the endpoint re-checks the
+             *     provider at call time.
+             */
+            discovery?: boolean;
             label?: string;
             spec_fields?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_connector.FieldSpec"][];
             target_version?: string;
             tier?: string;
             type?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_provider_connector.TableInfo": {
+            columns?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_connector.ColumnInfo"][];
+            /** @description "table" | "view" */
+            kind?: string;
+            name?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_provider_ragflow.AddedModel": {
             instance_name?: string;
@@ -14215,6 +14326,14 @@ export type components = {
             deleted?: number;
             entries?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorPreviewEntry"][];
             next_cursor?: string;
+            schema_changed?: boolean;
+            /**
+             * @description SchemaFingerprint is the shape the source has right now, and SchemaChanged
+             *     says it differs from the shape this binding is publishing through. A preview
+             *     is the only place a human looks at a structured source before it is read, so
+             *     it is also where a changed shape gets accepted (doc/409 T07).
+             */
+            schema_fingerprint?: string;
             skipped?: number;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.ConnectorPreviewEntry": {
@@ -17271,6 +17390,18 @@ export type components = {
             reason?: string;
             source_key: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.SourceMappingInput": {
+            content_columns?: string[];
+            filter_json?: string;
+            knowledge_model?: string;
+            lookback_seconds?: number;
+            model_config_json?: string;
+            object_name?: string;
+            primary_key?: string[];
+            soft_delete_column?: string;
+            tie_breaker?: string;
+            watermark_column?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.Start": {
             from?: string;
             to?: string;
@@ -18286,6 +18417,15 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.ConnectorMappingList": {
+            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.SourceMapping"][];
+        };
+        "internal_handler.ConnectorMappingListEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.ConnectorMappingList"];
+            message?: string;
+            trace_id?: string;
+        };
         "internal_handler.connectorPayloadFromRequest": {
             adapter_kind?: string;
             credential?: {
@@ -18309,6 +18449,15 @@ export type components = {
                 [key: string]: unknown;
             };
             target_dataset_id?: string;
+        };
+        "internal_handler.ConnectorTablesEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.ConnectorTablesList"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.ConnectorTablesList": {
+            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_connector.TableInfo"][];
         };
         "internal_handler.ConvertBadcaseToEvalCaseEnvelope": {
             code?: number;
@@ -21919,6 +22068,16 @@ export type components = {
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ApprovalPolicy"];
             message?: string;
             trace_id?: string;
+        };
+        "internal_handler.SaveConnectorMappingEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.SaveConnectorMappingResponse"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.SaveConnectorMappingResponse": {
+            mapping?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.SourceMapping"];
+            republished?: boolean;
         };
         "internal_handler.ScanResourceSyncEnvelope": {
             code?: number;
@@ -31117,6 +31276,84 @@ export interface operations {
             };
         };
     };
+    listConnectorMappings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 连接器 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ConnectorMappingListEnvelope"];
+                };
+            };
+            /** @description 连接器不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    saveConnectorMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 连接器 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 对象名、主键、字段白名单、过滤与知识模型 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.SourceMappingInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.SaveConnectorMappingEnvelope"];
+                };
+            };
+            /** @description 错误码 40328（对象名缺失或不匹配、模型未开放、过滤不是 JSON、回溯越界） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 连接器不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     previewConnector: {
         parameters: {
             query?: {
@@ -31503,6 +31740,56 @@ export interface operations {
             };
             /** @description 错误码 50000 */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    listConnectorTables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 连接器 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ConnectorTablesEnvelope"];
+                };
+            };
+            /** @description 错误码 40333（该 provider 不支持表发现） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 连接器不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40332（来源连不上） */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

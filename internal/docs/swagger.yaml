@@ -608,6 +608,12 @@ components:
         resource:
           type: string
         resource_id:
+          description: |-
+            resource_id is sized against its longest producer, not against "looks like
+            an id": the incremental audit writes the *source key* here
+            (`connector:<connector id>:<provider>:<target>:<entry>.md`), and the ledger
+            declares that key at 255. At size:64 every connector document audit row died
+            with SQLSTATE 22001 on PostgreSQL while SQLite accepted it silently.
           type: string
         result:
           type: string
@@ -1077,6 +1083,13 @@ components:
           type: integer
         schedule_value:
           type: integer
+        schema_fingerprint:
+          description: |-
+            SchemaFingerprint is the table shape this binding is allowed to publish
+            through (doc/409 T07). The first successful run records it; a later run
+            that sees a different shape refuses instead of silently re-publishing
+            every row through columns nobody reviewed.
+          type: string
         sensitive:
           type: boolean
         source_ownership_key:
@@ -2690,6 +2703,19 @@ components:
         id:
           type: string
         last_seen_at:
+          type: string
+        mapping_tag:
+          description: |-
+            MappingTag is the `rgx_source_mapping` revision tag the content was rendered
+            for (`map/…`), empty for a source that has no mapping row.
+
+            It sits in the revision identity for the same reason `ParserPolicyHash` does:
+            an upload that compared only the bytes would answer "unchanged" for a document
+            rendered by a mapping nobody has seen, which is exactly the failure doc/409 T09
+            exists to prevent (the edit becomes a new revision or it does nothing). The
+            width is 160 because a tag carries four version segments plus the renderer's
+            own prefix; a column that cannot hold its producer's value is migration 205's
+            mistake and this column is not going to repeat it.
           type: string
         name:
           type: string
@@ -4784,6 +4810,51 @@ components:
         updated_at:
           type: string
       type: object
+    github_com_ragflow-x_ragflow-x_internal_model.SourceMapping:
+      properties:
+        binding_id:
+          type: string
+        canonicalization_version:
+          type: string
+        created_at:
+          type: string
+        fields_json:
+          type: string
+        filter_json:
+          type: string
+        id:
+          type: string
+        knowledge_model:
+          type: string
+        lookback_seconds:
+          type: integer
+        mapping_version:
+          type: integer
+        model_config_json:
+          type: string
+        model_version:
+          type: integer
+        object_name:
+          type: string
+        primary_key_json:
+          type: string
+        renderer_version:
+          type: string
+        schema_fingerprint:
+          type: string
+        soft_delete_column:
+          type: string
+        stable_identity:
+          type: boolean
+        tenant_id:
+          type: string
+        tie_breaker:
+          type: string
+        updated_at:
+          type: string
+        watermark_column:
+          type: string
+      type: object
     github_com_ragflow-x_ragflow-x_internal_model.SourceRoutingRule:
       properties:
         active:
@@ -5223,6 +5294,13 @@ components:
         updated_at:
           type: string
       type: object
+    github_com_ragflow-x_ragflow-x_internal_provider_connector.ColumnInfo:
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+      type: object
     github_com_ragflow-x_ragflow-x_internal_provider_connector.FieldSpec:
       properties:
         default: {}
@@ -5250,6 +5328,13 @@ components:
             $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_connector.FieldSpec'
           type: array
           uniqueItems: false
+        discovery:
+          description: |-
+            Discovery says the wizard can ask the source what tables it has
+            (`GET /connectors/:id/tables`) instead of making a human type one.
+            It is a capability flag, not a promise: the endpoint re-checks the
+            provider at call time.
+          type: boolean
         label:
           type: string
         spec_fields:
@@ -5262,6 +5347,19 @@ components:
         tier:
           type: string
         type:
+          type: string
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_provider_connector.TableInfo:
+      properties:
+        columns:
+          items:
+            $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_connector.ColumnInfo'
+          type: array
+          uniqueItems: false
+        kind:
+          description: '"table" | "view"'
+          type: string
+        name:
           type: string
       type: object
     github_com_ragflow-x_ragflow-x_internal_provider_ragflow.AddedModel:
@@ -6957,6 +7055,15 @@ components:
           type: array
           uniqueItems: false
         next_cursor:
+          type: string
+        schema_changed:
+          type: boolean
+        schema_fingerprint:
+          description: |-
+            SchemaFingerprint is the shape the source has right now, and SchemaChanged
+            says it differs from the shape this binding is publishing through. A preview
+            is the only place a human looks at a structured source before it is read, so
+            it is also where a changed shape gets accepted (doc/409 T07).
           type: string
         skipped:
           type: integer
@@ -12151,6 +12258,35 @@ components:
       - logical_document_id
       - source_key
       type: object
+    github_com_ragflow-x_ragflow-x_internal_service.SourceMappingInput:
+      properties:
+        content_columns:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        filter_json:
+          type: string
+        knowledge_model:
+          type: string
+        lookback_seconds:
+          type: integer
+        model_config_json:
+          type: string
+        object_name:
+          type: string
+        primary_key:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        soft_delete_column:
+          type: string
+        tie_breaker:
+          type: string
+        watermark_column:
+          type: string
+      type: object
     github_com_ragflow-x_ragflow-x_internal_service.Start:
       properties:
         from:
@@ -13934,6 +14070,44 @@ components:
           type: string
         trace_id:
           type: string
+      type: object
+    internal_handler.ConnectorMappingList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.SourceMapping'
+          type: array
+          uniqueItems: false
+      type: object
+    internal_handler.ConnectorMappingListEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/internal_handler.ConnectorMappingList'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.ConnectorTablesEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/internal_handler.ConnectorTablesList'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.ConnectorTablesList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_connector.TableInfo'
+          type: array
+          uniqueItems: false
       type: object
     internal_handler.ConvertBadcaseToEvalCaseEnvelope:
       properties:
@@ -20641,6 +20815,24 @@ components:
           type: string
         trace_id:
           type: string
+      type: object
+    internal_handler.SaveConnectorMappingEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/internal_handler.SaveConnectorMappingResponse'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.SaveConnectorMappingResponse:
+      properties:
+        mapping:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.SourceMapping'
+        republished:
+          type: boolean
       type: object
     internal_handler.ScanResourceSyncEnvelope:
       properties:
@@ -30860,6 +31052,85 @@ paths:
         router registers the shared handler under both paths
       tags:
       - connector
+  /api/v1/connectors/{id}/mappings:
+    get:
+      description: doc/306 §11.3：一个 binding 可以映射多张表，`mapping_version` 与 `model_version`
+        分开递增——前者是字段映射，后者是模板。客户端必须看得见这两个版本号，否则「保存成功」与「被拒绝」无法区分。
+      operationId: listConnectorMappings
+      x-ragflow-permission: read:connector
+      x-error-codes: []
+      parameters:
+      - description: 连接器 ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.ConnectorMappingListEnvelope'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 连接器不存在或不可见
+      security:
+      - BearerAuth: []
+      summary: 列出绑定的对象映射（只读）
+      tags:
+      - connector
+    put:
+      description: doc/306 §11.3：`knowledge_model` 是闭集，本期只接受 `row`——存一个没有渲染器的模型会看起来配置完成却按
+        `row` 渲染。`object_name` 必须与绑定指向的表一致。`republished=true` 表示这次写入改变了渲染结果，下一次扫描会把整表按新
+        revision 重发；仅改扫描参数（回溯窗口、水位列、排序键）不动版本，也不触发重发。
+      operationId: saveConnectorMapping
+      x-ragflow-permission: manage:connector
+      x-error-codes: ["40328"]
+      parameters:
+      - description: 连接器 ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.SourceMappingInput'
+              description: 对象名、主键、字段白名单、过滤与知识模型
+              summary: body
+        description: 对象名、主键、字段白名单、过滤与知识模型
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.SaveConnectorMappingEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40328（对象名缺失或不匹配、模型未开放、过滤不是 JSON、回溯越界）
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 连接器不存在或不可见
+      security:
+      - BearerAuth: []
+      summary: 写入绑定的一张对象映射
+      tags:
+      - connector
   /api/v1/connectors/{id}/preview:
     post:
       description: PreviewConnector dry-runs one scan page and reports the diff (read-only).。需要权限
@@ -31232,6 +31503,51 @@ paths:
       security:
       - BearerAuth: []
       summary: SyncConnectorNow enqueues a durable manual sync job
+      tags:
+      - connector
+  /api/v1/connectors/{id}/tables:
+    get:
+      description: doc/409 T06：向导不该让人从 psql 里抄表名。这是对来源的一次读取——列名与类型来自 `information_schema`，视图也算，`columns`
+        按序号排列。超过 500 张表直接拒绝而不是截断：被截断的清单会被读成「这个库就这么大」。只支持结构化来源（mysql / postgresql），文件型与
+        REST 来源返回 40333。
+      operationId: listConnectorTables
+      x-ragflow-permission: read:connector
+      x-error-codes: ["40332", "40333"]
+      parameters:
+      - description: 连接器 ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.ConnectorTablesEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40333（该 provider 不支持表发现）
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 连接器不存在或不可见
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40332（来源连不上）
+      security:
+      - BearerAuth: []
+      summary: 列出绑定来源的表与视图（只读）
       tags:
       - connector
   /api/v1/connectors/{id}/test:
