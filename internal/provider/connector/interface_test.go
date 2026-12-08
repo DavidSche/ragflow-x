@@ -33,10 +33,12 @@ func TestBuildPlan(t *testing.T) {
 func TestRegistryBuiltins(t *testing.T) {
 	r := NewRegistry()
 	types := r.Types()
-	if len(types) != 3 {
-		t.Fatalf("registry types = %v, want 3 builtins", types)
+	// Six builtins: the three file/object sources of doc/225 §8 plus the three
+	// structured sources of doc/306 §6.2 (MySQL, PostgreSQL, REST collection).
+	if len(types) != 6 {
+		t.Fatalf("registry types = %v, want 6 builtins", types)
 	}
-	for _, ty := range []string{"local_folder", "s3", "webdav"} {
+	for _, ty := range []string{"local_folder", "s3", "webdav", "mysql", "postgresql", "rest_json"} {
 		p := r.New(ty)
 		if p == nil {
 			t.Fatalf("registry missing %s", ty)

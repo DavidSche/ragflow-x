@@ -42,6 +42,116 @@ type Provider interface {
 	Download(ctx context.Context, spec map[string]any, cred map[string]string, key string) ([]byte, error)
 }
 
+// Closer is implemented by providers that hold a resource for the length of a
+// run (a database pool, for instance). The runtime closes the instance it
+// created, so a pool never outlives the scan that needed it.
+type Closer interface {
+	Close() error
+}
+
+// CloseProvider releases a provider instance if it holds anything. It is safe on
+// providers that do not implement Closer.
+func CloseProvider(p Provider) {
+	if c, ok := p.(Closer); ok {
+		_ = c.Close()
+	}
+}
+
+// ScanStats is a provider's own accounting for one run: what it read, how many
+// round trips it spent, and how much of its time was spent waiting on purpose
+// (a rate limit) rather than on the source. The runtime reads it once, after the
+// last page, and writes it into the run's detail_json plus two counters; a
+// provider that does not implement the reporter simply reports zeroes, which is
+// the truth for a local-filesystem scan.
+type ScanStats struct {
+	Pages          int   `json:"pages"`
+	Rows           int   `json:"rows"`
+	Requests       int   `json:"requests"`
+	QueryMillis    int64 `json:"query_ms"`
+	ThrottleMillis int64 `json:"throttle_ms"`
+	// SoftDeleted counts rows the source still lists but has marked deleted
+	// (`soft_delete_column`). They are rows scanned, not documents published.
+	SoftDeleted int `json:"soft_deleted"`
+}
+
+// ScanStatsReporter is implemented by providers that can account for their own
+// scan. It is an optional interface so the four existing providers keep working
+// untouched and a new provider cannot forget a required method.
+type ScanStatsReporter interface {
+	ScanStats() ScanStats
+}
+
+// ScanStatsOf returns the provider's accounting, or zeroes when it does not
+// keep one.
+func ScanStatsOf(p Provider) ScanStats {
+	if r, ok := p.(ScanStatsReporter); ok {
+		return r.ScanStats()
+	}
+	return ScanStats{}
+}
+
+// ColumnInfo is one column of a discovered table. `Type` is the source's own
+// data_type string (`bigint`, `jsonb`, `tinyint`), not a normalized type: the
+// wizard's job is to let a human pick columns against what the database says,
+// and a normalized type would be a second vocabulary to reconcile.
+type ColumnInfo struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// TableInfo is one table or view offered by a structured source, with the
+// columns in the source's own ordinal order (the order a wildcard content spec
+// resolves to, so what the wizard shows is what a scan will read).
+type TableInfo struct {
+	Name    string       `json:"name"`
+	Kind    string       `json:"kind"` // "table" | "view"
+	Columns []ColumnInfo `json:"columns"`
+}
+
+// TableLister is the discovery capability of a structured source. It exists so
+// the binding wizard can offer a list instead of asking a human to copy table
+// names out of psql — a hand-typed table name is the failure this replaces,
+// and a typo in it is indistinguishable from "the source is empty".
+//
+// Discovery runs against the connection fields only: a binding cannot name its
+// table before someone has seen the tables, so an implementation must work with
+// a spec that has no table in it (doc/409 T06).
+type TableLister interface {
+	ListTables(ctx context.Context, spec map[string]any, cred map[string]string) ([]TableInfo, error)
+}
+
+// ListTablesOf reports whether the provider can discover tables and, when it
+// can, what it found. A provider that cannot is not an error at the registry
+// level: `ok=false` is the honest answer for a filesystem.
+func ListTablesOf(ctx context.Context, p Provider, spec map[string]any, cred map[string]string) ([]TableInfo, bool, error) {
+	l, ok := p.(TableLister)
+	if !ok {
+		return nil, false, nil
+	}
+	tables, err := l.ListTables(ctx, spec, cred)
+	return tables, true, err
+}
+
+// SchemaFingerprinter reports the identity of a table's shape: the sorted set of
+// (column, type) pairs, hashed with length prefixes so `ab`+`c` and `a`+`bc`
+// cannot collide. The point is to make an unnoticed schema change impossible: a
+// column added to a `content_columns: "*"` table changes what every document
+// says, and a run that keeps publishing through it produces a knowledge base
+// nobody decided to produce (doc/409 T07).
+type SchemaFingerprinter interface {
+	SchemaFingerprint(ctx context.Context, spec map[string]any, cred map[string]string) (string, error)
+}
+
+// SchemaFingerprintOf returns the provider's schema fingerprint, or the empty
+// string for a provider whose shape is not a schema (a filesystem has none).
+func SchemaFingerprintOf(ctx context.Context, p Provider, spec map[string]any, cred map[string]string) (string, error) {
+	f, ok := p.(SchemaFingerprinter)
+	if !ok {
+		return "", nil
+	}
+	return f.SchemaFingerprint(ctx, spec, cred)
+}
+
 // StreamProvider is the reserved streaming contract (doc/225 §8). Providers that
 // can emit entries incrementally may implement it; the scheduler keeps using
 // List page-by-page until the ingestion bridge supports streaming uploads.
@@ -88,6 +198,11 @@ type Meta struct {
 	// values (access_key_id/access_secret) and WebDAV two (username/password),
 	// so the wizard cannot be driven by a single field name.
 	CredFields []FieldSpec `json:"cred_fields"`
+	// Discovery says the wizard can ask the source what tables it has
+	// (`GET /connectors/:id/tables`) instead of making a human type one.
+	// It is a capability flag, not a promise: the endpoint re-checks the
+	// provider at call time.
+	Discovery bool `json:"discovery"`
 }
 
 // FieldSpec describes one spec form field.
@@ -129,6 +244,89 @@ func NewRegistry() *Registry {
 		CredFields: []FieldSpec{
 			{Key: "access_key_id", Label: "Access Key ID", Required: true},
 			{Key: "access_secret", Label: "Access Secret", Required: true, Secret: true},
+		},
+	})
+	r.Register(func() Provider { return newMySQLProvider() }, Meta{
+		Type:          "mysql",
+		Label:         "MySQL / MariaDB (单表)",
+		Tier:          TierNative,
+		Closure:       ClosureFull,
+		TargetVersion: "v0.7.5 P2a",
+		SpecFields: []FieldSpec{
+			{Key: "host", Label: "Host", Required: true, Placeholder: "db.example.internal"},
+			{Key: "port", Label: "Port", Default: 3306},
+			{Key: "database", Label: "Database", Required: true},
+			{Key: "table", Label: "Table", Required: true},
+			{Key: "primary_key", Label: "Primary key (逗号分隔复合键)", Required: true, Placeholder: "id"},
+			{Key: "content_columns", Label: "内容列 (逗号分隔)", Required: true, Placeholder: "title,body"},
+			{Key: "timestamp_column", Label: "时间列 (可选)", Placeholder: "updated_at"},
+			{Key: "metadata_columns", Label: "元数据列 (逗号分隔)", Placeholder: "status,owner"},
+			{Key: "soft_delete_column", Label: "软删列 (可选)", Placeholder: "is_deleted"},
+			{Key: "soft_delete_values", Label: "软删取值 (逗号分隔，默认 1,true,t,yes,y)"},
+			{Key: "exclude_columns", Label: "排除列 (仅 content_columns=\"*\" 时有效)", Placeholder: "secret_note,internal_memo"},
+			{Key: "page_size", Label: "每页行数", Default: 100},
+			{Key: "sslmode", Label: "SSL mode", Default: "prefer"},
+		},
+		CredFields: []FieldSpec{
+			{Key: "username", Label: "Username", Required: true},
+			{Key: "password", Label: "Password", Secret: true},
+		},
+		Discovery: true,
+	})
+	r.Register(func() Provider { return newPostgresProvider() }, Meta{
+		Type:          "postgresql",
+		Label:         "PostgreSQL (单表)",
+		Tier:          TierNative,
+		Closure:       ClosureFull,
+		TargetVersion: "v0.7.5 P2a",
+		SpecFields: []FieldSpec{
+			{Key: "host", Label: "Host", Required: true, Placeholder: "db.example.internal"},
+			{Key: "port", Label: "Port", Default: 5432},
+			{Key: "database", Label: "Database", Required: true},
+			{Key: "schema", Label: "Schema", Default: "public"},
+			{Key: "table", Label: "Table", Required: true},
+			{Key: "primary_key", Label: "Primary key (逗号分隔复合键)", Required: true, Placeholder: "id"},
+			{Key: "content_columns", Label: "内容列 (逗号分隔)", Required: true, Placeholder: "title,body"},
+			{Key: "timestamp_column", Label: "时间列 (可选)", Placeholder: "updated_at"},
+			{Key: "metadata_columns", Label: "元数据列 (逗号分隔)", Placeholder: "status,owner"},
+			{Key: "soft_delete_column", Label: "软删列 (可选)", Placeholder: "is_deleted"},
+			{Key: "soft_delete_values", Label: "软删取值 (逗号分隔，默认 1,true,t,yes,y)"},
+			{Key: "exclude_columns", Label: "排除列 (仅 content_columns=\"*\" 时有效)", Placeholder: "secret_note,internal_memo"},
+			{Key: "page_size", Label: "每页行数", Default: 100},
+			{Key: "sslmode", Label: "SSL mode", Default: "prefer"},
+		},
+		CredFields: []FieldSpec{
+			{Key: "username", Label: "Username", Required: true},
+			{Key: "password", Label: "Password", Secret: true},
+		},
+		Discovery: true,
+	})
+	r.Register(func() Provider { return &RESTProvider{} }, Meta{
+		Type:          "rest_json",
+		Label:         "REST JSON 集合",
+		Tier:          TierNative,
+		Closure:       ClosureFull,
+		TargetVersion: "v0.7.5 P2b",
+		SpecFields: []FieldSpec{
+			{Key: "base_url", Label: "集合 URL", Required: true, Placeholder: "https://api.example.com/v1/articles"},
+			{Key: "items_path", Label: "数组路径 (可选)", Placeholder: "data.items"},
+			{Key: "id_field", Label: "业务 ID 字段", Default: "id"},
+			{Key: "updated_field", Label: "更新时间字段 (可选)", Placeholder: "updated_at"},
+			{Key: "content_fields", Label: "内容字段 (逗号分隔，空=全部)"},
+			{Key: "metadata_fields", Label: "元数据字段 (逗号分隔)"},
+			{Key: "exclude_fields", Label: "排除字段 (仅 content_fields 为空时有效)", Placeholder: "internal_memo,secret"},
+			{Key: "min_interval_ms", Label: "请求间隔下限 (毫秒)", Default: 0},
+			{Key: "page_size", Label: "每页条数", Default: 100},
+			{Key: "page_param", Label: "页码参数", Default: "page"},
+			{Key: "page_size_param", Label: "页大小参数", Default: "limit"},
+			{Key: "next_path", Label: "下一页 token 路径 (可选)", Placeholder: "next"},
+			{Key: "item_url", Label: "单条 URL 模板 (可选)", Placeholder: "https://api.example.com/v1/articles/{id}"},
+			{Key: "max_pages", Label: "最大页数", Default: 200},
+		},
+		CredFields: []FieldSpec{
+			{Key: "token", Label: "Bearer Token", Secret: true},
+			{Key: "header_name", Label: "自定义认证头 (可选)", Placeholder: "X-API-Key"},
+			{Key: "header_value", Label: "自定义认证值 (可选)", Secret: true},
 		},
 	})
 	r.Register(func() Provider { return &WebDAVProvider{} }, Meta{

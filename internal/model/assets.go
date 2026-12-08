@@ -210,15 +210,20 @@ func (APIKey) TableName() string { return "rgx_api_key" }
 // concurrency: two writers racing for the same tail position cannot both
 // commit, and the loser retries against the winner's row.
 type AuditLog struct {
-	ID                         string    `gorm:"column:id;primaryKey;size:32" json:"id"`
-	Seq                        int64     `gorm:"column:seq;not null;default:0" json:"seq"`
-	TenantID                   string    `gorm:"column:tenant_id;size:32;index" json:"tenant_id"`
-	ActorTenantID              string    `gorm:"column:actor_tenant_id;size:32;index" json:"actor_tenant_id"`
-	TargetTenantID             string    `gorm:"column:target_tenant_id;size:32;index" json:"target_tenant_id"`
-	UserID                     string    `gorm:"column:user_id;size:32;index" json:"user_id"`
-	Action                     string    `gorm:"column:action;size:64;not null" json:"action"`
-	Resource                   string    `gorm:"column:resource;size:128;not null" json:"resource"`
-	ResourceID                 string    `gorm:"column:resource_id;size:64" json:"resource_id"`
+	ID             string `gorm:"column:id;primaryKey;size:32" json:"id"`
+	Seq            int64  `gorm:"column:seq;not null;default:0" json:"seq"`
+	TenantID       string `gorm:"column:tenant_id;size:32;index" json:"tenant_id"`
+	ActorTenantID  string `gorm:"column:actor_tenant_id;size:32;index" json:"actor_tenant_id"`
+	TargetTenantID string `gorm:"column:target_tenant_id;size:32;index" json:"target_tenant_id"`
+	UserID         string `gorm:"column:user_id;size:32;index" json:"user_id"`
+	Action         string `gorm:"column:action;size:64;not null" json:"action"`
+	Resource       string `gorm:"column:resource;size:128;not null" json:"resource"`
+	// resource_id is sized against its longest producer, not against "looks like
+	// an id": the incremental audit writes the *source key* here
+	// (`connector:<connector id>:<provider>:<target>:<entry>.md`), and the ledger
+	// declares that key at 255. At size:64 every connector document audit row died
+	// with SQLSTATE 22001 on PostgreSQL while SQLite accepted it silently.
+	ResourceID                 string    `gorm:"column:resource_id;size:255" json:"resource_id"`
 	DetailJSON                 string    `gorm:"column:detail_json;size:2048" json:"detail_json"`
 	IP                         string    `gorm:"column:ip;size:64" json:"ip"`
 	TraceID                    string    `gorm:"column:trace_id;size:64;index" json:"trace_id"`

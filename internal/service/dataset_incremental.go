@@ -178,6 +178,19 @@ type IncrementalBatchFailure struct {
 // the normal preflight/parse path. An explicit source_key is preferred for
 // connectors; uploads without one retain a workspace/uploader/name identity.
 func (s *Service) UploadDocumentWithSourceKey(ctx context.Context, tenantID, datasetID, uploaderID, name, sourceKey string, content []byte) (*DocumentSummary, error) {
+	return s.UploadDocumentWithMappedSourceKey(ctx, tenantID, datasetID, uploaderID, name, sourceKey, "", content)
+}
+
+// UploadDocumentWithMappedSourceKey is the same identity with the mapping tag the
+// content was rendered for (doc/409 T09).
+//
+// It is a separate entry point rather than a parameter on every caller because only
+// a structured connector has a mapping: a hand upload or an event replay renders
+// nothing, and threading an empty string through eight call sites would invite one
+// of them to pass the wrong value. The tag joins the revision identity inside
+// `incrementalRevisionMatches`, which is the single place that answers "is this the
+// same revision" — so a mapping edit and a policy edit cannot disagree about it.
+func (s *Service) UploadDocumentWithMappedSourceKey(ctx context.Context, tenantID, datasetID, uploaderID, name, sourceKey, mappingTag string, content []byte) (*DocumentSummary, error) {
 	d, err := s.resolveDataset(ctx, tenantID, datasetID)
 	if err != nil {
 		return nil, err
@@ -189,7 +202,7 @@ func (s *Service) UploadDocumentWithSourceKey(ctx context.Context, tenantID, dat
 	if err != nil {
 		return nil, httperr.New(502, 50296, "read dataset parse policy failed")
 	}
-	return s.uploadDocumentWithDatasetConfig(ctx, tenantID, uploaderID, name, sourceKey, uploadFromBytes(content), d, config)
+	return s.uploadDocumentWithDatasetConfig(ctx, tenantID, uploaderID, name, sourceKey, mappingTag, uploadFromBytes(content), d, config)
 }
 
 // UploadDocumentFromFile is the same incremental identity applied to a document
@@ -209,11 +222,11 @@ func (s *Service) UploadDocumentFromFile(ctx context.Context, tenantID, datasetI
 	if err != nil {
 		return nil, httperr.New(502, 50296, "read dataset parse policy failed")
 	}
-	return s.uploadDocumentWithDatasetConfig(ctx, tenantID, uploaderID, name, sourceKey, uploadFromFile(path, size), d, config)
+	return s.uploadDocumentWithDatasetConfig(ctx, tenantID, uploaderID, name, sourceKey, "", uploadFromFile(path, size), d, config)
 }
 
 func (s *Service) uploadDocumentWithDatasetConfig(
-	ctx context.Context, tenantID, uploaderID, name, sourceKey string, upload documentUpload,
+	ctx context.Context, tenantID, uploaderID, name, sourceKey, mappingTag string, upload documentUpload,
 	d *model.DatasetLink, config *ragflow.DatasetConfig,
 ) (*DocumentSummary, error) {
 	if err := s.validateDocumentUpload(name, upload.size); err != nil {
@@ -257,10 +270,10 @@ func (s *Service) uploadDocumentWithDatasetConfig(
 		return nil, httperr.New(409, 40298, "incremental source already has an active parse")
 	}
 	if ledger != nil && ledger.State == model.IncrementalStateNeedsReview &&
-		incrementalRevisionMatches(ledger, name, contentHash, policyHash, config.EmbeddingModel) {
+		incrementalRevisionMatches(ledger, name, contentHash, policyHash, config.EmbeddingModel, mappingTag) {
 		return nil, httperr.New(409, 40298, "incremental source requires review before retry")
 	}
-	if ledger != nil && isUnchangedRevision(ledger, name, contentHash, policyHash, config.EmbeddingModel) {
+	if ledger != nil && isUnchangedRevision(ledger, name, contentHash, policyHash, config.EmbeddingModel, mappingTag) {
 		docs, err := s.RAGFlow.ListDocuments(ctx, d.RAGFlowDatasetID)
 		if err != nil {
 			return nil, httperr.New(502, 50202, "ragflow list documents failed")
@@ -307,6 +320,7 @@ func (s *Service) uploadDocumentWithDatasetConfig(
 		ID: id.New(), TenantID: tenantID, DatasetID: d.ID, SourceKey: sourceKey,
 		Revision: revision, Name: name, ContentSHA256: contentHash,
 		ParserPolicyHash: policyHash, EmbeddingRef: config.EmbeddingModel,
+		MappingTag:        mappingTag,
 		RAGFlowDocumentID: doc.ID, PreviousDocumentID: previousDocumentID,
 		State: model.IncrementalStateParsing, LastSeenAt: &now,
 	}
@@ -526,7 +540,7 @@ func (s *Service) ApplyIncrementalSourceBatch(
 				})
 				continue
 			}
-			action, err := s.classifyIncrementalEventWithConfig(ctx, tenantID, datasetID, sourceKey, event.Name, event.Content, config)
+			action, err := s.classifyIncrementalEventWithConfig(ctx, tenantID, datasetID, sourceKey, event.Name, "", event.Content, config)
 			if err != nil {
 				result.Failures = append(result.Failures, IncrementalBatchFailure{SourceKey: sourceKey, Error: err.Error()})
 				continue
@@ -543,12 +557,12 @@ func (s *Service) ApplyIncrementalSourceBatch(
 					result.Failures = append(result.Failures, IncrementalBatchFailure{SourceKey: sourceKey, Error: aerr.Error()})
 					continue
 				}
-				if observationMatchesActiveRevision(active, event.Name, event.Content, config) {
+				if observationMatchesActiveRevision(active, event.Name, event.Content, config, "") {
 					result.Unchanged++
 					continue
 				}
 			}
-			if _, err := s.uploadDocumentWithDatasetConfig(ctx, tenantID, userID, event.Name, sourceKey, uploadFromBytes(event.Content), d, config); err != nil {
+			if _, err := s.uploadDocumentWithDatasetConfig(ctx, tenantID, userID, event.Name, sourceKey, "", uploadFromBytes(event.Content), d, config); err != nil {
 				result.Failures = append(result.Failures, IncrementalBatchFailure{SourceKey: sourceKey, Error: err.Error()})
 				continue
 			}
@@ -588,7 +602,7 @@ func (s *Service) ApplyIncrementalSourceBatch(
 				result.Failures = append(result.Failures, IncrementalBatchFailure{SourceKey: previousKey, Error: err.Error()})
 				continue
 			}
-			if _, err := s.uploadDocumentWithDatasetConfig(ctx, tenantID, userID, event.Name, sourceKey, uploadFromBytes(event.Content), d, config); err != nil {
+			if _, err := s.uploadDocumentWithDatasetConfig(ctx, tenantID, userID, event.Name, sourceKey, "", uploadFromBytes(event.Content), d, config); err != nil {
 				// The old key is already tombstoned; reporting the destination failure is
 				// the truth an operator needs, and re-sending the same move is safe
 				// (tombstoning a tombstone is a no-op).
@@ -1312,7 +1326,7 @@ func engineDocumentEnabled(document ragflow.Document) bool {
 }
 
 func (s *Service) classifyIncrementalEventWithConfig(
-	ctx context.Context, tenantID, datasetID, sourceKey, name string,
+	ctx context.Context, tenantID, datasetID, sourceKey, name, mappingTag string,
 	content []byte, config *ragflow.DatasetConfig,
 ) (string, error) {
 	ledger, err := s.Store.GetIncrementalLedger(ctx, tenantID, datasetID, sourceKey)
@@ -1322,22 +1336,30 @@ func (s *Service) classifyIncrementalEventWithConfig(
 	if ledger == nil {
 		return "added", nil
 	}
-	if isUnchangedRevision(ledger, name, incrementalSHA256Hex(content), parsePolicyHash(config), config.EmbeddingModel) {
+	if isUnchangedRevision(ledger, name, incrementalSHA256Hex(content), parsePolicyHash(config), config.EmbeddingModel, mappingTag) {
 		return "unchanged", nil
 	}
 	return "changed", nil
 }
 
-func isUnchangedRevision(ledger *model.IncrementalLedger, name, contentHash, policyHash, embeddingRef string) bool {
+func isUnchangedRevision(ledger *model.IncrementalLedger, name, contentHash, policyHash, embeddingRef, mappingTag string) bool {
 	return ledger != nil && ledger.State == model.IncrementalStateActive && ledger.VerifiedAt != nil &&
-		incrementalRevisionMatches(ledger, name, contentHash, policyHash, embeddingRef)
+		incrementalRevisionMatches(ledger, name, contentHash, policyHash, embeddingRef, mappingTag)
 }
 
-func incrementalRevisionMatches(ledger *model.IncrementalLedger, name, contentHash, policyHash, embeddingRef string) bool {
+// incrementalRevisionMatches is the one answer to "are these the same revision".
+//
+// Every input here is something a human can change without touching the source bytes:
+// the parser policy, the embedding model, and (doc/409 T09) the mapping the row was
+// rendered through. Comparing bytes alone would answer "unchanged" for a document
+// whose meaning changed, so an edited mapping would be a cursor revision that never
+// publishes anything.
+func incrementalRevisionMatches(ledger *model.IncrementalLedger, name, contentHash, policyHash, embeddingRef, mappingTag string) bool {
 	return ledger != nil &&
 		ledger.Name == name &&
 		ledger.ContentSHA256 == contentHash &&
 		ledger.ParserPolicyHash == policyHash &&
+		ledger.MappingTag == mappingTag &&
 		ledger.EmbeddingRef == embeddingRef
 }
 

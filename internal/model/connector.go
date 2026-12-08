@@ -13,6 +13,17 @@ const (
 	ConnectorProviderLocalFolder = "local_folder"
 	ConnectorProviderS3          = "s3"
 	ConnectorProviderWebDAV      = "webdav"
+	// ConnectorProviderMySQL / ConnectorProviderPostgreSQL are the structured
+	// sources of doc/306 §10.3: one table per connector, read-only, rows rendered
+	// through the typed-record normalizer before they reach the engine. Their
+	// provider keys are the `source_id` prefixes doc/306 §6.2.1 fixes
+	// (`mysql:<db>:<id>` / `postgresql:<db>:<id>`), so an event names the row it
+	// came from without a second lookup.
+	ConnectorProviderMySQL      = "mysql"
+	ConnectorProviderPostgreSQL = "postgresql"
+	// ConnectorProviderREST is the doc/306 §P2b structured HTTP source: a JSON
+	// collection endpoint with a configured id field and optional next-page token.
+	ConnectorProviderREST = "rest_json"
 
 	// ConnectorAdapterNative executes the source scan inside RAGFlow-X, so all
 	// governance semantics (preview, approval, cursor, run detail) are owned by
@@ -82,12 +93,21 @@ type Connector struct {
 	HasCredential       bool   `gorm:"column:has_credential;not null;default:false" json:"has_credential"`
 	// CredentialVersion increments on every successful rotation so run/audit
 	// evidence can be tied to the credential generation in use.
-	CredentialVersion   int    `gorm:"column:credential_version;not null;default:0" json:"credential_version"`
-	CursorJSON          string `gorm:"column:cursor_json;type:text;not null;default:'{}'" json:"-"`
-	ScheduleKind        string `gorm:"column:schedule_kind;size:16;not null" json:"schedule_kind"`
-	ScheduleValue       int    `gorm:"column:schedule_value;not null;default:0" json:"schedule_value"`
-	ScheduleTZOffsetMin int    `gorm:"column:schedule_tz_offset_min;not null;default:0" json:"schedule_tz_offset_min"` // doc/225 F7
-	Sensitive           bool   `gorm:"column:sensitive;not null;default:false" json:"sensitive"`
+	CredentialVersion int    `gorm:"column:credential_version;not null;default:0" json:"credential_version"`
+	CursorJSON        string `gorm:"column:cursor_json;type:text;not null;default:'{}'" json:"-"`
+	// SchemaFingerprint is the table shape this binding is allowed to publish
+	// through (doc/409 T07). The first successful run records it; a later run
+	// that sees a different shape refuses instead of silently re-publishing
+	// every row through columns nobody reviewed.
+	SchemaFingerprint string `gorm:"column:schema_fingerprint;size:64;not null;default:''" json:"schema_fingerprint,omitempty"`
+	// SchemaPreviewFingerprint is the shape a human has just seen in a preview.
+	// A scan may adopt it as the new SchemaFingerprint, which is what makes the
+	// recovery from drift one deliberate act (preview) instead of a flag.
+	SchemaPreviewFingerprint string `gorm:"column:schema_preview_fingerprint;size:64;not null;default:''" json:"-"`
+	ScheduleKind             string `gorm:"column:schedule_kind;size:16;not null" json:"schedule_kind"`
+	ScheduleValue            int    `gorm:"column:schedule_value;not null;default:0" json:"schedule_value"`
+	ScheduleTZOffsetMin      int    `gorm:"column:schedule_tz_offset_min;not null;default:0" json:"schedule_tz_offset_min"` // doc/225 F7
+	Sensitive                bool   `gorm:"column:sensitive;not null;default:false" json:"sensitive"`
 	// Enabled is the explicit scheduling switch (doc/225 §5.1). Status is the
 	// runtime health signal (idle|degraded|disabled); keeping both avoids
 	// overloading a health field with operator intent. The column default is

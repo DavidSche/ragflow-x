@@ -106,6 +106,16 @@ type Store interface {
 	IncrementalScanRepo
 	FactGuardRepo
 	ConnectorRepo
+	// SourceSnapshotRepo is doc/306 §11.6's completeness proof. It is separate
+	// from ConnectorRepo because a snapshot is evidence about one scan, not state
+	// of the binding: the connector's own row must stay small and stable while the
+	// evidence grows one row per run.
+	SourceSnapshotRepo
+	// SourceMappingRepo owns the versioned field mapping of a structured source
+	// (doc/306 §11.3). It is separate from ConnectorRepo because a binding may map
+	// several objects, and a mapping row is versioned and previewed independently of
+	// the binding's schedule and credential.
+	SourceMappingRepo
 	TrialRunRepo
 }
 

@@ -448,7 +448,7 @@ func (s *Service) buildFreshnessIndex(ctx context.Context, tenantID, datasetID s
 		}
 		if binding.Enabled && binding.LastRunAt != nil {
 			if due, err := s.Store.ConnectorScheduleRunAfter(ctx, &binding, *binding.LastRunAt); err == nil {
-				in.NextDueAt = &due
+				in.NextDueAt = nextDueOrNil(due)
 			}
 		}
 		syncInput.Bindings = append(syncInput.Bindings, in)

@@ -95,6 +95,23 @@ func connectorRunDetail(stats *connectorRunStats) string {
 			"verified": stats.Pipeline.Verified,
 			"failed":   stats.Pipeline.Failed,
 		},
+		// The scan block answers "what did this run cost, and did it see the
+		// source it claims to have checked". It is always present (a local-folder
+		// scan reports pages and rows too), so a panel can read `scan.rows == 0`
+		// as "the source was empty" rather than as "this provider forgot".
+		"scan": map[string]any{
+			"pages":        stats.Scan.Pages,
+			"rows":         stats.Scan.Rows,
+			"requests":     stats.Scan.Requests,
+			"query_ms":     stats.Scan.QueryMillis,
+			"throttle_ms":  stats.Scan.ThrottleMillis,
+			"soft_deleted": stats.Scan.SoftDeleted,
+		},
+		// The snapshot verdict is separate from the scan numbers on purpose: the same
+		// six numbers describe a run that proved completeness and one that did not, and
+		// only this field says which. `""` means the run never reached the gate (it
+		// errored earlier), which must not read as `complete`.
+		"snapshot_status": stats.SnapshotStatus,
 	}
 	encoded, err := json.Marshal(detail)
 	if err != nil {

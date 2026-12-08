@@ -4,6 +4,7 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/db"
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/response"
+	connector "github.com/ragflow-x/ragflow-x/internal/provider/connector"
 	"github.com/ragflow-x/ragflow-x/internal/service"
 )
 
@@ -464,6 +465,50 @@ type SourceIdentityPage struct {
 type SourceIdentityPageEnvelope struct {
 	EnvelopeMeta
 	Data SourceIdentityPage `json:"data"`
+}
+
+// ConnectorMappingList is the (unpaged) mapping set of one binding: a binding maps
+// a handful of objects, and paging them would hide the one an operator is editing.
+type ConnectorMappingList struct {
+	Items []model.SourceMapping `json:"items"`
+}
+
+// ConnectorMappingListEnvelope is the success envelope of
+// GET /api/v1/connectors/{id}/mappings.
+type ConnectorMappingListEnvelope struct {
+	EnvelopeMeta
+	Data ConnectorMappingList `json:"data"`
+}
+
+// SaveConnectorMappingResponse reports the stored mapping and whether this write
+// changed what the source renders to. `republished` is the answer to "did I just
+// schedule a re-render of the whole dataset", which a version number alone does not
+// tell a client.
+type SaveConnectorMappingResponse struct {
+	Mapping     model.SourceMapping `json:"mapping"`
+	Republished bool                `json:"republished"`
+}
+
+// SaveConnectorMappingEnvelope is the success envelope of
+// PUT /api/v1/connectors/{id}/mappings.
+type SaveConnectorMappingEnvelope struct {
+	EnvelopeMeta
+	Data SaveConnectorMappingResponse `json:"data"`
+}
+
+// ConnectorTablesList is the (unpaged) table and view set of one binding's source.
+// It is unpaged on purpose: discovery refuses more than dbMaxDiscoveredTables rather
+// than truncating, because a truncated list reads as "this schema is small" and the
+// wizard would then offer a subset of the source as if it were the whole source.
+type ConnectorTablesList struct {
+	Items []connector.TableInfo `json:"items"`
+}
+
+// ConnectorTablesEnvelope is the success envelope of
+// GET /api/v1/connectors/{id}/tables (doc/409 T06).
+type ConnectorTablesEnvelope struct {
+	EnvelopeMeta
+	Data ConnectorTablesList `json:"data"`
 }
 
 // ConnectorACLPolicyEnvelope is the success envelope of

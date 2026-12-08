@@ -91,6 +91,35 @@ func TestSyncHealthCoversItsClosedSet(t *testing.T) {
 	}
 }
 
+// A connector with no schedule has no next due time, and "no next due time" must not be
+// spelled as the zero time in a pointer.
+//
+// The drill reported all five freshly scanned pg sources as `delayed`, and this is why:
+// `ConnectorScheduleRunAfter` answers the zero time for `schedule_kind=manual` (there is
+// no next run to name), the caller stored `&due`, and `now.After(0001-01-01)` is true for
+// every clock. A manual connector can be stale — `last_run_at` says how stale — but it can
+// never be *overdue*, because nothing was ever scheduled.
+func TestManualConnectorIsNotOverdue(t *testing.T) {
+	manual := nextDueOrNil(time.Time{})
+	if manual != nil {
+		t.Fatalf("a manual connector's next due time = %v, want nil", *manual)
+	}
+	// The control keeps the helper from being "always nil": a scheduled connector's
+	// due time has to survive as a pointer, or every interval connector reads healthy
+	// forever and the delayed state becomes unreachable.
+	scheduled := nextDueOrNil(freshnessNow)
+	if scheduled == nil || !scheduled.Equal(freshnessNow) {
+		t.Fatalf("a scheduled connector's due time was dropped: %v", scheduled)
+	}
+	// And the two states the evaluator must still be able to tell apart.
+	ran := syncHealthBindingInput{Enabled: true, Status: "idle", LastRunAt: at(6),
+		LastRunStatus: "succeeded", NextDueAt: nextDueOrNil(time.Time{})}
+	if state, reason := evaluateSyncHealth(syncHealthInput{Now: freshnessNow,
+		Bindings: []syncHealthBindingInput{ran}}); state != model.SyncHealthHealthy {
+		t.Fatalf("manual connector after a run = %q, want healthy (%s)", state, reason)
+	}
+}
+
 func TestSyncHealthPrefersFailureOverDelay(t *testing.T) {
 	// Control pair: the same two bindings, differing only in whether one of them
 	// failed. If the ordering were reversed (delay checked first) the first case

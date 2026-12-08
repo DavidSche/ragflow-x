@@ -150,6 +150,9 @@ type Observability struct {
 	connectorCredentialFailed prometheus.Counter
 	connectorActive           prometheus.Gauge
 	connectorRunsPruned       *prometheus.CounterVec
+	connectorScanPages        *prometheus.CounterVec
+	connectorScanRows         *prometheus.CounterVec
+	connectorScanSeconds      *prometheus.HistogramVec
 
 	// freshness bundles the DB-derived gauges and the change-event counters
 	// (doc/306 P0a 指标 + P0b queue readings); nil when metrics are disabled.
@@ -375,6 +378,26 @@ func New(cfg config.Observability) *Observability {
 			Name: "runs_pruned_total",
 			Help: "Connector run-history rows pruned by the retention janitor per provider.",
 		}, []string{"provider"})
+		// doc/408 §7「观测：查询耗时」: the run counters said "one run happened",
+		// not "how much did it cost". Pages/rows are what a source's `page_size`
+		// tuning is judged on, and the histogram answers "is the scan bounded by
+		// the source or by us".
+		o.connectorScanPages = prometheus.NewCounterVec(prometheus.CounterOpts{
+			Namespace: namespace, Subsystem: "connector",
+			Name: "scan_pages_total",
+			Help: "Connector scan pages (provider List calls) by provider.",
+		}, []string{"provider"})
+		o.connectorScanRows = prometheus.NewCounterVec(prometheus.CounterOpts{
+			Namespace: namespace, Subsystem: "connector",
+			Name: "scan_rows_total",
+			Help: "Connector rows scanned by provider, including rows withheld as soft-deleted.",
+		}, []string{"provider"})
+		o.connectorScanSeconds = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Namespace: namespace, Subsystem: "connector",
+			Name:    "scan_seconds",
+			Help:    "Per-run time spent in source round trips by provider (excludes rate-limit sleeps).",
+			Buckets: []float64{0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600},
+		}, []string{"provider"})
 		o.memorySearchAuthorizedFilterTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
 			Namespace: namespace, Subsystem: "memory_search",
 			Name: "authorized_filter_total",
@@ -584,6 +607,7 @@ func New(cfg config.Observability) *Observability {
 			o.resourceSyncItemsTotal, o.resourceSyncStaleRunsTotal,
 			o.connectorRunsTotal, o.connectorRunDuration, o.connectorSyncItemsTotal,
 			o.connectorCredentialFailed, o.connectorActive, o.connectorRunsPruned,
+			o.connectorScanPages, o.connectorScanRows, o.connectorScanSeconds,
 			o.memorySearchAuthorizedFilterTotal, o.contextPreModelAuthTotal,
 			o.memoryPrincipalMappingTotal, o.memoryUnauthorizedDispatchTotal,
 			o.memoryRevocationEventTotal, o.compilationRunTerminalTotal,
@@ -1190,6 +1214,25 @@ func (o *Observability) AddConnectorRunsPruned(provider string, count int64) {
 		return
 	}
 	o.connectorRunsPruned.WithLabelValues(provider).Add(float64(count))
+}
+
+// RecordConnectorScan records how much one run read from its source. Pages and
+// rows are counters; the query time is observed per run rather than per page,
+// because a per-page sample from a provider that batches pages would look like a
+// hundred fast sources instead of one slow one.
+func (o *Observability) RecordConnectorScan(provider string, pages, rows int64, querySeconds float64) {
+	if !o.metricsEnabled || o.connectorScanPages == nil {
+		return
+	}
+	if pages > 0 {
+		o.connectorScanPages.WithLabelValues(provider).Add(float64(pages))
+	}
+	if rows > 0 {
+		o.connectorScanRows.WithLabelValues(provider).Add(float64(rows))
+	}
+	if querySeconds > 0 {
+		o.connectorScanSeconds.WithLabelValues(provider).Observe(querySeconds)
+	}
 }
 
 // SetResourceSyncRunProgress publishes the current resource sync run counters.

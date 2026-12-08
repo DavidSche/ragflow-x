@@ -146,6 +146,22 @@ type syncHealthInput struct {
 	Now      time.Time
 }
 
+// nextDueOrNil turns the scheduler's answer into "there is a next check".
+//
+// The resolver answers the zero time for a connector that is not scheduled
+// (`schedule_kind = manual`), which is the honest answer to "when is it due" and a
+// dishonest value for "when is it due *next*": taking the zero value as a pointer made
+// every manually-synced connector permanently `delayed`, because `now.After(0001-01-01)`
+// is always true. The drill found this the loud way — five freshly scanned sources, all
+// reporting "past its next scheduled check". A manual connector is never overdue; it is
+// only ever "as fresh as its last run", which is what this nil says.
+func nextDueOrNil(due time.Time) *time.Time {
+	if due.IsZero() {
+		return nil
+	}
+	return &due
+}
+
 func evaluateSyncHealth(in syncHealthInput) (string, string) {
 	enabled := make([]syncHealthBindingInput, 0, len(in.Bindings))
 	for _, b := range in.Bindings {
@@ -433,8 +449,8 @@ func (s *Service) GetDocumentStatus(ctx context.Context, tenantID, logicalDocume
 		}
 		if binding.Enabled && binding.LastRunAt != nil {
 			if due, err := s.Store.ConnectorScheduleRunAfter(ctx, &binding, *binding.LastRunAt); err == nil {
-				in.NextDueAt = &due
-				status.Runs.Bindings[len(status.Runs.Bindings)-1].NextDueAt = &due
+				in.NextDueAt = nextDueOrNil(due)
+				status.Runs.Bindings[len(status.Runs.Bindings)-1].NextDueAt = in.NextDueAt
 			}
 		}
 		syncInput.Bindings = append(syncInput.Bindings, in)

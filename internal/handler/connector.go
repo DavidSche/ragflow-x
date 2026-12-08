@@ -183,6 +183,55 @@ func (h *Handler) ListConnectorProvidersMeta(c *gin.Context) {
 	response.OK(c, h.Service.ConnectorProvidersMeta())
 }
 
+// ListConnectorMappings lists the object mappings of one binding.
+func (h *Handler) ListConnectorMappings(c *gin.Context) {
+	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "read", "connector"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	rows, err := h.Service.ListConnectorMappings(c.Request.Context(), true, nil, c.Param("id"))
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, ConnectorMappingList{Items: rows})
+}
+
+// SaveConnectorMapping writes one object mapping (doc/306 §11.3).
+func (h *Handler) SaveConnectorMapping(c *gin.Context) {
+	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "manage", "connector"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	var req = service.SourceMappingInput{}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, 40060, "invalid connector mapping payload")
+		return
+	}
+	mapping, changed, err := h.Service.SaveConnectorMapping(c.Request.Context(), true, nil, c.Param("id"), req)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, SaveConnectorMappingResponse{Mapping: *mapping, Republished: changed})
+}
+
+// ListConnectorTables lists the tables and views the bound source offers, so the
+// wizard can offer the source's own list instead of a text field a human copies
+// table names into.
+func (h *Handler) ListConnectorTables(c *gin.Context) {
+	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "read", "connector"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	tables, err := h.Service.ListConnectorTables(c.Request.Context(), true, nil, c.Param("id"))
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, ConnectorTablesList{Items: tables})
+}
+
 func (h *Handler) CreateConnector(c *gin.Context) {
 	var req connectorPayloadFromRequest
 	if err := c.ShouldBindJSON(&req); err != nil {

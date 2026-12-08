@@ -15,6 +15,7 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/db"
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
+	connectorpkg "github.com/ragflow-x/ragflow-x/internal/provider/connector"
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
@@ -296,5 +297,288 @@ func TestSyncConnectorOnceAllowsASmallRemoval(t *testing.T) {
 	}
 	if stats.Deleted != 1 {
 		t.Fatalf("expected one tombstone, got %+v", stats)
+	}
+}
+
+// withholdProvider is a provider whose first page is entirely withheld (every
+// row is "soft deleted") but which still knows where the scan continues. The
+// database provider behaves exactly like this when a page happens to contain
+// only deleted rows, and the runtime must page past it instead of concluding
+// that the source ended there.
+type withholdProvider struct{ pages int }
+
+func (w *withholdProvider) Type() string                      { return "withhold" }
+func (w *withholdProvider) ValidateSpec(map[string]any) error { return nil }
+func (w *withholdProvider) Test(context.Context, map[string]any, map[string]string) error {
+	return nil
+}
+
+func (w *withholdProvider) List(_ context.Context, _ map[string]any, _ map[string]string, token string) ([]connectorpkg.Entry, string, error) {
+	w.pages++
+	switch token {
+	case "":
+		return nil, "p2", nil // a whole page withheld, but the scan is not over
+	case "p2":
+		return []connectorpkg.Entry{{Key: "id=2.md", Size: 3, Revision: "r2", Kind: "record"}}, "", nil
+	}
+	return nil, "", fmt.Errorf("unexpected token %q", token)
+}
+
+func (w *withholdProvider) Download(_ context.Context, _ map[string]any, _ map[string]string, key string) ([]byte, error) {
+	return []byte("row " + key), nil
+}
+
+func (w *withholdProvider) ScanStats() connectorpkg.ScanStats {
+	return connectorpkg.ScanStats{Pages: w.pages, Rows: 2, SoftDeleted: 1}
+}
+
+// TestSyncConnectorOncePagesPastAWithheldPage pins the difference between "no
+// rows came back" and "the source is finished". Only the empty next-token ends a
+// scan; an empty page with a token is a page of deletions waiting to be diffed,
+// and ending there would tombstone everything the scan never reached.
+func TestSyncConnectorOncePagesPastAWithheldPage(t *testing.T) {
+	svc := newScanBatchTestService(t)
+	svc.connectorRegistry = connectorpkg.NewRegistry()
+	svc.connectorRegistry.Register(func() connectorpkg.Provider { return &withholdProvider{} }, connectorpkg.Meta{
+		Type: "withhold", Label: "withhold",
+	})
+	seedScanBatchDataset(t, svc, "tenant-withhold", "ds-withhold")
+	c := &model.Connector{
+		ID: "conn-withhold", TenantID: "tenant-withhold", Name: "withhold",
+		Provider: "withhold", AdapterKind: model.ConnectorAdapterNative,
+		TargetDatasetID: "ds-withhold", SourceOwnershipKey: "withhold:tenant",
+		SpecJSON:     "{}",
+		CursorJSON:   `{"id=1.md":"r1"}`,
+		ScheduleKind: model.ConnectorScheduleManual, Enabled: true, Status: model.ConnectorStatusIdle,
+	}
+	if err := svc.Store.CreateConnector(context.Background(), c); err != nil {
+		t.Fatalf("seed connector: %v", err)
+	}
+
+	stats, err := svc.syncConnectorOnce(context.Background(), c)
+	if err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	// id=1 was in the cursor and never came back, so it is a deletion; id=2 is
+	// the row behind the withheld page and must be seen as an addition.
+	if stats.Deleted != 1 {
+		t.Fatalf("deleted = %d, want 1 (the row behind the withheld page was scanned)", stats.Deleted)
+	}
+	if stats.Added != 1 {
+		t.Fatalf("added = %d, want 1 (id=2 came after the withheld page)", stats.Added)
+	}
+	persisted, err := svc.Store.GetConnector(context.Background(), c.TenantID, c.ID)
+	if err != nil {
+		t.Fatalf("reload connector: %v", err)
+	}
+	if !strings.Contains(persisted.CursorJSON, "id=2.md") || strings.Contains(persisted.CursorJSON, "id=1.md") {
+		t.Fatalf("cursor = %s, want id=2 kept and id=1 retired", persisted.CursorJSON)
+	}
+	if stats.Scan.Pages != 2 || stats.Scan.SoftDeleted != 1 {
+		t.Fatalf("scan accounting = %+v, want 2 pages and 1 withheld row", stats.Scan)
+	}
+	detail := connectorRunDetail(stats)
+	for _, key := range []string{`"scan"`, `"pages"`, `"rows"`, `"requests"`, `"query_ms"`, `"throttle_ms"`, `"soft_deleted"`} {
+		if !strings.Contains(detail, key) {
+			t.Fatalf("run detail is missing %s: %s", key, detail)
+		}
+	}
+}
+
+// schemaDriftProvider answers with one row and a fingerprint the test can move,
+// which is the whole shape of a `content_columns: "*"` table that grew a column.
+type schemaDriftProvider struct {
+	fingerprint string
+	pages       int
+}
+
+func (s *schemaDriftProvider) Type() string                      { return "schema-drift" }
+func (s *schemaDriftProvider) ValidateSpec(map[string]any) error { return nil }
+func (s *schemaDriftProvider) Test(context.Context, map[string]any, map[string]string) error {
+	return nil
+}
+
+func (s *schemaDriftProvider) List(_ context.Context, _ map[string]any, _ map[string]string, token string) ([]connectorpkg.Entry, string, error) {
+	s.pages++
+	if token != "" {
+		return nil, "", nil
+	}
+	return []connectorpkg.Entry{{Key: "id=1.md", Size: 3, Revision: "r1", Kind: "record"}}, "", nil
+}
+
+func (s *schemaDriftProvider) Download(_ context.Context, _ map[string]any, _ map[string]string, key string) ([]byte, error) {
+	return []byte("row " + key), nil
+}
+
+func (s *schemaDriftProvider) SchemaFingerprint(context.Context, map[string]any, map[string]string) (string, error) {
+	return s.fingerprint, nil
+}
+
+// TestSyncConnectorRefusesSchemaDriftUntilPreviewed pins doc/409 T07: the first
+// run records the shape, an unchanged shape keeps running, a changed shape
+// refuses *before* anything is uploaded, and a preview is the one act that
+// adopts the new shape.
+func TestSyncConnectorRefusesSchemaDriftUntilPreviewed(t *testing.T) {
+	svc := newScanBatchTestService(t)
+	provider := &schemaDriftProvider{fingerprint: "schema/v1:aaaa"}
+	svc.connectorRegistry = connectorpkg.NewRegistry()
+	svc.connectorRegistry.Register(func() connectorpkg.Provider { return provider }, connectorpkg.Meta{
+		Type: "schema-drift", Label: "schema drift",
+	})
+	seedScanBatchDataset(t, svc, "tenant-drift", "ds-drift")
+	c := &model.Connector{
+		ID: "conn-drift", TenantID: "tenant-drift", Name: "drift",
+		Provider: "schema-drift", AdapterKind: model.ConnectorAdapterNative,
+		TargetDatasetID: "ds-drift", SourceOwnershipKey: "drift:tenant",
+		SpecJSON:     "{}",
+		CursorJSON:   "{}",
+		ScheduleKind: model.ConnectorScheduleManual, Enabled: true, Status: model.ConnectorStatusIdle,
+	}
+	if err := svc.Store.CreateConnector(context.Background(), c); err != nil {
+		t.Fatalf("seed connector: %v", err)
+	}
+
+	// 1. The first run records the shape it published through.
+	stats, err := svc.syncConnectorOnce(context.Background(), c)
+	if err != nil {
+		t.Fatalf("first sync: %v", err)
+	}
+	if stats.Added != 1 {
+		t.Fatalf("first sync added = %d, want 1", stats.Added)
+	}
+	persisted, err := svc.Store.GetConnector(context.Background(), c.TenantID, c.ID)
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if persisted.SchemaFingerprint != "schema/v1:aaaa" {
+		t.Fatalf("schema fingerprint = %q, want the shape the run used", persisted.SchemaFingerprint)
+	}
+
+	// 2. The same shape runs again without a word.
+	provider.fingerprint = "schema/v1:aaaa"
+	if _, err := svc.syncConnectorOnce(context.Background(), persisted); err != nil {
+		t.Fatalf("unchanged schema must run: %v", err)
+	}
+
+	// 3. A changed shape refuses, and the refusal names both shapes so the
+	// operator can see what changed instead of guessing.
+	provider.fingerprint = "schema/v1:bbbb"
+	persisted, _ = svc.Store.GetConnector(context.Background(), c.TenantID, c.ID)
+	before := persisted.CursorJSON
+	_, err = svc.syncConnectorOnce(context.Background(), persisted)
+	if err == nil || !strings.Contains(err.Error(), "schema/v1:aaaa") || !strings.Contains(err.Error(), "schema/v1:bbbb") {
+		t.Fatalf("changed schema must be refused with both fingerprints, got %v", err)
+	}
+	after, _ := svc.Store.GetConnector(context.Background(), c.TenantID, c.ID)
+	if after.CursorJSON != before {
+		t.Fatalf("a refused run moved the cursor: %s -> %s", before, after.CursorJSON)
+	}
+
+	// 4. A preview is the acceptance: it reports the change and records the shape
+	// as seen, and the next run adopts it.
+	preview, err := svc.PreviewConnector(context.Background(), true, nil, c.ID, 10)
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	if !preview.SchemaChanged || preview.SchemaFingerprint != "schema/v1:bbbb" {
+		t.Fatalf("preview = %+v, want schema_changed with the observed fingerprint", preview)
+	}
+	persisted, _ = svc.Store.GetConnector(context.Background(), c.TenantID, c.ID)
+	if persisted.SchemaPreviewFingerprint != "schema/v1:bbbb" {
+		t.Fatalf("preview fingerprint = %q, want the accepted shape", persisted.SchemaPreviewFingerprint)
+	}
+	if persisted.SchemaFingerprint != "schema/v1:aaaa" {
+		t.Fatal("preview must not silently promote the shape; the run is what adopts it")
+	}
+	stats, err = svc.syncConnectorOnce(context.Background(), persisted)
+	if err != nil {
+		t.Fatalf("sync after preview must adopt the shape: %v", err)
+	}
+	if stats.Skipped != 1 {
+		t.Fatalf("sync after preview skipped = %d, want 1 (the row did not change)", stats.Skipped)
+	}
+	persisted, _ = svc.Store.GetConnector(context.Background(), c.TenantID, c.ID)
+	if persisted.SchemaFingerprint != "schema/v1:bbbb" || persisted.SchemaPreviewFingerprint != "" {
+		t.Fatalf("adopted pair = (%q, %q), want (bbbb, empty)", persisted.SchemaFingerprint, persisted.SchemaPreviewFingerprint)
+	}
+}
+
+// repeatPageProvider hands out the same page and the same next token forever, which
+// is what a broken keyset provider looks like from the outside: every call answers
+// politely, nothing errors, and the scan would end "successfully" after counting the
+// same row many times.
+type repeatPageProvider struct{ calls int }
+
+func (r *repeatPageProvider) Type() string                      { return "repeat-page" }
+func (r *repeatPageProvider) ValidateSpec(map[string]any) error { return nil }
+func (r *repeatPageProvider) Test(context.Context, map[string]any, map[string]string) error {
+	return nil
+}
+
+func (r *repeatPageProvider) List(_ context.Context, _ map[string]any, _ map[string]string, _ string) ([]connectorpkg.Entry, string, error) {
+	r.calls++
+	if r.calls > 8 {
+		return nil, "", nil
+	}
+	return []connectorpkg.Entry{{Key: "id=1.md", Size: 3, Revision: "r1", Kind: "record"}}, "p2", nil
+}
+
+func (r *repeatPageProvider) Download(_ context.Context, _ map[string]any, _ map[string]string, key string) ([]byte, error) {
+	return []byte("row " + key), nil
+}
+
+// TestSyncConnectorAbortsWhenAPageRepeatsWithZeroDeletions pins doc/306 §8.6's
+// "incomplete means zero deletions" as code rather than as a property of control
+// flow: the run must refuse before the deletion pass, the snapshot must say
+// `aborted` with a named reason, and a key that the scan never reached must still
+// be live afterwards.
+func TestSyncConnectorAbortsWhenAPageRepeatsWithZeroDeletions(t *testing.T) {
+	svc := newScanBatchTestService(t)
+	svc.connectorRegistry = connectorpkg.NewRegistry()
+	svc.connectorRegistry.Register(func() connectorpkg.Provider { return &repeatPageProvider{} }, connectorpkg.Meta{
+		Type: "repeat-page", Label: "repeat page",
+	})
+	seedScanBatchDataset(t, svc, "tenant-repeat", "ds-repeat")
+	c := &model.Connector{
+		ID: "conn-repeat", TenantID: "tenant-repeat", Name: "repeat",
+		Provider: "repeat-page", AdapterKind: model.ConnectorAdapterNative,
+		TargetDatasetID: "ds-repeat", SourceOwnershipKey: "repeat:tenant",
+		SpecJSON: "{}",
+		// A key the repeated page never mentions: without a proof it would be
+		// tombstoned by the cursor diff, which is exactly the accident this test
+		// refuses.
+		CursorJSON:   `{"id=9.md":"r9"}`,
+		ScheduleKind: model.ConnectorScheduleManual, Enabled: true, Status: model.ConnectorStatusIdle,
+	}
+	if err := svc.Store.CreateConnector(context.Background(), c); err != nil {
+		t.Fatalf("seed connector: %v", err)
+	}
+
+	_, err := svc.syncConnectorOnce(context.Background(), c)
+	if err == nil || !strings.Contains(err.Error(), "not verifiable") {
+		t.Fatalf("a repeated page must fail the run by name, got %v", err)
+	}
+	persisted, err := svc.Store.GetConnector(context.Background(), c.TenantID, c.ID)
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if !strings.Contains(persisted.CursorJSON, "id=9.md") {
+		t.Fatalf("the unproven scan retired a key it never reached: %s", persisted.CursorJSON)
+	}
+	snap, err := svc.Store.LatestSourceSnapshot(context.Background(), c.TenantID, c.ID)
+	if err != nil || snap == nil {
+		t.Fatalf("snapshot: %v %v", snap, err)
+	}
+	if snap.Status != model.SnapshotStatusAborted {
+		t.Fatalf("snapshot status = %q, want aborted", snap.Status)
+	}
+	if snap.CompleteReason != model.SnapshotAbortDuplicateKey && snap.CompleteReason != model.SnapshotAbortTokenCycle {
+		t.Fatalf("abort reason = %q, want duplicate_key or pagination_token_cycled", snap.CompleteReason)
+	}
+	if snap.EOF {
+		t.Fatal("an aborted snapshot claimed EOF")
+	}
+	if model.SnapshotAllowsDeletion(snap.Status) {
+		t.Fatal("an aborted snapshot allowed a deletion")
 	}
 }

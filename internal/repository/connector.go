@@ -27,6 +27,11 @@ type ConnectorRepo interface {
 	UpdateConnector(ctx context.Context, c *model.Connector) (bool, error)
 	SetConnectorEnabled(ctx context.Context, tenantID, id string, disabled bool) (bool, error)
 	SetConnectorCursor(ctx context.Context, tenantID, id string, cursorJSON string, lastRunAt *time.Time, lastRunStatus, status string) (bool, error)
+	// SetConnectorSchema writes the schema-drift pair: `fingerprint` is the shape
+	// in force (what scans may publish through) and `previewed` the shape a human
+	// has seen and accepted in a preview. They are written together because
+	// "accept this shape" and "stop refusing this shape" are one fact.
+	SetConnectorSchema(ctx context.Context, tenantID, id, fingerprint, previewed string) (bool, error)
 	// SetConnectorRunState updates only run bookkeeping (status + last run),
 	// leaving the incremental cursor untouched: the cursor is advanced per page by
 	// CommitScanBatch, in the same transaction as the events that page produced, so
@@ -174,6 +179,23 @@ func (s *store) SetConnectorCursor(ctx context.Context, tenantID, id string, cur
 			"status": gorm.Expr("CASE WHEN enabled THEN ? ELSE ? END", status, model.ConnectorStatusDisabled),
 		})
 	return result.RowsAffected > 0, result.Error
+}
+
+// SetConnectorSchema writes the schema-drift pair. It deliberately does not
+// touch cursor_json: adopting a new shape changes what future scans may publish,
+// not what has already been published, and wiping the checkpoint would re-upload
+// the whole table as "new".
+func (s *store) SetConnectorSchema(ctx context.Context, tenantID, id, fingerprint, previewed string) (bool, error) {
+	result := s.WithContext(ctx).Model(&model.Connector{}).
+		Where("tenant_id = ? AND id = ?", tenantID, id).
+		Updates(map[string]any{
+			"schema_fingerprint":         fingerprint,
+			"schema_preview_fingerprint": previewed,
+		})
+	if result.Error != nil {
+		return false, result.Error
+	}
+	return result.RowsAffected > 0, nil
 }
 
 func (s *store) SetConnectorRunState(ctx context.Context, tenantID, id string, lastRunAt *time.Time, lastRunStatus, status string) (bool, error) {

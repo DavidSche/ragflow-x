@@ -732,6 +732,53 @@ func contractConfirmSourceIdentity() {}
 // @Router /api/v1/datasets/{id}/source-identities/{identityId}/disable [post]
 func contractDisableSourceIdentity() {}
 
+// contractListConnectorMappings documents GET /api/v1/connectors/{id}/mappings.
+//
+// @Summary 列出绑定的对象映射（只读）
+// @Description doc/306 §11.3：一个 binding 可以映射多张表，`mapping_version` 与 `model_version` 分开递增——前者是字段映射，后者是模板。客户端必须看得见这两个版本号，否则「保存成功」与「被拒绝」无法区分。
+// @Tags connector
+// @ID listConnectorMappings
+// @Produce json
+// @Param id path string true "连接器 ID"
+// @Success 200 {object} ConnectorMappingListEnvelope
+// @Failure 404 {object} docs.Envelope "连接器不存在或不可见"
+// @Security BearerAuth
+// @Router /api/v1/connectors/{id}/mappings [get]
+func contractListConnectorMappings() {}
+
+// contractSaveConnectorMapping documents PUT /api/v1/connectors/{id}/mappings.
+//
+// @Summary 写入绑定的一张对象映射
+// @Description doc/306 §11.3：`knowledge_model` 是闭集，本期只接受 `row`——存一个没有渲染器的模型会看起来配置完成却按 `row` 渲染。`object_name` 必须与绑定指向的表一致。`republished=true` 表示这次写入改变了渲染结果，下一次扫描会把整表按新 revision 重发；仅改扫描参数（回溯窗口、水位列、排序键）不动版本，也不触发重发。
+// @Tags connector
+// @ID saveConnectorMapping
+// @Accept json
+// @Produce json
+// @Param id path string true "连接器 ID"
+// @Param body body service.SourceMappingInput true "对象名、主键、字段白名单、过滤与知识模型"
+// @Success 200 {object} SaveConnectorMappingEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40328（对象名缺失或不匹配、模型未开放、过滤不是 JSON、回溯越界）"
+// @Failure 404 {object} docs.Envelope "连接器不存在或不可见"
+// @Security BearerAuth
+// @Router /api/v1/connectors/{id}/mappings [put]
+func contractSaveConnectorMapping() {}
+
+// contractListConnectorTables documents GET /api/v1/connectors/{id}/tables.
+//
+// @Summary 列出绑定来源的表与视图（只读）
+// @Description doc/409 T06：向导不该让人从 psql 里抄表名。这是对来源的一次读取——列名与类型来自 `information_schema`，视图也算，`columns` 按序号排列。超过 500 张表直接拒绝而不是截断：被截断的清单会被读成「这个库就这么大」。只支持结构化来源（mysql / postgresql），文件型与 REST 来源返回 40333。
+// @Tags connector
+// @ID listConnectorTables
+// @Produce json
+// @Param id path string true "连接器 ID"
+// @Success 200 {object} ConnectorTablesEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40333（该 provider 不支持表发现）"
+// @Failure 404 {object} docs.Envelope "连接器不存在或不可见"
+// @Failure 502 {object} docs.Envelope "错误码 40332（来源连不上）"
+// @Security BearerAuth
+// @Router /api/v1/connectors/{id}/tables [get]
+func contractListConnectorTables() {}
+
 // contractGetConnectorACLPolicy documents GET /api/v1/connectors/{id}/acl-policy.
 //
 // @Summary 读取绑定的 ACL 策略（只读）

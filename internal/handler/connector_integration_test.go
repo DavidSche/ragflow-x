@@ -31,6 +31,9 @@ func connectorAccessRules() []middleware.Rule {
 		{Method: "GET", Path: "/api/v1/connectors/:id/runs", Action: "read", Resource: "connector"},
 		{Method: "GET", Path: "/api/v1/connectors/:id/runs/:runID", Action: "read", Resource: "connector"},
 		{Method: "POST", Path: "/api/v1/connectors/:id/preview", Action: "manage", Resource: "connector"},
+		{Method: "GET", Path: "/api/v1/connectors/:id/tables", Action: "read", Resource: "connector"},
+		{Method: "GET", Path: "/api/v1/connectors/:id/mappings", Action: "read", Resource: "connector"},
+		{Method: "PUT", Path: "/api/v1/connectors/:id/mappings", Action: "manage", Resource: "connector"},
 	}
 }
 
@@ -57,6 +60,9 @@ func (e *testEnv) buildConnectorRouter(t *testing.T, h *Handler) {
 		protected.GET("/connectors/:id/runs", h.ListConnectorRuns)
 		protected.GET("/connectors/:id/runs/:runID", h.GetConnectorRun)
 		protected.POST("/connectors/:id/preview", h.PreviewConnector)
+		protected.GET("/connectors/:id/tables", h.ListConnectorTables)
+		protected.GET("/connectors/:id/mappings", h.ListConnectorMappings)
+		protected.PUT("/connectors/:id/mappings", h.SaveConnectorMapping)
 	}
 	e.router = r
 }
@@ -414,5 +420,22 @@ func TestIntegration_ConnectorScopeAndRBACBoundaries(t *testing.T) {
 	}
 	if code, _ := jsonResponse(t, resp)["code"].(float64); code != 40337 {
 		t.Fatalf("preview limit 51 code = %v, want 40337: %s", code, resp.Body.String())
+	}
+
+	// doc/409 T06: discovery is routed and permission-checked, and a source that
+	// cannot be enumerated says so by name (40333) instead of answering an empty
+	// list that reads like "this source has no tables". The provider here is a
+	// local folder, so this is the refusal half; the discovered half lives in the
+	// service and PostgreSQL provider contracts, where a real catalog exists.
+	resp = e.doRequest(t, http.MethodGet, "/api/v1/connectors/conn-scope-a/tables", nil, platformAdmin)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("tables on a filesystem provider = %d %s, want 400/40333", resp.Code, resp.Body.String())
+	}
+	if code, _ := jsonResponse(t, resp)["code"].(float64); code != 40333 {
+		t.Fatalf("tables refusal code = %v, want 40333: %s", code, resp.Body.String())
+	}
+	resp = e.doRequest(t, http.MethodGet, "/api/v1/connectors/conn-scope-a/tables", nil, viewer)
+	if resp.Code != http.StatusForbidden {
+		t.Fatalf("viewer tables = %d %s, want 403", resp.Code, resp.Body.String())
 	}
 }

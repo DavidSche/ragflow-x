@@ -29,14 +29,25 @@ const (
 // stable source document. RAGFlow remains the parser/index owner; this ledger
 // only decides whether an upload is unchanged, changed, or removed.
 type IncrementalLedger struct {
-	ID                 string     `gorm:"column:id;primaryKey;size:32" json:"id"`
-	TenantID           string     `gorm:"column:tenant_id;size:32;not null;uniqueIndex:uk_incremental_revision,priority:1" json:"tenant_id"`
-	DatasetID          string     `gorm:"column:dataset_id;size:32;not null;uniqueIndex:uk_incremental_revision,priority:2" json:"dataset_id"`
-	SourceKey          string     `gorm:"column:source_key;size:255;not null;uniqueIndex:uk_incremental_revision,priority:3" json:"source_key"`
-	Revision           int64      `gorm:"column:revision;not null;uniqueIndex:uk_incremental_revision,priority:4" json:"revision"`
-	Name               string     `gorm:"column:name;size:255;not null" json:"name"`
-	ContentSHA256      string     `gorm:"column:content_sha256;size:64;not null" json:"content_sha256"`
-	ParserPolicyHash   string     `gorm:"column:parser_policy_hash;size:64;not null" json:"parser_policy_hash"`
+	ID               string `gorm:"column:id;primaryKey;size:32" json:"id"`
+	TenantID         string `gorm:"column:tenant_id;size:32;not null;uniqueIndex:uk_incremental_revision,priority:1" json:"tenant_id"`
+	DatasetID        string `gorm:"column:dataset_id;size:32;not null;uniqueIndex:uk_incremental_revision,priority:2" json:"dataset_id"`
+	SourceKey        string `gorm:"column:source_key;size:255;not null;uniqueIndex:uk_incremental_revision,priority:3" json:"source_key"`
+	Revision         int64  `gorm:"column:revision;not null;uniqueIndex:uk_incremental_revision,priority:4" json:"revision"`
+	Name             string `gorm:"column:name;size:255;not null" json:"name"`
+	ContentSHA256    string `gorm:"column:content_sha256;size:64;not null" json:"content_sha256"`
+	ParserPolicyHash string `gorm:"column:parser_policy_hash;size:64;not null" json:"parser_policy_hash"`
+	// MappingTag is the `rgx_source_mapping` revision tag the content was rendered
+	// for (`map/…`), empty for a source that has no mapping row.
+	//
+	// It sits in the revision identity for the same reason `ParserPolicyHash` does:
+	// an upload that compared only the bytes would answer "unchanged" for a document
+	// rendered by a mapping nobody has seen, which is exactly the failure doc/409 T09
+	// exists to prevent (the edit becomes a new revision or it does nothing). The
+	// width is 160 because a tag carries four version segments plus the renderer's
+	// own prefix; a column that cannot hold its producer's value is migration 205's
+	// mistake and this column is not going to repeat it.
+	MappingTag         string     `gorm:"column:mapping_tag;size:160;not null;default:''" json:"mapping_tag"`
 	EmbeddingRef       string     `gorm:"column:embedding_ref;size:255;not null" json:"embedding_ref"`
 	RAGFlowDocumentID  string     `gorm:"column:ragflow_document_id;size:64;not null;index" json:"ragflow_document_id"`
 	PreviousDocumentID string     `gorm:"column:previous_document_id;size:64;index" json:"previous_document_id"`

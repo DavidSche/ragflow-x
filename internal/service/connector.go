@@ -2,10 +2,13 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"time"
 
@@ -37,7 +40,16 @@ const (
 	errConnectorTargetNotWritable = "target dataset is not writable"
 	errConnectorStillReferenced   = "connector still has an active run; disable it first"
 	errConnectorPreviewLimit      = "connector preview limit exceeded"
+	errConnectorDiscoveryUnsup    = "connector provider does not support table discovery"
+	errConnectorSchemaDrift       = "connector schema changed; preview and re-accept the new shape before syncing again"
+	errConnectorScanUnproven      = "connector scan evidence is not verifiable"
 )
+
+// connectorDiscoveryTimeout bounds a discovery read. It is a constant rather than
+// a setting because there is nothing to tune: information_schema on a schema with
+// tens of thousands of columns still answers in seconds, and a slow answer is a
+// network fact rather than a policy choice.
+const connectorDiscoveryTimeout = 30 * time.Second
 
 // connectorUploader is the governance ingestion actor recorded on document
 // uploads performed by a scheduled connector run.
@@ -115,6 +127,12 @@ type ConnectorPreview struct {
 	Deleted        int                     `json:"deleted"`
 	Skipped        int                     `json:"skipped"`
 	CursorReturned string                  `json:"next_cursor,omitempty"`
+	// SchemaFingerprint is the shape the source has right now, and SchemaChanged
+	// says it differs from the shape this binding is publishing through. A preview
+	// is the only place a human looks at a structured source before it is read, so
+	// it is also where a changed shape gets accepted (doc/409 T07).
+	SchemaFingerprint string `json:"schema_fingerprint,omitempty"`
+	SchemaChanged     bool   `json:"schema_changed"`
 }
 
 func (s *Service) connectorProviders() *connectorpkg.Registry {
@@ -401,6 +419,9 @@ func (s *Service) TestConnectorByID(ctx context.Context, scopeAll bool, tenantID
 	if p == nil {
 		return health, httperr.BadRequest(40333, errConnectorProviderUnsup)
 	}
+	// A provider may hold a pool for the length of one instance (the database
+	// sources do), so every instance a request creates is closed by that request.
+	defer connectorpkg.CloseProvider(p)
 	spec, serr := parseConnectorSpec(c.SpecJSON)
 	if serr != nil {
 		return health, httperr.BadRequest(40333, errConnectorSpecInvalid+": "+serr.Error())
@@ -427,6 +448,7 @@ func (s *Service) CreateConnector(ctx context.Context, tenantID string, in Conne
 	if err != nil {
 		return nil, err
 	}
+	defer connectorpkg.CloseProvider(p)
 	adapterKind := normalizeConnectorAdapter(in.AdapterKind)
 	if err := validateConnectorAdapter(adapterKind, in.ExternalConnectorID); err != nil {
 		return nil, err
@@ -588,6 +610,7 @@ func (s *Service) UpdateConnector(ctx context.Context, scopeAll bool, tenantIDs 
 	if p == nil {
 		return nil, httperr.BadRequest(40333, errConnectorProviderUnsup)
 	}
+	defer connectorpkg.CloseProvider(p)
 	spec, _ := parseConnectorSpec(c.SpecJSON)
 	specChanged := false
 	if in.SpecJSON != "" {
@@ -784,6 +807,42 @@ func (s *Service) cancelConnectorScheduledJobs(ctx context.Context, tenantID, co
 	}
 }
 
+// ListConnectorTables asks a structured source what it can be bound to
+// (doc/409 T06). It reads the stored spec and credential — never a spec from the
+// request body — so a discovery call cannot be used as a probe for credentials a
+// caller does not already hold.
+func (s *Service) ListConnectorTables(ctx context.Context, scopeAll bool, tenantIDs []string, id string) ([]connectorpkg.TableInfo, error) {
+	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
+	if err != nil {
+		return nil, err
+	}
+	p := s.connectorProviders().New(c.Provider)
+	if p == nil {
+		return nil, httperr.BadRequest(40333, errConnectorProviderUnsup)
+	}
+	defer connectorpkg.CloseProvider(p)
+	spec, serr := parseConnectorSpec(c.SpecJSON)
+	if serr != nil {
+		return nil, httperr.BadRequest(40333, errConnectorSpecInvalid+": "+serr.Error())
+	}
+	cred, cerr := s.connectorCredential(ctx, c)
+	if cerr != nil {
+		return nil, cerr
+	}
+	// Discovery is one read of information_schema, not a scan: it is bounded by
+	// the provider's own query timeout and must not inherit a run's 30 minutes.
+	ctx, cancel := context.WithTimeout(ctx, connectorDiscoveryTimeout)
+	defer cancel()
+	tables, ok, terr := connectorpkg.ListTablesOf(ctx, p, spec, cred)
+	if !ok {
+		return nil, httperr.BadRequest(40333, errConnectorDiscoveryUnsup)
+	}
+	if terr != nil {
+		return nil, httperr.New(502, 40332, errConnectorUnreachable+": "+terr.Error())
+	}
+	return tables, nil
+}
+
 // PreviewConnector dry-runs one page of a connector and reports the diff
 // without uploading documents or advancing the durable cursor (doc/225 §7.2).
 func (s *Service) PreviewConnector(ctx context.Context, scopeAll bool, tenantIDs []string, id string, limit int) (*ConnectorPreview, error) {
@@ -802,6 +861,7 @@ func (s *Service) PreviewConnector(ctx context.Context, scopeAll bool, tenantIDs
 	if p == nil {
 		return nil, httperr.BadRequest(40333, errConnectorProviderUnsup)
 	}
+	defer connectorpkg.CloseProvider(p)
 	spec, serr := parseConnectorSpec(c.SpecJSON)
 	if serr != nil {
 		return nil, httperr.BadRequest(40333, errConnectorSpecInvalid+": "+serr.Error())
@@ -810,12 +870,32 @@ func (s *Service) PreviewConnector(ctx context.Context, scopeAll bool, tenantIDs
 	if cerr != nil {
 		return nil, cerr
 	}
+	// A structured source that changed shape must be seen before it is published
+	// through (doc/409 T07). The preview is where a human looks, so it is where the
+	// new shape gets recorded as accepted; the next scan adopts it. Recording it
+	// here rather than in the scan keeps the two facts separate: "a human looked"
+	// and "a run published" are not the same event.
+	fingerprint, ferr := connectorpkg.SchemaFingerprintOf(ctx, p, spec, cred)
+	if ferr != nil {
+		return nil, httperr.New(502, 40332, errConnectorUnreachable+": "+ferr.Error())
+	}
+	out := &ConnectorPreview{}
+	if fingerprint != "" {
+		out.SchemaFingerprint = fingerprint
+		out.SchemaChanged = c.SchemaFingerprint != "" && fingerprint != c.SchemaFingerprint
+		if out.SchemaChanged {
+			if _, serr := s.Store.SetConnectorSchema(ctx, c.TenantID, c.ID, c.SchemaFingerprint, fingerprint); serr != nil {
+				return nil, serr
+			}
+		}
+	}
 	entries, next, lerr := p.List(ctx, spec, cred, "")
 	if lerr != nil {
 		return nil, httperr.New(502, 40332, errConnectorUnreachable+": "+lerr.Error())
 	}
 	cursor := parseConnectorCursor(c.CursorJSON)
-	out := &ConnectorPreview{Entries: make([]ConnectorPreviewEntry, 0, limit), CursorReturned: next}
+	out.Entries = make([]ConnectorPreviewEntry, 0, limit)
+	out.CursorReturned = next
 	seen := map[string]struct{}{}
 	for _, e := range entries {
 		if len(out.Entries) >= limit {
@@ -988,6 +1068,17 @@ type connectorRunStats struct {
 	Unchanged int
 	// Failures carries bounded per-item error summaries (never credentials).
 	Failures []string
+	// Scan is the provider's own accounting for this run (pages, rows, round
+	// trips, query time, time spent waiting on a rate limit). It is filled when
+	// the run closes its provider instance, so a scan that stopped halfway still
+	// reports how far it got.
+	Scan connectorpkg.ScanStats
+	// SnapshotStatus is what this run proved about its own coverage
+	// (`complete`/`aborted`/`failed`). It is reported to the caller because the
+	// difference between "nothing was removed" and "removals were refused" is the
+	// difference between a quiet run and a source nobody has read fully (doc/306
+	// §8.6), and only the snapshot knows which one happened.
+	SnapshotStatus string
 	// SkippedItems carries bounded skip reasons (currently oversize objects).
 	SkippedItems []connectorSkippedItem
 	// Pipeline is doc/306 §75's four-way split of what happened to each object the
@@ -1057,12 +1148,76 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 		return nil, err
 	}
 	stats := &connectorRunStats{}
+	defer func() {
+		// Read the accounting before closing the instance: Close drops the pool a
+		// database provider measures against, and a closed provider answering
+		// "zero pages" would make the detail line lie about a scan that happened.
+		stats.Scan = connectorpkg.ScanStatsOf(p)
+		connectorpkg.CloseProvider(p)
+	}()
+	// doc/409 T07: the shape this binding publishes through is a decision, not an
+	// accident. The first run records it; a later run that sees a different set of
+	// (column, type) pairs refuses — a `content_columns: "*"` table that grew a
+	// column changes every document it produces, and publishing that unattended is
+	// how a knowledge base fills with content nobody chose. The way back is one
+	// deliberate act: a preview, which records the new shape as seen.
+	if fingerprint, ferr := connectorpkg.SchemaFingerprintOf(ctx, p, spec, cred); ferr != nil {
+		return stats, fmt.Errorf("connector schema check failed: %w", ferr)
+	} else if fingerprint != "" {
+		switch {
+		case c.SchemaFingerprint == "":
+			if _, serr := s.Store.SetConnectorSchema(ctx, c.TenantID, c.ID, fingerprint, ""); serr != nil {
+				return stats, serr
+			}
+			c.SchemaFingerprint = fingerprint
+		case fingerprint != c.SchemaFingerprint:
+			if c.SchemaPreviewFingerprint != fingerprint {
+				return stats, fmt.Errorf("%s: in effect %s, observed %s", errConnectorSchemaDrift, c.SchemaFingerprint, fingerprint)
+			}
+			if _, serr := s.Store.SetConnectorSchema(ctx, c.TenantID, c.ID, fingerprint, ""); serr != nil {
+				return stats, serr
+			}
+			c.SchemaFingerprint = fingerprint
+		}
+	}
 	cursor := parseConnectorCursor(c.CursorJSON)
 	prevKeys := make([]string, 0, len(cursor))
 	for k := range cursor {
 		prevKeys = append(prevKeys, k)
 	}
 	seen := make(map[string]struct{}, len(cursor))
+	// doc/306 §8.6: every run that could retire a document opens a completeness
+	// proof before it reads anything. What it promises to cover is derived from the
+	// binding's spec, not from the run, so the promise cannot be retrofitted to the
+	// result; what it actually covered is filled in as pages arrive.
+	// doc/306 §11.3: the mapping is read once per run and folded into every revision.
+	// A binding with no mapping behaves exactly as before (empty tag, unchanged
+	// revisions), so adopting mappings cannot silently re-publish a dataset that
+	// nobody configured. Indexing a nil map yields "", so the absence of rows is
+	// handled by the same line rather than by a second branch.
+	//
+	// The tag is read once and used twice on purpose: it folds into the revision the
+	// cursor remembers *and* into the revision identity the upload compares, so a
+	// mapping edit has to be accepted by both halves or by neither. Reading it twice
+	// would let a bump reach the cursor while the upload still answered "unchanged"
+	// — the 2026-12-08 bug: a cursor revision that publishes nothing.
+	objectName := connectorSnapshotScope(c, spec).Object
+	mappingTag := s.connectorMappingTags(ctx, c)[objectName]
+
+	var ev connectorScanEvidence
+	ev.seen = seen
+	snap := s.openConnectorSnapshot(ctx, c, spec, len(cursor))
+	if snap != nil {
+		// The early-return half: a run that errors or is cancelled still leaves a
+		// snapshot row, and that row must say "aborted" rather than staying `running`
+		// forever. The normal path finishes the snapshot below, before the deletion
+		// gate reads it, so this defer only fires when something went wrong.
+		defer func() {
+			if snap.Status == model.SnapshotStatusRunning {
+				s.finishConnectorSnapshot(ctx, c, snap, p, &ev)
+			}
+		}()
+	}
 	// scanID names this scan, so two scans that observed the same revision are
 	// tellable apart and one scan's retried delivery is not mistaken for another's.
 	scanID := id.New()
@@ -1072,19 +1227,72 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 	completed := false
 
 	for {
+		if snap != nil {
+			// A token the run has already walked past is not a longer scan, it is the
+			// same page twice, and a proof that counted it twice would claim rows the
+			// source does not have.
+			if token != "" {
+				if _, looped := ev.tokens[token]; looped {
+					ev.abort(model.SnapshotAbortTokenCycle)
+				} else {
+					if ev.tokens == nil {
+						ev.tokens = make(map[string]struct{}, 8)
+					}
+					ev.tokens[token] = struct{}{}
+				}
+			}
+			ev.pages++
+		}
 		entries, next, lerr := p.List(ctx, spec, cred, token)
 		if lerr != nil {
 			return stats, fmt.Errorf("connector scan failed: %w", lerr)
 		}
+		// An empty page is only the end of the scan when it comes without a next
+		// token. A provider may withhold a whole page (soft-deleted rows are
+		// scanned and then kept out) and still hand out the token that moves past
+		// it; treating that page as finished would let the deletion pass retire
+		// every row the scan never reached.
 		if len(entries) == 0 {
-			completed = true
-			break
+			if next == "" {
+				completed = true
+				break
+			}
+			token = next
+			continue
+		}
+		if snap != nil {
+			// A keyset scan never returns the same key twice; when it does, either the
+			// provider repeated a page or the source's ordering is not stable, and in
+			// both cases the set of keys this run saw is not the set that exists.
+			for _, entry := range entries {
+				if _, dup := ev.keys[entry.Key]; dup {
+					ev.abort(model.SnapshotAbortDuplicateKey)
+					break
+				}
+				if ev.keys == nil {
+					ev.keys = map[string]struct{}{entry.Key: {}}
+				} else {
+					ev.keys[entry.Key] = struct{}{}
+				}
+			}
 		}
 		settings, _ := s.connectorSettings()
 		maxObjectBytes := int64(settings.MaxObjectMB) << 20
+		if snap != nil && ev.aborted() {
+			// The proof is already broken, so the remaining pages cannot repair it:
+			// the source repeated a page or handed out a key twice, and the set of
+			// rows this run saw is not the set that exists. The run stops and says
+			// so — the next page could still publish content under a snapshot that
+			// can never allow a deletion, which reads as a clean run to everyone
+			// downstream.
+			return stats, fmt.Errorf("%s: %s", errConnectorScanUnproven, ev.reason)
+		}
 		for _, entry := range entries {
 			if cerr := ctx.Err(); cerr != nil {
 				return stats, cerr
+			}
+			if mappingTag != "" {
+				entry.Revision = mappingRevision(entry.Revision, mappingTag)
 			}
 			oldRevision, exists := cursor[entry.Key]
 			seen[entry.Key] = struct{}{}
@@ -1142,7 +1350,7 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 			// changed case the upload itself leaves a `parsing` row behind and answers it
 			// for free.
 			if ledger != nil && (ledger.State == model.IncrementalStateFailed || ledger.State == model.IncrementalStateNeedsReview) {
-				reverted, rerr := s.observationRevertsToActiveRevision(ctx, c, sourceKey, objectName, content)
+				reverted, rerr := s.observationRevertsToActiveRevision(ctx, c, sourceKey, objectName, mappingTag, content)
 				if rerr != nil {
 					stats.addFailure(entry.Key + ": ledger: " + rerr.Error())
 					stats.Pipeline.Failed++
@@ -1163,15 +1371,15 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 					continue
 				}
 			}
-			if _, uerr := s.UploadDocumentWithSourceKey(ctx, c.TenantID, c.TargetDatasetID, connectorUploader, objectName, sourceKey, content); uerr != nil {
+			if _, uerr := s.UploadDocumentWithMappedSourceKey(ctx, c.TenantID, c.TargetDatasetID, connectorUploader, objectName, sourceKey, mappingTag, content); uerr != nil {
 				stats.addFailure(entry.Key + ": upload: " + uerr.Error())
 				stats.Pipeline.Failed++
 				continue
 			}
 			// The event decision is made from the row the upload left behind, because
 			// that row is the only thing that knows whether this run published anything:
-			// still `active` means UploadDocumentWithSourceKey took its unchanged branch
-			// (nothing to publish), `parsing` means a new revision was created. Asking
+			// still `active` means UploadDocumentWithMappedSourceKey took its unchanged
+			// branch (nothing to publish), `parsing` means a new revision was created. Asking
 			// the content fingerprint instead would answer "have I seen these bytes", not
 			// "does the source differ from what readers get" — the A→B→A mistake.
 			accepted, lerr := s.Store.GetIncrementalLedger(ctx, c.TenantID, c.TargetDatasetID, sourceKey)
@@ -1250,6 +1458,15 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 	if !completed {
 		return stats, ctx.Err()
 	}
+	if snap != nil {
+		// A scan that reached EOF is complete for *its pages*, not for its scope: the
+		// key set is what closes it. The verdict is computed and written here, before
+		// the deletion gate reads it, so "may this run retire a document" is answered
+		// by evidence that was already recorded rather than by a defer that runs after
+		// the removals have happened.
+		ev.eof = true
+		s.finishConnectorSnapshot(ctx, c, snap, p, &ev)
+	}
 
 	// doc/306 §8.6: a complete scan is necessary but not sufficient. A source that was
 	// re-pointed at an empty or half-permissioned directory lists fine and is complete,
@@ -1257,6 +1474,25 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 	// misconfiguration. Automatic runs can never confirm one, so they refuse and fail
 	// the run loudly; a human who has read the numbers can apply the batch API with
 	// `mass_removal_approved`.
+	if snap != nil && !model.SnapshotAllowsDeletion(snap.Status) {
+		// Zero deletions, deliberately. The reason is already on the snapshot row
+		// (`complete_reason`/`error`), and the number of documents that *would* have
+		// been retired is recorded next to it: an operator seeing "3 candidates, 0
+		// applied" knows the scan was refused rather than that nothing changed.
+		candidates := 0
+		for _, k := range prevKeys {
+			if _, ok := seen[k]; !ok {
+				candidates++
+			}
+		}
+		snap.DeletionCandidates = candidates
+		stats.SnapshotStatus = snap.Status
+		if candidates > 0 {
+			slog.Warn("connector scan did not prove completeness; deletion candidates withheld",
+				"connector_id", c.ID, "status", snap.Status, "reason", snap.CompleteReason, "candidates", candidates)
+		}
+		return stats, nil
+	}
 	if err := s.guardConnectorRemovals(ctx, c, prevKeys, seen); err != nil {
 		return stats, err
 	}
@@ -1296,6 +1532,10 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 
 	if serr := s.commitScanPage(ctx, c, cursor, &pending); serr != nil {
 		return stats, serr
+	}
+	if snap != nil {
+		snap.DeletionCandidates = stats.Deleted
+		stats.SnapshotStatus = snap.Status
 	}
 	return stats, nil
 }
@@ -1543,6 +1783,7 @@ func (s *Service) observeConnectorRun(provider, trigger, status string, dur time
 	o.AddConnectorSyncItems("deleted", int64(stats.Deleted))
 	o.AddConnectorSyncItems("skipped", int64(stats.Skipped))
 	o.AddConnectorSyncItems("failed", int64(stats.Failed))
+	o.RecordConnectorScan(provider, int64(stats.Scan.Pages), int64(stats.Scan.Rows), float64(stats.Scan.QueryMillis)/1000)
 }
 
 func (s *Service) notifyConnectorRun(ctx context.Context, c *model.Connector, runStatus, errSummary string, stats *connectorRunStats) {
@@ -1917,3 +2158,331 @@ func connectorUpdateInputFromPayload(payload map[string]any) (ConnectorUpdateInp
 	}
 	return out, nil
 }
+
+// connectorScanEvidence is what one run learned about its own coverage, kept in
+// memory for the length of the run and written to the snapshot exactly once
+// (doc/306 §8.6). It is a value the runtime owns, not the provider: a provider that
+// could declare its own evidence would be grading its own scan.
+type connectorScanEvidence struct {
+	pages  int
+	seen   map[string]struct{}
+	keys   map[string]struct{}
+	tokens map[string]struct{}
+	eof    bool
+	reason string
+}
+
+func (e *connectorScanEvidence) abort(reason string) {
+	if e.reason == "" {
+		e.reason = reason
+	}
+}
+
+func (e *connectorScanEvidence) aborted() bool { return e.reason != "" }
+
+// openConnectorSnapshot records the promise a run is about to make. It never fails
+// the run: an evidence row that could not be written is a reason to withhold
+// deletions (the caller checks `snap != nil`), not a reason to stop publishing
+// content that is otherwise sound.
+func (s *Service) openConnectorSnapshot(ctx context.Context, c *model.Connector, spec map[string]any, cursorKeys int) *model.SourceSnapshot {
+	scope := connectorSnapshotScope(c, spec)
+	snap := &model.SourceSnapshot{
+		ID:                id.New(),
+		TenantID:          c.TenantID,
+		BindingID:         c.ID,
+		DatasetID:         c.TargetDatasetID,
+		ObjectName:        scope.Object,
+		Mode:              connectorpkg.SnapshotModeFor(cursorKeys),
+		Status:            model.SnapshotStatusRunning,
+		StartedAt:         time.Now().UTC(),
+		ScopeHash:         connectorpkg.ScopeHash(scope),
+		SnapshotIsolation: "read_only_transaction",
+	}
+	if raw, err := json.Marshal(scope); err == nil {
+		snap.ExpectedScopeJSON = string(raw)
+	}
+	if err := s.Store.CreateSourceSnapshot(ctx, snap); err != nil {
+		slog.Warn("connector snapshot open failed; deletions will be withheld", "connector_id", c.ID, "error", err)
+		return nil
+	}
+	return snap
+}
+
+// finishConnectorSnapshot decides what the run proved and writes it down once.
+func (s *Service) finishConnectorSnapshot(ctx context.Context, c *model.Connector, snap *model.SourceSnapshot, p connectorpkg.Provider, ev *connectorScanEvidence) {
+	now := time.Now().UTC()
+	snap.FinishedAt = &now
+	snap.PagesScanned = ev.pages
+	snap.EOF = ev.eof
+	// `rows_scanned` and `distinct_pk_count` count the *published set*, not every row
+	// the provider read: a withheld (soft-deleted) row has no document to compare, and
+	// counting it here would make the two numbers disagree on every table that uses a
+	// delete flag. What the provider actually read is in the run's `scan` block.
+	snap.RowsScanned = int64(len(ev.seen))
+	snap.DistinctPKCount = int64(len(ev.seen))
+
+	switch {
+	case ev.aborted():
+		snap.Status = model.SnapshotStatusAborted
+		snap.CompleteReason = ev.reason
+	case !ev.eof:
+		// The scan stopped without reaching the end of the source: a cancelled run, a
+		// deadline, a page that never came. Nothing after the last page is known, so
+		// nothing may be retired.
+		snap.Status = model.SnapshotStatusAborted
+		snap.CompleteReason = model.SnapshotAbortNotAtEOF
+	default:
+		tuples := connectorpkg.ScannedPrimaryKeysOf(p)
+		distinct := uniqueScanKeys(tuples)
+		switch {
+		case len(tuples) == 0:
+			// A source with no stable identity (a REST feed keyed by nothing, a
+			// directory of files) cannot prove *which* rows existed — only that it
+			// walked to the end and repeated nothing. That is the guarantee this
+			// project already relies on for those providers, and it is written down
+			// rather than dressed up as a key-set proof.
+			snap.Status = model.SnapshotStatusComplete
+			snap.CompleteReason = model.SnapshotCompletePagesOnly
+		case len(distinct) != len(tuples):
+			snap.Status = model.SnapshotStatusAborted
+			snap.CompleteReason = model.SnapshotAbortDuplicateKey
+		case int64(len(distinct)) != snap.DistinctPKCount:
+			// The provider says it published N rows but can only name M primary keys,
+			// or named a key twice. Either the key derivation is wrong or a page was
+			// repeated; both make the set a claim the run cannot stand behind.
+			snap.Status = model.SnapshotStatusAborted
+			snap.CompleteReason = model.SnapshotAbortKeyCount
+		default:
+			snap.Status = model.SnapshotStatusComplete
+			snap.CompleteReason = model.SnapshotCompleteKeySet
+			snap.PrimaryKeySetHash = connectorpkg.PrimaryKeySetHash(snap.ScopeHash, tuples)
+		}
+	}
+	snap.PageCount = ev.pages
+	// One implicit shard, recorded rather than assumed: the keyset scan of a single
+	// table is a single shard today, and writing it down is what lets a later
+	// multi-shard provider be checked against the same structure instead of being
+	// believed. A shard's coverage is `eof`, not its page count — a page count the
+	// run chose cannot be the yardstick for the pages it read.
+	shards := []map[string]any{{
+		"id":             "all",
+		"predicate":      "scope",
+		"expected_pages": snap.PageCount,
+		"actual_pages":   ev.pages,
+		"eof":            ev.eof,
+		"row_count":      snap.RowsScanned,
+		"pk_hash":        snap.PrimaryKeySetHash,
+	}}
+	if raw, err := json.Marshal(shards); err == nil {
+		snap.ShardsJSON = string(raw)
+	}
+	if cursor, err := json.Marshal(cursorKeysOnly(ev.seen)); err == nil {
+		snap.CursorJSON = string(cursor)
+	}
+	if _, err := s.Store.FinishSourceSnapshot(ctx, snap); err != nil {
+		slog.Warn("connector snapshot finish failed", "connector_id", c.ID, "snapshot_id", snap.ID, "status", snap.Status, "error", err)
+	}
+}
+
+// connectorSnapshotScope derives the promise from the binding's spec. It reads only
+// the keys that define *what* is covered — never a page size, a timeout or a
+// checkpoint — because those change on every run and a promise that changes every
+// run proves nothing.
+func connectorSnapshotScope(c *model.Connector, spec map[string]any) connectorpkg.SnapshotScope {
+	scope := connectorpkg.SnapshotScope{Provider: c.Provider, Target: c.TargetDatasetID}
+	if object, ok := spec["table"].(string); ok && object != "" {
+		scope.Object = object
+	} else {
+		scope.Object = "source"
+	}
+	scope.Filters = map[string]string{}
+	for _, key := range []string{"where", "url", "items_path", "path", "prefix"} {
+		if v, ok := spec[key].(string); ok && v != "" {
+			scope.Filters[key] = v
+		}
+	}
+	if len(scope.Filters) == 0 {
+		scope.Filters = nil
+	}
+	return scope
+}
+
+func uniqueScanKeys(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, v := range in {
+		if _, ok := seen[v]; ok {
+			continue
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+	}
+	return out
+}
+
+// cursorKeysOnly renders the keys the run walked, which is what a later "why was
+// this document retired" question needs: the snapshot then shows both what the run
+// promised to cover and the keys it actually reached.
+func cursorKeysOnly(seen map[string]struct{}) []string {
+	out := make([]string, 0, len(seen))
+	for k := range seen {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// SourceMappingInput is the control-plane payload for one object mapping
+// (doc/306 §11.3). It carries no `schema_fingerprint` and no version: the
+// fingerprint is read from the binding's own drift state, and versions are the
+// store's business — a client that could set `mapping_version` would be able to
+// force a re-publish of the whole dataset with a single field.
+type SourceMappingInput struct {
+	ObjectName       string   `json:"object_name"`
+	PrimaryKey       []string `json:"primary_key"`
+	WatermarkColumn  string   `json:"watermark_column"`
+	TieBreaker       string   `json:"tie_breaker"`
+	LookbackSeconds  int      `json:"lookback_seconds"`
+	SoftDeleteColumn string   `json:"soft_delete_column"`
+	ContentColumns   []string `json:"content_columns"`
+	FilterJSON       string   `json:"filter_json"`
+	KnowledgeModel   string   `json:"knowledge_model"`
+	ModelConfigJSON  string   `json:"model_config_json"`
+}
+
+// ListConnectorMappings returns the mappings of one binding, newest numbering
+// included: a client that cannot see `mapping_version` cannot tell a saved edit
+// from a rejected one.
+func (s *Service) ListConnectorMappings(ctx context.Context, scopeAll bool, tenantIDs []string, id string) ([]model.SourceMapping, error) {
+	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.Store.ListSourceMappings(ctx, c.TenantID, c.ID)
+}
+
+// SaveConnectorMapping writes one object mapping.
+//
+// The refusals are the point of the endpoint: `knowledge_model` is a closed set of
+// one, because a stored model no renderer understands would look configured and
+// render as `row` anyway (doc/306 §11.3). `object_name` must be a table the binding
+// actually points at — a mapping for another object is a table nobody scans, and
+// accepting it would let an operator believe a table is mapped when it is not.
+func (s *Service) SaveConnectorMapping(ctx context.Context, scopeAll bool, tenantIDs []string, id string, in SourceMappingInput) (*model.SourceMapping, bool, error) {
+	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
+	if err != nil {
+		return nil, false, err
+	}
+	object := strings.TrimSpace(in.ObjectName)
+	if object == "" {
+		return nil, false, httperr.BadRequest(40328, "mapping object_name is required")
+	}
+	modelKind := strings.TrimSpace(in.KnowledgeModel)
+	if modelKind == "" {
+		modelKind = model.SourceKnowledgeModelRow
+	}
+	if modelKind != model.SourceKnowledgeModelRow {
+		return nil, false, httperr.BadRequest(40328, "knowledge_model "+modelKind+" is not open in this release; only `row` is accepted")
+	}
+	spec, serr := parseConnectorSpec(c.SpecJSON)
+	if serr != nil {
+		return nil, false, httperr.BadRequest(40333, errConnectorSpecInvalid+": "+serr.Error())
+	}
+	if table, _ := spec["table"].(string); table != "" && table != object {
+		return nil, false, httperr.BadRequest(40328, "mapping object_name "+object+" does not match the binding's table "+table)
+	}
+	if in.LookbackSeconds < 0 || in.LookbackSeconds > 86400 {
+		return nil, false, httperr.BadRequest(40328, "lookback_seconds must be between 0 and 86400")
+	}
+	primaryKey := make([]string, 0, len(in.PrimaryKey))
+	for _, pk := range in.PrimaryKey {
+		if pk = strings.TrimSpace(pk); pk != "" {
+			primaryKey = append(primaryKey, pk)
+		}
+	}
+	fields := map[string]any{
+		"primary_key":     primaryKey,
+		"content_columns": in.ContentColumns,
+	}
+	fieldsJSON, _ := json.Marshal(fields)
+	filterJSON := strings.TrimSpace(in.FilterJSON)
+	if filterJSON != "" && !json.Valid([]byte(filterJSON)) {
+		return nil, false, httperr.BadRequest(40328, "filter_json is not valid JSON")
+	}
+	mapping := &model.SourceMapping{
+		TenantID:                c.TenantID,
+		BindingID:               c.ID,
+		ObjectName:              object,
+		PrimaryKeyJSON:          string(fieldsJSON),
+		WatermarkColumn:         strings.TrimSpace(in.WatermarkColumn),
+		TieBreaker:              strings.TrimSpace(in.TieBreaker),
+		LookbackSeconds:         in.LookbackSeconds,
+		SoftDeleteColumn:        strings.TrimSpace(in.SoftDeleteColumn),
+		FieldsJSON:              string(fieldsJSON),
+		FilterJSON:              filterJSON,
+		KnowledgeModel:          modelKind,
+		ModelConfigJSON:         strings.TrimSpace(in.ModelConfigJSON),
+		RendererVersion:         model.SourceRendererVersion,
+		CanonicalizationVersion: model.SourceCanonicalizationVersion,
+		SchemaFingerprint:       c.SchemaFingerprint,
+		// `stable_identity` is a statement about the source, not a preference: it is
+		// true only when a primary key was declared, because a mapping over a table
+		// with no key can describe content but cannot promise a stable identity
+		// (doc/306 §6.2.1 rule 12).
+		StableIdentity: len(primaryKey) > 0,
+	}
+	created, bumped, err := s.Store.SaveSourceMapping(ctx, mapping)
+	if err != nil {
+		return nil, false, err
+	}
+	return mapping, created || bumped, nil
+}
+
+// connectorMappingTags returns the per-object revision tags of a binding. It is
+// read once per run: a mapping edit during a scan applies to the next scan, not
+// halfway through this one, because a revision that changes between pages would
+// make the same table produce two identities in one pass.
+func (s *Service) connectorMappingTags(ctx context.Context, c *model.Connector) map[string]string {
+	rows, err := s.Store.ListSourceMappings(ctx, c.TenantID, c.ID)
+	if err != nil {
+		slog.Warn("connector mappings unavailable; revisions will not carry a mapping tag",
+			"connector_id", c.ID, "error", err)
+		return nil
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(rows))
+	for i := range rows {
+		out[rows[i].ObjectName] = rows[i].RevisionTag()
+	}
+	return out
+}
+
+// mappingRevision folds a mapping tag into a source revision.
+//
+// Both halves have to survive: the source revision says "these bytes", the tag says
+// "rendered by this version". The result must also fit the 128-character columns
+// that store revisions (ledger, change event), so an over-long combination is
+// hashed rather than truncated — truncation would make two different revisions
+// share a prefix.
+func mappingRevision(revision, tag string) string {
+	if tag == "" {
+		return revision
+	}
+	combined := revision + "|" + tag
+	if len(combined) <= connectorMaxRevisionBytes {
+		return combined
+	}
+	sum := sha256.Sum256([]byte(combined))
+	return "rev:" + hex.EncodeToString(sum[:])[:32]
+}
+
+// connectorMaxRevisionBytes is the width every revision column declares
+// (`rgx_incremental_ledger` source revisions and change-event fingerprints are
+// 128). Keeping the fold under it is what stops a mapping edit from turning into a
+// SQLSTATE 22001 on the first row of the next scan.
+const connectorMaxRevisionBytes = 128

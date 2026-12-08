@@ -69,6 +69,55 @@ func CanonicalTarget(provider string, spec map[string]any) string {
 		u.RawQuery = ""
 		u.Fragment = ""
 		return "url=" + u.String()
+	case "mysql", "postgresql":
+		// A structured source is one table, not one database: two connectors may
+		// read two tables of the same database, and the same table spelled with a
+		// different page size is still the same source. Host is the only part that
+		// is case-insensitive (DNS); identifiers keep their case because PostgreSQL
+		// would treat two casings as two tables.
+		port := SpecString(spec, "port")
+		if port == "" {
+			if provider == "mysql" {
+				port = "3306"
+			} else {
+				port = "5432"
+			}
+		}
+		schema := SpecString(spec, "schema")
+		if schema == "" {
+			if provider == "mysql" {
+				schema = SpecString(spec, "database")
+			} else {
+				schema = "public"
+			}
+		}
+		return strings.Join([]string{
+			"host=" + strings.ToLower(strings.TrimSpace(SpecString(spec, "host"))),
+			"port=" + port,
+			"database=" + SpecString(spec, "database"),
+			"schema=" + schema,
+			"table=" + SpecString(spec, "table"),
+		}, "|")
+	case "rest_json":
+		// A REST collection is its URL plus the two fields that decide identity:
+		// the same endpoint read with another id field is another set of objects.
+		raw := strings.TrimSpace(SpecString(spec, "base_url"))
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme == "" || u.Host == "" {
+			return "base_url=" + strings.TrimRight(raw, "/")
+		}
+		u.Scheme = strings.ToLower(u.Scheme)
+		u.Host = strings.ToLower(u.Host)
+		u.User = nil
+		u.Path = path.Clean(u.Path)
+		u.RawPath = ""
+		u.RawQuery = ""
+		u.Fragment = ""
+		return strings.Join([]string{
+			"url=" + u.String(),
+			"items_path=" + SpecString(spec, "items_path"),
+			"id_field=" + SpecString(spec, "id_field"),
+		}, "|")
 	default:
 		b, _ := json.Marshal(spec)
 		return string(b)
