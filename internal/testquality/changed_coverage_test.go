@@ -14,10 +14,10 @@ func TestChangedCoverageParsesProfiles(t *testing.T) {
 		"internal/service/example.go:10.0,12.0 2 1",
 		"internal/service/example.go:20.0,21.0 1 0",
 	})
-	if _, covered := goReport["internal/service/example.go"][11]; !covered {
+	if _, covered := goReport.covered["internal/service/example.go"][11]; !covered {
 		t.Fatal("expected line 11 to be covered")
 	}
-	if _, covered := goReport["internal/service/example.go"][20]; covered {
+	if _, covered := goReport.covered["internal/service/example.go"][20]; covered {
 		t.Fatal("expected line 20 to be uncovered")
 	}
 
@@ -25,10 +25,10 @@ func TestChangedCoverageParsesProfiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, covered := viteReport["web/src/example.ts"][10]; !covered {
+	if _, covered := viteReport.covered["web/src/example.ts"][10]; !covered {
 		t.Fatal("expected Vite line 10 to be covered")
 	}
-	if _, covered := viteReport["web/src/example.ts"][11]; covered {
+	if _, covered := viteReport.covered["web/src/example.ts"][11]; covered {
 		t.Fatal("expected Vite line 11 to be uncovered")
 	}
 
@@ -44,10 +44,10 @@ func TestChangedCoverageParsesProfiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, covered := viteIstanbul["web/src/example.ts"][11]; !covered {
+	if _, covered := viteIstanbul.covered["web/src/example.ts"][11]; !covered {
 		t.Fatal("expected Istanbul line 11 to be covered")
 	}
-	if _, covered := viteIstanbul["web/src/example.ts"][20]; covered {
+	if _, covered := viteIstanbul.covered["web/src/example.ts"][20]; covered {
 		t.Fatal("expected Istanbul line 20 to be uncovered")
 	}
 
@@ -131,7 +131,7 @@ func TestChangedCoverageExcludesTestAssetsFromExecutableDenominator(t *testing.T
 		"internal/service/example.go": {10: {}},
 	}
 
-	files := buildChangedCoverageFiles(".", changed, covered)
+	files := buildChangedCoverageFiles(".", changed, coverageProfile{covered: covered})
 	if len(files) != 2 {
 		t.Fatalf("expected only production files, got %d: %+v", len(files), files)
 	}
@@ -139,6 +139,47 @@ func TestChangedCoverageExcludesTestAssetsFromExecutableDenominator(t *testing.T
 		if file.Path != "internal/service/example.go" && file.Path != "web/src/resources/example.tsx" {
 			t.Fatalf("unexpected file %q", file.Path)
 		}
+	}
+}
+
+func TestChangedCoverageSkipsLinesTheProfileCouldNotMeasure(t *testing.T) {
+	profile := parseGoCoverage([]string{
+		"mode: set",
+		"internal/service/example.go:9.0,10.0 1 1",
+		"internal/service/example.go:11.0,11.10 1 0",
+	})
+	changed := map[string]map[int]string{
+		"internal/service/example.go": {
+			9:  "{",
+			10: "return true",
+			11: "if err != nil {",
+			12: "Name string `yaml:\"name\"`",
+		},
+		// No block at all: the profiles never imported this file, so nothing
+		// here may be excused — the gate has to fail it as uncovered.
+		"internal/service/untested.go": {5: "return false"},
+	}
+
+	files := buildChangedCoverageFiles(".", changed, profile)
+	byPath := map[string]ChangedCoverageFile{}
+	for _, file := range files {
+		byPath[file.Path] = file
+	}
+
+	instrumented := byPath["internal/service/example.go"]
+	// Line 12 is a struct field declaration: no profile can carry a block for
+	// it, so it leaves the denominator instead of counting as a miss. Line 11 is
+	// instrumented with zero hits, so it stays and is reported uncovered.
+	if instrumented.ChangedLines != 2 || instrumented.CoveredLines != 1 {
+		t.Fatalf("expected 2 measured lines with 1 covered, got %d/%d", instrumented.CoveredLines, instrumented.ChangedLines)
+	}
+	if len(instrumented.UncoveredLines) != 1 || instrumented.UncoveredLines[0] != 11 {
+		t.Fatalf("expected only the zero-hit block to be uncovered, got %v", instrumented.UncoveredLines)
+	}
+
+	untested := byPath["internal/service/untested.go"]
+	if untested.ChangedLines != 1 || untested.CoveredLines != 0 {
+		t.Fatalf("expected an uninstrumented file to stay fully in the denominator, got %d/%d", untested.CoveredLines, untested.ChangedLines)
 	}
 }
 
