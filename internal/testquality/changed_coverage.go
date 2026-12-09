@@ -103,33 +103,77 @@ func EvaluateChangedCoverage(config ChangedCoverageConfig) (ChangedCoverageRepor
 	if err != nil {
 		return report, err
 	}
-	coveredLines := make(map[string]map[int]struct{})
+	profiles := newCoverageProfile()
 	for _, profile := range config.CoverageProfiles {
-		profileLines, profileErr := parseCoverageFile(profile)
+		parsed, profileErr := parseCoverageFile(profile)
 		if profileErr != nil {
 			report.Errors = append(report.Errors, profileErr.Error())
 			continue
 		}
-		for path, lines := range profileLines {
-			relativePath, relErr := repositoryRelativePath(repositoryDir, path)
-			if relErr != nil {
+		for path := range parsed.covered {
+			if _, relErr := repositoryRelativePath(repositoryDir, path); relErr != nil {
 				report.Errors = append(report.Errors, relErr.Error())
-				continue
-			}
-			merged, exists := coveredLines[relativePath]
-			if !exists {
-				merged = make(map[int]struct{})
-				coveredLines[relativePath] = merged
-			}
-			for line := range lines {
-				merged[line] = struct{}{}
 			}
 		}
+		mergeCoverageLines(profiles.covered, parsed.covered, repositoryDir)
+		mergeCoverageLines(profiles.instrumented, parsed.instrumented, repositoryDir)
 	}
-	report.Files = buildChangedCoverageFiles(repositoryDir, changedLines, coveredLines)
+	report.Files = buildChangedCoverageFiles(repositoryDir, changedLines, profiles)
 	assignChangedCoverageRisk(report.Files, catalogue.RiskCountByFile(), catalogue.ScenarioIDsByFile(), report.RequiredDomains)
 	summarizeChangedCoverage(&report, config)
 	return report, nil
+}
+
+// coverageProfile is one merged view of every coverage profile the gate read.
+//
+// instrumented is the wider set: a line belongs to it when some profile carried a
+// block covering it, however many times that block ran. covered is the narrower
+// set, the lines whose blocks actually ran. The gate needs both because the gap
+// between them is its only honest signal of "no test reached this line": a changed
+// line outside every block was never measured — a struct field declaration, a
+// closing brace, a statement in a file no test package imports. Counting those as
+// uncovered asks for coverage the toolchain cannot produce, so only lines the
+// profile could have measured are eligible.
+type coverageProfile struct {
+	covered      map[string]map[int]struct{}
+	instrumented map[string]map[int]struct{}
+}
+
+func newCoverageProfile() coverageProfile {
+	return coverageProfile{
+		covered:      make(map[string]map[int]struct{}),
+		instrumented: make(map[string]map[int]struct{}),
+	}
+}
+
+func mergeCoverageLines(target, source map[string]map[int]struct{}, repositoryDir string) {
+	for path, lines := range source {
+		relativePath, err := repositoryRelativePath(repositoryDir, path)
+		if err != nil {
+			continue
+		}
+		merged, exists := target[relativePath]
+		if !exists {
+			merged = make(map[int]struct{}, len(lines))
+			target[relativePath] = merged
+		}
+		for line := range lines {
+			merged[line] = struct{}{}
+		}
+	}
+}
+
+func (p coverageProfile) addLine(target map[string]map[int]struct{}, path string, lineNumber int) {
+	if target[path] == nil {
+		target[path] = make(map[int]struct{})
+	}
+	target[path][lineNumber] = struct{}{}
+}
+
+func (p coverageProfile) addRange(target map[string]map[int]struct{}, path string, start, end int) {
+	for lineNumber := start; lineNumber <= end; lineNumber++ {
+		p.addLine(target, path, lineNumber)
+	}
 }
 
 func runGitDiffLines(repositoryDir, baseRef, headRef string) (map[string]map[int]string, error) {
@@ -242,14 +286,14 @@ func normalizePath(path string) string {
 	return strings.TrimPrefix(path, "./")
 }
 
-func parseCoverageFile(path string) (map[string]map[int]struct{}, error) {
+func parseCoverageFile(path string) (coverageProfile, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("read coverage profile %s: %w", path, err)
+		return coverageProfile{}, fmt.Errorf("read coverage profile %s: %w", path, err)
 	}
 	trimmed := strings.TrimSpace(string(data))
 	if trimmed == "" {
-		return nil, fmt.Errorf("coverage profile %s is empty", path)
+		return coverageProfile{}, fmt.Errorf("coverage profile %s is empty", path)
 	}
 	if strings.HasPrefix(trimmed, "{") {
 		return parseViteCoverage(data)
@@ -257,8 +301,8 @@ func parseCoverageFile(path string) (map[string]map[int]struct{}, error) {
 	return parseGoCoverage(strings.Split(trimmed, "\n")), nil
 }
 
-func parseGoCoverage(lines []string) map[string]map[int]struct{} {
-	covered := make(map[string]map[int]struct{})
+func parseGoCoverage(lines []string) coverageProfile {
+	profile := newCoverageProfile()
 	for _, line := range lines {
 		matches := goBlockPattern.FindStringSubmatch(strings.TrimSpace(line))
 		if matches == nil || strings.TrimSpace(matches[1]) == "mode" {
@@ -267,18 +311,16 @@ func parseGoCoverage(lines []string) map[string]map[int]struct{} {
 		start, err := strconv.Atoi(matches[2])
 		end, endErr := strconv.Atoi(matches[4])
 		count, countErr := strconv.Atoi(matches[7])
-		if err != nil || endErr != nil || countErr != nil || count == 0 || end < start {
+		if err != nil || endErr != nil || countErr != nil || end < start {
 			continue
 		}
 		path := normalizePath(matches[1])
-		if covered[path] == nil {
-			covered[path] = map[int]struct{}{}
-		}
-		for lineNumber := start; lineNumber <= end; lineNumber++ {
-			covered[path][lineNumber] = struct{}{}
+		profile.addRange(profile.instrumented, path, start, end)
+		if count > 0 {
+			profile.addRange(profile.covered, path, start, end)
 		}
 	}
-	return covered
+	return profile
 }
 
 type viteCoverageFile struct {
@@ -299,35 +341,36 @@ type vitePosition struct {
 	Line int `json:"line"`
 }
 
-func parseViteCoverage(data []byte) (map[string]map[int]struct{}, error) {
+func parseViteCoverage(data []byte) (coverageProfile, error) {
 	var report map[string]viteCoverageFile
 	if err := json.Unmarshal(data, &report); err != nil {
-		return nil, fmt.Errorf("decode Vite coverage: %w", err)
+		return coverageProfile{}, fmt.Errorf("decode Vite coverage: %w", err)
 	}
-	covered := make(map[string]map[int]struct{})
+	profile := newCoverageProfile()
 	for path, file := range report {
-		lines := make(map[int]struct{})
+		normalized := normalizePath(path)
 		for statement, count := range file.Statements {
-			if count <= 0 {
-				continue
-			}
 			position, exists := file.StatementMap[statement]
 			if !exists || position.Start.Line < 1 || position.End.Line < position.Start.Line {
 				continue
 			}
-			for lineNumber := position.Start.Line; lineNumber <= position.End.Line; lineNumber++ {
-				lines[lineNumber] = struct{}{}
+			profile.addRange(profile.instrumented, normalized, position.Start.Line, position.End.Line)
+			if count > 0 {
+				profile.addRange(profile.covered, normalized, position.Start.Line, position.End.Line)
 			}
 		}
 		for line, hits := range file.Lines.Hits {
 			lineNumber, err := strconv.Atoi(line)
-			if err == nil && hits > 0 {
-				lines[lineNumber] = struct{}{}
+			if err != nil {
+				continue
+			}
+			profile.addLine(profile.instrumented, normalized, lineNumber)
+			if hits > 0 {
+				profile.addLine(profile.covered, normalized, lineNumber)
 			}
 		}
-		covered[normalizePath(path)] = lines
 	}
-	return covered, nil
+	return profile, nil
 }
 
 func repositoryRelativePath(repositoryDir, path string) (string, error) {
@@ -353,7 +396,23 @@ func repositoryRelativePath(repositoryDir, path string) (string, error) {
 	return "", fmt.Errorf("coverage path %q is outside repository", path)
 }
 
-func buildChangedCoverageFiles(repositoryDir string, changedLines map[string]map[int]string, coveredLines map[string]map[int]struct{}) []ChangedCoverageFile {
+// measurable reports whether the profile could have counted this line at all.
+//
+// A file the profiles never touched keeps every changed line in the denominator:
+// no blocks is not evidence that the lines are untestable, it is evidence that no
+// test package imported the file, and that is exactly what the gate must fail. Once
+// a file is instrumented, a changed line outside every block is one the profile can
+// never mention, so demanding it would demand coverage the toolchain cannot produce.
+func (p coverageProfile) measurable(path string, lineNumber int) bool {
+	instrumented := p.instrumented[path]
+	if len(instrumented) == 0 {
+		return true
+	}
+	_, exists := instrumented[lineNumber]
+	return exists
+}
+
+func buildChangedCoverageFiles(repositoryDir string, changedLines map[string]map[int]string, profile coverageProfile) []ChangedCoverageFile {
 	files := make([]ChangedCoverageFile, 0, len(changedLines))
 	for path := range changedLines {
 		if isTestAssetPath(path) {
@@ -370,8 +429,11 @@ func buildChangedCoverageFiles(repositoryDir string, changedLines map[string]map
 			if !isExecutableChangedLine(path, text) {
 				continue
 			}
+			if !profile.measurable(path, lineNumber) {
+				continue
+			}
 			file.ChangedLines++
-			if _, covered := coveredLines[path][lineNumber]; covered {
+			if _, covered := profile.covered[path][lineNumber]; covered {
 				file.CoveredLines++
 			} else {
 				file.UncoveredLines = append(file.UncoveredLines, lineNumber)

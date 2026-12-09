@@ -317,6 +317,76 @@ func (h *Handler) TestConnector(c *gin.Context) {
 	response.OK(c, TestConnectorResponse{Ok: true})
 }
 
+// SuggestConnectorTables derives a default mapping for every table of an unsaved
+// source, so the wizard can show "this is what we would sync, and why" instead of
+// an empty form per table (doc/410 §8.2).
+//
+// This is the read-only half of the two-step design: it reports catalog facts and
+// leaves the rows that need real data at `unverified`. Nothing is persisted and
+// nothing is enqueued — the settings only become a connector when the wizard
+// submits it.
+func (h *Handler) SuggestConnectorTables(c *gin.Context) {
+	var req SuggestConnectorTablesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, 40060, "invalid connector suggest payload")
+		return
+	}
+	ctx := c.Request.Context()
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(ctx, userID, "manage", "connector"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	specJSON, _ := jsonMarshalMap(req.Spec)
+	credJSON, _ := jsonMarshalMap(req.Credential)
+	result, err := h.Service.SuggestConnectorTables(ctx, service.ConnectorSuggestInput{
+		Provider:       req.Provider,
+		SpecJSON:       string(specJSON),
+		CredentialJSON: string(credJSON),
+		Tables:         req.Tables,
+		Limit:          req.Limit,
+	})
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+// ValidateConnectorTables checks table mappings against the live source before a
+// connector is created or updated (doc/410 §7, §8.3).
+//
+// Nothing is persisted and nothing is enqueued: the endpoint exists so the wizard
+// can tell an operator "this key is not unique" while they are still on the step,
+// instead of after the first scan has already published a hundred duplicates.
+func (h *Handler) ValidateConnectorTables(c *gin.Context) {
+	var req ValidateConnectorTablesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, 40060, "invalid connector validate payload")
+		return
+	}
+	ctx := c.Request.Context()
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(ctx, userID, "manage", "connector"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	specJSON, _ := jsonMarshalMap(req.Spec)
+	credJSON, _ := jsonMarshalMap(req.Credential)
+	result, err := h.Service.ValidateConnectorTables(ctx, service.ConnectorValidateInput{
+		Provider:       req.Provider,
+		SpecJSON:       string(specJSON),
+		CredentialJSON: string(credJSON),
+		Tables:         req.Tables,
+		Probe:          req.Probe,
+	})
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
 // TestConnectorByID probes a persisted connector (read-only; doc/225 §7.2).
 func (h *Handler) TestConnectorByID(c *gin.Context) {
 	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "manage", "connector"); err != nil {

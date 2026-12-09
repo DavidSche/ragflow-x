@@ -153,6 +153,15 @@ func (p *databaseProvider) ValidateSpec(spec map[string]any) error {
 	return err
 }
 
+// ValidateConnSpec validates everything ValidateSpec does except `table`, so the
+// wizard can check "this triple reaches a database" while it is still choosing
+// tables. It is the same parseDBConn that ListTables uses, which is the point:
+// the check and the read cannot disagree about what a valid connection is.
+func (p *databaseProvider) ValidateConnSpec(spec map[string]any) error {
+	_, err := parseDBConn(p.dialect, spec)
+	return err
+}
+
 // parseDBConn reads the connection-shaped half of a DB spec: host, port,
 // database, schema, sslmode, connect timeout. It exists because table discovery
 // has to run *before* a table name exists (doc/409 T06), so "table is required"
@@ -672,10 +681,195 @@ ORDER BY t.table_name, c.ordinal_position`
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	// Release the read transaction before the constraint reads: they are separate
+	// statements on the same pool, and holding one connection per discovery step
+	// is how a 100-table schema meets a pool of four.
+	_ = rows.Close()
+	if err := p.attachConstraints(ctx, db, ds, out); err != nil {
+		return nil, err
+	}
 	if len(out) > dbMaxDiscoveredTables {
 		return nil, fmt.Errorf("schema %s has more than %d tables; narrow the schema instead of binding to a truncated list", ds.Schema, dbMaxDiscoveredTables)
 	}
 	return out, nil
+}
+
+// discoveredKey is one index or primary-key constraint exactly as the catalog
+// reports it: grouped by its own identity, columns in index order, each column
+// carrying whether it is NOT NULL.
+//
+// The not-null flag travels with the column rather than being a property of
+// the index because a *nullable* unique index does not identify a row — SQL
+// permits any number of NULLs in it — so the caller has to see which column made
+// the difference (doc/410 §6.2 R2).
+type discoveredKey struct {
+	table   string
+	id      string // index identity: `indexrelid` on PostgreSQL, index name on MySQL
+	primary bool
+	columns []string
+	notNull []bool
+}
+
+// discoveryKeys reads every primary-key constraint and unique index of the
+// schema in one round trip per dialect. Partial indexes are excluded: a unique
+// index over `WHERE deleted_at IS NULL` is unique *among live rows*, and offering
+// it as the document identity would make a resurrected row a duplicate key the
+// source itself considers legal.
+func (p *databaseProvider) discoveryKeys(ctx context.Context, db *sql.DB, ds dbSpec) ([]discoveredKey, error) {
+	var query string
+	if ds.Dialect == "mysql" {
+		query = `SELECT s.table_name, s.index_name, s.column_name, c.is_nullable
+FROM information_schema.statistics s
+JOIN information_schema.columns c
+  ON c.table_schema = s.table_schema AND c.table_name = s.table_name AND c.column_name = s.column_name
+WHERE s.table_schema = ? AND s.non_unique = 0
+ORDER BY s.table_name, s.index_name, s.seq_in_index`
+	} else {
+		// `unnest(indkey)` needs the cast: `int2vector` is not an array type. `attnum = 0`
+		// marks an expression column, whose index we drop entirely rather than
+		// report half of.
+		query = `SELECT c.relname, i.indisprimary, i.indexrelid::text, a.attname, a.attnotnull
+FROM pg_index i
+JOIN pg_class c ON c.oid = i.indrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN LATERAL unnest(i.indkey::smallint[]) WITH ORDINALITY AS k(attnum, ord) ON true
+JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
+WHERE n.nspname = $1
+  AND i.indisvalid AND i.indisready AND i.indpred IS NULL
+  AND (i.indisprimary OR i.indisunique)
+  AND NOT (0 = ANY (i.indkey::smallint[]))
+ORDER BY c.relname, i.indexrelid, k.ord`
+	}
+	rows, err := p.queryReadOnly(ctx, db, query, ds.Schema)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []discoveredKey
+	for rows.Next() {
+		var table, id, column string
+		var primary, notNull bool
+		if ds.Dialect == "mysql" {
+			var nullable string
+			if err := rows.Scan(&table, &id, &column, &nullable); err != nil {
+				return nil, err
+			}
+			primary = strings.EqualFold(id, "PRIMARY")
+			notNull = strings.EqualFold(nullable, "NO")
+		} else {
+			if err := rows.Scan(&table, &primary, &id, &column, &notNull); err != nil {
+				return nil, err
+			}
+		}
+		if n := len(out); n == 0 || out[n-1].id != id || out[n-1].table != table {
+			out = append(out, discoveredKey{table: table, id: id, primary: primary})
+		}
+		last := &out[len(out)-1]
+		last.columns = append(last.columns, column)
+		last.notNull = append(last.notNull, notNull)
+	}
+	return out, rows.Err()
+}
+
+// discoveryRowEstimates reads the source's own row estimate per table. It is an
+// estimate on purpose: `COUNT(*)` on a 12-million-row table is a scan, and the
+// only question this answers is "is this table big enough to warn about"
+// (doc/410 §6.1).
+func (p *databaseProvider) discoveryRowEstimates(ctx context.Context, db *sql.DB, ds dbSpec) (map[string]int64, error) {
+	var query string
+	if ds.Dialect == "mysql" {
+		query = `SELECT table_name, COALESCE(table_rows, 0) FROM information_schema.tables WHERE table_schema = ?`
+	} else {
+		// `reltuples` is -1 for a table the planner has never analyzed; GREATEST keeps
+		// that from arriving as a negative document count.
+		query = `SELECT c.relname, GREATEST(c.reltuples, 0)::bigint
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = $1 AND c.relkind IN ('r', 'p', 'v', 'm', 'f')`
+	}
+	rows, err := p.queryReadOnly(ctx, db, query, ds.Schema)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]int64, 32)
+	for rows.Next() {
+		var table string
+		var estimate int64
+		if err := rows.Scan(&table, &estimate); err != nil {
+			return nil, err
+		}
+		out[table] = estimate
+	}
+	return out, rows.Err()
+}
+
+// attachConstraints fills the three constraint fields of a discovery answer.
+// Failure here fails the whole answer: a suggestion derived from a partially read
+// catalog would present "no unique index" as fact, which is exactly the guess
+// this feature exists to replace.
+func (p *databaseProvider) attachConstraints(ctx context.Context, db *sql.DB, ds dbSpec, out []TableInfo) error {
+	keys, err := p.discoveryKeys(ctx, db, ds)
+	if err != nil {
+		return err
+	}
+	estimates, err := p.discoveryRowEstimates(ctx, db, ds)
+	if err != nil {
+		return err
+	}
+	byTable := make(map[string][]discoveredKey, len(out))
+	for _, k := range keys {
+		byTable[k.table] = append(byTable[k.table], k)
+	}
+	for i := range out {
+		out[i].PrimaryKey, out[i].UniqueKeys = splitDiscoveredKeys(byTable[out[i].Name])
+		out[i].EstimatedRows = estimates[out[i].Name]
+	}
+	return nil
+}
+
+// splitDiscoveredKeys separates the primary key from the usable unique indexes.
+// A unique index is usable as an identity only when every one of its columns is
+// NOT NULL, and an index that repeats the primary key's column set is dropped:
+// offering the same identity twice makes the wizard look like it has a choice
+// where it does not. Survivors are ordered fewest-columns-first, which is the
+// order doc/410 §6.2 R3 picks from.
+func splitDiscoveredKeys(keys []discoveredKey) (primary []string, unique [][]string) {
+	for _, k := range keys {
+		if k.primary {
+			primary = append([]string(nil), k.columns...)
+		}
+	}
+	seen := make(map[string]bool, len(keys))
+	if len(primary) > 0 {
+		seen[strings.Join(primary, "\x00")] = true
+	}
+	for _, k := range keys {
+		if k.primary || len(k.columns) == 0 || !allTrue(k.notNull) {
+			continue
+		}
+		sig := strings.Join(k.columns, "\x00")
+		if seen[sig] {
+			continue
+		}
+		seen[sig] = true
+		unique = append(unique, append([]string(nil), k.columns...))
+	}
+	sort.SliceStable(unique, func(i, j int) bool {
+		if len(unique[i]) != len(unique[j]) {
+			return len(unique[i]) < len(unique[j])
+		}
+		return strings.Join(unique[i], ",") < strings.Join(unique[j], ",")
+	})
+	return primary, unique
+}
+
+func allTrue(flags []bool) bool {
+	for _, f := range flags {
+		if !f {
+			return false
+		}
+	}
+	return len(flags) > 0
 }
 
 // tableKind translates `information_schema.tables.table_type` into the two words

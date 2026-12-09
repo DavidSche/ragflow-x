@@ -15,13 +15,14 @@ import (
 // answers to the same question (doc/409 T06): a provider that can discover, one
 // that cannot, and one whose discovery read fails.
 type discoveryStub struct {
-	tables []connectorpkg.TableInfo
-	err    error
-	specs  []map[string]any
+	tables  []connectorpkg.TableInfo
+	err     error
+	specErr error
+	specs   []map[string]any
 }
 
 func (d *discoveryStub) Type() string                      { return "discovery-stub" }
-func (d *discoveryStub) ValidateSpec(map[string]any) error { return nil }
+func (d *discoveryStub) ValidateSpec(map[string]any) error { return d.specErr }
 
 func (d *discoveryStub) Test(context.Context, map[string]any, map[string]string) error {
 	return nil

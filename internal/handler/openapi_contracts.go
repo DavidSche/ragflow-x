@@ -511,6 +511,52 @@ type ConnectorTablesEnvelope struct {
 	Data ConnectorTablesList `json:"data"`
 }
 
+// SuggestConnectorTablesRequest is the body of POST /api/v1/connectors/tables/suggest.
+// The spec and credential travel in the body instead of referring to a saved connector:
+// the wizard asks for a suggestion before any binding exists, and requiring a save first
+// would put a half-configured connector in the operator's list.
+type SuggestConnectorTablesRequest struct {
+	Provider   string         `json:"provider" example:"postgresql"`
+	Spec       map[string]any `json:"spec"`
+	Credential map[string]any `json:"credential"`
+	// Tables narrows the answer to the named tables; empty means the whole schema.
+	Tables []string `json:"tables"`
+	// Limit bounds the number of answers (default 100, cap 500).
+	Limit int `json:"limit" example:"100"`
+}
+
+// SuggestConnectorTablesEnvelope is the success envelope of
+// POST /api/v1/connectors/tables/suggest (doc/410 §8.2). The payload type is the
+// service's own result, so the document cannot describe a shape the handler does not
+// emit.
+type SuggestConnectorTablesEnvelope struct {
+	EnvelopeMeta
+	Data *service.ConnectorSuggestResult `json:"data"`
+}
+
+// ValidateConnectorTablesRequest is the body of POST /api/v1/connectors/tables/validate
+// (doc/410 §8.3). The spec and credential travel in the body for the same reason as
+// suggest: validation runs before any binding exists.
+type ValidateConnectorTablesRequest struct {
+	Provider   string         `json:"provider" example:"postgresql"`
+	Spec       map[string]any `json:"spec"`
+	Credential map[string]any `json:"credential"`
+	// Tables carries the mappings under test — the same `mapping` shape suggest
+	// returned, so the wizard posts back what it showed.
+	Tables []service.ConnectorValidateMapping `json:"tables"`
+	// Probe=false stops after the static rules: the fast feedback the wizard uses
+	// while the operator is still editing.
+	Probe bool `json:"probe" example:"true"`
+}
+
+// ValidateConnectorTablesEnvelope is the success envelope of
+// POST /api/v1/connectors/tables/validate. A refused mapping answers 400 with the
+// same payload in the error's `data`, so the client renders one shape either way.
+type ValidateConnectorTablesEnvelope struct {
+	EnvelopeMeta
+	Data *service.ConnectorValidateResult `json:"data"`
+}
+
 // ConnectorACLPolicyEnvelope is the success envelope of
 // GET|PUT /api/v1/connectors/{id}/acl-policy. A binding with no stored row answers the
 // effective default (`restricted`, version 0) rather than 404: "never promised an ACL"

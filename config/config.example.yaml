@@ -93,6 +93,24 @@ redis:
   db: 0                 # (RGX_REDIS_DB)
   pool_size: 10         # (RGX_REDIS_POOL_SIZE)
 
+# Data-source connector runtime (doc/225 §6.2, doc/410 §7.2). Only the table-mapping
+# probes are spelled out here; the rest of the block (concurrency, run timeout,
+# retention, change-event cadence) keeps its built-in defaults, so a deployment
+# that tunes nothing here behaves exactly as before.
+#
+# Saving a table mapping runs two probes whose cost depends on the table: below
+# table_probe_full_scan_max_rows the whole table is read, so a unique key is
+# *proven*; above it a bounded sample is read and the verdict says `sampled`.
+# table_probe_sample_rows is that bound. table_probe_timeout_ms caps one table's
+# probe — a timeout is reported as `not_checked` and does not fail the save,
+# because the run-time guards still hold. Raise the row budgets on a fast
+# replica if you want `proven` verdicts on very large tables; lower them to keep
+# a save cheap. No probe writes anything: all three only bound reads.
+connector:
+  table_probe_timeout_ms: 5000        # (RGX_CONNECTOR_TABLE_PROBE_TIMEOUT_MS) per-table budget
+  table_probe_full_scan_max_rows: 50000  # (RGX_CONNECTOR_TABLE_PROBE_FULL_SCAN_MAX_ROWS) above this, sample
+  table_probe_sample_rows: 50000      # (RGX_CONNECTOR_TABLE_PROBE_SAMPLE_ROWS) sample size for `sampled`
+
 # Controlled auto routing. M2.5 must pass before auto_low_risk becomes active.
 conversation_routing:
   mode: recommend_only

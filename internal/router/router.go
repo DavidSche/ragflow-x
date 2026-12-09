@@ -487,6 +487,8 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		protected.GET("/connectors/providers/meta", h.ListConnectorProvidersMeta)
 		protected.POST("/connectors", h.CreateConnector)
 		protected.POST("/connectors/test", h.TestConnector)
+		protected.POST("/connectors/tables/suggest", h.SuggestConnectorTables)
+		protected.POST("/connectors/tables/validate", h.ValidateConnectorTables)
 		protected.GET("/connectors/:id", h.GetConnector)
 		protected.PUT("/connectors/:id", h.UpdateConnector)
 		protected.DELETE("/connectors/:id", h.DeleteConnector)

@@ -3,6 +3,8 @@ package handler
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -20,6 +22,8 @@ func connectorAccessRules() []middleware.Rule {
 		{Method: "GET", Path: "/api/v1/connectors/providers/meta", Action: "read", Resource: "connector"},
 		{Method: "POST", Path: "/api/v1/connectors", Action: "manage", Resource: "connector"},
 		{Method: "POST", Path: "/api/v1/connectors/test", Action: "manage", Resource: "connector"},
+		{Method: "POST", Path: "/api/v1/connectors/tables/suggest", Action: "manage", Resource: "connector"},
+		{Method: "POST", Path: "/api/v1/connectors/tables/validate", Action: "manage", Resource: "connector"},
 		{Method: "GET", Path: "/api/v1/connectors/:id", Action: "read", Resource: "connector"},
 		{Method: "PUT", Path: "/api/v1/connectors/:id", Action: "manage", Resource: "connector"},
 		{Method: "DELETE", Path: "/api/v1/connectors/:id", Action: "manage", Resource: "connector"},
@@ -49,6 +53,8 @@ func (e *testEnv) buildConnectorRouter(t *testing.T, h *Handler) {
 		protected.GET("/connectors/providers/meta", h.ListConnectorProvidersMeta)
 		protected.POST("/connectors", h.CreateConnector)
 		protected.POST("/connectors/test", h.TestConnector)
+		protected.POST("/connectors/tables/suggest", h.SuggestConnectorTables)
+		protected.POST("/connectors/tables/validate", h.ValidateConnectorTables)
 		protected.GET("/connectors/:id", h.GetConnector)
 		protected.PUT("/connectors/:id", h.UpdateConnector)
 		protected.DELETE("/connectors/:id", h.DeleteConnector)
@@ -437,5 +443,150 @@ func TestIntegration_ConnectorScopeAndRBACBoundaries(t *testing.T) {
 	resp = e.doRequest(t, http.MethodGet, "/api/v1/connectors/conn-scope-a/tables", nil, viewer)
 	if resp.Code != http.StatusForbidden {
 		t.Fatalf("viewer tables = %d %s, want 403", resp.Code, resp.Body.String())
+	}
+}
+
+// TestIntegration_SuggestConnectorTablesRBACAndRefusals: the suggestion endpoint
+// is the wizard's first call and it takes a raw spec, so the two things that must
+// not leak here are "who may ask" (manage:connector, not read) and "how far the
+// body can push the server" (a refused limit must not reach the source).
+func TestIntegration_SuggestConnectorTablesRBACAndRefusals(t *testing.T) {
+	e := setupTestEnv(t)
+	h := New(e.svc)
+	e.buildConnectorRouter(t, h)
+
+	resp := e.doRequest(t, http.MethodPost, "/api/v1/connectors/tables/suggest", map[string]any{
+		"provider": model.ConnectorProviderLocalFolder, "spec": map[string]any{"root": "/srv/kb"},
+	}, "")
+	if resp.Code == http.StatusOK {
+		t.Fatalf("anonymous suggest must be denied, got %d", resp.Code)
+	}
+
+	platformAdmin := e.tokenFor(t, e.platformID, e.tenantID, model.RolePlatformAdmin)
+
+	// A viewer may read connectors but must not dry-run a source with an arbitrary
+	// spec: that request is a request to connect to a host.
+	viewerUser, err := e.svc.CreateUser(context.Background(), e.tenantID, e.adminID, service.CreateUserRequest{
+		Username: "viewer-suggest-" + e.tenantID, Password: "password123", Role: model.RoleViewer,
+	})
+	if err != nil {
+		t.Fatalf("create viewer: %v", err)
+	}
+	viewer := e.tokenFor(t, viewerUser.ID, e.tenantID, model.RoleViewer)
+	resp = e.doRequest(t, http.MethodPost, "/api/v1/connectors/tables/suggest", map[string]any{
+		"provider": model.ConnectorProviderLocalFolder, "spec": map[string]any{"root": "/srv/kb"},
+	}, viewer)
+	if resp.Code != http.StatusForbidden {
+		t.Fatalf("viewer suggest = %d %s, want 403", resp.Code, resp.Body.String())
+	}
+
+	// A filesystem source cannot enumerate tables (40333), same sentence as the
+	// persisted discovery endpoint — the wizard shows one message either way.
+	resp = e.doRequest(t, http.MethodPost, "/api/v1/connectors/tables/suggest", map[string]any{
+		"provider": model.ConnectorProviderLocalFolder, "spec": map[string]any{"root": "/srv/kb"},
+	}, platformAdmin)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("suggest on a filesystem provider = %d %s, want 400/40333", resp.Code, resp.Body.String())
+	}
+	if code, _ := jsonResponse(t, resp)["code"].(float64); code != 40333 {
+		t.Fatalf("unsupported provider code = %v, want 40333: %s", code, resp.Body.String())
+	}
+
+	// The cap is refused before discovery runs (doc/410 §8.2: limit <= 500).
+	resp = e.doRequest(t, http.MethodPost, "/api/v1/connectors/tables/suggest", map[string]any{
+		"provider": "postgresql", "spec": map[string]any{"host": "db.invalid"}, "limit": 501,
+	}, platformAdmin)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("limit 501 = %d %s, want 400/40341", resp.Code, resp.Body.String())
+	}
+	if code, _ := jsonResponse(t, resp)["code"].(float64); code != 40341 {
+		t.Fatalf("limit 501 code = %v, want 40341: %s", code, resp.Body.String())
+	}
+
+	// A body that is not the documented shape is 40060, not a zero-value spec that
+	// then tries to connect to host "".
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/connectors/tables/suggest", strings.NewReader("{not json"))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+platformAdmin)
+	w := httptest.NewRecorder()
+	e.router.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("malformed body = %d %s, want 400/40060", w.Code, w.Body.String())
+	}
+	if code, _ := jsonResponse(t, w)["code"].(float64); code != 40060 {
+		t.Fatalf("malformed body code = %v, want 40060: %s", code, w.Body.String())
+	}
+}
+
+// TestIntegration_ValidateConnectorTablesRBACAndRefusals: validate takes a raw spec
+// and reaches out to a source, so it needs the same gate as suggest — and its
+// refusals must be distinguishable without reading prose, because the wizard picks
+// the message per code (doc/410 §7.4).
+func TestIntegration_ValidateConnectorTablesRBACAndRefusals(t *testing.T) {
+	e := setupTestEnv(t)
+	h := New(e.svc)
+	e.buildConnectorRouter(t, h)
+
+	body := func(spec map[string]any, tables []map[string]any, probe bool) map[string]any {
+		return map[string]any{
+			"provider": model.ConnectorProviderLocalFolder, "spec": spec,
+			"tables": tables, "probe": probe,
+		}
+	}
+	mapping := map[string]any{"primary_key": []string{"id"}, "content_columns": []string{"body"}}
+	tables := []map[string]any{{"table": "kb_articles", "mapping": mapping}}
+
+	resp := e.doRequest(t, http.MethodPost, "/api/v1/connectors/tables/validate",
+		body(map[string]any{"root": "/srv/kb"}, tables, true), "")
+	if resp.Code == http.StatusOK {
+		t.Fatalf("anonymous validate must be denied, got %d", resp.Code)
+	}
+
+	platformAdmin := e.tokenFor(t, e.platformID, e.tenantID, model.RolePlatformAdmin)
+	viewerUser, err := e.svc.CreateUser(context.Background(), e.tenantID, e.adminID, service.CreateUserRequest{
+		Username: "viewer-validate-" + e.tenantID, Password: "password123", Role: model.RoleViewer,
+	})
+	if err != nil {
+		t.Fatalf("create viewer: %v", err)
+	}
+	viewer := e.tokenFor(t, viewerUser.ID, e.tenantID, model.RoleViewer)
+	resp = e.doRequest(t, http.MethodPost, "/api/v1/connectors/tables/validate",
+		body(map[string]any{"root": "/srv/kb"}, tables, false), viewer)
+	if resp.Code != http.StatusForbidden {
+		t.Fatalf("viewer validate = %d %s, want 403", resp.Code, resp.Body.String())
+	}
+
+	// A source that cannot enumerate tables answers 40333 before anything else: the
+	// request shape is fine, the provider simply is not a structured source.
+	resp = e.doRequest(t, http.MethodPost, "/api/v1/connectors/tables/validate",
+		body(map[string]any{"root": "/srv/kb"}, tables, false), platformAdmin)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("validate on a filesystem provider = %d %s, want 400/40333", resp.Code, resp.Body.String())
+	}
+	if code, _ := jsonResponse(t, resp)["code"].(float64); code != 40333 {
+		t.Fatalf("unsupported provider code = %v, want 40333: %s", code, resp.Body.String())
+	}
+
+	// No tables is a request-shape failure: nothing to validate, answered without a
+	// connection (40341, and the payload still lists what was asked for).
+	resp = e.doRequest(t, http.MethodPost, "/api/v1/connectors/tables/validate",
+		body(map[string]any{"host": "db.invalid"}, nil, false), platformAdmin)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("empty tables = %d %s, want 400/40341", resp.Code, resp.Body.String())
+	}
+	if code, _ := jsonResponse(t, resp)["code"].(float64); code != 40341 {
+		t.Fatalf("empty tables code = %v, want 40341: %s", code, resp.Body.String())
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/connectors/tables/validate", strings.NewReader("{not json"))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+platformAdmin)
+	w := httptest.NewRecorder()
+	e.router.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("malformed body = %d %s, want 400/40060", w.Code, w.Body.String())
+	}
+	if code, _ := jsonResponse(t, w)["code"].(float64); code != 40060 {
+		t.Fatalf("malformed body code = %v, want 40060: %s", code, w.Body.String())
 	}
 }

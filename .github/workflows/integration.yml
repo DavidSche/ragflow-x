@@ -59,6 +59,26 @@ jobs:
           --health-timeout 5s
           --health-retries 5
 
+      # The connector's MySQL path shares no SQL with its PostgreSQL path
+      # (doc/410 §6.1): the catalog reads use information_schema.statistics rather
+      # than pg_index, table_rows is an estimate until ANALYZE TABLE, and the
+      # duplicate-key probe groups differently. The health check probes over TCP on
+      # purpose — mysql:8.0.40 runs its temporary init server with --skip-networking,
+      # so only the real server answers, where a socket ping would pass during init
+      # and then reject the same credentials a moment later.
+      mysql:
+        image: mysql:8.0.40
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: "%"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+
     steps:
       - uses: actions/checkout@v7
 
@@ -129,10 +149,13 @@ jobs:
       # server rejects with --exit-on-error at the first statement but a 17
       # server understands (doc/283 §8). version print in the test now
       # documents the controlled tool-vs-server pairing (18.6 <-> 17).
-      - name: Run all tests (with PostgreSQL)
+      - name: Run all tests (with PostgreSQL and MySQL)
         env:
           RGX_DB_DSN: "postgres://postgres:postgres@localhost:5432/ragflow_x_test?sslmode=disable"
           RGX_TEST_POSTGRES_DSN: "postgres://postgres:postgres@localhost:5432/ragflow_x_test?sslmode=disable"
+          # CREATE/DROP DATABASE is what the MySQL contract test needs (it builds a
+          # throwaway rgx_conn_* database per run); root on the service container has it.
+          RGX_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/"
         shell: bash
         run: |
           set -o pipefail
