@@ -238,11 +238,8 @@ func overlappingRoles(m TableMapping) []roleOverlap {
 // deployment, and the document identity is the one string that must not drift
 // between two runs of the same row (doc/410 §7.1 S7).
 func stableIdentityType(typ string) bool {
-	if hasTypePrefix(typ, "bytea", "blob", "geometry", "point", "polygon", "linestring",
-		"json", "jsonb", "xml", "interval") {
-		return false
-	}
-	return true
+	return !hasTypePrefix(typ, "bytea", "blob", "geometry", "point", "polygon", "linestring",
+		"json", "jsonb", "xml", "interval")
 }
 
 // displayType keeps the message readable: the catalog reports `character varying`
