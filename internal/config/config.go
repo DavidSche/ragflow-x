@@ -374,6 +374,17 @@ type Connector struct {
 	PreviewLimit  int `yaml:"preview_limit"`
 	MaxObjectMB   int `yaml:"max_object_mb"`
 
+	// Table-mapping probes (doc/410 §7.2, §8.8). Saving a mapping runs two probes
+	// whose cost depends on the table: below `table_probe_full_scan_max_rows` the
+	// whole table is read so uniqueness can be *proven*, above it a bounded sample
+	// is read and the verdict says `sampled`. `table_probe_sample_rows` is that
+	// bound, and `table_probe_timeout_ms` caps one table's probe — a timeout is
+	// reported as `not_checked` rather than failing the save, because the run-time
+	// guards (§7.5) still hold.
+	TableProbeTimeoutMs       int `yaml:"table_probe_timeout_ms"`
+	TableProbeFullScanMaxRows int `yaml:"table_probe_full_scan_max_rows"`
+	TableProbeSampleRows      int `yaml:"table_probe_sample_rows"`
+
 	// Change-event queue (doc/306 P0b, doc/340 S6). It lives here because the connector
 	// scan is the only writer of change events today: the knobs tune how fast a scan's
 	// outcome becomes a settled event, so an operator changing one is already in this
@@ -676,6 +687,7 @@ func defaults() *Config {
 		Connector: Connector{
 			MaxConcurrent: 3, RunTimeoutSec: 1800, RetentionDays: 90, PreviewLimit: 20, MaxObjectMB: 25,
 			ChangeEventIntervalSec: 15, ChangeEventLeaseSec: 90, ChangeEventReconcileSec: 3600,
+			TableProbeTimeoutMs: 5000, TableProbeFullScanMaxRows: 50000, TableProbeSampleRows: 50000,
 		},
 		Approval:     Approval{DefaultExpireHours: 72, ExecutionMaxRetries: 3, ExpireScanIntervalSec: 3600, RetentionDays: 365, PolicyCacheTTLSec: 30},
 		Runtime:      Runtime{ReportToken: "", HeartbeatTimeoutSec: 60},
@@ -864,6 +876,9 @@ func applyEnv(cfg *Config) {
 	setInt(&cfg.Connector.RetentionDays, "RGX_CONNECTOR_RETENTION_DAYS")
 	setInt(&cfg.Connector.PreviewLimit, "RGX_CONNECTOR_PREVIEW_LIMIT")
 	setInt(&cfg.Connector.MaxObjectMB, "RGX_CONNECTOR_MAX_OBJECT_MB")
+	setInt(&cfg.Connector.TableProbeTimeoutMs, "RGX_CONNECTOR_TABLE_PROBE_TIMEOUT_MS")
+	setInt(&cfg.Connector.TableProbeFullScanMaxRows, "RGX_CONNECTOR_TABLE_PROBE_FULL_SCAN_MAX_ROWS")
+	setInt(&cfg.Connector.TableProbeSampleRows, "RGX_CONNECTOR_TABLE_PROBE_SAMPLE_ROWS")
 	setInt(&cfg.Connector.ChangeEventIntervalSec, "RGX_CONNECTOR_CHANGE_EVENT_INTERVAL_SEC")
 	setInt(&cfg.Connector.ChangeEventLeaseSec, "RGX_CONNECTOR_CHANGE_EVENT_LEASE_SEC")
 	setInt(&cfg.Connector.ChangeEventReconcileSec, "RGX_CONNECTOR_CHANGE_EVENT_RECONCILE_SEC")

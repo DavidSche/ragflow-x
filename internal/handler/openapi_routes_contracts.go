@@ -26,6 +26,7 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/docs"
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/response"
+	connectorpkg "github.com/ragflow-x/ragflow-x/internal/provider/connector"
 	"github.com/ragflow-x/ragflow-x/internal/service"
 )
 
@@ -779,6 +780,42 @@ func contractSaveConnectorMapping() {}
 // @Router /api/v1/connectors/{id}/tables [get]
 func contractListConnectorTables() {}
 
+// contractSuggestConnectorTables documents POST /api/v1/connectors/tables/suggest.
+//
+// @Summary 为未保存的来源逐表给出默认映射建议
+// @Description doc/410 §8.2：向导在连接测试通过后问这一句，让操作者「审」默认值而不是「造」spec。每个字段都带 `reasons`（哪条规则、多可信）与 `status`（`ready` / `review` / `unverified` / `blocked`）：需要真实数据才能下的结论（唯一性探测、时间列内容）一律留 `unverified`，由校验步骤去跑，本接口不连数据、只读目录且不落库。`tables` 为空表示整库；`limit` 默认 100、上限 500；点名的表不存在或 `limit` 越界返回 40341，超过 `limit` 时 `discovered.truncated=true`。
+// @Tags connector
+// @ID suggestConnectorTables
+// @Accept json
+// @Produce json
+// @Param body body SuggestConnectorTablesRequest true "来源与（可选的）表清单"
+// @Success 200 {object} SuggestConnectorTablesEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40060（请求体不是合法 JSON）/ 40333（该 provider 不支持表发现、spec 或凭据无效）/ 40341（点名的表不存在、limit 越界）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "40305 缺少 manage:connector 权限"
+// @Failure 502 {object} docs.Envelope "错误码 40332（来源连不上）"
+// @Security BearerAuth
+// @Router /api/v1/connectors/tables/suggest [post]
+func contractSuggestConnectorTables() {}
+
+// contractValidateConnectorTables documents POST /api/v1/connectors/tables/validate.
+//
+// @Summary 保存前校验表映射：静态规则 + 实跑探测
+// @Description doc/410 §7、§8.3：向导在保存前把整批映射交上来一次校验，返回逐表结论，不落库、不入队。静态规则 S1–S9（表/列存在、主键非空、内容列可读、列不跨互斥位置重复、时间列与身份列类型、表数上限）只看目录，`probe=false` 时到此为止，用于边改边校验。`probe=true` 再跑实跑探测：P1 身份列唯一、P2 身份列非空、P4 内容列可读；结论分三档——表体量在阈值内则全表聚合 `proven`，否则有界抽样 `sampled`，超时或空表 `not_checked`（不阻止保存，由运行期兜底）。静态不过返回 400/40341，探测不过返回 400/40342，表数超上限返回 400/40344，两种失败都把完整结果放在 `data` 里（字段级 `errors[].rule` 与实测 `probes[]`），与 200 同形。
+// @Tags connector
+// @ID validateConnectorTables
+// @Accept json
+// @Produce json
+// @Param body body ValidateConnectorTablesRequest true "来源、凭据与待校验的逐表映射"
+// @Success 200 {object} ValidateConnectorTablesEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40060（请求体不是合法 JSON）/ 40333（该 provider 不支持发现或探测、spec 或凭据无效）/ 40341（静态规则未通过：表或列不存在、主键为空、类型不可渲染……）/ 40342（探测未通过：主键有重复值或空值）/ 40344（表数超过单连接器上限）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "40305 缺少 manage:connector 权限"
+// @Failure 502 {object} docs.Envelope "错误码 40332（来源连不上，或探测在发现之后失去连接）"
+// @Security BearerAuth
+// @Router /api/v1/connectors/tables/validate [post]
+func contractValidateConnectorTables() {}
+
 // contractGetConnectorACLPolicy documents GET /api/v1/connectors/{id}/acl-policy.
 //
 // @Summary 读取绑定的 ACL 策略（只读）
@@ -1314,5 +1351,18 @@ var (
 	_ = PublishAttemptResolutionEnvelope{}
 	_ = PublishIntentDecisionEnvelope{}
 	_ = incrementalRestoreRequest{}
+	_ = SuggestConnectorTablesRequest{}
+	_ = SuggestConnectorTablesEnvelope{}
+	_ = service.ConnectorSuggestResult{}
+	_ = ValidateConnectorTablesRequest{}
+	_ = ValidateConnectorTablesEnvelope{}
+	_ = service.ConnectorValidateInput{}
+	_ = service.ConnectorValidateMapping{}
+	_ = service.ConnectorValidateResult{}
+	_ = service.ConnectorValidatedTable{}
+	_ = service.ConnectorValidateSummary{}
+	_ = connectorpkg.TableMapping{}
+	_ = connectorpkg.MappingProblem{}
+	_ = connectorpkg.ProbeCheck{}
 	_ = service.RestoreIncrementalSourceResult{}
 )

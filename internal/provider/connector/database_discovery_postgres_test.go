@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -274,5 +275,175 @@ func TestDBDiscoveryKeepsTheRunPoolUsable(t *testing.T) {
 	}
 	if err := p.Test(ctx, spec, cred); err == nil {
 		t.Fatal("Test after Close succeeded; the pool owner is not Close")
+	}
+}
+
+// TestDBDiscoveryReportsKeysAndEstimates is doc/410 §6.2/§8.2 at the provider
+// level: identity is a property of the *catalog*, so the three things the wizard's
+// "ready" promise rests on — the primary key in constraint order, the unique keys a
+// row can be identified by, and a row estimate — must equal what pg_catalog says,
+// including the two shapes that must NOT be offered as identity:
+//
+//   - a unique index with a NULLable column (SQL allows any number of NULLs in it),
+//   - a partial or expression unique index (it identifies a row only inside its
+//     predicate, which the scan does not have).
+//
+// It reads the catalog with its own SQL rather than restating the provider's query,
+// so a green run means "the two answers agree", not "the query agrees with itself".
+func TestDBDiscoveryReportsKeysAndEstimates(t *testing.T) {
+	db := dbtest.PostgresDatabase(t, "connector_discovery_keys")
+	admin, err := sql.Open("pgx", postgresDSNFor(t, db))
+	if err != nil {
+		t.Fatalf("open isolated database: %v", err)
+	}
+	defer admin.Close()
+
+	const schema = "keys_probe"
+	for _, stmt := range []string{
+		`CREATE SCHEMA ` + schema,
+		// Composite primary key declared (b, a): a provider that reports column order
+		// instead of constraint order answers "a,b" and is caught here.
+		`CREATE TABLE ` + schema + `.k_composite (a integer NOT NULL, b text NOT NULL, note text, PRIMARY KEY (b, a))`,
+		// (email) and (slug, code) are identities; (nick) is nullable and must not be.
+		`CREATE TABLE ` + schema + `.k_unique (
+			id integer NOT NULL PRIMARY KEY,
+			email text NOT NULL,
+			slug text NOT NULL,
+			code text NOT NULL,
+			nick text,
+			CONSTRAINT k_unique_email UNIQUE (email),
+			CONSTRAINT k_unique_slug_code UNIQUE (slug, code),
+			CONSTRAINT k_unique_nick UNIQUE (nick)
+		)`,
+		// A partial unique index and an expression unique index: both are excluded,
+		// so this table reports *no* identity at all, which is what makes it blocked.
+		`CREATE TABLE ` + schema + `.k_partial (id integer NOT NULL, deleted_at timestamptz, email text NOT NULL)`,
+		`CREATE UNIQUE INDEX k_partial_deleted ON ` + schema + `.k_partial (deleted_at) WHERE deleted_at IS NOT NULL`,
+		`CREATE UNIQUE INDEX k_partial_lower_email ON ` + schema + `.k_partial (lower(email))`,
+	} {
+		if _, err := admin.Exec(stmt); err != nil {
+			t.Fatalf("seed %q: %v", stmt, err)
+		}
+	}
+	// Estimates come from the planner's statistics, so make sure there are some.
+	if _, err := admin.Exec(`INSERT INTO ` + schema + `.k_unique (id, email, slug, code) SELECT i, 'a' || i, 's' || i, 'c' || i FROM generate_series(1, 40) i`); err != nil {
+		t.Fatalf("seed rows: %v", err)
+	}
+	if _, err := admin.Exec(`ANALYZE ` + schema + `.k_unique`); err != nil {
+		t.Fatalf("analyze: %v", err)
+	}
+
+	p := NewRegistry().New("postgresql").(*PostgresProvider)
+	defer func() { _ = p.Close() }()
+	spec := map[string]any{
+		"host": db.Host, "port": db.Port, "database": db.Name, "schema": schema, "sslmode": db.SSLMode,
+	}
+	got, err := p.ListTables(context.Background(), spec, map[string]string{"username": db.User, "password": db.Password})
+	if err != nil {
+		t.Fatalf("ListTables: %v", err)
+	}
+	byName := map[string]TableInfo{}
+	for _, table := range got {
+		byName[table.Name] = table
+	}
+
+	// --- primary key: constraint order ---
+	if pk := byName["k_composite"].PrimaryKey; strings.Join(pk, ",") != "b,a" {
+		t.Fatalf("k_composite primary key = %v, want the constraint's own order b,a", pk)
+	}
+	if pk := byName["k_unique"].PrimaryKey; strings.Join(pk, ",") != "id" {
+		t.Fatalf("k_unique primary key = %v, want id", pk)
+	}
+
+	// --- unique keys: sorted by width, nullable/partial/expression excluded ---
+	wantUniq := map[string]string{
+		"k_unique": "email|slug,code",
+		// No PRIMARY KEY, and both unique indexes are excluded, so there is nothing
+		// to identify a row with. An empty list here is the *point*: it is what makes
+		// the suggestion for this table `blocked` rather than `ready`.
+		"k_partial": "",
+	}
+	for tableName, want := range wantUniq {
+		keys := make([]string, len(byName[tableName].UniqueKeys))
+		for i, k := range byName[tableName].UniqueKeys {
+			keys[i] = strings.Join(k, ",")
+		}
+		if joined := strings.Join(keys, "|"); joined != want {
+			t.Fatalf("%s unique keys = %q, want %q", tableName, joined, want)
+		}
+	}
+
+	// --- the independent half: pg_catalog answers the same three questions ---
+	rows, err := admin.Query(`
+		SELECT c.relname, i.indisprimary, bool_and(a.attnotnull),
+		       string_agg(a.attname, ',' ORDER BY k.ord)
+		FROM pg_index i
+		JOIN pg_class c ON c.oid = i.indrelid
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		CROSS JOIN unnest(i.indkey::smallint[]) WITH ORDINALITY AS k(attnum, ord)
+		JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
+		WHERE n.nspname = $1 AND i.indisvalid AND i.indisready
+		  AND i.indpred IS NULL AND NOT (0 = ANY(i.indkey))
+		GROUP BY c.relname, i.indexrelid, i.indisprimary, i.indisunique
+		ORDER BY c.relname`, schema)
+	if err != nil {
+		t.Fatalf("read pg_index: %v", err)
+	}
+	defer rows.Close()
+	catalogPK := map[string]string{}
+	catalogUniq := map[string][]string{}
+	for rows.Next() {
+		var name, cols string
+		var primary, allNotNull bool
+		if err := rows.Scan(&name, &primary, &allNotNull, &cols); err != nil {
+			t.Fatalf("scan pg_index: %v", err)
+		}
+		if primary {
+			catalogPK[name] = cols
+			continue
+		}
+		if allNotNull {
+			catalogUniq[name] = append(catalogUniq[name], cols)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("pg_index rows: %v", err)
+	}
+	for _, table := range got {
+		if want, ok := catalogPK[table.Name]; ok {
+			if got := strings.Join(table.PrimaryKey, ","); got != want {
+				t.Fatalf("%s primary key = %q, pg_catalog says %q", table.Name, got, want)
+			}
+		}
+		keys := make([]string, len(table.UniqueKeys))
+		for i, k := range table.UniqueKeys {
+			keys[i] = strings.Join(k, ",")
+		}
+		sort.Strings(keys)
+		want := append([]string(nil), catalogUniq[table.Name]...)
+		sort.Strings(want)
+		if strings.Join(keys, "|") != strings.Join(want, "|") {
+			t.Fatalf("%s unique keys = %v, pg_catalog says %v", table.Name, keys, want)
+		}
+	}
+
+	// --- estimate: the same GREATEST(reltuples,0) the planner would report ---
+	var reltuples int64
+	if err := admin.QueryRow(`SELECT GREATEST(reltuples,0)::bigint FROM pg_class WHERE oid = $1::regclass`,
+		schema+".k_unique").Scan(&reltuples); err != nil {
+		t.Fatalf("read reltuples: %v", err)
+	}
+	if byName["k_unique"].EstimatedRows != reltuples {
+		t.Fatalf("k_unique estimated rows = %d, pg_class says %d", byName["k_unique"].EstimatedRows, reltuples)
+	}
+	if reltuples <= 0 {
+		t.Fatalf("after ANALYZE of 40 rows, reltuples = %d: this test would pass on 0", reltuples)
+	}
+	// A never-analyzed table reports reltuples = -1, which the provider clamps to 0.
+	// 0 means "no estimate" and must not become a negative row count on the wire.
+	for _, table := range got {
+		if table.EstimatedRows < 0 {
+			t.Fatalf("%s estimated rows = %d, want >= 0", table.Name, table.EstimatedRows)
+		}
 	}
 }

@@ -27,7 +27,7 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
 
-// Connector control-plane error codes (doc/225 §7.2, segment 40330–40340).
+// Connector control-plane error codes (doc/225 §7.2, segment 40330–40348).
 const (
 	errConnectorNotFound          = "connector not found"
 	errConnectorProviderUnsup     = "unsupported connector provider"
@@ -43,6 +43,14 @@ const (
 	errConnectorDiscoveryUnsup    = "connector provider does not support table discovery"
 	errConnectorSchemaDrift       = "connector schema changed; preview and re-accept the new shape before syncing again"
 	errConnectorScanUnproven      = "connector scan evidence is not verifiable"
+	errConnectorTableNotFound     = "connector source has no such table"
+	errConnectorSuggestTooWide    = "connector table suggestion limit exceeded"
+	// Table-mapping validation (doc/410 §7.4, §8.7). Static failures and probe
+	// failures get separate codes because they ask the operator for different
+	// things: fix the form, versus look at the data.
+	errConnectorTableMapping = "connector table mapping is invalid"
+	errConnectorTableProbe   = "connector table probe failed"
+	errConnectorTableLimit   = "connector table count exceeds the limit"
 )
 
 // connectorDiscoveryTimeout bounds a discovery read. It is a constant rather than
@@ -98,6 +106,37 @@ type ConnectorTestInput struct {
 	Provider       string
 	SpecJSON       string
 	CredentialJSON string
+}
+
+// ConnectorSuggestInput drives the per-table default mapping suggestion
+// (doc/410 §8.2). Like ConnectorTestInput it carries an unsaved
+// provider/spec/credential triple: the wizard asks for a suggestion *before* a
+// connector exists, and refusing that would force the operator to save a
+// half-configured binding first.
+type ConnectorSuggestInput struct {
+	Provider       string
+	SpecJSON       string
+	CredentialJSON string
+	Tables         []string
+	Limit          int
+}
+
+// ConnectorDiscoverySummary is the schema-level context a suggestion list needs
+// to be readable: how much of the source it covers, and whether anything was
+// left out. `tables`/`views` count the whole schema even when the request named
+// a subset — "9 张表" must mean the source has nine, not that nine were asked
+// for — while `blocked` counts the returned rows only.
+type ConnectorDiscoverySummary struct {
+	Tables    int  `json:"tables"`
+	Views     int  `json:"views"`
+	Blocked   int  `json:"blocked"`
+	Truncated bool `json:"truncated"`
+}
+
+// ConnectorSuggestResult is the payload of POST /connectors/tables/suggest.
+type ConnectorSuggestResult struct {
+	Tables     []connectorpkg.TableSuggestion `json:"tables"`
+	Discovered ConnectorDiscoverySummary      `json:"discovered"`
 }
 
 // ConnectorHealth mirrors the enterprise-connection probe semantics
@@ -179,11 +218,14 @@ func (s *Service) connectorSettings() (config.Connector, chan struct{}) {
 	defer s.connectorMu.Unlock()
 	if s.connectorConfig.MaxConcurrent <= 0 {
 		s.connectorConfig = config.Connector{
-			MaxConcurrent: model.ConnectorDefaultMaxConcurrent,
-			RunTimeoutSec: model.ConnectorDefaultRunTimeoutSec,
-			RetentionDays: model.ConnectorRetentionDefaultDays,
-			PreviewLimit:  20,
-			MaxObjectMB:   25,
+			MaxConcurrent:             model.ConnectorDefaultMaxConcurrent,
+			RunTimeoutSec:             model.ConnectorDefaultRunTimeoutSec,
+			RetentionDays:             model.ConnectorRetentionDefaultDays,
+			PreviewLimit:              20,
+			MaxObjectMB:               25,
+			TableProbeTimeoutMs:       5000,
+			TableProbeFullScanMaxRows: 50000,
+			TableProbeSampleRows:      50000,
 		}
 	}
 	if s.connectorSem == nil {
@@ -841,6 +883,107 @@ func (s *Service) ListConnectorTables(ctx context.Context, scopeAll bool, tenant
 		return nil, httperr.New(502, 40332, errConnectorUnreachable+": "+terr.Error())
 	}
 	return tables, nil
+}
+
+// Suggestion size bounds. The default is what the wizard renders in one page of a
+// schema; the cap is `dbMaxDiscoveredTables` (500) so "suggest everything this
+// source has" can never ask for more than discovery can return — a limit above
+// the discovery ceiling would silently promise coverage it cannot deliver.
+const (
+	connectorSuggestDefaultLimit = 100
+	connectorSuggestMaxLimit     = 500
+)
+
+// SuggestConnectorTables derives a default mapping for every discovered table of
+// an unsaved source (doc/410 §8.2).
+//
+// It is deliberately not a validate step: it reads the catalog and nothing else.
+// The rules that need data — is this the identity column's uniqueness real, does
+// this timestamp column contain dates — are the probe step's job (§7.2), and the
+// suggestion marks the rows they would decide as `unverified` rather than
+// answering for them.
+func (s *Service) SuggestConnectorTables(ctx context.Context, in ConnectorSuggestInput) (*ConnectorSuggestResult, error) {
+	p := s.connectorProviders().New(in.Provider)
+	if p == nil {
+		return nil, httperr.BadRequest(40333, errConnectorProviderUnsup)
+	}
+	defer connectorpkg.CloseProvider(p)
+	// The limit is checked before the spec: it is the caller's own budget, so a
+	// refused `limit` must not depend on (or be masked by) a spec mistake, and
+	// must not cost a connection.
+	limit := in.Limit
+	if limit <= 0 {
+		limit = connectorSuggestDefaultLimit
+	}
+	if limit > connectorSuggestMaxLimit {
+		return nil, httperr.BadRequest(40341, errConnectorSuggestTooWide)
+	}
+	spec, err := parseConnectorSpec(in.SpecJSON)
+	if err != nil {
+		return nil, httperr.BadRequest(40333, errConnectorSpecInvalid+": "+err.Error())
+	}
+	// The connection half only: the wizard asks for suggestions before it has a
+	// table, and requiring one here would answer 40333 to the question this
+	// endpoint exists for.
+	if err := connectorpkg.ValidateConnSpecOf(p, spec); err != nil {
+		return nil, httperr.BadRequest(40333, errConnectorSpecInvalid+": "+err.Error())
+	}
+	cred, err := parseConnectorCred(in.CredentialJSON)
+	if err != nil {
+		return nil, httperr.BadRequest(40333, "invalid connector credential: "+err.Error())
+	}
+	ctx, cancel := context.WithTimeout(ctx, connectorDiscoveryTimeout)
+	defer cancel()
+	tables, ok, terr := connectorpkg.ListTablesOf(ctx, p, spec, cred)
+	if !ok {
+		return nil, httperr.BadRequest(40333, errConnectorDiscoveryUnsup)
+	}
+	if terr != nil {
+		return nil, httperr.New(502, 40332, errConnectorUnreachable+": "+terr.Error())
+	}
+	return buildConnectorSuggestions(tables, in.Tables, limit)
+}
+
+// buildConnectorSuggestions is the pure half of the endpoint, so the selection
+// rules (named subset, 40341, truncation, status tally) are testable without a
+// source.
+func buildConnectorSuggestions(tables []connectorpkg.TableInfo, wanted []string, limit int) (*ConnectorSuggestResult, error) {
+	byName := make(map[string]bool, len(tables))
+	for _, t := range tables {
+		byName[t.Name] = true
+	}
+	pick := make(map[string]bool, len(wanted))
+	for _, name := range wanted {
+		if !byName[name] {
+			return nil, httperr.BadRequest(40341, errConnectorTableNotFound+": "+name)
+		}
+		pick[name] = true
+	}
+	result := &ConnectorSuggestResult{}
+	for _, t := range tables {
+		if t.Kind == "view" {
+			result.Discovered.Views++
+			continue
+		}
+		result.Discovered.Tables++
+	}
+	selected := make([]connectorpkg.TableInfo, 0, len(tables))
+	for _, t := range tables {
+		if len(pick) == 0 || pick[t.Name] {
+			selected = append(selected, t)
+		}
+	}
+	if len(selected) > limit {
+		selected = selected[:limit]
+		result.Discovered.Truncated = true
+	}
+	result.Tables = connectorpkg.SuggestTables(selected)
+	for _, suggestion := range result.Tables {
+		if suggestion.Status == connectorpkg.SuggestionBlocked {
+			result.Discovered.Blocked++
+		}
+	}
+	return result, nil
 }
 
 // PreviewConnector dry-runs one page of a connector and reports the diff

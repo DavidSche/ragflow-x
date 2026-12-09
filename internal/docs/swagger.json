@@ -7425,6 +7425,25 @@
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_provider_connector.MappingProblem": {
+                "properties": {
+                    "field": {
+                        "description": "primary_key | content_columns | timestamp_column | metadata_columns | soft_delete_column | exclude_columns",
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "rule": {
+                        "description": "S1..S9 (static), P1..P4 (probe)",
+                        "type": "string"
+                    },
+                    "table": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_provider_connector.Meta": {
                 "properties": {
                     "closure": {
@@ -7464,6 +7483,59 @@
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_provider_connector.ProbeCheck": {
+                "properties": {
+                    "duplicates": {
+                        "description": "Duplicates holds up to a handful of example keys that appeared more than\nonce, rendered as text, so an operator can go and look at them.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "examined_rows": {
+                        "description": "ExaminedRows is how many rows the probe actually looked at, which is what\nturns \"sampled\" from a hedge into a measurement.",
+                        "type": "integer"
+                    },
+                    "field": {
+                        "description": "primary_key | content_columns",
+                        "type": "string"
+                    },
+                    "note": {
+                        "type": "string"
+                    },
+                    "null_rows": {
+                        "description": "NullRows is how many examined rows had a NULL in some identity column.",
+                        "type": "integer"
+                    },
+                    "verdict": {
+                        "description": "proven | sampled | not_checked",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_provider_connector.SuggestionReason": {
+                "properties": {
+                    "confidence": {
+                        "description": "proven | probable | proven_after_probe | policy | unverified",
+                        "type": "string"
+                    },
+                    "field": {
+                        "description": "primary_key | content_columns | timestamp_column | metadata_columns | soft_delete_column | exclude_columns",
+                        "type": "string"
+                    },
+                    "rule": {
+                        "description": "stable rule code: R1..R6, C1..C4, T1..T5, M1, D1, S1",
+                        "type": "string"
+                    },
+                    "text": {
+                        "description": "one sentence for a human",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_provider_connector.TableInfo": {
                 "properties": {
                     "columns": {
@@ -7473,11 +7545,117 @@
                         "type": "array",
                         "uniqueItems": false
                     },
+                    "estimated_rows": {
+                        "description": "EstimatedRows is the source's own row estimate (`pg_class.reltuples` /\n`information_schema.tables.table_rows`), not a count: it is 0 for a table\nnever analyzed, and it is used to warn about size before a scan, never to\ndecide whether a row exists.",
+                        "type": "integer"
+                    },
                     "kind": {
                         "description": "\"table\" | \"view\"",
                         "type": "string"
                     },
                     "name": {
+                        "type": "string"
+                    },
+                    "primary_key": {
+                        "description": "PrimaryKey is the primary-key constraint's columns in constraint order\n(`pg_constraint.conkey` / MySQL `seq_in_index`), not in ordinal order: a\ncomposite key compared in the wrong order is a different key.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "unique_keys": {
+                        "description": "UniqueKeys holds the unique indexes whose columns are all NOT NULL, each in\nindex order. A nullable unique index is not listed: SQL allows any number of\nNULLs in it, so it does not identify a row (doc/410 §6.2 R2).",
+                        "items": {
+                            "items": {
+                                "type": "string"
+                            },
+                            "type": "array"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_provider_connector.TableMapping": {
+                "properties": {
+                    "content_all": {
+                        "type": "boolean"
+                    },
+                    "content_columns": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "exclude_columns": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "metadata_columns": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "primary_key": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "soft_delete_column": {
+                        "type": "string"
+                    },
+                    "soft_delete_values": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "timestamp_column": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_provider_connector.TableSuggestion": {
+                "properties": {
+                    "columns": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_connector.ColumnInfo"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "estimated_rows": {
+                        "type": "integer"
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "mapping": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_connector.TableMapping"
+                    },
+                    "reasons": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_connector.SuggestionReason"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "table": {
                         "type": "string"
                     }
                 },
@@ -9852,6 +10030,23 @@
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorDiscoverySummary": {
+                "properties": {
+                    "blocked": {
+                        "type": "integer"
+                    },
+                    "tables": {
+                        "type": "integer"
+                    },
+                    "truncated": {
+                        "type": "boolean"
+                    },
+                    "views": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.ConnectorHealth": {
                 "properties": {
                     "auth_ok": {
@@ -9920,6 +10115,127 @@
                     },
                     "size": {
                         "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorSuggestResult": {
+                "properties": {
+                    "discovered": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorDiscoverySummary"
+                    },
+                    "tables": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_connector.TableSuggestion"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidateMapping": {
+                "properties": {
+                    "mapping": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_connector.TableMapping"
+                    },
+                    "table": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidateResult": {
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "probe": {
+                        "type": "boolean"
+                    },
+                    "summary": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidateSummary"
+                    },
+                    "tables": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidatedTable"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidateSummary": {
+                "properties": {
+                    "failed": {
+                        "type": "integer"
+                    },
+                    "not_checked": {
+                        "type": "integer"
+                    },
+                    "passed": {
+                        "type": "integer"
+                    },
+                    "probe_failures": {
+                        "type": "integer"
+                    },
+                    "probed": {
+                        "type": "integer"
+                    },
+                    "proven": {
+                        "type": "integer"
+                    },
+                    "sampled": {
+                        "type": "integer"
+                    },
+                    "static_failures": {
+                        "type": "integer"
+                    },
+                    "tables": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidatedTable": {
+                "properties": {
+                    "errors": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_connector.MappingProblem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "estimated_rows": {
+                        "type": "integer"
+                    },
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "primary_key": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "probes": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_connector.ProbeCheck"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "table": {
+                        "type": "string"
+                    },
+                    "warnings": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     }
                 },
                 "type": "object"
@@ -30597,6 +30913,53 @@
                 },
                 "type": "object"
             },
+            "internal_handler.SuggestConnectorTablesEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorSuggestResult"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.SuggestConnectorTablesRequest": {
+                "properties": {
+                    "credential": {
+                        "additionalProperties": {},
+                        "type": "object"
+                    },
+                    "limit": {
+                        "description": "Limit bounds the number of answers (default 100, cap 500).",
+                        "example": 100,
+                        "type": "integer"
+                    },
+                    "provider": {
+                        "example": "postgresql",
+                        "type": "string"
+                    },
+                    "spec": {
+                        "additionalProperties": {},
+                        "type": "object"
+                    },
+                    "tables": {
+                        "description": "Tables narrows the answer to the named tables; empty means the whole schema.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.SupersedeLogicalDocumentVersionEnvelope": {
                 "properties": {
                     "code": {
@@ -32439,6 +32802,53 @@
                     },
                     "trace_id": {
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.ValidateConnectorTablesEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidateResult"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.ValidateConnectorTablesRequest": {
+                "properties": {
+                    "credential": {
+                        "additionalProperties": {},
+                        "type": "object"
+                    },
+                    "probe": {
+                        "description": "Probe=false stops after the static rules: the fast feedback the wizard uses\nwhile the operator is still editing.",
+                        "example": true,
+                        "type": "boolean"
+                    },
+                    "provider": {
+                        "example": "postgresql",
+                        "type": "string"
+                    },
+                    "spec": {
+                        "additionalProperties": {},
+                        "type": "object"
+                    },
+                    "tables": {
+                        "description": "Tables carries the mappings under test — the same `mapping` shape suggest\nreturned, so the wizard posts back what it showed.",
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidateMapping"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     }
                 },
                 "type": "object"
@@ -45081,6 +45491,170 @@
                     }
                 ],
                 "summary": "ListConnectorProvidersMeta is a platform-wide capability read; no tenant scope applies",
+                "tags": [
+                    "connector"
+                ]
+            }
+        },
+        "/api/v1/connectors/tables/suggest": {
+            "post": {
+                "description": "doc/410 §8.2：向导在连接测试通过后问这一句，让操作者「审」默认值而不是「造」spec。每个字段都带 `reasons`（哪条规则、多可信）与 `status`（`ready` / `review` / `unverified` / `blocked`）：需要真实数据才能下的结论（唯一性探测、时间列内容）一律留 `unverified`，由校验步骤去跑，本接口不连数据、只读目录且不落库。`tables` 为空表示整库；`limit` 默认 100、上限 500；点名的表不存在或 `limit` 越界返回 40341，超过 `limit` 时 `discovered.truncated=true`。",
+                "operationId": "suggestConnectorTables",
+                "x-ragflow-permission": "manage:connector",
+                "x-error-codes": ["40060", "40305", "40332", "40333", "40341"],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.SuggestConnectorTablesRequest",
+                                "summary": "body",
+                                "description": "来源与（可选的）表清单"
+                            }
+                        }
+                    },
+                    "description": "来源与（可选的）表清单",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.SuggestConnectorTablesEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40060（请求体不是合法 JSON）/ 40333（该 provider 不支持表发现、spec 或凭据无效）/ 40341（点名的表不存在、limit 越界）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40305 缺少 manage:connector 权限"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40332（来源连不上）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "为未保存的来源逐表给出默认映射建议",
+                "tags": [
+                    "connector"
+                ]
+            }
+        },
+        "/api/v1/connectors/tables/validate": {
+            "post": {
+                "description": "doc/410 §7、§8.3：向导在保存前把整批映射交上来一次校验，返回逐表结论，不落库、不入队。静态规则 S1–S9（表/列存在、主键非空、内容列可读、列不跨互斥位置重复、时间列与身份列类型、表数上限）只看目录，`probe=false` 时到此为止，用于边改边校验。`probe=true` 再跑实跑探测：P1 身份列唯一、P2 身份列非空、P4 内容列可读；结论分三档——表体量在阈值内则全表聚合 `proven`，否则有界抽样 `sampled`，超时或空表 `not_checked`（不阻止保存，由运行期兜底）。静态不过返回 400/40341，探测不过返回 400/40342，表数超上限返回 400/40344，两种失败都把完整结果放在 `data` 里（字段级 `errors[].rule` 与实测 `probes[]`），与 200 同形。",
+                "operationId": "validateConnectorTables",
+                "x-ragflow-permission": "manage:connector",
+                "x-error-codes": ["40060", "40305", "40332", "40333", "40341", "40342", "40344"],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.ValidateConnectorTablesRequest",
+                                "summary": "body",
+                                "description": "来源、凭据与待校验的逐表映射"
+                            }
+                        }
+                    },
+                    "description": "来源、凭据与待校验的逐表映射",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.ValidateConnectorTablesEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40060（请求体不是合法 JSON）/ 40333（该 provider 不支持发现或探测、spec 或凭据无效）/ 40341（静态规则未通过：表或列不存在、主键为空、类型不可渲染……）/ 40342（探测未通过：主键有重复值或空值）/ 40344（表数超过单连接器上限）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40305 缺少 manage:connector 权限"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40332（来源连不上，或探测在发现之后失去连接）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "保存前校验表映射：静态规则 + 实跑探测",
                 "tags": [
                     "connector"
                 ]

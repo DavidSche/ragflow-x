@@ -102,10 +102,29 @@ type ColumnInfo struct {
 // TableInfo is one table or view offered by a structured source, with the
 // columns in the source's own ordinal order (the order a wildcard content spec
 // resolves to, so what the wizard shows is what a scan will read).
+//
+// The three constraint fields exist so a suggestion can be *derived* rather than
+// guessed (doc/410 §6.1): a table's identity is a fact the catalog already
+// knows, and a wizard that asks a human to name a primary key it could have
+// read is asking them to retype the schema. They are all `omitempty`, so the
+// existing consumers of this type see exactly the bytes they saw before.
 type TableInfo struct {
 	Name    string       `json:"name"`
 	Kind    string       `json:"kind"` // "table" | "view"
 	Columns []ColumnInfo `json:"columns"`
+	// PrimaryKey is the primary-key constraint's columns in constraint order
+	// (`pg_constraint.conkey` / MySQL `seq_in_index`), not in ordinal order: a
+	// composite key compared in the wrong order is a different key.
+	PrimaryKey []string `json:"primary_key,omitempty"`
+	// UniqueKeys holds the unique indexes whose columns are all NOT NULL, each in
+	// index order. A nullable unique index is not listed: SQL allows any number of
+	// NULLs in it, so it does not identify a row (doc/410 §6.2 R2).
+	UniqueKeys [][]string `json:"unique_keys,omitempty"`
+	// EstimatedRows is the source's own row estimate (`pg_class.reltuples` /
+	// `information_schema.tables.table_rows`), not a count: it is 0 for a table
+	// never analyzed, and it is used to warn about size before a scan, never to
+	// decide whether a row exists.
+	EstimatedRows int64 `json:"estimated_rows,omitempty"`
 }
 
 // TableLister is the discovery capability of a structured source. It exists so
@@ -118,6 +137,25 @@ type TableInfo struct {
 // a spec that has no table in it (doc/409 T06).
 type TableLister interface {
 	ListTables(ctx context.Context, spec map[string]any, cred map[string]string) ([]TableInfo, error)
+}
+
+// ConnSpecValidator is the optional half of spec validation that discovery needs:
+// the connection, without the table. `ValidateSpec` answers "is this a spec I can
+// scan with", which for a database includes `table` — and the wizard asks for
+// suggestions *before* a table exists (doc/410 §8.2). A provider that does not
+// implement this is validated through ValidateSpec, because a filesystem's spec
+// has no such split.
+type ConnSpecValidator interface {
+	ValidateConnSpec(spec map[string]any) error
+}
+
+// ValidateConnSpecOf validates the connection-shaped part of a spec, preferring
+// the provider's own split when it has one.
+func ValidateConnSpecOf(p Provider, spec map[string]any) error {
+	if v, ok := p.(ConnSpecValidator); ok {
+		return v.ValidateConnSpec(spec)
+	}
+	return p.ValidateSpec(spec)
 }
 
 // ListTablesOf reports whether the provider can discover tables and, when it
