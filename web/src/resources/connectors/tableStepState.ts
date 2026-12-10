@@ -162,6 +162,11 @@ export function formatColumnList(values: string[] | undefined): string {
   return (values ?? []).join(", ");
 }
 
+/** "has an identity" as the server reads it: at least one non-blank column name. */
+function hasIdentityColumns(mapping: TableMapping): boolean {
+  return mapping.primary_key.some((column) => column.trim().length > 0);
+}
+
 /**
  * Default selection: everything the operator can actually pick.
  *
@@ -239,39 +244,70 @@ export function toggleAll(state: TableStepState): TableStepState {
 }
 
 /**
- * An edit invalidates the shown verdict: keeping a green "主键唯一性 已通过" next to
- * a field the operator just changed is the one lie this step must never tell.
+ * An edit invalidates the shown verdict: keeping a green "主键唯一性 已通过" next to a
+ * field the operator just changed is the one lie this step must never tell.
+ *
+ * The identity field is also what moves a row out of `blocked` (doc/410 §3.3: the
+ * remedy for "no derivable identity" is "指定身份列"). The status itself is the
+ * server's derivation from the catalog, so the wizard does not pretend to re-derive
+ * it; it tracks the precondition the server's own rules name instead: a non-empty
+ * identity makes the row a candidate (`unverified`, selectable, still unprobed),
+ * and emptying it again puts the row back to `blocked` and drops the selection,
+ * because a selected row without an identity cannot be saved (server `40341`, S3).
  */
 export function editMapping(
   state: TableStepState,
   table: string,
   patch: Partial<TableMapping>,
 ): TableStepState {
-  return mapRow(state, table, (row) => ({
-    ...row,
-    mapping: cloneMapping({ ...row.mapping, ...patch }),
-    dirty: true,
-    checked: false,
-    probed: false,
-    errors: [],
-    probes: [],
-  }));
+  return mapRow(state, table, (row) => {
+    const mapping = cloneMapping({ ...row.mapping, ...patch });
+    const hasIdentity = hasIdentityColumns(mapping);
+    let status = row.status;
+    if (!hasIdentity && status !== "blocked") status = "blocked";
+    if (hasIdentity && status === "blocked") status = "unverified";
+    return {
+      ...row,
+      status,
+      selected: status === "blocked" ? false : row.selected,
+      mapping,
+      dirty: true,
+      checked: false,
+      probed: false,
+      errors: [],
+      probes: [],
+    };
+  });
 }
 
 export function toggleExpanded(state: TableStepState, table: string): TableStepState {
   return mapRow(state, table, (row) => ({ ...row, expanded: !row.expanded }));
 }
 
+/**
+ * "按推荐重置" restores the server's mapping, so it also restores the status that
+ * mapping implies: a suggestion without an identity is a `blocked` row again, and
+ * a row that never had one cannot stay selected just because it was a moment ago.
+ */
 export function resetToSuggestion(state: TableStepState, table: string): TableStepState {
-  return mapRow(state, table, (row) => ({
-    ...row,
-    mapping: cloneMapping(row.suggested),
-    dirty: false,
-    checked: false,
-    probed: false,
-    errors: [],
-    probes: [],
-  }));
+  return mapRow(state, table, (row) => {
+    const mapping = cloneMapping(row.suggested);
+    const hasIdentity = hasIdentityColumns(mapping);
+    let status = row.status;
+    if (!hasIdentity && status !== "blocked") status = "blocked";
+    if (hasIdentity && status === "blocked") status = "unverified";
+    return {
+      ...row,
+      status,
+      selected: status === "blocked" ? false : row.selected,
+      mapping,
+      dirty: false,
+      checked: false,
+      probed: false,
+      errors: [],
+      probes: [],
+    };
+  });
 }
 
 /** "全部按推荐" only repairs rows nobody touched; a hand edit is an opinion. */

@@ -138,6 +138,46 @@ describe("tableStepState", () => {
     expect(state.rows[0].mapping.timestamp_column).toBe("created_at");
   });
 
+  it("moves a row out of blocked when an identity column is typed in, and back when it is emptied", () => {
+    // doc/410 §3.3: the remedy for "no derivable identity" is "name one". The status
+    // is the server's derivation, so the wizard does not re-derive it — it tracks the
+    // precondition the server's rules name: a non-empty identity makes the row a
+    // candidate (unverified, unprobed, pickable), an empty one puts it back to blocked.
+    let state = initialState([suggestion("kb_sop_articles"), blocked]);
+    expect(summarize(state)).toMatchObject({ selectable: 1, blocked: 1, selected: 1 });
+
+    state = editMapping(state, "kb_audit_log", { primary_key: ["ticket_ref"] });
+    expect(state.rows[1].status).toBe("unverified");
+    expect(state.rows[1].probed).toBe(false);
+    expect(state.rows[1].dirty).toBe(true);
+    // Still not checked on the operator's behalf: a hand-typed identity has to be
+    // chosen for this submit, and the row only becomes pickable now.
+    expect(state.rows[1].selected).toBe(false);
+    expect(summarize(state)).toMatchObject({ selectable: 2, blocked: 0, selected: 1 });
+
+    state = toggleSelected(state, "kb_audit_log");
+    expect(state.rows[1].selected).toBe(true);
+
+    // Emptying it again is not "keep the selection and let the server complain":
+    // the row goes back to blocked and drops out of the submit set (server `40341`).
+    state = editMapping(state, "kb_audit_log", { primary_key: ["  "] });
+    expect(state.rows[1].status).toBe("blocked");
+    expect(state.rows[1].selected).toBe(false);
+    expect(buildTables(state).map((row) => row.table)).toEqual(["kb_sop_articles"]);
+  });
+
+  it("puts a repaired row back to blocked when the recommendation it restores has no identity", () => {
+    let state = initialState([blocked]);
+    state = editMapping(state, "kb_audit_log", { primary_key: ["ticket_ref"] });
+    state = toggleSelected(state, "kb_audit_log");
+    expect(state.rows[0].status).toBe("unverified");
+
+    state = resetToSuggestion(state, "kb_audit_log");
+    expect(state.rows[0].status).toBe("blocked");
+    expect(state.rows[0].selected).toBe(false);
+    expect(state.rows[0].dirty).toBe(false);
+  });
+
   it("leaves hand-edited rows alone when everything is filled from the recommendation", () => {
     let state = initialState([suggestion("a"), suggestion("b")]);
     state = editMapping(state, "b", { content_columns: ["title"] });
