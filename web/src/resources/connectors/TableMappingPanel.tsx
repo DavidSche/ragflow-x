@@ -97,6 +97,25 @@ export function TableMappingPanel({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  // Escape empties the filter while the cursor is in it (doc/410 §9.3), and only
+  // then: an Escape from anywhere else still belongs to the dialog around this
+  // step. The listener runs on `window` in the capture phase because Radix closes
+  // the dialog from a `document` capture listener, and stopping one level above it
+  // is what keeps "clear the filter" from also meaning "throw the wizard away".
+  useEffect(() => {
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const node = searchRef.current;
+      if (!node || event.target !== node) return;
+      if (state.query === "") return;
+      event.preventDefault();
+      event.stopPropagation();
+      onChange(setQuery(state, ""));
+    };
+    window.addEventListener("keydown", onEscape, true);
+    return () => window.removeEventListener("keydown", onEscape, true);
+  }, [state, onChange]);
+
   const handleValidate = () => {
     onValidate();
   };

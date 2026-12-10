@@ -209,6 +209,24 @@ describe("TableMappingPanel", () => {
     expect(rowOf("kb_links").getAttribute("data-selected")).toBe("true");
   });
 
+  it("empties the filter on Escape, and only while the cursor is in it", async () => {
+    // doc/410 §9.3: `/` focuses the filter, Esc clears it. The dialog's own Escape
+    // (close the wizard) must keep working from anywhere else, so this one is scoped
+    // to the input it belongs to.
+    render(<Harness state={initialState(tables)} onValidate={vi.fn()} />);
+    const filter = screen.getByPlaceholderText(
+      "connectors.wizard.tables.filter_placeholder",
+    ) as HTMLInputElement;
+
+    await userEvent.type(filter, "links");
+    expect(rowOf("kb_sop_articles")).toBeNull();
+
+    await userEvent.type(filter, "{Escape}");
+    expect(filter.value).toBe("");
+    expect(rowOf("kb_sop_articles")).not.toBeNull();
+    expect(rowOf("kb_links")).not.toBeNull();
+  });
+
   it("is one Tab stop: the row cursor answers ↑/↓/Home/End, Space and Enter", async () => {
     // doc/410 §9.6: a long table is walkable from the keyboard, not just tabbable.
     const many = Array.from({ length: 50 }, (_, index) => suggestion(`kb_t${String(index + 1).padStart(2, "0")}`));
