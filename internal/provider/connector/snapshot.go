@@ -90,9 +90,9 @@ func PrimaryKeySetHash(scopeHash string, tuples []string) string {
 	h := sha256.New()
 	h.Write([]byte(snapshotHashPrefix))
 	h.Write([]byte(scopeHash))
-	fmt.Fprintf(h, "\x00%d\x00", len(sorted))
+	_, _ = fmt.Fprintf(h, "\x00%d\x00", len(sorted))
 	for _, t := range sorted {
-		fmt.Fprintf(h, "%d:%s", len(t), t)
+		_, _ = fmt.Fprintf(h, "%d:%s", len(t), t)
 	}
 	return snapshotHashPrefix + hex.EncodeToString(h.Sum(nil))
 }
@@ -104,18 +104,18 @@ func PrimaryKeySetHash(scopeHash string, tuples []string) string {
 func ScopeHash(scope SnapshotScope) string {
 	h := sha256.New()
 	h.Write([]byte(snapshotHashPrefix))
-	fmt.Fprintf(h, "provider=%d:%s\x00", len(scope.Provider), scope.Provider)
-	fmt.Fprintf(h, "target=%d:%s\x00", len(scope.Target), scope.Target)
-	fmt.Fprintf(h, "object=%d:%s\x00", len(scope.Object), scope.Object)
+	_, _ = fmt.Fprintf(h, "provider=%d:%s\x00", len(scope.Provider), scope.Provider)
+	_, _ = fmt.Fprintf(h, "target=%d:%s\x00", len(scope.Target), scope.Target)
+	_, _ = fmt.Fprintf(h, "object=%d:%s\x00", len(scope.Object), scope.Object)
 	for _, k := range sortedKeys(scope.Filters) {
 		v := scope.Filters[k]
-		fmt.Fprintf(h, "f=%d:%s=%d:%s\x00", len(k), k, len(v), v)
+		_, _ = fmt.Fprintf(h, "f=%d:%s=%d:%s\x00", len(k), k, len(v), v)
 	}
 	shards := make([]ScopeShard, len(scope.Shards))
 	copy(shards, scope.Shards)
 	sort.Slice(shards, func(i, j int) bool { return shards[i].ID < shards[j].ID })
 	for _, s := range shards {
-		fmt.Fprintf(h, "s=%d:%s|%d:%s\x00", len(s.ID), s.ID, len(s.Predicate), s.Predicate)
+		_, _ = fmt.Fprintf(h, "s=%d:%s|%d:%s\x00", len(s.ID), s.ID, len(s.Predicate), s.Predicate)
 	}
 	return snapshotHashPrefix + hex.EncodeToString(h.Sum(nil))
 }

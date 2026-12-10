@@ -335,7 +335,7 @@ func (p *RESTProvider) get(ctx context.Context, rs restSpec, cred map[string]str
 		return nil, err
 	}
 	defer func() { p.noteRequest(time.Since(respStart)) }()
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, restMaxBodyBytes+1))
 	if err != nil {
 		return nil, err
@@ -506,7 +506,7 @@ func restScalarString(v any) string {
 // bare array or an object holding exactly one array field, because "the JSON
 // endpoint" is written both ways in practice.
 func restExtractItems(body any, path string) ([]map[string]any, error) {
-	var raw any = body
+	raw := body
 	if path != "" {
 		v, ok := jsonPathLookup(body, path)
 		if !ok {

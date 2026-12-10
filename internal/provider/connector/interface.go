@@ -244,6 +244,18 @@ type Meta struct {
 }
 
 // FieldSpec describes one spec form field.
+// Field scopes. A field is either part of the connection the whole binding shares or
+// part of one table's mapping (doc/410 §7.1 S10, §9.2).
+const (
+	// FieldScopeConnection is the default: the value is the same for every table of
+	// the binding, so the wizard asks for it once on the connection step.
+	FieldScopeConnection = "connection"
+	// FieldScopeTable is a value the binding holds per table, so the wizard must not
+	// ask for it on the connection step — one value for the whole database is exactly
+	// the mistake multi-table mode exists to prevent.
+	FieldScopeTable = "table"
+)
+
 type FieldSpec struct {
 	Key         string `json:"key"`
 	Label       string `json:"label"`
@@ -251,6 +263,14 @@ type FieldSpec struct {
 	Secret      bool   `json:"secret,omitempty"`
 	Required    bool   `json:"required,omitempty"`
 	Default     any    `json:"default,omitempty"`
+	// Scope says which half of a binding this field belongs to. Empty means
+	// FieldScopeConnection: a field that is not table-scoped is connection-scoped, and
+	// saying so on every `host`/`port` of every provider would be noise the reader
+	// still has to check (doc/410 §9.2).
+	//
+	// It is presentation metadata only. Validation reads the spec, never this flag, so
+	// a v1 spec validates byte-for-byte as it did before this field existed.
+	Scope string `json:"scope,omitempty"`
 }
 
 // NewRegistry returns the built-in provider registry for the first-release set
@@ -286,7 +306,7 @@ func NewRegistry() *Registry {
 	})
 	r.Register(func() Provider { return newMySQLProvider() }, Meta{
 		Type:          "mysql",
-		Label:         "MySQL / MariaDB (单表)",
+		Label:         "MySQL / MariaDB",
 		Tier:          TierNative,
 		Closure:       ClosureFull,
 		TargetVersion: "v0.7.5 P2a",
@@ -294,14 +314,14 @@ func NewRegistry() *Registry {
 			{Key: "host", Label: "Host", Required: true, Placeholder: "db.example.internal"},
 			{Key: "port", Label: "Port", Default: 3306},
 			{Key: "database", Label: "Database", Required: true},
-			{Key: "table", Label: "Table", Required: true},
-			{Key: "primary_key", Label: "Primary key (逗号分隔复合键)", Required: true, Placeholder: "id"},
-			{Key: "content_columns", Label: "内容列 (逗号分隔)", Required: true, Placeholder: "title,body"},
-			{Key: "timestamp_column", Label: "时间列 (可选)", Placeholder: "updated_at"},
-			{Key: "metadata_columns", Label: "元数据列 (逗号分隔)", Placeholder: "status,owner"},
-			{Key: "soft_delete_column", Label: "软删列 (可选)", Placeholder: "is_deleted"},
-			{Key: "soft_delete_values", Label: "软删取值 (逗号分隔，默认 1,true,t,yes,y)"},
-			{Key: "exclude_columns", Label: "排除列 (仅 content_columns=\"*\" 时有效)", Placeholder: "secret_note,internal_memo"},
+			{Key: "table", Scope: FieldScopeTable, Label: "Table", Required: true},
+			{Key: "primary_key", Scope: FieldScopeTable, Label: "Primary key (逗号分隔复合键)", Required: true, Placeholder: "id"},
+			{Key: "content_columns", Scope: FieldScopeTable, Label: "内容列 (逗号分隔)", Required: true, Placeholder: "title,body"},
+			{Key: "timestamp_column", Scope: FieldScopeTable, Label: "时间列 (可选)", Placeholder: "updated_at"},
+			{Key: "metadata_columns", Scope: FieldScopeTable, Label: "元数据列 (逗号分隔)", Placeholder: "status,owner"},
+			{Key: "soft_delete_column", Scope: FieldScopeTable, Label: "软删列 (可选)", Placeholder: "is_deleted"},
+			{Key: "soft_delete_values", Scope: FieldScopeTable, Label: "软删取值 (逗号分隔，默认 1,true,t,yes,y)"},
+			{Key: "exclude_columns", Scope: FieldScopeTable, Label: "排除列 (仅 content_columns=\"*\" 时有效)", Placeholder: "secret_note,internal_memo"},
 			{Key: "page_size", Label: "每页行数", Default: 100},
 			{Key: "sslmode", Label: "SSL mode", Default: "prefer"},
 		},
@@ -313,7 +333,7 @@ func NewRegistry() *Registry {
 	})
 	r.Register(func() Provider { return newPostgresProvider() }, Meta{
 		Type:          "postgresql",
-		Label:         "PostgreSQL (单表)",
+		Label:         "PostgreSQL",
 		Tier:          TierNative,
 		Closure:       ClosureFull,
 		TargetVersion: "v0.7.5 P2a",
@@ -322,14 +342,14 @@ func NewRegistry() *Registry {
 			{Key: "port", Label: "Port", Default: 5432},
 			{Key: "database", Label: "Database", Required: true},
 			{Key: "schema", Label: "Schema", Default: "public"},
-			{Key: "table", Label: "Table", Required: true},
-			{Key: "primary_key", Label: "Primary key (逗号分隔复合键)", Required: true, Placeholder: "id"},
-			{Key: "content_columns", Label: "内容列 (逗号分隔)", Required: true, Placeholder: "title,body"},
-			{Key: "timestamp_column", Label: "时间列 (可选)", Placeholder: "updated_at"},
-			{Key: "metadata_columns", Label: "元数据列 (逗号分隔)", Placeholder: "status,owner"},
-			{Key: "soft_delete_column", Label: "软删列 (可选)", Placeholder: "is_deleted"},
-			{Key: "soft_delete_values", Label: "软删取值 (逗号分隔，默认 1,true,t,yes,y)"},
-			{Key: "exclude_columns", Label: "排除列 (仅 content_columns=\"*\" 时有效)", Placeholder: "secret_note,internal_memo"},
+			{Key: "table", Scope: FieldScopeTable, Label: "Table", Required: true},
+			{Key: "primary_key", Scope: FieldScopeTable, Label: "Primary key (逗号分隔复合键)", Required: true, Placeholder: "id"},
+			{Key: "content_columns", Scope: FieldScopeTable, Label: "内容列 (逗号分隔)", Required: true, Placeholder: "title,body"},
+			{Key: "timestamp_column", Scope: FieldScopeTable, Label: "时间列 (可选)", Placeholder: "updated_at"},
+			{Key: "metadata_columns", Scope: FieldScopeTable, Label: "元数据列 (逗号分隔)", Placeholder: "status,owner"},
+			{Key: "soft_delete_column", Scope: FieldScopeTable, Label: "软删列 (可选)", Placeholder: "is_deleted"},
+			{Key: "soft_delete_values", Scope: FieldScopeTable, Label: "软删取值 (逗号分隔，默认 1,true,t,yes,y)"},
+			{Key: "exclude_columns", Scope: FieldScopeTable, Label: "排除列 (仅 content_columns=\"*\" 时有效)", Placeholder: "secret_note,internal_memo"},
 			{Key: "page_size", Label: "每页行数", Default: 100},
 			{Key: "sslmode", Label: "SSL mode", Default: "prefer"},
 		},
@@ -391,6 +411,17 @@ func (r *Registry) Register(factory func() Provider, meta Meta) {
 	if _, ok := r.factories[factory().Type()]; ok {
 		panic("duplicate connector provider type " + factory().Type())
 	}
+	r.factories[factory().Type()] = factory
+	r.meta[factory().Type()] = meta
+}
+
+// Replace re-registers an existing provider type instead of refusing it. It exists
+// for tests that must stand in for a real source under its own type — a PostgreSQL
+// stub with two tables still has to be reached as `postgresql`, because the provider
+// type is part of a document key and a friendlier test type would test a different
+// product. Production registration uses Register, whose duplicate check is what
+// keeps two providers from silently shadowing each other.
+func (r *Registry) Replace(factory func() Provider, meta Meta) {
 	r.factories[factory().Type()] = factory
 	r.meta[factory().Type()] = meta
 }

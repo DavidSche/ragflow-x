@@ -203,7 +203,7 @@ WHERE table_schema = ? AND table_type IN ('BASE TABLE','VIEW') ORDER BY table_na
 	if err != nil {
 		t.Fatalf("read information_schema: %v", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var names []string
 	for rows.Next() {
 		var name string

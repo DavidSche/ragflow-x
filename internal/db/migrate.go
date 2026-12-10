@@ -4318,6 +4318,28 @@ var migrations = []Migration{
 			return tx.AutoMigrate(&model.IncrementalLedger{})
 		},
 	},
+	{
+		Version: 211,
+		Name:    "connector_rekey_approval",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/410 §4.3/§11.2: changing a binding's document identity is a one-way
+			// door, so the release that adds the door adds only its key. This migration
+			// adds `rekey_approved_at` and nothing else on purpose:
+			//
+			//   - It does not rewrite `spec_json`. A v1 spec keeps producing v1 keys,
+			//     so upgrading the kernel changes no document identity and can be
+			//     verified on its own (§11.2 step 1).
+			//   - It does not backfill the timestamp. A non-nil approval would authorize
+			//     the next run to retire every document under the old keys, and no
+			//     operator has read those numbers yet.
+			//
+			// There is no `rekey_reason` column: the reason a binding needs a re-key is
+			// always the same fact (documents live under keys that predate the table
+			// segment), and a column that could only ever hold one value is a place for
+			// the next reader to look for a distinction that does not exist.
+			return tx.AutoMigrate(&model.Connector{})
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`

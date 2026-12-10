@@ -32,6 +32,15 @@ type ConnectorRepo interface {
 	// has seen and accepted in a preview. They are written together because
 	// "accept this shape" and "stop refusing this shape" are one fact.
 	SetConnectorSchema(ctx context.Context, tenantID, id, fingerprint, previewed string) (bool, error)
+	// SetConnectorRekey records one re-key approval together with the normalized
+	// spec it authorizes (doc/410 §4.3). Both halves land in one UPDATE because
+	// "approved" without the v2 spec would authorize a retirement whose table set
+	// nobody decided, and the v2 spec without the approval would let the next run
+	// retire documents silently. `resetSchema` clears the recorded schema
+	// fingerprint in the same write: when this call is what replaces the spec, the
+	// shape in force described the previous identity, and the approval of these
+	// numbers is the acceptance the drift guard would otherwise wait for.
+	SetConnectorRekey(ctx context.Context, tenantID, id, specJSON string, approvedAt *time.Time, resetSchema bool) (bool, error)
 	// SetConnectorRunState updates only run bookkeeping (status + last run),
 	// leaving the incremental cursor untouched: the cursor is advanced per page by
 	// CommitScanBatch, in the same transaction as the events that page produced, so
@@ -196,6 +205,30 @@ func (s *store) SetConnectorSchema(ctx context.Context, tenantID, id, fingerprin
 		return false, result.Error
 	}
 	return result.RowsAffected > 0, nil
+}
+
+// SetConnectorRekey records one re-key approval together with the normalized v2
+// spec it authorizes (doc/410 §4.3).
+//
+// One UPDATE, not two: the approval is what allows the next run to retire every
+// document under the old keys, and the spec is what decides which keys replace
+// them. A row carrying one without the other describes a migration nobody chose.
+// `cursor_json` is deliberately untouched — the old keys stay in it until the
+// approved run retires them one by one, which is the only place the numbers in
+// the run detail come from.
+func (s *store) SetConnectorRekey(ctx context.Context, tenantID, id, specJSON string, approvedAt *time.Time, resetSchema bool) (bool, error) {
+	updates := map[string]any{
+		"spec_json":         specJSON,
+		"rekey_approved_at": approvedAt,
+	}
+	if resetSchema {
+		updates["schema_fingerprint"] = ""
+		updates["schema_preview_fingerprint"] = ""
+	}
+	result := s.WithContext(ctx).Model(&model.Connector{}).
+		Where("tenant_id = ? AND id = ?", tenantID, id).
+		Updates(updates)
+	return result.RowsAffected > 0, result.Error
 }
 
 func (s *store) SetConnectorRunState(ctx context.Context, tenantID, id string, lastRunAt *time.Time, lastRunStatus, status string) (bool, error) {

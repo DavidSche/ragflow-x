@@ -130,7 +130,7 @@ func (p *databaseProvider) probeDuplicates(ctx context.Context, db *sql.DB, ds d
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []string
 	for rows.Next() {
 		values := make([]any, len(ds.PK))
@@ -161,7 +161,7 @@ func (p *databaseProvider) probeContent(ctx context.Context, db *sql.DB, ds dbSp
 		note, _ := probeErrorNote(err)
 		return ProbeCheck{Field: "content_columns", Verdict: ProbeNotChecked, Note: note}, true
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	values := make([]any, len(cols))
 	dest := make([]any, len(cols))
 	for i := range values {

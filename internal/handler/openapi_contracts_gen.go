@@ -7491,7 +7491,7 @@ func contractListConnectorsEnvelope() {}
 // contractCreateConnectorEnvelope documents POST /api/v1/connectors.
 //
 // @Summary Create Connector
-// @Description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 9 个业务错误码：40000(400)、40060(400)、40305(403)、40332(502)、40333(400)、40335(400)、40338(400)、41191(409)、50000(500)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 10 个业务错误码：40000(400)、40060(400)、40305(403)、40332(502)、40333(400)、40335(400)、40338(400)、40346(409)、41191(409)、50000(500)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID createConnector
 // @Security BearerAuth
@@ -7502,7 +7502,7 @@ func contractListConnectorsEnvelope() {}
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40060 / 40333 / 40335 / 40338"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
-// @Failure 409 {object} docs.Envelope "错误码 41191"
+// @Failure 409 {object} docs.Envelope "错误码 40346 / 41191"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 40332"
 // @Router /api/v1/connectors [post]
@@ -7576,7 +7576,7 @@ func contractGetConnectorEnvelope() {}
 // contractUpdateConnectorEnvelope documents PUT /api/v1/connectors/{id}.
 //
 // @Summary Update Connector
-// @Description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 12 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、41191(409)、50000(500)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 15 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、40346(409)、40348(400)、40349(409)、41191(409)、50000(500)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID updateConnector
 // @Security BearerAuth
@@ -7585,11 +7585,11 @@ func contractGetConnectorEnvelope() {}
 // @Param body body connectorPayloadFromRequest true "请求体（connectorPayloadFromRequest）"
 // @Success 200 {object} UpdateConnectorEnvelope
 // @Success 202 {object} UpdateConnectorEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000 / 40060 / 40331 / 40333 / 40335 / 40338"
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40060 / 40331 / 40333 / 40335 / 40338 / 40348"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 40330"
-// @Failure 409 {object} docs.Envelope "错误码 41191"
+// @Failure 409 {object} docs.Envelope "错误码 40346 / 40349 / 41191"
 // @Failure 500 {object} docs.Envelope "错误码 40340 / 50000"
 // @Failure 502 {object} docs.Envelope "错误码 40332"
 // @Router /api/v1/connectors/{id} [put]
@@ -7636,7 +7636,7 @@ func contractSetConnectorEnabledPostEnvelope() {}
 // contractPreviewConnectorEnvelope documents POST /api/v1/connectors/{id}/preview.
 //
 // @Summary PreviewConnector dry-runs one scan page and reports the diff (read-only)
-// @Description PreviewConnector dry-runs one scan page and reports the diff (read-only).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 6 个业务错误码：40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)（括号内是 HTTP 状态）
+// @Description PreviewConnector dry-runs one scan page and reports the diff (read-only).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 7 个业务错误码：40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40348(400)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID previewConnector
 // @Security BearerAuth
@@ -7646,7 +7646,7 @@ func contractSetConnectorEnabledPostEnvelope() {}
 // @Accept json
 // @Param body body PreviewConnectorRequest true "请求体（PreviewConnectorRequest）"
 // @Success 200 {object} PreviewConnectorEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 400 / 40333 / 40337"
+// @Failure 400 {object} docs.Envelope "错误码 400 / 40333 / 40337 / 40348"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 40330"
@@ -7696,7 +7696,7 @@ func contractGetConnectorRunEnvelope() {}
 // contractSetConnectorScheduleEnvelope documents PUT /api/v1/connectors/{id}/schedule.
 //
 // @Summary SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule)
-// @Description SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 8 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、41191(409)、50000(500)（括号内是 HTTP 状态）
+// @Description SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 10 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40346(409)、40349(409)、41191(409)、50000(500)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID setConnectorSchedule
 // @Security BearerAuth
@@ -7709,7 +7709,7 @@ func contractGetConnectorRunEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 40330"
-// @Failure 409 {object} docs.Envelope "错误码 41191"
+// @Failure 409 {object} docs.Envelope "错误码 40346 / 40349 / 41191"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 40332"
 // @Router /api/v1/connectors/{id}/schedule [put]
@@ -7718,7 +7718,7 @@ func contractSetConnectorScheduleEnvelope() {}
 // contractSyncConnectorNowEnvelope documents POST /api/v1/connectors/{id}/sync.
 //
 // @Summary SyncConnectorNow enqueues a durable manual sync job
-// @Description SyncConnectorNow enqueues a durable manual sync job.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SyncConnectorNowResponse。声明了 5 个业务错误码：40305(403)、40330(404)、40334(400)、40336(409)、50000(500)（括号内是 HTTP 状态）
+// @Description SyncConnectorNow enqueues a durable manual sync job.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SyncConnectorNowResponse。声明了 7 个业务错误码：40305(403)、40330(404)、40333(400)、40334(400)、40336(409)、40347(409)、50000(500)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID syncConnectorNow
 // @Security BearerAuth
@@ -7726,11 +7726,11 @@ func contractSetConnectorScheduleEnvelope() {}
 // @Accept json
 // @Param body body object false "本接口不接受请求体"
 // @Success 200 {object} SyncConnectorNowEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40334"
+// @Failure 400 {object} docs.Envelope "错误码 40333 / 40334"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 40330"
-// @Failure 409 {object} docs.Envelope "错误码 40336"
+// @Failure 409 {object} docs.Envelope "错误码 40336 / 40347"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Router /api/v1/connectors/{id}/sync [post]
 func contractSyncConnectorNowEnvelope() {}

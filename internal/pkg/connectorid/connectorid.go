@@ -12,6 +12,8 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -70,34 +72,22 @@ func CanonicalTarget(provider string, spec map[string]any) string {
 		u.Fragment = ""
 		return "url=" + u.String()
 	case "mysql", "postgresql":
-		// A structured source is one table, not one database: two connectors may
+		// A structured source is a set of tables, not one database: two connectors may
 		// read two tables of the same database, and the same table spelled with a
 		// different page size is still the same source. Host is the only part that
 		// is case-insensitive (DNS); identifiers keep their case because PostgreSQL
 		// would treat two casings as two tables.
-		port := SpecString(spec, "port")
-		if port == "" {
-			if provider == "mysql" {
-				port = "3306"
-			} else {
-				port = "5432"
-			}
+		scope := dbScopeFields(provider, spec)
+		// One table keeps the single-table tail byte for byte: a connector that names
+		// `table=kb_articles` and a v2 spec with exactly that one table are the same
+		// source, so re-saving the spec must not mint a second binding (doc/410 §4.4).
+		if names := TableNames(spec); len(names) > 1 {
+			return strings.Join(append(scope, TableSetID(names)), "|")
+		} else if len(names) == 1 {
+			// A one-entry set names its table where the flat spelling does.
+			return strings.Join(append(scope, "table="+names[0]), "|")
 		}
-		schema := SpecString(spec, "schema")
-		if schema == "" {
-			if provider == "mysql" {
-				schema = SpecString(spec, "database")
-			} else {
-				schema = "public"
-			}
-		}
-		return strings.Join([]string{
-			"host=" + strings.ToLower(strings.TrimSpace(SpecString(spec, "host"))),
-			"port=" + port,
-			"database=" + SpecString(spec, "database"),
-			"schema=" + schema,
-			"table=" + SpecString(spec, "table"),
-		}, "|")
+		return strings.Join(append(scope, "table="+SpecString(spec, "table")), "|")
 	case "rest_json":
 		// A REST collection is its URL plus the two fields that decide identity:
 		// the same endpoint read with another id field is another set of objects.
@@ -121,6 +111,81 @@ func CanonicalTarget(provider string, spec map[string]any) string {
 	default:
 		b, _ := json.Marshal(spec)
 		return string(b)
+	}
+}
+
+// DatabaseScope returns the connection-shaped part of a database provider's
+// canonical target: everything except the table/tables tail. Two connectors may
+// share a scope while reading disjoint table sets, and that is exactly the case
+// the overlap guard has to tell apart from a real duplicate (doc/410 §4.4).
+func DatabaseScope(provider string, spec map[string]any) string {
+	switch provider {
+	case "mysql", "postgresql":
+		return strings.Join(dbScopeFields(provider, spec), "|")
+	default:
+		return CanonicalTarget(provider, spec)
+	}
+}
+
+// TableNames lists the tables a spec declares, deduplicated and sorted so the
+// identity does not depend on the order the wizard sent them in. A spec with no
+// `tables[]` (every v1 connector) declares none: its table lives in `table`.
+func TableNames(spec map[string]any) []string {
+	raw, _ := spec["tables"].([]any)
+	if len(raw) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(raw))
+	names := make([]string, 0, len(raw))
+	for _, item := range raw {
+		entry, _ := item.(map[string]any)
+		name := SpecString(entry, "table")
+		if name == "" {
+			continue
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// TableSetID is the tail of a multi-table canonical target. The names are hashed
+// rather than joined because the target is stored in a row with a fixed width and
+// fifty table names would not fit; the sorted order makes "the same set sent as a
+// list and as a set" one identity.
+func TableSetID(names []string) string {
+	sorted := append([]string(nil), names...)
+	sort.Strings(sorted)
+	sum := sha256.Sum256([]byte(strings.Join(sorted, "\n")))
+	return "tables=" + strconv.Itoa(len(sorted)) + ":" + hex.EncodeToString(sum[:8])
+}
+
+func dbScopeFields(provider string, spec map[string]any) []string {
+	port := SpecString(spec, "port")
+	if port == "" {
+		if provider == "mysql" {
+			port = "3306"
+		} else {
+			port = "5432"
+		}
+	}
+	schema := SpecString(spec, "schema")
+	if schema == "" {
+		if provider == "mysql" {
+			schema = SpecString(spec, "database")
+		} else {
+			schema = "public"
+		}
+	}
+	return []string{
+		"host=" + strings.ToLower(strings.TrimSpace(SpecString(spec, "host"))),
+		"port=" + port,
+		"database=" + SpecString(spec, "database"),
+		"schema=" + schema,
 	}
 }
 

@@ -25,6 +25,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"strings"
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
@@ -185,6 +186,22 @@ func (s *Service) connectorChangeEventForSource(
 // next to the dedupe code because both callers must agree on it: the name is part of
 // `incrementalRevisionMatches`, so "same object" and "same revision" are the same
 // question only while both sides derive the name the same way.
-func connectorObjectName(key string) string {
-	return path.Base(key)
+//
+// A v2 database key ends in a table segment before the base name
+// (`postgresql:erp:public.orders:orders__id=7.md`, doc/410 §4.1), so the base name is
+// already table-scoped and needs no second step. `scope` is accepted so that a key
+// which somehow lacks its segment still resolves to the same display name instead of
+// to the bare primary key — and so the caller states which table it believes it is
+// reading.
+func connectorObjectName(key, scope string) string {
+	base := path.Base(key)
+	if scope != "" && !strings.Contains(base, connectorTableSeparator) {
+		return path.Base(scope) + connectorTableSeparator + base
+	}
+	return base
 }
+
+// connectorTableSeparator splits the table from the primary key inside a v2
+// document's display name. `__` is what the provider writes, so the two spellings
+// here and in `database.go` must not drift apart.
+const connectorTableSeparator = "__"

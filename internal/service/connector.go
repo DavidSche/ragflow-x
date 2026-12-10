@@ -27,7 +27,7 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
 
-// Connector control-plane error codes (doc/225 §7.2, segment 40330–40348).
+// Connector control-plane error codes (doc/225 §7.2, segment 40330–40349).
 const (
 	errConnectorNotFound          = "connector not found"
 	errConnectorProviderUnsup     = "unsupported connector provider"
@@ -51,6 +51,21 @@ const (
 	errConnectorTableMapping = "connector table mapping is invalid"
 	errConnectorTableProbe   = "connector table probe failed"
 	errConnectorTableLimit   = "connector table count exceeds the limit"
+	// One-way identity migration (doc/410 §4.3, code 40347). The three messages below
+	// are one decision seen from three sides: a run is refused while documents still
+	// live under keys no current table covers, a confirmation is refused when there is
+	// nothing to move, and the retirement itself refuses to happen without one.
+	//
+	// "No current table covers" rather than "pre-table": a key that no configured table
+	// covers is either a v1 key or the leavings of a table removed from `tables[]`, and
+	// the operator's next move is the same for both — read the preview (P6 §12.5).
+	errConnectorRekeyRequired    = "connector documents still live under keys that no table of this binding covers; preview and confirm the re-key before syncing"
+	errConnectorRekeyNotNeeded   = "connector has no documents under keys that no table of this binding covers"
+	errConnectorRekeySpecInvalid = "normalized re-key spec is not one table with a table-scoped key"
+	// A run that read no table at all did not "succeed quietly": every configured
+	// table was either gone from the source or left for a later run's budget, and
+	// saying which is the entire content of the message (doc/410 §3.4, §5.6).
+	errConnectorNothingRead = "connector run read no table"
 )
 
 // connectorDiscoveryTimeout bounds a discovery read. It is a constant rather than
@@ -172,6 +187,21 @@ type ConnectorPreview struct {
 	// it is also where a changed shape gets accepted (doc/409 T07).
 	SchemaFingerprint string `json:"schema_fingerprint,omitempty"`
 	SchemaChanged     bool   `json:"schema_changed"`
+	// Tables reports what each table of a multi-table binding contributed to this
+	// preview (doc/410 §4.7). A v1 binding has one entry, so a reader that shows the
+	// list for every version shows nothing misleading on either.
+	Tables []ConnectorPreviewTable `json:"tables,omitempty"`
+}
+
+// ConnectorPreviewTable is one table's slice of a preview: what it would add,
+// change and retire, or why it could not be read at all.
+type ConnectorPreviewTable struct {
+	Table   string `json:"table"`
+	Status  string `json:"status"`
+	Added   int    `json:"added"`
+	Changed int    `json:"changed"`
+	Deleted int    `json:"deleted"`
+	Error   string `json:"error,omitempty"`
 }
 
 func (s *Service) connectorProviders() *connectorpkg.Registry {
@@ -204,6 +234,13 @@ func (s *Service) SetConnectorConfig(cfg config.Connector) {
 		// Never exceed the document-upload ceiling enforced downstream (25 MiB).
 		cfg.MaxObjectMB = 25
 	}
+	if cfg.MaxDocsPerRun <= 0 {
+		// Zero means "not configured", like every other knob in this block: the
+		// alternative — reading it as "publish nothing" — would turn an untouched
+		// field into a binding that never syncs.
+		cfg.MaxDocsPerRun = 50000
+	}
+	cfg.MaxParallelTables = connectorClampParallelTables(cfg.MaxParallelTables)
 	s.connectorMu.Lock()
 	defer s.connectorMu.Unlock()
 	s.connectorConfig = cfg
@@ -226,6 +263,8 @@ func (s *Service) connectorSettings() (config.Connector, chan struct{}) {
 			TableProbeTimeoutMs:       5000,
 			TableProbeFullScanMaxRows: 50000,
 			TableProbeSampleRows:      50000,
+			MaxDocsPerRun:             50000,
+			MaxParallelTables:         1,
 		}
 	}
 	if s.connectorSem == nil {
@@ -436,14 +475,14 @@ func (s *Service) TestConnector(ctx context.Context, in ConnectorTestInput) erro
 	if err != nil {
 		return httperr.BadRequest(40333, errConnectorSpecInvalid+": "+err.Error())
 	}
-	if err := p.ValidateSpec(spec); err != nil {
-		return httperr.BadRequest(40333, errConnectorSpecInvalid+": "+err.Error())
+	if verr := connectorSpecAccepted(p, in.Provider, spec); verr != nil {
+		return verr
 	}
 	cred, err := parseConnectorCred(in.CredentialJSON)
 	if err != nil {
 		return httperr.BadRequest(40333, "invalid connector credential: "+err.Error())
 	}
-	if err := p.Test(ctx, spec, cred); err != nil {
+	if err := connectorTestAccepted(ctx, p, in.Provider, spec, cred); err != nil {
 		return httperr.New(502, 40332, errConnectorUnreachable+": "+err.Error())
 	}
 	return nil
@@ -472,7 +511,7 @@ func (s *Service) TestConnectorByID(ctx context.Context, scopeAll bool, tenantID
 	if cerr != nil {
 		return health, cerr
 	}
-	if terr := p.Test(ctx, spec, cred); terr != nil {
+	if terr := connectorTestAccepted(ctx, p, c.Provider, spec, cred); terr != nil {
 		health.ErrMsg = terr.Error()
 		s.recordConnectorAudit(ctx, c.TenantID, "connector.test", c.ID, health.ErrMsg)
 		return health, httperr.New(502, 40332, errConnectorUnreachable+": "+terr.Error())
@@ -515,9 +554,17 @@ func (s *Service) CreateConnector(ctx context.Context, tenantID string, in Conne
 	} else if taken {
 		return nil, httperr.New(409, httperr.CodeConnectorSourceBound, "connector source is already bound to another connector in this tenant and dataset")
 	}
+	// A different ownership key is not the same as a different source: a v2
+	// connector for [a, b] and a v1 connector for b are two keys over one table, and
+	// letting both publish would put two documents under one row (doc/410 §4.4).
+	if bound, berr := s.connectorTablesBound(ctx, tenantID, in.TargetDatasetID, in.Provider, spec, ""); berr != nil {
+		return nil, berr
+	} else if bound {
+		return nil, httperr.New(409, 40346, errConnectorTableBound+": "+connectorTableBoundDetail(spec))
+	}
 	// Fail closed on a credential/spec combination the provider rejects.
 	if hasCred || p.Type() != model.ConnectorProviderLocalFolder {
-		if terr := p.Test(ctx, spec, credMap); terr != nil {
+		if terr := connectorTestAccepted(ctx, p, in.Provider, spec, credMap); terr != nil {
 			return nil, httperr.New(502, 40332, errConnectorUnreachable+": "+terr.Error())
 		}
 	}
@@ -578,8 +625,8 @@ func (s *Service) validateNewConnectorSpec(provider, specJSON string) (connector
 	if err != nil {
 		return nil, nil, httperr.BadRequest(40333, errConnectorSpecInvalid+": "+err.Error())
 	}
-	if err := p.ValidateSpec(spec); err != nil {
-		return nil, nil, httperr.BadRequest(40333, errConnectorSpecInvalid+": "+err.Error())
+	if verr := connectorSpecAccepted(p, provider, spec); verr != nil {
+		return nil, nil, verr
 	}
 	return p, spec, nil
 }
@@ -640,6 +687,7 @@ func (s *Service) UpdateConnector(ctx context.Context, scopeAll bool, tenantIDs 
 	if strings.TrimSpace(in.Name) != "" {
 		c.Name = strings.TrimSpace(in.Name)
 	}
+	prevDatasetID := c.TargetDatasetID
 	sourceChanged := false
 	if in.TargetDatasetID != "" && in.TargetDatasetID != c.TargetDatasetID {
 		if err := s.validateConnectorTarget(ctx, c.TenantID, in.TargetDatasetID); err != nil {
@@ -654,14 +702,33 @@ func (s *Service) UpdateConnector(ctx context.Context, scopeAll bool, tenantIDs 
 	}
 	defer connectorpkg.CloseProvider(p)
 	spec, _ := parseConnectorSpec(c.SpecJSON)
+	prevSpec, _ := parseConnSpec(c.Provider, spec)
 	specChanged := false
+	// shapeChanged says the request publishes a different set of tables. The stored
+	// shape fingerprint covers that set, so a set change has to be re-derived and
+	// re-stored in the same act — otherwise the next run answers this very edit with
+	// "the source changed, preview the new shape", about a change we made ourselves.
+	shapeChanged := false
+	var shapeFingerprint string
 	if in.SpecJSON != "" {
 		next, perr := parseConnectorSpec(in.SpecJSON)
 		if perr != nil {
 			return nil, httperr.BadRequest(40333, errConnectorSpecInvalid+": "+perr.Error())
 		}
-		if verr := p.ValidateSpec(next); verr != nil {
-			return nil, httperr.BadRequest(40333, errConnectorSpecInvalid+": "+verr.Error())
+		if verr := connectorSpecAccepted(p, c.Provider, next); verr != nil {
+			return nil, verr
+		}
+		// `spec` is still the stored one here, which is what makes this a shrinking
+		// check rather than a validating one. Refusing before any write is the point:
+		// "refused" and "nothing changed" must mean the same thing, including the
+		// credential and schedule edits this same request carries.
+		if removals, rerr := s.connectorTableShrinkWithDocuments(ctx, c, spec, next, prevDatasetID); rerr != nil {
+			return nil, rerr
+		} else if len(removals) > 0 {
+			return nil, httperr.New(409, 40349, errConnectorTableShrinkNeedsRetire+": "+connectorTableShrinkDetail(c.ID, removals))
+		}
+		if nextSpec, nerr := parseConnSpec(c.Provider, next); nerr == nil {
+			shapeChanged = !connectorSameTableSet(prevSpec, nextSpec)
 		}
 		spec = next
 		c.SpecJSON = mustSpecJSON(next)
@@ -715,9 +782,19 @@ func (s *Service) UpdateConnector(ctx context.Context, scopeAll bool, tenantIDs 
 	// Changing credentials or the source spec forces a fresh connectivity probe
 	// (doc/225 §7.2: credential rotation must be re-tested before saving).
 	if credChanged || specChanged {
-		if terr := p.Test(ctx, spec, cred); terr != nil {
+		if terr := connectorTestAccepted(ctx, p, c.Provider, spec, cred); terr != nil {
 			return nil, httperr.New(502, 40332, errConnectorUnreachable+": "+terr.Error())
 		}
+	}
+	// Derived before the write, for the same reason the shrink refusal is: an edit that
+	// is refused (or fails here) must leave every column as it was, including the fold.
+	if shapeChanged {
+		cs, _ := parseConnSpec(c.Provider, spec)
+		fingerprint, ferr := s.connectorShapeFingerprint(ctx, p, cs.plan(c.Provider), s.connectorPresentTables(ctx, p, cs, cred), cred)
+		if ferr != nil {
+			return nil, fmt.Errorf("connector schema fingerprint: %w", ferr)
+		}
+		shapeFingerprint = fingerprint
 	}
 	if sourceChanged {
 		sourceKey := connectorSourceOwnershipKey(c.TenantID, c.Provider, c.TargetDatasetID, spec)
@@ -725,6 +802,11 @@ func (s *Service) UpdateConnector(ctx context.Context, scopeAll bool, tenantIDs 
 			return nil, terr
 		} else if taken {
 			return nil, httperr.New(409, httperr.CodeConnectorSourceBound, "connector source is already bound to another connector in this tenant and dataset")
+		}
+		if bound, berr := s.connectorTablesBound(ctx, c.TenantID, c.TargetDatasetID, c.Provider, spec, c.ID); berr != nil {
+			return nil, berr
+		} else if bound {
+			return nil, httperr.New(409, 40346, errConnectorTableBound+": "+connectorTableBoundDetail(spec))
 		}
 		c.SourceOwnershipKey = sourceKey
 	}
@@ -737,6 +819,18 @@ func (s *Service) UpdateConnector(ctx context.Context, scopeAll bool, tenantIDs 
 	}
 	if !ok {
 		return nil, httperr.New(404, 40330, errConnectorNotFound)
+	}
+	if shapeChanged {
+		// The fold is written second and its columns are a separate statement: the spec
+		// is the decision, the fold is derived from it (`writeConnectorTableSet` does the
+		// same for the adopt and retire endpoints). A failure between the two leaves the
+		// binding asking to be previewed — safe, because the alternative is a run that
+		// scans a table set nobody accepted.
+		if _, serr := s.Store.SetConnectorSchema(ctx, c.TenantID, c.ID, shapeFingerprint, ""); serr != nil {
+			return nil, fmt.Errorf("connector table set schema write: %w", serr)
+		}
+		c.SchemaFingerprint = shapeFingerprint
+		c.SchemaPreviewFingerprint = ""
 	}
 	if c.Status == model.ConnectorStatusDisabled {
 		s.cancelConnectorScheduledJobs(ctx, c.TenantID, c.ID)
@@ -858,6 +952,14 @@ func (s *Service) ListConnectorTables(ctx context.Context, scopeAll bool, tenant
 	if err != nil {
 		return nil, err
 	}
+	return s.connectorListTables(ctx, c)
+}
+
+// connectorListTables is the discovery read every table-facing endpoint shares
+// (doc/409 T06). Kept separate from ListConnectorTables so a caller that already has
+// the binding — the detail page's table view, the preflight check — does not look it
+// up twice.
+func (s *Service) connectorListTables(ctx context.Context, c *model.Connector) ([]connectorpkg.TableInfo, error) {
 	p := s.connectorProviders().New(c.Provider)
 	if p == nil {
 		return nil, httperr.BadRequest(40333, errConnectorProviderUnsup)
@@ -1018,9 +1120,33 @@ func (s *Service) PreviewConnector(ctx context.Context, scopeAll bool, tenantIDs
 	// new shape gets recorded as accepted; the next scan adopts it. Recording it
 	// here rather than in the scan keeps the two facts separate: "a human looked"
 	// and "a run published" are not the same event.
-	fingerprint, ferr := connectorpkg.SchemaFingerprintOf(ctx, p, spec, cred)
-	if ferr != nil {
-		return nil, httperr.New(502, 40332, errConnectorUnreachable+": "+ferr.Error())
+	//
+	// A multi-table binding previews the same way a run scans (doc/410 §5.2): the
+	// tables in spec order, each against its own cursor slice, the budget shared.
+	// The fingerprint is the same fold the run compares, so what the human accepts
+	// here is exactly what the next run will demand.
+	cs, cerr := parseConnSpec(c.Provider, spec)
+	if cerr != nil {
+		return nil, cerr
+	}
+	plan := cs.plan(c.Provider)
+	// One discovery read answers both questions the preview asks: which tables the
+	// fold should read (absent ones fold as a marker) and which ones are worth
+	// dry-running at all (doc/410 §4.9).
+	present := s.connectorPresentTables(ctx, p, cs, cred)
+	fingerprint := ""
+	if cs.multiTable() {
+		fp, serr := s.connectorShapeFingerprint(ctx, p, plan, present, cred)
+		if serr != nil {
+			return nil, httperr.New(502, 40332, errConnectorUnreachable+": "+serr.Error())
+		}
+		fingerprint = fp
+	} else {
+		fp, ferr := connectorpkg.SchemaFingerprintOf(ctx, p, plan[0].Spec, cred)
+		if ferr != nil {
+			return nil, httperr.New(502, 40332, errConnectorUnreachable+": "+ferr.Error())
+		}
+		fingerprint = fp
 	}
 	out := &ConnectorPreview{}
 	if fingerprint != "" {
@@ -1032,49 +1158,109 @@ func (s *Service) PreviewConnector(ctx context.Context, scopeAll bool, tenantIDs
 			}
 		}
 	}
-	entries, next, lerr := p.List(ctx, spec, cred, "")
-	if lerr != nil {
-		return nil, httperr.New(502, 40332, errConnectorUnreachable+": "+lerr.Error())
-	}
 	cursor := parseConnectorCursor(c.CursorJSON)
 	out.Entries = make([]ConnectorPreviewEntry, 0, limit)
+	// `running` carries the per-table numbers into the totals, so a multi-table
+	// preview adds up the same way the run's detail does.
+	running := &connectorRunStats{}
+	row := &connectorTableRunStats{}
+	// `read` counts tables this preview actually managed to dry-run, and `firstErr`
+	// keeps the first reason one could not. The 502 is decided after every table has
+	// been tried, not at the first failure: the preview is the one act that clears a
+	// refused run, so a broken first table must not stop it from being the place a
+	// human sees the whole shape (doc/410 §4.8).
+	read := 0
+	var firstErr error
+	for _, run := range plan {
+		if len(out.Entries) >= limit {
+			break
+		}
+		if present != nil {
+			if _, found := present[run.Table]; !found {
+				// A table the source no longer has is reported, not read: its columns are
+				// unreadable, and this preview is where the operator accepts that it went
+				// away. The next run freezes its documents (doc/410 §3.4).
+				out.Tables = append(out.Tables, ConnectorPreviewTable{Table: run.Table, Status: connectorTableMissing})
+				read++
+				row = &connectorTableRunStats{}
+				continue
+			}
+		}
+		terr := s.previewConnectorTable(ctx, p, run, cred, cursor, limit, out, running, row)
+		if terr != nil {
+			if firstErr == nil {
+				firstErr = terr
+			}
+			out.Tables = append(out.Tables, ConnectorPreviewTable{Table: run.Table, Status: connectorTableFailed, Error: strutil.Truncate(terr.Error(), 300)})
+			// Reset the per-table row as well: without it the next table's preview
+			// would be reported with this table's counts folded in.
+			row = &connectorTableRunStats{}
+			continue
+		}
+		read++
+		out.Tables = append(out.Tables, ConnectorPreviewTable{Table: run.Table, Status: connectorTableOK,
+			Added: row.Added, Changed: row.Changed, Deleted: row.Deleted})
+		row = &connectorTableRunStats{}
+	}
+	if read == 0 && firstErr != nil {
+		// Nothing could be read at all: the source itself is the story, not one table.
+		return nil, httperr.New(502, 40332, errConnectorUnreachable+": "+firstErr.Error())
+	}
+	out.Added, out.Changed, out.Deleted, out.Skipped = running.Added, running.Changed, running.Deleted, running.Skipped
+	return out, nil
+}
+
+// previewConnectorTable dry-runs one table's first page and folds what it saw into
+// the preview. `cursor` is the whole binding's cursor; only this table's slice is
+// allowed to produce deletions, for the same reason the run slices it (doc/410
+// §4.5).
+func (s *Service) previewConnectorTable(ctx context.Context, p connectorpkg.Provider, run connectorTableRun, cred map[string]string, cursor map[string]string, limit int, out *ConnectorPreview, running *connectorRunStats, row *connectorTableRunStats) error {
+	entries, next, err := p.List(ctx, run.Spec, cred, "")
+	if err != nil {
+		return err
+	}
 	out.CursorReturned = next
-	seen := map[string]struct{}{}
+	local := make(map[string]struct{}, len(entries))
 	for _, e := range entries {
 		if len(out.Entries) >= limit {
 			break
 		}
-		seen[e.Key] = struct{}{}
+		local[e.Key] = struct{}{}
 		change := "added"
 		if old, ok := cursor[e.Key]; ok {
 			if old == e.Revision {
 				change = "unchanged"
-				out.Skipped++
+				running.Skipped++
+				row.Skipped++
 			} else {
 				change = "changed"
-				out.Changed++
+				running.Changed++
+				row.Changed++
 			}
 		} else {
-			out.Added++
+			running.Added++
+			row.Added++
 		}
 		out.Entries = append(out.Entries, ConnectorPreviewEntry{
 			Key: e.Key, Kind: e.Kind, Size: e.Size, Revision: e.Revision, Change: change,
 		})
 	}
-	// Only report deletions when the provider scan was exhausted; otherwise the
+	// Only report deletions when this table's scan was exhausted; otherwise the
 	// unscanned tail would look deleted.
 	if next == "" {
-		for key := range cursor {
-			if _, ok := seen[key]; ok {
+		for _, key := range cursorSliceOf(cursor, run.Prefix) {
+			if _, ok := local[key]; ok {
 				continue
 			}
+			running.Deleted++
+			row.Deleted++
 			out.Deleted++
 			if len(out.Entries) < limit {
 				out.Entries = append(out.Entries, ConnectorPreviewEntry{Key: key, Change: "deleted"})
 			}
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // EnqueueConnectorManualTrigger runs a connector sync immediately (via the
@@ -1093,6 +1279,15 @@ func (s *Service) EnqueueConnectorManualTrigger(ctx context.Context, scopeAll bo
 	}
 	if !connectorSchedulingEnabled(c) {
 		return false, httperr.BadRequest(40334, errConnectorDisabled)
+	}
+	// doc/410 §4.3: a binding whose documents still live under the pre-table keys is
+	// refused before any run is queued. Queuing it would produce a run that fails on
+	// the first thing it does, and a red history row is a worse answer than a 409 that
+	// names the preview the operator has to read.
+	if pending, perr := s.connectorRekeyPending(ctx, c); perr != nil {
+		return false, perr
+	} else if pending {
+		return false, httperr.New(409, 40347, errConnectorRekeyRequired)
 	}
 	if n, cerr := s.Store.ListActiveConnectorRuns(ctx, c.ID); cerr != nil {
 		return false, cerr
@@ -1134,6 +1329,16 @@ func (s *Service) ScheduleConnectorNext(ctx context.Context, tenantID, connector
 		return false, nil
 	}
 	if c.ScheduleKind == model.ConnectorScheduleManual || !connectorSchedulingEnabled(c) {
+		return false, nil
+	}
+	// doc/410 §4.3: an unconfirmed re-key pauses the schedule instead of failing it.
+	// Nothing is due while a human still has to read the preview, and a skipped run
+	// per interval would be a red row that says "sync failed" about a state that is
+	// waiting on purpose. Confirming the re-key arms the interval again.
+	if pending, perr := s.connectorRekeyPending(ctx, c); perr != nil {
+		return false, perr
+	} else if pending {
+		slog.Debug("connector schedule paused: re-key awaits confirmation", "connector_id", c.ID)
 		return false, nil
 	}
 	active, err := s.Store.CountActiveJobsWithPayload(ctx, model.JobKindConnectorSync, c.TenantID, excludeJobID, map[string]interface{}{"connector_id": c.ID})
@@ -1228,6 +1433,26 @@ type connectorRunStats struct {
 	// run attempted (see connectorPipelineStats). It is reported, not enforced: the
 	// run's own status still answers "did the scan do its job".
 	Pipeline connectorPipelineStats
+	// Tables is the per-table accounting of a multi-table run (doc/410 §4.7). A v1
+	// connector fills it with its single table, so the detail shape is the same
+	// whatever version wrote it and a reader never has to branch.
+	Tables []connectorTableRunStats
+	// Budget is the upload budget this run was held to (doc/410 §5.6), so the detail
+	// can say what number left the tail of a database unread.
+	Budget int
+	// ParallelTables is how many tables this run scanned at once (doc/410 §5.7). It
+	// is reported because a wall clock without it cannot be read: a wide binding that
+	// took four minutes on a serial deployment and one that took four minutes because
+	// the source was slow look identical, and only one of them is a setting to change.
+	ParallelTables int
+	// Partial marks a run that finished with some tables healthy and some not
+	// (doc/410 §4.8). The run's status becomes `partial` and the connector
+	// `degraded`: one table losing its grant must not paint the database red.
+	Partial bool
+	// Rekey is the identity migration this run performed (doc/410 §4.3): the old
+	// documents it retired and the new ones it published. Nil for every run that had
+	// no old identity to retire.
+	Rekey *connectorRekeyOutcome
 }
 
 const (
@@ -1277,58 +1502,215 @@ func (s *Service) connectorRuntime(ctx context.Context, c *model.Connector) (con
 	return p, spec, cred, nil
 }
 
-// syncConnectorOnce runs the scan -> diff -> apply -> commit pipeline
-// (doc/225 §8). It is context-bounded by the caller's hard deadline and commits
-// the cursor after every page so an interrupted run keeps progress (F5);
-// deletions are only tombstoned after a complete scan.
+// syncConnectorOnce runs the scan -> diff -> apply -> commit pipeline for every
+// table the binding reads (doc/225 §8). It is context-bounded by the caller's hard
+// deadline; each table commits its own cursor after every page so an interrupted
+// run keeps progress (F5), and deletions are only tombstoned after that table's
+// scan reached its end.
 //
 // Since doc/340 S4 the per-page commit is CommitScanBatch: the page's change
 // events and the cursor it advances past them land in one transaction, so a
 // failed append costs a re-scan instead of a silently skipped change.
+//
+// The layering is the point of doc/410 §5.2: one provider instance per run (its
+// pool is the run's pool), one discovery to learn which tables still exist, then
+// one scanConnectorTable per table. A v1 connector has exactly one table and keeps
+// the single-table behavior byte for byte; a v2 connector gets per-table cursors,
+// per-table completeness proofs and per-table failure isolation, so a table whose
+// grant was revoked cannot hide the forty-nine that updated.
 func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*connectorRunStats, error) {
 	p, spec, cred, err := s.connectorRuntime(ctx, c)
 	if err != nil {
 		return nil, err
 	}
 	stats := &connectorRunStats{}
+	// A multi-table run scans every table on its own provider instance, so this one
+	// only ever reads the tables and never accumulates a scan of its own.
+	perTableInstances := false
 	defer func() {
 		// Read the accounting before closing the instance: Close drops the pool a
 		// database provider measures against, and a closed provider answering
 		// "zero pages" would make the detail line lie about a scan that happened.
-		stats.Scan = connectorpkg.ScanStatsOf(p)
+		if !perTableInstances {
+			stats.Scan = connectorpkg.ScanStatsOf(p)
+		}
 		connectorpkg.CloseProvider(p)
 	}()
-	// doc/409 T07: the shape this binding publishes through is a decision, not an
-	// accident. The first run records it; a later run that sees a different set of
-	// (column, type) pairs refuses — a `content_columns: "*"` table that grew a
-	// column changes every document it produces, and publishing that unattended is
-	// how a knowledge base fills with content nobody chose. The way back is one
-	// deliberate act: a preview, which records the new shape as seen.
-	if fingerprint, ferr := connectorpkg.SchemaFingerprintOf(ctx, p, spec, cred); ferr != nil {
-		return stats, fmt.Errorf("connector schema check failed: %w", ferr)
-	} else if fingerprint != "" {
-		switch {
-		case c.SchemaFingerprint == "":
-			if _, serr := s.Store.SetConnectorSchema(ctx, c.TenantID, c.ID, fingerprint, ""); serr != nil {
-				return stats, serr
-			}
-			c.SchemaFingerprint = fingerprint
-		case fingerprint != c.SchemaFingerprint:
-			if c.SchemaPreviewFingerprint != fingerprint {
-				return stats, fmt.Errorf("%s: in effect %s, observed %s", errConnectorSchemaDrift, c.SchemaFingerprint, fingerprint)
-			}
-			if _, serr := s.Store.SetConnectorSchema(ctx, c.TenantID, c.ID, fingerprint, ""); serr != nil {
-				return stats, serr
-			}
-			c.SchemaFingerprint = fingerprint
-		}
+	cs, err := parseConnSpec(c.Provider, spec)
+	if err != nil {
+		return stats, err
+	}
+	perTableInstances = cs.multiTable()
+	plan := cs.plan(c.Provider)
+	// doc/410 §4.3: the re-key decision comes first, before any source read, because
+	// it is a question about the ledger and the answer decides whether this run is
+	// allowed to touch the dataset at all. It is computed here and passed to the
+	// retirement below so one run answers it once.
+	rekey, rerr := s.connectorRekeyPlanFor(ctx, c, spec, cs)
+	if rerr != nil {
+		return stats, rerr
+	}
+	// Only a v2 spec can have old documents to migrate: a v1 spec's documents are its
+	// own identity, and gating its runs would stop every single-table binding
+	// (doc/410 §11.2). A plan built for a v1 spec describes an upgrade nobody has made
+	// yet, so it neither gates nor retires.
+	if rekey != nil && !rekey.Normalize && c.RekeyApprovedAt == nil {
+		return stats, httperr.New(409, 40347, errConnectorRekeyRequired)
+	}
+	// One discovery read answers both questions this run asks of the catalogue: whether
+	// the fold the gate compares still describes a table (absent ones fold as a marker)
+	// and which tables still exist to scan (absent ones freeze).
+	present := s.connectorPresentTables(ctx, p, cs, cred)
+	if serr := s.checkConnectorSchema(ctx, c, p, plan, cs.multiTable(), cred, present); serr != nil {
+		return stats, serr
 	}
 	cursor := parseConnectorCursor(c.CursorJSON)
-	prevKeys := make([]string, 0, len(cursor))
-	for k := range cursor {
-		prevKeys = append(prevKeys, k)
+	// Before the scan, not after: the new keys are published by that very scan, so the
+	// window where a document is missing entirely lasts one run (doc/410 §4.3).
+	if rerr := s.retireConnectorLegacySources(ctx, c, rekey, cursor, stats); rerr != nil {
+		return stats, rerr
 	}
-	seen := make(map[string]struct{}, len(cursor))
+	// doc/410 §5.6: the tables a previous run could not finish go first, and this run
+	// stops at a table boundary once its upload budget is spent. Both are read from the
+	// previous run's detail, so the schedule needs no new column and no new state.
+	budget := s.connectorRunBudget()
+	stats.Budget = budget
+	plan = connectorRunTableOrder(plan, s.connectorBacklogTables(ctx, c))
+	// doc/410 §5.7: the loop below scans one table at a time by default and a few at
+	// a time when the deployment says so. Every table still reaches its own verdict;
+	// what the width changes is how long a wide binding takes, not what it concludes.
+	cursors := newConnectorCursors(cursor)
+	if serr := s.scanConnectorTables(ctx, c, p, plan, present, cred, cursors, budget, perTableInstances, stats); serr != nil {
+		return stats, serr
+	}
+	if cerr := ctx.Err(); cerr != nil {
+		return stats, cerr
+	}
+	return stats, nil
+}
+
+// checkConnectorSchema compares the shape this binding publishes through against
+// what the source has now (doc/409 T07). The first run records it; a later run that
+// sees a different set of (column, type) pairs refuses — a `content_columns: "*"`
+// table that grew a column changes every document it produces, and publishing that
+// unattended is how a knowledge base fills with content nobody chose. The way back
+// is one deliberate act: a preview, which records the new shape as seen.
+//
+// A v2 spec has one shape per table, and there is no column to keep them in this
+// release (doc/410 §11), so the set is folded into the one scalar the binding
+// already stores: any table changing refuses the whole run. That is fail-closed —
+// stricter than per-table drift, never looser. A table the source no longer has is
+// folded as a fixed marker rather than read, so a dropped table asks for one
+// preview and then freezes its documents instead of erroring every run forever.
+func (s *Service) checkConnectorSchema(ctx context.Context, c *model.Connector, p connectorpkg.Provider, plan []connectorTableRun, multi bool, cred map[string]string, present map[string]struct{}) error {
+	fingerprint := ""
+	if multi {
+		fp, ferr := s.connectorShapeFingerprint(ctx, p, plan, present, cred)
+		if ferr != nil {
+			return fmt.Errorf("connector schema check failed: %w", ferr)
+		}
+		fingerprint = fp
+	} else if len(plan) > 0 {
+		fp, ferr := connectorpkg.SchemaFingerprintOf(ctx, p, plan[0].Spec, cred)
+		if ferr != nil {
+			return fmt.Errorf("connector schema check failed: %w", ferr)
+		}
+		fingerprint = fp
+	}
+	if fingerprint == "" {
+		return nil
+	}
+	switch {
+	case c.SchemaFingerprint == "":
+		if _, serr := s.Store.SetConnectorSchema(ctx, c.TenantID, c.ID, fingerprint, ""); serr != nil {
+			return serr
+		}
+		c.SchemaFingerprint = fingerprint
+	case fingerprint != c.SchemaFingerprint:
+		if c.SchemaPreviewFingerprint != fingerprint {
+			return fmt.Errorf("%s: in effect %s, observed %s", errConnectorSchemaDrift, c.SchemaFingerprint, fingerprint)
+		}
+		if _, serr := s.Store.SetConnectorSchema(ctx, c.TenantID, c.ID, fingerprint, ""); serr != nil {
+			return serr
+		}
+		c.SchemaFingerprint = fingerprint
+	}
+	return nil
+}
+
+// connectorPresentTables answers "which of the spec's tables does the source still
+// have" from one discovery read, for the whole run (doc/410 §4.7). A discovery that
+// fails returns nil, and nil means "unknown": the scan itself is the authority on
+// whether the source reads, and a run must not be blockable by the query that
+// exists only to improve its error messages. A v1 connector skips the read
+// entirely, because its table's absence has always surfaced as a scan error and
+// that behavior is not this release's to change.
+func (s *Service) connectorPresentTables(ctx context.Context, p connectorpkg.Provider, cs connSpec, cred map[string]string) map[string]struct{} {
+	if !cs.multiTable() {
+		return nil
+	}
+	dctx, cancel := context.WithTimeout(ctx, connectorDiscoveryTimeout)
+	defer cancel()
+	tables, ok, err := connectorpkg.ListTablesOf(dctx, p, cs.Conn, cred)
+	if !ok || err != nil {
+		if err != nil {
+			slog.Debug("connector discovery for presence failed", "error", err)
+		}
+		return nil
+	}
+	set := make(map[string]struct{}, len(tables))
+	for _, t := range tables {
+		set[t.Name] = struct{}{}
+	}
+	return set
+}
+
+// foldConnectorTableStats adds one table's accounting to the run's totals and
+// fills the per-table row detail_json carries (doc/410 §4.7). The totals stay the
+// single number the list page reads, so a v1 connector's run row is unchanged.
+func foldConnectorTableStats(total, one *connectorRunStats, row *connectorTableRunStats) {
+	total.Added += one.Added
+	total.Changed += one.Changed
+	total.Deleted += one.Deleted
+	total.Skipped += one.Skipped
+	total.Failed += one.Failed
+	total.Unchanged += one.Unchanged
+	total.SkippedItems = append(total.SkippedItems, one.SkippedItems...)
+	total.Pipeline.Uploaded += one.Pipeline.Uploaded
+	total.Pipeline.Parsing += one.Pipeline.Parsing
+	total.Pipeline.Verified += one.Pipeline.Verified
+	total.Pipeline.Failed += one.Pipeline.Failed
+	total.Scan.Pages += one.Scan.Pages
+	total.Scan.Rows += one.Scan.Rows
+	total.Scan.Requests += one.Scan.Requests
+	total.Scan.QueryMillis += one.Scan.QueryMillis
+	total.Scan.ThrottleMillis += one.Scan.ThrottleMillis
+	total.Scan.SoftDeleted += one.Scan.SoftDeleted
+	for _, msg := range one.Failures {
+		if len(total.Failures) < connectorFailureDetailLimit {
+			total.Failures = append(total.Failures, msg)
+		}
+	}
+	// One complete proof is not the run's story; the worst table's is. A run whose
+	// third table could not prove its coverage did not retire documents safely,
+	// whatever the other two proved.
+	if one.SnapshotStatus != "" && (total.SnapshotStatus == "" || one.SnapshotStatus != model.SnapshotStatusComplete) {
+		total.SnapshotStatus = one.SnapshotStatus
+	}
+	row.Added, row.Changed, row.Deleted = one.Added, one.Changed, one.Deleted
+	row.Skipped, row.Failed = one.Skipped, one.Failed
+	row.Rows, row.Pages = one.Scan.Rows, one.Scan.Pages
+	row.SnapshotStatus = one.SnapshotStatus
+	row.DeletionCandidates = one.Deleted
+}
+
+// scanConnectorTable is the single-table scan: one table's provider spec, one
+// table's cursor slice, one snapshot, one deletion decision. `stats` is this
+// table's own accounting; the caller folds it into the run's totals.
+func (s *Service) scanConnectorTable(ctx context.Context, c *model.Connector, p connectorpkg.Provider, run connectorTableRun, cred map[string]string, cursors *connectorCursors, stats *connectorRunStats) error {
+	spec := run.Spec
+	prevKeys := cursors.sliceOf(run.Prefix)
+	seen := make(map[string]struct{}, len(prevKeys))
 	// doc/306 §8.6: every run that could retire a document opens a completeness
 	// proof before it reads anything. What it promises to cover is derived from the
 	// binding's spec, not from the run, so the promise cannot be retrofitted to the
@@ -1349,7 +1731,7 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 
 	var ev connectorScanEvidence
 	ev.seen = seen
-	snap := s.openConnectorSnapshot(ctx, c, spec, len(cursor))
+	snap := s.openConnectorSnapshot(ctx, c, spec, len(prevKeys))
 	if snap != nil {
 		// The early-return half: a run that errors or is cancelled still leaves a
 		// snapshot row, and that row must say "aborted" rather than staying `running`
@@ -1388,7 +1770,7 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 		}
 		entries, next, lerr := p.List(ctx, spec, cred, token)
 		if lerr != nil {
-			return stats, fmt.Errorf("connector scan failed: %w", lerr)
+			return fmt.Errorf("connector scan failed: %w", lerr)
 		}
 		// An empty page is only the end of the scan when it comes without a next
 		// token. A provider may withhold a whole page (soft-deleted rows are
@@ -1428,16 +1810,16 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 			// so — the next page could still publish content under a snapshot that
 			// can never allow a deletion, which reads as a clean run to everyone
 			// downstream.
-			return stats, fmt.Errorf("%s: %s", errConnectorScanUnproven, ev.reason)
+			return fmt.Errorf("%s: %s", errConnectorScanUnproven, ev.reason)
 		}
 		for _, entry := range entries {
 			if cerr := ctx.Err(); cerr != nil {
-				return stats, cerr
+				return cerr
 			}
 			if mappingTag != "" {
 				entry.Revision = mappingRevision(entry.Revision, mappingTag)
 			}
-			oldRevision, exists := cursor[entry.Key]
+			oldRevision, exists := cursors.get(entry.Key)
 			seen[entry.Key] = struct{}{}
 			if exists && oldRevision == entry.Revision {
 				stats.Skipped++
@@ -1450,7 +1832,7 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 				// No event: nothing about the source changed from our point of view
 				// that the ledger would be right to publish.
 				stats.addSkip(entry.Key, "large", entry.Size)
-				cursor[entry.Key] = entry.Revision
+				cursors.set(entry.Key, entry.Revision)
 				continue
 			}
 			sourceKey := connectorSourceKey(c, entry.Key)
@@ -1474,7 +1856,7 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 				// already being parsed is how a document gets parsed twice. The
 				// bucket, not an event, is where this run's contribution is recorded.
 				stats.Pipeline.Parsing++
-				cursor[entry.Key] = entry.Revision
+				cursors.set(entry.Key, entry.Revision)
 				continue
 			}
 			content, derr := p.Download(ctx, spec, cred, entry.Key)
@@ -1483,7 +1865,7 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 				stats.Pipeline.Failed++
 				continue
 			}
-			objectName := connectorObjectName(entry.Key)
+			objectName := connectorObjectName(entry.Key, run.KeyScope)
 			// doc/306 §0.5, the revert half of A→B→A: after a failed attempt the newest
 			// ledger row is the failure, but the engine still serves the revision before
 			// it. When the source comes back to exactly that revision there is nothing to
@@ -1510,7 +1892,7 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 					}
 					stats.Unchanged++
 					stats.Pipeline.Verified++
-					cursor[entry.Key] = entry.Revision
+					cursors.set(entry.Key, entry.Revision)
 					continue
 				}
 			}
@@ -1553,7 +1935,7 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 				}
 				stats.Unchanged++
 				stats.Pipeline.Verified++
-				cursor[entry.Key] = entry.Revision
+				cursors.set(entry.Key, entry.Revision)
 				continue
 			}
 			if exists {
@@ -1575,19 +1957,19 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 				continue
 			}
 			pending = append(pending, event)
-			cursor[entry.Key] = entry.Revision
+			cursors.set(entry.Key, entry.Revision)
 		}
 		// F5 + S4: the events this page observed and the checkpoint that moves past
 		// them commit together. If the append fails, `cursor` stays at its old value
 		// on disk and the next run re-scans this page: the deliveries are recognised
 		// by their idempotency keys, so a re-scan queues the same events, not more.
-		if cerr := s.commitScanPage(ctx, c, cursor, &pending); cerr != nil {
-			return stats, cerr
+		if cerr := s.commitScanPage(ctx, c, cursors.snapshot(), &pending); cerr != nil {
+			return cerr
 		}
 		// doc/225 F8: re-check cancellation at least every batch and every 5s.
 		if nowCheck := time.Now(); nowCheck.Sub(lastCheck) >= 5*time.Second {
 			if cerr := ctx.Err(); cerr != nil {
-				return stats, cerr
+				return cerr
 			}
 			lastCheck = nowCheck
 		}
@@ -1599,7 +1981,7 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 	}
 
 	if !completed {
-		return stats, ctx.Err()
+		return ctx.Err()
 	}
 	if snap != nil {
 		// A scan that reached EOF is complete for *its pages*, not for its scope: the
@@ -1634,10 +2016,10 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 			slog.Warn("connector scan did not prove completeness; deletion candidates withheld",
 				"connector_id", c.ID, "status", snap.Status, "reason", snap.CompleteReason, "candidates", candidates)
 		}
-		return stats, nil
+		return nil
 	}
 	if err := s.guardConnectorRemovals(ctx, c, prevKeys, seen); err != nil {
-		return stats, err
+		return err
 	}
 
 	// Deletions are authoritative only after a complete scan (F5): a cancelled
@@ -1663,24 +2045,24 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 			revision := tombstoned.Revision
 			ledgerRevision = &revision
 		}
-		event, eerr := s.connectorChangeEventForSource(ctx, c, scanID, sourceKey, model.ChangeOpDelete, cursor[k], ledgerRevision, time.Now().UTC())
+		event, eerr := s.connectorChangeEventForSource(ctx, c, scanID, sourceKey, model.ChangeOpDelete, cursors.getRevision(k), ledgerRevision, time.Now().UTC())
 		if eerr != nil {
 			stats.addFailure(k + ": event: " + eerr.Error())
 			continue
 		}
 		pending = append(pending, event)
-		delete(cursor, k)
+		cursors.remove(k)
 		stats.Deleted++
 	}
 
-	if serr := s.commitScanPage(ctx, c, cursor, &pending); serr != nil {
-		return stats, serr
+	if serr := s.commitScanPage(ctx, c, cursors.snapshot(), &pending); serr != nil {
+		return serr
 	}
 	if snap != nil {
 		snap.DeletionCandidates = stats.Deleted
 		stats.SnapshotStatus = snap.Status
 	}
-	return stats, nil
+	return nil
 }
 
 // guardConnectorRemovals counts what this completed scan is about to retire and
@@ -1869,6 +2251,11 @@ func (s *Service) runConnectorSync(ctx context.Context, c *model.Connector, trig
 	case errors.Is(serr, context.Canceled):
 		runStatus = model.ConnectorRunStatusCancelled
 		connectorStatus = model.ConnectorStatusDegraded
+	case serr == nil && stats != nil && stats.Partial:
+		// doc/410 §4.8: some tables are healthy and some are not. Degraded, because
+		// one table is not publishing; not failed, because the rest are.
+		runStatus = model.ConnectorRunStatusPartial
+		connectorStatus = model.ConnectorStatusDegraded
 	case serr != nil || stats.Failed > 0:
 		runStatus = model.ConnectorRunStatusFailed
 		connectorStatus = model.ConnectorStatusDegraded
@@ -1933,7 +2320,15 @@ func (s *Service) notifyConnectorRun(ctx context.Context, c *model.Connector, ru
 	eventType := "connector.sync_succeeded"
 	severity := "info"
 	title := "连接器同步成功"
-	if runStatus != model.ConnectorRunStatusSucceeded {
+	switch runStatus {
+	case model.ConnectorRunStatusPartial:
+		// A partial run is a warning, not an error: the operator has something to
+		// look at (one table's grant, one table's shape) but nothing is down.
+		eventType = "connector.sync_partial"
+		severity = "warning"
+		title = "连接器部分表同步失败"
+	case model.ConnectorRunStatusSucceeded:
+	default:
 		eventType = "connector.sync_failed"
 		severity = "error"
 		title = "连接器同步失败"

@@ -31,11 +31,33 @@ type SkippedItem = { key: string; reason: string; size?: number };
  * reached each stage", so the absent case gets its own line instead of four zeros.
  */
 type RunPipeline = { uploaded?: number; parsing?: number; verified?: number; failed?: number };
+/**
+ * One table's accounting inside a run (doc/410 §4.7). The run's own counters stay the
+ * totals, so a multi-table run still reads as one row on the list page; this is what
+ * lets the detail say which table failed and which one never started.
+ */
+export type ConnectorTableRunRow = {
+  table: string;
+  status?: string;
+  added?: number;
+  changed?: number;
+  deleted?: number;
+  skipped?: number;
+  failed?: number;
+  rows?: number;
+  error?: string;
+};
+
+/** doc/410 §5.6: why a run's tail has not been read yet. */
+type RunBudget = { max_docs_per_run?: number; published?: number; deferred_tables?: number };
+
 type RunDetail = {
   failures?: string[];
   skipped?: SkippedItem[];
   skipped_unchanged?: number;
   pipeline?: RunPipeline;
+  tables?: ConnectorTableRunRow[];
+  budget?: RunBudget;
 };
 
 const PIPELINE_STAGES = ["uploaded", "parsing", "verified", "failed"] as const;
@@ -49,13 +71,54 @@ interface Envelope<T> {
 const PAGE_SIZE = 10;
 
 function runBadgeVariant(status?: string): "default" | "secondary" | "destructive" | "outline" {
-  if (status === "succeeded") return "default";
+  if (status === "succeeded" || status === "ok") return "default";
   if (status === "failed") return "destructive";
-  if (status === "running" || status === "pending") return "secondary";
+  if (status === "running" || status === "pending" || status === "deferred") return "secondary";
+  // `partial` is the honest thirds answer of a multi-table run: it published what it
+  // could and left the rest for the next run. Neither green nor red.
+  if (status === "partial") return "secondary";
   return "outline";
 }
 
 const formatTime = (value?: string) => (value ? new Date(value).toLocaleString() : "—");
+
+/**
+ * RunTables – the per-table block of one run (doc/410 §4.7).
+ *
+ * Rendered only when the run recorded it: a v1 single-table run writes one row with an
+ * empty table name, and a run from before multi-table existed writes none. Both cases
+ * say the same thing — there is no per-table reading here — so neither gets a table of
+ * placeholders.
+ */
+function RunTables({ detail }: { detail: RunDetail }) {
+  const t = useTranslate();
+  const rows = (detail.tables ?? []).filter((row) => row.table);
+  if (rows.length === 0) return null;
+  return (
+    <div>
+      <p className="font-medium">{t("connectors.runs.tables_title")}</p>
+      <ul className="space-y-1" data-run-tables={rows.length} aria-label={t("connectors.runs.tables_title")}>
+        {rows.map((row) => (
+          <li key={row.table} data-run-table={row.table} data-status={row.status ?? ""} className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="break-all">{row.table}</code>
+              <Badge variant={runBadgeVariant(row.status)}>
+                {t(`connectors.tables.status_${row.status ?? "ok"}`)}
+              </Badge>
+              <span className="text-muted-foreground">
+                + {row.added ?? 0} / ~ {row.changed ?? 0} / - {row.deleted ?? 0} / {t("connectors.runs.table_skipped", { count: row.skipped ?? 0 })}
+                {row.failed ? (
+                  <span className="ml-1 text-destructive">({t("connectors.runs.failed", { count: row.failed })})</span>
+                ) : null}
+              </span>
+            </div>
+            {row.error ? <p className="break-all text-destructive">{row.error}</p> : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 /**
  * ConnectorRunsPanel – paged run history (doc/225 §11.1). Reads the scoped
@@ -169,7 +232,7 @@ export function ConnectorRunsPanel({ connectorId }: { connectorId: string }) {
                     <td className="p-2">{t(`connectors.runs.trigger_${run.trigger ?? "manual"}`)}</td>
                     <td className="p-2 break-all font-mono text-xs">{run.triggered_by || "—"}</td>
                     <td className="p-2">
-                      <Badge variant={runBadgeVariant(run.status)}>
+                      <Badge variant={runBadgeVariant(run.status)} data-run-status={run.status ?? "pending"}>
                         {t(`connectors.runs.status_${run.status ?? "pending"}`)}
                       </Badge>
                       {run.error_summary ? (
@@ -205,6 +268,31 @@ export function ConnectorRunsPanel({ connectorId }: { connectorId: string }) {
                           <span className="text-muted-foreground">{t("connectors.runs.loading_details")}</span>
                         ) : (
                           <div className="space-y-2">
+                            <RunTables detail={detail} />
+                            {detail.budget ? (
+                              <p data-budget-block={detail.budget.max_docs_per_run ?? 0}>
+                                {t("connectors.runs.budget", {
+                                  max: detail.budget.max_docs_per_run ?? 0,
+                                  published: detail.budget.published ?? 0,
+                                  deferred: detail.budget.deferred_tables ?? 0,
+                                })}
+                              </p>
+                            ) : null}
+                            {detail.failures?.length ? (
+                              <div>
+                                <p className="font-medium">{t("connectors.runs.failures_title")}</p>
+                                <ul className="list-disc pl-5">
+                                  {detail.failures.map((failure, index) => (
+                                    // The message carries the schema-drift pair (`in effect …,
+                                    // observed …`), which is the whole reason a reader opens this
+                                    // list: a fingerprint difference is unreadable anywhere else.
+                                    <li key={`${index}:${failure}`} className="break-all">
+                                      <code>{failure}</code>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            ) : null}
                             <div>
                               <p className="font-medium">{t("connectors.runs.pipeline_title")}</p>
                               {detail.pipeline ? (

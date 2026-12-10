@@ -114,6 +114,14 @@ func SuggestTable(t TableInfo) TableSuggestion {
 	}
 	content, contentAll, contentReason, contentHint := inferContent(t, taken)
 
+	// `exclude_columns` subtracts from `content_columns: "*"` and is refused next to
+	// an explicit column list (40333), so recommending it there would hand the
+	// operator a mapping the server rejects — the sensitive columns are dropped by
+	// `taken` above, which is the same outcome without an illegal field.
+	if !contentAll {
+		exclude = nil
+	}
+
 	s.Mapping = TableMapping{
 		PrimaryKey:       pk,
 		ContentColumns:   content,

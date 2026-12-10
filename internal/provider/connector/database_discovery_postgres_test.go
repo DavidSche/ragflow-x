@@ -54,7 +54,7 @@ func TestDBListTablesMatchesInformationSchema(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open isolated database: %v", err)
 	}
-	defer admin.Close()
+	defer func() { _ = admin.Close() }()
 
 	const schema = "disc_probe"
 	for _, stmt := range []string{
@@ -125,7 +125,7 @@ WHERE table_schema = $1 AND table_type IN ('BASE TABLE','VIEW') ORDER BY table_n
 	if err != nil {
 		t.Fatalf("read information_schema: %v", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var names []string
 	for rows.Next() {
 		var name string
@@ -157,7 +157,7 @@ func TestDBUnknownTableIsNamedByTheError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open isolated database: %v", err)
 	}
-	defer admin.Close()
+	defer func() { _ = admin.Close() }()
 
 	p := NewRegistry().New("postgresql").(*PostgresProvider)
 	defer func() { _ = p.Close() }()
@@ -191,7 +191,7 @@ func TestDBDiscoveryRefusesATruncatedSchema(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open isolated database: %v", err)
 	}
-	defer admin.Close()
+	defer func() { _ = admin.Close() }()
 
 	const schema = "wide_probe"
 	if _, err := admin.Exec(`CREATE SCHEMA ` + schema); err != nil {
@@ -230,7 +230,7 @@ func TestDBDiscoveryKeepsTheRunPoolUsable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open isolated database: %v", err)
 	}
-	defer admin.Close()
+	defer func() { _ = admin.Close() }()
 
 	const schema = "pool_probe"
 	for _, stmt := range []string{
@@ -296,7 +296,7 @@ func TestDBDiscoveryReportsKeysAndEstimates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open isolated database: %v", err)
 	}
-	defer admin.Close()
+	defer func() { _ = admin.Close() }()
 
 	const schema = "keys_probe"
 	for _, stmt := range []string{
@@ -389,7 +389,7 @@ func TestDBDiscoveryReportsKeysAndEstimates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read pg_index: %v", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	catalogPK := map[string]string{}
 	catalogUniq := map[string][]string{}
 	for rows.Next() {

@@ -51,6 +51,11 @@ const (
 	ConnectorRunStatusSucceeded = "succeeded"
 	ConnectorRunStatusFailed    = "failed"
 	ConnectorRunStatusSkipped   = "skipped"
+	// ConnectorRunStatusPartial is a multi-table run that finished with some tables
+	// scanned and some not (doc/410 §4.8). It is neither success nor failure: the
+	// documents of the healthy tables did update, and the run is asking for
+	// attention in the per-table list rather than for a retry of the whole database.
+	ConnectorRunStatusPartial   = "partial"
 	ConnectorRunStatusCancelled = "cancelled"
 
 	// ConnectorRetentionDefaultDays is the default run-history retention (doc/225 §6.2 F4).
@@ -104,6 +109,16 @@ type Connector struct {
 	// A scan may adopt it as the new SchemaFingerprint, which is what makes the
 	// recovery from drift one deliberate act (preview) instead of a flag.
 	SchemaPreviewFingerprint string `gorm:"column:schema_preview_fingerprint;size:64;not null;default:''" json:"-"`
+	// RekeyApprovedAt is when an operator confirmed the one-way identity migration
+	// (doc/410 §4.3): the documents of this binding move from the old keys to the
+	// table-scoped ones, the old ones are retired, and there is no way back.
+	//
+	// Nil means "nobody has read the numbers yet", which is not the same as
+	// "nothing to migrate": whether there is work is a fact about the ledger (old
+	// keys still live), not about this column. The column is the permission, and a
+	// run that would need the permission is refused (409/40347) rather than
+	// quietly retiring a knowledge base nobody approved.
+	RekeyApprovedAt *time.Time `gorm:"column:rekey_approved_at" json:"rekey_approved_at,omitempty"`
 	ScheduleKind             string `gorm:"column:schedule_kind;size:16;not null" json:"schedule_kind"`
 	ScheduleValue            int    `gorm:"column:schedule_value;not null;default:0" json:"schedule_value"`
 	ScheduleTZOffsetMin      int    `gorm:"column:schedule_tz_offset_min;not null;default:0" json:"schedule_tz_offset_min"` // doc/225 F7

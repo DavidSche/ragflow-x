@@ -385,6 +385,24 @@ type Connector struct {
 	TableProbeFullScanMaxRows int `yaml:"table_probe_full_scan_max_rows"`
 	TableProbeSampleRows      int `yaml:"table_probe_sample_rows"`
 
+	// MaxDocsPerRun is one run's upload budget (doc/410 §5.6). It counts documents
+	// this run actually published — a re-publish after a key change included — and
+	// not the rows it read: a table of ten million rows that changed nothing costs
+	// nothing, while a table whose every row is new costs its own size. When the
+	// budget runs out the tables that did not start are marked `deferred` and the run
+	// `partial`, so "we scanned a third of the database" is a reading rather than a
+	// silence. One table is never cut in half: a run resumes at table boundaries.
+	MaxDocsPerRun int `yaml:"max_docs_per_run"`
+
+	// MaxParallelTables is how many tables of one connector a run scans at the same
+	// time (doc/410 §5.7). The default is 1 — the serial behavior every release so
+	// far has been verified with — because parallelism multiplies a connector's load
+	// on the source pool and on the parse queue, and that is a decision about one
+	// database, not a global default. Each table keeps its own provider instance, its
+	// own completeness proof and its own cursor slice, so widening this changes how
+	// fast a run reaches the end, not what a run is allowed to conclude.
+	MaxParallelTables int `yaml:"max_parallel_tables"`
+
 	// Change-event queue (doc/306 P0b, doc/340 S6). It lives here because the connector
 	// scan is the only writer of change events today: the knobs tune how fast a scan's
 	// outcome becomes a settled event, so an operator changing one is already in this
@@ -688,6 +706,8 @@ func defaults() *Config {
 			MaxConcurrent: 3, RunTimeoutSec: 1800, RetentionDays: 90, PreviewLimit: 20, MaxObjectMB: 25,
 			ChangeEventIntervalSec: 15, ChangeEventLeaseSec: 90, ChangeEventReconcileSec: 3600,
 			TableProbeTimeoutMs: 5000, TableProbeFullScanMaxRows: 50000, TableProbeSampleRows: 50000,
+			MaxDocsPerRun:     50000,
+			MaxParallelTables: 1,
 		},
 		Approval:     Approval{DefaultExpireHours: 72, ExecutionMaxRetries: 3, ExpireScanIntervalSec: 3600, RetentionDays: 365, PolicyCacheTTLSec: 30},
 		Runtime:      Runtime{ReportToken: "", HeartbeatTimeoutSec: 60},
@@ -879,6 +899,8 @@ func applyEnv(cfg *Config) {
 	setInt(&cfg.Connector.TableProbeTimeoutMs, "RGX_CONNECTOR_TABLE_PROBE_TIMEOUT_MS")
 	setInt(&cfg.Connector.TableProbeFullScanMaxRows, "RGX_CONNECTOR_TABLE_PROBE_FULL_SCAN_MAX_ROWS")
 	setInt(&cfg.Connector.TableProbeSampleRows, "RGX_CONNECTOR_TABLE_PROBE_SAMPLE_ROWS")
+	setInt(&cfg.Connector.MaxDocsPerRun, "RGX_CONNECTOR_MAX_DOCS_PER_RUN")
+	setInt(&cfg.Connector.MaxParallelTables, "RGX_CONNECTOR_MAX_PARALLEL_TABLES")
 	setInt(&cfg.Connector.ChangeEventIntervalSec, "RGX_CONNECTOR_CHANGE_EVENT_INTERVAL_SEC")
 	setInt(&cfg.Connector.ChangeEventLeaseSec, "RGX_CONNECTOR_CHANGE_EVENT_LEASE_SEC")
 	setInt(&cfg.Connector.ChangeEventReconcileSec, "RGX_CONNECTOR_CHANGE_EVENT_RECONCILE_SEC")

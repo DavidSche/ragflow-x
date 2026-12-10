@@ -129,12 +129,17 @@ func (p *databaseProvider) Close() error {
 var dbDefaultSoftDeleteValues = []string{"1", "true", "t", "yes", "y"}
 
 type dbSpec struct {
-	Dialect     string
-	Host        string
-	Port        int
-	Database    string
-	Schema      string
-	Table       string
+	Dialect  string
+	Host     string
+	Port     int
+	Database string
+	Schema   string
+	Table    string
+	// TableScope, when set, is the table path the document key carries: `schema.table`
+	// for postgresql and `table` for mysql. It exists only for v2 (multi-table)
+	// specs, which the service flattens back into this one-table shape; a v1 spec
+	// leaves it empty and keeps its key untouched (doc/410 §4.1, §11.1).
+	TableScope  string
 	PK          []string
 	Timestamp   string
 	Content     []string
@@ -252,6 +257,23 @@ func parseDBSpec(dialect string, spec map[string]any) (dbSpec, error) {
 	}
 	if !dbIdentRE.MatchString(out.Table) {
 		return out, fmt.Errorf("%q is not a plain SQL identifier", out.Table)
+	}
+	// table_scope is written by the service when it flattens a v2 mapping, never by
+	// a human: it decides the document key, so it must describe this very table.
+	out.TableScope = strings.TrimSpace(specString(spec, "table_scope"))
+	if out.TableScope != "" {
+		segments := strings.Split(out.TableScope, ".")
+		if len(segments) > 2 {
+			return out, fmt.Errorf("table_scope %q has more than schema and table", out.TableScope)
+		}
+		for _, segment := range segments {
+			if !dbIdentRE.MatchString(segment) {
+				return out, fmt.Errorf("table_scope %q is not a plain SQL identifier path", out.TableScope)
+			}
+		}
+		if segments[len(segments)-1] != out.Table {
+			return out, fmt.Errorf("table_scope %q does not name table %q", out.TableScope, out.Table)
+		}
 	}
 	size, err := specInt(spec, "page_size", dbDefaultPageRows)
 	if err != nil {
@@ -386,7 +408,7 @@ func (p *databaseProvider) List(ctx context.Context, spec map[string]any, cred m
 	if err != nil {
 		return nil, "", err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	cols := ds.selectedColumns()
 	types := p.columnTypes(ds)
@@ -586,7 +608,7 @@ func (p *databaseProvider) columns(ctx context.Context, db *sql.DB, ds dbSpec) (
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := map[string]string{}
 	order := make([]string, 0, 16)
 	for rows.Next() {
@@ -661,7 +683,7 @@ ORDER BY t.table_name, c.ordinal_position`
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]TableInfo, 0, 32)
 	for rows.Next() {
 		var table, kind, column, typ string
@@ -744,7 +766,7 @@ ORDER BY c.relname, i.indexrelid, k.ord`
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []discoveredKey
 	for rows.Next() {
 		var table, id, column string
@@ -790,7 +812,7 @@ WHERE n.nspname = $1 AND c.relkind IN ('r', 'p', 'v', 'm', 'f')`
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make(map[string]int64, 32)
 	for rows.Next() {
 		var table string
@@ -930,7 +952,7 @@ func schemaFingerprintOfColumns(cols map[string]string) string {
 	h := sha256.New()
 	h.Write([]byte("schema/v1\n"))
 	for _, name := range names {
-		fmt.Fprintf(h, "%d:%s=%d:%s\n", len(name), name, len(cols[name]), cols[name])
+		_, _ = fmt.Fprintf(h, "%d:%s=%d:%s\n", len(name), name, len(cols[name]), cols[name])
 	}
 	return "schema/v1:" + hex.EncodeToString(h.Sum(nil))[:32]
 }
@@ -1175,8 +1197,17 @@ func (r dbRow) pkDisplay() string {
 
 // entryKey is doc/306 §6.2.1's stable id, made into a document name: the
 // provider and database identify the source, the primary key identifies the row.
+//
+// A v2 connector adds the table to both halves (doc/410 §4.1): the prefix gets the
+// table scope, because the same primary key exists in every table of the database,
+// and the basename gets it as well, because `path.Base(key)` is the document's
+// display name and a set of tables sharing one name (`id=1.md` fifty times) is not
+// a set anybody can read.
 func (ds dbSpec) entryKey(pkDisplay string) string {
-	return sourceDocKey(ds.Dialect+":"+ds.Database, pkDisplay)
+	if ds.TableScope == "" {
+		return sourceDocKey(ds.Dialect+":"+ds.Database, pkDisplay)
+	}
+	return sourceDocKey(ds.Dialect+":"+ds.Database+":"+ds.TableScope, ds.Table+"__"+pkDisplay)
 }
 
 // revision is a fingerprint of the typed row, not of the rendered bytes, so a

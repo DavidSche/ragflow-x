@@ -22,7 +22,7 @@ func TestDBProbeReportsUniquenessNullsAndCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open isolated database: %v", err)
 	}
-	defer admin.Close()
+	defer func() { _ = admin.Close() }()
 
 	const schema = "probe_contract"
 	for _, stmt := range []string{

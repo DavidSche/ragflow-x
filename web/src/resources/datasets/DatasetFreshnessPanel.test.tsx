@@ -49,6 +49,9 @@ const counters = (states: Record<string, number>) => {
 const source = (overrides: Partial<FreshnessSourceItem> = {}): FreshnessSourceItem => ({
   source_key: "upload:u1:a.md",
   name: "a.md",
+  // No table: the default fixture is an upload, which is what most of the cases below are
+  // about. The grouping cases set it explicitly.
+  table: "",
   logical_document_id: "",
   binding_id: "",
   provider: "",
@@ -113,16 +116,18 @@ const detail = (overrides: Partial<DatasetFreshness> = {}): DatasetFreshness => 
   ...overrides,
 });
 
-const page = (items: FreshnessSourceItem[]): DatasetFreshnessPage => ({
+const page = (items: FreshnessSourceItem[], total = items.length): DatasetFreshnessPage => ({
   items,
-  total: items.length,
+  total,
   page: 1,
   page_size: 50,
 });
 
-const mockLoad = (head: DatasetFreshness, rows: FreshnessSourceItem[]) => {
+const mockLoad = (head: DatasetFreshness, rows: FreshnessSourceItem[], total?: number) => {
   mocks.apiGet.mockImplementation((url: string) => {
-    if (url.includes("/freshness/sources")) return Promise.resolve({ data: { data: page(rows) } });
+    if (url.includes("/freshness/sources")) {
+      return Promise.resolve({ data: { data: page(rows, total) } });
+    }
     return Promise.resolve({ data: { data: head } });
   });
 };
@@ -256,6 +261,80 @@ describe("DatasetFreshnessPanel", () => {
     );
     // A 0-minute SLA would read as a threshold; there is none, so no due time is printed.
     expect(screen.queryByText(/SLA/)).not.toBeInTheDocument();
+  });
+
+  it("folds the sources by table, with the untabled rows last", async () => {
+    // doc/410 §9.4 opens in three columns; round 1 of the interview settled that the
+    // untabled rows (v1 keys, REST, uploads) get a group of their own, so no row is left
+    // outside a group and the counts still add up to the list.
+    mockLoad(detail({ summary: { ...detail().summary, total_sources: 4 } }), [
+      source({ source_key: "upload:u1:a.md", name: "a.md" }),
+      source({ source_key: "k1", name: "kb_sop_articles__id=1.md", table: "kb_sop_articles" }),
+      source({ source_key: "k2", name: "kb_sop_articles__id=2.md", table: "kb_sop_articles" }),
+      source({ source_key: "k3", name: "kb_articles__id=7.md", table: "kb_articles" }),
+    ]);
+    renderPanel();
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId("freshness-source-group")).toHaveLength(3),
+    );
+    const groups = screen.getAllByTestId("freshness-source-group");
+    expect(groups.map((group) => group.getAttribute("data-table"))).toEqual([
+      "kb_articles",
+      "kb_sop_articles",
+      "",
+    ]);
+    // Counts are per group, and the untabled one says what it is.
+    const counts = groups.map((group) => group.querySelector("[data-testid='freshness-group-count']")?.textContent);
+    expect(counts).toEqual(["datasets.freshness_group_count", "datasets.freshness_group_count", "datasets.freshness_group_count"]);
+    expect(groups[2].getAttribute("data-untabled")).toBe("true");
+    expect(groups[2].querySelector("[data-testid='freshness-group-untabled-hint']")).not.toBeNull();
+    // Every row is inside a group, exactly once.
+    expect(screen.getAllByTestId("freshness-source-row")).toHaveLength(4);
+    expect(groups.reduce((sum, group) => sum + group.querySelectorAll("[data-testid='freshness-source-row']").length, 0)).toBe(4);
+    // Open by default: grouping must not hide a reading behind a click.
+    for (const group of groups) expect(group.hasAttribute("open")).toBe(true);
+  });
+
+  it("prints no headings when there is nothing to fold", async () => {
+    // One table, or only untabled rows: the list must read exactly as it did before the
+    // grouping existed, or a single-binding dataset gains a level of nesting for free.
+    mockLoad(detail(), [
+      source({ source_key: "k1", table: "orders" }),
+      source({ source_key: "k2", table: "orders" }),
+    ]);
+    renderPanel();
+    await waitFor(() => expect(screen.getAllByTestId("freshness-source-row")).toHaveLength(2));
+    expect(screen.queryAllByTestId("freshness-source-group")).toHaveLength(0);
+    expect(screen.queryByTestId("freshness-group-hint")).not.toBeInTheDocument();
+    expect(screen.getByTestId("freshness-source-list").getAttribute("data-grouped")).toBe("false");
+
+    // And the same for a dataset fed only by uploads / REST.
+    mocks.apiGet.mockReset();
+    mockLoad(detail(), [source({ source_key: "u1" }), source({ source_key: "u2" })]);
+    const again = renderPanel();
+    await waitFor(() => expect(screen.getAllByTestId("freshness-source-row")).toHaveLength(2));
+    expect(screen.queryAllByTestId("freshness-source-group")).toHaveLength(0);
+    again.unmount();
+  });
+
+  it("says the counts are per page when the page is not the whole dataset", async () => {
+    // page.total is the dataset; items is one page. A heading that prints "2 篇" for a
+    // table with 300 documents is the kind of number that gets quoted in a report.
+    mockLoad(
+      detail({ summary: { ...detail().summary, total_sources: 300 } }),
+      [
+        source({ source_key: "k1", table: "kb_articles" }),
+        source({ source_key: "k2", table: "kb_sop_articles" }),
+      ],
+      300,
+    );
+    renderPanel();
+    await waitFor(() => expect(screen.getAllByTestId("freshness-source-group")).toHaveLength(2));
+    // The heading sits above the list, next to the total it is a scope of.
+    expect(screen.getByTestId("freshness-sources-head").textContent).toContain(
+      "datasets.freshness_group_page_hint",
+    );
   });
 
   it("has three distinct first-load states: loading, failure, empty", async () => {

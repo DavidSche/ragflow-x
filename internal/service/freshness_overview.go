@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
@@ -110,8 +111,14 @@ func coveragePct(observed, total int) float64 {
 // single `reason` field, which cannot be honest about three dimensions and is
 // therefore split here (recorded as a contract deviation in doc/develop/331).
 type FreshnessSourceItem struct {
-	SourceKey           string                  `json:"source_key"`
-	Name                string                  `json:"name"`
+	SourceKey string `json:"source_key"`
+	Name      string `json:"name"`
+	// Table is the source table this document came from, empty when the key carries
+	// no table identity: a v1 binding published `postgresql:<db>:<pk>.md` and a REST
+	// source has no tables at all. Read from the key rather than joined from the
+	// binding's spec so a row keeps saying which table it belongs to after the spec
+	// changes (doc/410 §8.5).
+	Table               string                  `json:"table"`
 	LogicalDocumentID   string                  `json:"logical_document_id"`
 	BindingID           string                  `json:"binding_id"`
 	Provider            string                  `json:"provider"`
@@ -545,6 +552,7 @@ func (s *Service) freshnessSourceItem(
 	item := FreshnessSourceItem{
 		SourceKey:           ledger.SourceKey,
 		Name:                ledger.Name,
+		Table:               connectorKeyTable(ledger.SourceKey),
 		LedgerState:         ledger.State,
 		LedgerFailureReason: trimReason(ledger.FailureReason),
 		ObservedFingerprint: ledger.ContentSHA256,
@@ -729,4 +737,38 @@ func worseState(dimension, current, next string) string {
 		return next
 	}
 	return current
+}
+
+// connectorKeyTable reads the table out of a connector source key (doc/410 §8.5).
+//
+// The key is the only per-document record of where a document came from, and it is
+// self-describing: `<provider>:<database>:<scope>:<table>__<pk>.md`, where `scope` is
+// `<schema>.<table>` on PostgreSQL and `<table>` on MySQL. The leaf is checked against
+// the table name instead of trusting the segment count, because the two things this
+// must not do are invent a table for a key that has none and read a REST key's path
+// segments as a table. Empty is the honest answer in both cases.
+func connectorKeyTable(sourceKey string) string {
+	const namespace = "connector:"
+	if !strings.HasPrefix(sourceKey, namespace) {
+		return ""
+	}
+	rest := sourceKey[len(namespace):]
+	if i := strings.Index(rest, ":"); i >= 0 {
+		rest = rest[i+1:]
+	} else {
+		return ""
+	}
+	segments := strings.Split(rest, ":")
+	if len(segments) < 4 {
+		// `<provider>:<database>:<pk>.md` is the v1 identity: no table, no prefix.
+		return ""
+	}
+	table := segments[2]
+	if i := strings.LastIndex(table, "."); i >= 0 {
+		table = table[i+1:]
+	}
+	if table == "" || !strings.HasPrefix(segments[len(segments)-1], table+"__") {
+		return ""
+	}
+	return table
 }

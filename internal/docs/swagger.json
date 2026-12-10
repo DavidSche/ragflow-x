@@ -1532,6 +1532,10 @@
                     "provider": {
                         "type": "string"
                     },
+                    "rekey_approved_at": {
+                        "description": "RekeyApprovedAt is when an operator confirmed the one-way identity migration\n(doc/410 §4.3): the documents of this binding move from the old keys to the\ntable-scoped ones, the old ones are retired, and there is no way back.\n\nNil means \"nobody has read the numbers yet\", which is not the same as\n\"nothing to migrate\": whether there is work is a fact about the ledger (old\nkeys still live), not about this column. The column is the permission, and a\nrun that would need the permission is refused (409/40347) rather than\nquietly retiring a knowledge base nobody approved.",
+                        "type": "string"
+                    },
                     "schedule_kind": {
                         "type": "string"
                     },
@@ -7419,6 +7423,10 @@
                     "required": {
                         "type": "boolean"
                     },
+                    "scope": {
+                        "description": "Scope says which half of a binding this field belongs to. Empty means\nFieldScopeConnection: a field that is not table-scoped is connection-scoped, and\nsaying so on every `host`/`port` of every provider would be noise the reader\nstill has to check (doc/410 §9.2).\n\nIt is presentation metadata only. Validation reads the spec, never this flag, so\na v1 spec validates byte-for-byte as it did before this field existed.",
+                        "type": "string"
+                    },
                     "secret": {
                         "type": "boolean"
                     }
@@ -7532,48 +7540,6 @@
                     "text": {
                         "description": "one sentence for a human",
                         "type": "string"
-                    }
-                },
-                "type": "object"
-            },
-            "github_com_ragflow-x_ragflow-x_internal_provider_connector.TableInfo": {
-                "properties": {
-                    "columns": {
-                        "items": {
-                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_connector.ColumnInfo"
-                        },
-                        "type": "array",
-                        "uniqueItems": false
-                    },
-                    "estimated_rows": {
-                        "description": "EstimatedRows is the source's own row estimate (`pg_class.reltuples` /\n`information_schema.tables.table_rows`), not a count: it is 0 for a table\nnever analyzed, and it is used to warn about size before a scan, never to\ndecide whether a row exists.",
-                        "type": "integer"
-                    },
-                    "kind": {
-                        "description": "\"table\" | \"view\"",
-                        "type": "string"
-                    },
-                    "name": {
-                        "type": "string"
-                    },
-                    "primary_key": {
-                        "description": "PrimaryKey is the primary-key constraint's columns in constraint order\n(`pg_constraint.conkey` / MySQL `seq_in_index`), not in ordinal order: a\ncomposite key compared in the wrong order is a different key.",
-                        "items": {
-                            "type": "string"
-                        },
-                        "type": "array",
-                        "uniqueItems": false
-                    },
-                    "unique_keys": {
-                        "description": "UniqueKeys holds the unique indexes whose columns are all NOT NULL, each in\nindex order. A nullable unique index is not listed: SQL allows any number of\nNULLs in it, so it does not identify a row (doc/410 §6.2 R2).",
-                        "items": {
-                            "items": {
-                                "type": "string"
-                            },
-                            "type": "array"
-                        },
-                        "type": "array",
-                        "uniqueItems": false
                     }
                 },
                 "type": "object"
@@ -10094,6 +10060,14 @@
                     },
                     "skipped": {
                         "type": "integer"
+                    },
+                    "tables": {
+                        "description": "Tables reports what each table of a multi-table binding contributed to this\npreview (doc/410 §4.7). A v1 binding has one entry, so a reader that shows the\nlist for every version shows nothing misleading on either.",
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorPreviewTable"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     }
                 },
                 "type": "object"
@@ -10119,6 +10093,93 @@
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorPreviewTable": {
+                "properties": {
+                    "added": {
+                        "type": "integer"
+                    },
+                    "changed": {
+                        "type": "integer"
+                    },
+                    "deleted": {
+                        "type": "integer"
+                    },
+                    "error": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "table": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorRekeyPreview": {
+                "properties": {
+                    "approved_at": {
+                        "description": "ApprovedAt is when an operator said yes (nil: nobody has been asked yet).",
+                        "type": "string"
+                    },
+                    "attributed": {
+                        "description": "Attributed says whether the numbers are per-table. It is false for a\nmulti-table binding, whose old keys name no table and so cannot be split.",
+                        "type": "boolean"
+                    },
+                    "estimated_unsearchable_seconds": {
+                        "description": "EstimatedUnsearchableSeconds is how long the retirement window can last,\nmeasured from the binding's own last successful run: between the old documents\ngoing dark and the new ones being searchable the dataset answers from neither.\nZero means \"no completed run to measure\" (never \"instantaneous\").",
+                        "type": "integer"
+                    },
+                    "from_prefix": {
+                        "description": "FromPrefix is the identity documents are under today\n(`postgresql:rgx_src:`), ToPrefix where they are going for a single-table\nbinding. A multi-table binding has one prefix per table and leaves ToPrefix\nempty rather than inventing a summary that no key ever equals.",
+                        "type": "string"
+                    },
+                    "needs_rekey": {
+                        "description": "NeedsRekey is true while documents still live under the old identity. It stays\ntrue after confirmation and until the approved run has retired them: the\napproval is permission, not an accomplishment.",
+                        "type": "boolean"
+                    },
+                    "required": {
+                        "description": "Required is whether the *current* spec needs that approval before it may run.\nIt is false for a v1 binding even when NeedsRekey is true: a v1 run keeps its own\nidentity, and the numbers are the offer to upgrade, not a block.",
+                        "type": "boolean"
+                    },
+                    "sample": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorRekeySample"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "tables": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "to_prefix": {
+                        "type": "string"
+                    },
+                    "will_publish": {
+                        "type": "integer"
+                    },
+                    "will_tombstone": {
+                        "description": "WillTombstone is the number of documents this re-key would retire, and\nWillPublish how many of them reappear under the new keys. Both are one per\nlive old key: a document that moved identity is retired once and published\nonce. WillPublish is therefore an upper bound on a source that lost rows\nsince its last run — a row that no longer exists is retired and not republished.",
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorRekeySample": {
+                "properties": {
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.ConnectorSuggestResult": {
                 "properties": {
                     "discovered": {
@@ -10130,6 +10191,154 @@
                         },
                         "type": "array",
                         "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableAdoptResult": {
+                "properties": {
+                    "estimated_rows": {
+                        "description": "EstimatedRows is what discovery said about the table, so the operator learns\nhow much work they just authorized rather than only that it was accepted.",
+                        "type": "integer"
+                    },
+                    "table": {
+                        "type": "string"
+                    },
+                    "validate": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidateResult",
+                        "description": "Validate is the verdict the mapping earned, echoed so the dialog can show the\nprobe it ran instead of claiming success without evidence."
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableEntry": {
+                "properties": {
+                    "columns": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_connector.ColumnInfo"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "configured": {
+                        "description": "Configured means the binding's spec publishes from this table.",
+                        "type": "boolean"
+                    },
+                    "docs": {
+                        "description": "Docs is how many live documents this table currently owns. It is the number the\n\"offline this table\" confirmation will show, so it is read from the ledger and\nnot estimated.",
+                        "type": "integer"
+                    },
+                    "drift": {
+                        "description": "Drift is `none` or `table_missing` (doc/410 §8.4). Structural drift is not\nreported here: it is one fingerprint for the whole binding this release, so a\nper-table `schema_changed` would have to guess which table moved.",
+                        "type": "string"
+                    },
+                    "estimated_rows": {
+                        "type": "integer"
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "last_run": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.connectorTableRunStats",
+                        "description": "LastRun is this table's row from the binding's latest run, absent when no run\nhas reported on it yet."
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "primary_key": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "unique_keys": {
+                        "items": {
+                            "items": {
+                                "type": "string"
+                            },
+                            "type": "array"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableGone": {
+                "properties": {
+                    "docs": {
+                        "type": "integer"
+                    },
+                    "last_run": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.connectorTableRunStats"
+                    },
+                    "table": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableRetirePreview": {
+                "properties": {
+                    "documents": {
+                        "description": "Documents is the sum of `tables[].documents`: the numerator.",
+                        "type": "integer"
+                    },
+                    "live_documents": {
+                        "description": "LiveDocuments is the dataset's live source count, the denominator the\nmass-removal rule measures against.",
+                        "type": "integer"
+                    },
+                    "mass_removal_required": {
+                        "description": "MassRemovalRequired means the request will be refused with 409 unless it\ncarries `mass_removal_approved: true`. It is computed with the same rule the\nwrite applies, so the dialog cannot promise a quiet retry the server will\nrefuse.",
+                        "type": "boolean"
+                    },
+                    "refusal": {
+                        "description": "Refusal is the rule's own sentence, empty when the removal is small enough.",
+                        "type": "string"
+                    },
+                    "tables": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableRetireRow"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableRetireResult": {
+                "properties": {
+                    "mass_removal_approved": {
+                        "description": "MassRemovalApproved echoes the confirmation this request carried, because the\naudit detail is the only other place it is written down.",
+                        "type": "boolean"
+                    },
+                    "tables": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "tombstoned": {
+                        "description": "Tombstoned counts the documents that stopped being live. Zero is a legitimate\nanswer: a table can be retired before it ever published.",
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableRetireRow": {
+                "properties": {
+                    "documents": {
+                        "description": "Documents is how many live documents this table owns right now — the same\nnumber the table view shows, read from the ledger rather than estimated.",
+                        "type": "integer"
+                    },
+                    "missing": {
+                        "description": "Missing marks a table the source no longer has: retiring it is the same act,\nbut the reason shown to the operator is different.",
+                        "type": "boolean"
+                    },
+                    "table": {
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -11773,6 +11982,10 @@
                         "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension"
                     },
                     "sync_sla_due_at": {
+                        "type": "string"
+                    },
+                    "table": {
+                        "description": "Table is the source table this document came from, empty when the key carries\nno table identity: a v1 binding published `postgresql:\u003cdb\u003e:\u003cpk\u003e.md` and a REST\nsource has no tables at all. Read from the key rather than joined from the\nbinding's spec so a row keeps saying which table it belongs to after the spec\nchanges (doc/410 §8.5).",
                         "type": "string"
                     },
                     "timeline": {
@@ -18452,6 +18665,47 @@
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.connectorTableRunStats": {
+                "properties": {
+                    "added": {
+                        "type": "integer"
+                    },
+                    "changed": {
+                        "type": "integer"
+                    },
+                    "deleted": {
+                        "type": "integer"
+                    },
+                    "deletion_candidates": {
+                        "type": "integer"
+                    },
+                    "error": {
+                        "type": "string"
+                    },
+                    "failed": {
+                        "type": "integer"
+                    },
+                    "pages": {
+                        "type": "integer"
+                    },
+                    "rows": {
+                        "type": "integer"
+                    },
+                    "skipped": {
+                        "type": "integer"
+                    },
+                    "snapshot_status": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "table": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.reportDocumentResearch": {
                 "properties": {
                     "depth": {
@@ -18766,6 +19020,41 @@
                         "type": "string"
                     },
                     "user_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.AdoptConnectorTableEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableAdoptResult"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.AdoptConnectorTableRequest": {
+                "properties": {
+                    "mapping": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_connector.TableMapping",
+                        "description": "Mapping is the same shape `POST /connectors/tables/suggest` hands back, so the\ndialog posts back what the operator reviewed instead of transcribing it."
+                    },
+                    "probe": {
+                        "description": "Probe runs the data-dependent checks before saving; nil means true.",
+                        "example": true,
+                        "type": "boolean"
+                    },
+                    "table": {
+                        "example": "orders",
                         "type": "string"
                     }
                 },
@@ -19811,6 +20100,15 @@
                 },
                 "type": "object"
             },
+            "internal_handler.ConfirmConnectorRekeyRequest": {
+                "properties": {
+                    "confirm": {
+                        "example": true,
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.ConfirmReportOutlineEnvelope": {
                 "properties": {
                     "code": {
@@ -19874,6 +20172,74 @@
                 },
                 "type": "object"
             },
+            "internal_handler.ConnectorRekeyEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorRekeyPreview"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.ConnectorTableRetireEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableRetireResult"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.ConnectorTableRetirePreviewEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableRetirePreview"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.ConnectorTableSuggestEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorSuggestResult"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.ConnectorTablesEnvelope": {
                 "properties": {
                     "code": {
@@ -19895,7 +20261,21 @@
                 "properties": {
                     "items": {
                         "items": {
-                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_connector.TableInfo"
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableEntry"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "missing": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableGone"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "pending_new": {
+                        "items": {
+                            "type": "string"
                         },
                         "type": "array",
                         "uniqueItems": false
@@ -29638,6 +30018,27 @@
                     },
                     "trace_id": {
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.RetireConnectorTablesRequest": {
+                "properties": {
+                    "mass_removal_approved": {
+                        "description": "MassRemovalApproved is required only above the mass-removal threshold; the\npreview says whether this request will need it.",
+                        "example": false,
+                        "type": "boolean"
+                    },
+                    "tables": {
+                        "example": [
+                            "orders",
+                            "order_items"
+                        ],
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     }
                 },
                 "type": "object"
@@ -45337,10 +45738,10 @@
                 ]
             },
             "post": {
-                "description": "需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 9 个业务错误码：40000(400)、40060(400)、40305(403)、40332(502)、40333(400)、40335(400)、40338(400)、41191(409)、50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 10 个业务错误码：40000(400)、40060(400)、40305(403)、40332(502)、40333(400)、40335(400)、40338(400)、40346(409)、41191(409)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "createConnector",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40000", "40060", "40305", "40332", "40333", "40335", "40338", "41191", "50000"],
+                "x-error-codes": ["40000", "40060", "40305", "40332", "40333", "40335", "40338", "40346", "41191", "50000"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -45413,7 +45814,7 @@
                                 }
                             }
                         },
-                        "description": "错误码 41191"
+                        "description": "错误码 40346 / 41191"
                     },
                     "500": {
                         "content": {
@@ -45926,10 +46327,10 @@
                 ]
             },
             "put": {
-                "description": "需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 12 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、41191(409)、50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 15 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、40346(409)、40348(400)、40349(409)、41191(409)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "updateConnector",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40000", "40060", "40305", "40330", "40331", "40332", "40333", "40335", "40338", "40340", "41191", "50000"],
+                "x-error-codes": ["40000", "40060", "40305", "40330", "40331", "40332", "40333", "40335", "40338", "40340", "40346", "40348", "40349", "41191", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -45983,7 +46384,7 @@
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40060 / 40331 / 40333 / 40335 / 40338"
+                        "description": "错误码 40000 / 40060 / 40331 / 40333 / 40335 / 40338 / 40348"
                     },
                     "401": {
                         "content": {
@@ -46023,7 +46424,7 @@
                                 }
                             }
                         },
-                        "description": "错误码 41191"
+                        "description": "错误码 40346 / 40349 / 41191"
                     },
                     "500": {
                         "content": {
@@ -46513,10 +46914,10 @@
         },
         "/api/v1/connectors/{id}/preview": {
             "post": {
-                "description": "PreviewConnector dry-runs one scan page and reports the diff (read-only).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 6 个业务错误码：40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)（括号内是 HTTP 状态）",
+                "description": "PreviewConnector dry-runs one scan page and reports the diff (read-only).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 7 个业务错误码：40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40348(400)（括号内是 HTTP 状态）",
                 "operationId": "previewConnector",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40305", "40330", "40332", "40333", "40337", "40340"],
+                "x-error-codes": ["40305", "40330", "40332", "40333", "40337", "40340", "40348"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -46576,7 +46977,7 @@
                                 }
                             }
                         },
-                        "description": "错误码 400 / 40333 / 40337"
+                        "description": "错误码 400 / 40333 / 40337 / 40348"
                     },
                     "401": {
                         "content": {
@@ -46635,6 +47036,167 @@
                     }
                 ],
                 "summary": "PreviewConnector dry-runs one scan page and reports the diff (read-only)",
+                "tags": [
+                    "connector"
+                ]
+            }
+        },
+        "/api/v1/connectors/{id}/rekey": {
+            "get": {
+                "description": "doc/410 §4.3：一个 v2 绑定把文档命名成 `\u003ctable\u003e__\u003cpk\u003e.md`，键里带表；v1 既不带表也不带前缀，两种键在引擎眼里是不同的文档。因此把一个旧绑定换到新身份是单向动作，必须先看数字再批准。是否需要换键只看账本：仍处于 `active`/`parsing`/`needs_review`、且该键不被当前任何表前缀覆盖的文档存在，就需要换键——不靠迁移打标，所以「库升级」与「运维用新向导改表」两条路都适用。`required` 区分「必须」与「可以」：v2 spec 下未批准即拒绝运行，v1 spec 下数字只是「升级身份会怎样」的预演，不影响它继续按自己的键同步。返回 `will_tombstone`（要退役的老文档数）、`will_publish`（重发数，等于前者，源里已消失的行不会重发）、`estimated_unsearchable_seconds`（按本绑定上一轮成功运行的耗时估计的空窗）与最多 5 条 `from`/`to` 样例。只读，不改任何东西。",
+                "operationId": "previewConnectorRekey",
+                "x-ragflow-permission": "manage:connector",
+                "x-error-codes": ["40305"],
+                "parameters": [
+                    {
+                        "description": "连接器 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.ConnectorRekeyEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40305 缺少 manage:connector 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "连接器不存在或不可见"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "预演换键：将退役的旧文档与将重发的文档有多少条",
+                "tags": [
+                    "connector"
+                ]
+            },
+            "post": {
+                "description": "doc/410 §4.3：批准与「把 v1 spec 归一到单表 v2 形状」在同一次写入里落地（`rekey_approved_at` + `spec_json`），因为批准而不归一会让旧键继续产出新文档、归而不批准会让下一轮运行默默退役整个知识库。归一不写 `spec_version`，也不改连接参数与列映射。确认本身不动账本一行：退役发生在「确认后第一次运行、扫描之前」，这样这段空窗只有一轮运行那么长，而预演已经估过它。未确认时手动同步返回 409/40347，定时任务不入队（不产生一串“同步失败”的红行）。重复确认幂等：已批准时直接返回当前预演，不重写 spec。",
+                "operationId": "confirmConnectorRekey",
+                "x-ragflow-permission": "manage:connector",
+                "x-error-codes": ["40060", "40305", "40333", "40347"],
+                "parameters": [
+                    {
+                        "description": "连接器 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.ConfirmConnectorRekeyRequest",
+                                "summary": "body",
+                                "description": "必须显式确认（`confirm: true`）"
+                            }
+                        }
+                    },
+                    "description": "必须显式确认（`confirm: true`）",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.ConnectorRekeyEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40060（请求体不是合法 JSON）/ 40333（归一后的 spec 不是运行期能扫的形状）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40305 缺少 manage:connector 权限"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40347（未传 `confirm: true`，或绑定下已经没有任何老键，无需换键）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "确认换键：一次批准，下一轮运行扫描前先退役旧文档",
                 "tags": [
                     "connector"
                 ]
@@ -46849,10 +47411,10 @@
         },
         "/api/v1/connectors/{id}/schedule": {
             "put": {
-                "description": "SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 8 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、41191(409)、50000(500)（括号内是 HTTP 状态）",
+                "description": "SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 10 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40346(409)、40349(409)、41191(409)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "setConnectorSchedule",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40305", "40330", "40331", "40332", "40333", "40335", "41191", "50000"],
+                "x-error-codes": ["40305", "40330", "40331", "40332", "40333", "40335", "40346", "40349", "41191", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -46946,7 +47508,7 @@
                                 }
                             }
                         },
-                        "description": "错误码 41191"
+                        "description": "错误码 40346 / 40349 / 41191"
                     },
                     "500": {
                         "content": {
@@ -46982,10 +47544,10 @@
         },
         "/api/v1/connectors/{id}/sync": {
             "post": {
-                "description": "SyncConnectorNow enqueues a durable manual sync job.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SyncConnectorNowResponse。声明了 5 个业务错误码：40305(403)、40330(404)、40334(400)、40336(409)、50000(500)（括号内是 HTTP 状态）",
+                "description": "SyncConnectorNow enqueues a durable manual sync job.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SyncConnectorNowResponse。声明了 7 个业务错误码：40305(403)、40330(404)、40333(400)、40334(400)、40336(409)、40347(409)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "syncConnectorNow",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40305", "40330", "40334", "40336", "50000"],
+                "x-error-codes": ["40305", "40330", "40333", "40334", "40336", "40347", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -47032,7 +47594,7 @@
                                 }
                             }
                         },
-                        "description": "错误码 40334"
+                        "description": "错误码 40333 / 40334"
                     },
                     "401": {
                         "content": {
@@ -47072,7 +47634,7 @@
                                 }
                             }
                         },
-                        "description": "错误码 40336"
+                        "description": "错误码 40336 / 40347"
                     },
                     "500": {
                         "content": {
@@ -47098,7 +47660,7 @@
         },
         "/api/v1/connectors/{id}/tables": {
             "get": {
-                "description": "doc/409 T06：向导不该让人从 psql 里抄表名。这是对来源的一次读取——列名与类型来自 `information_schema`，视图也算，`columns` 按序号排列。超过 500 张表直接拒绝而不是截断：被截断的清单会被读成「这个库就这么大」。只支持结构化来源（mysql / postgresql），文件型与 REST 来源返回 40333。",
+                "description": "doc/409 T06：向导不该让人从 psql 里抄表名。这是对来源的一次读取——列名与类型来自 `information_schema`，视图也算，`columns` 按序号排列。超过 500 张表直接拒绝而不是截断：被截断的清单会被读成「这个库就这么大」。只支持结构化来源（mysql / postgresql），文件型与 REST 来源返回 40333。\ndoc/410 §8.4：同一份响应对详情页多回答三件事，字段全部是新增（`items` 键不变，只按名字读表的消费方不受影响）。`items[].configured` 说明本绑定是否从这张表发布，`docs` 是它当前拥有的活文档数（取自账本每个键的最新修订，退役与墓碑不计），`drift` 取 `none` 或 `table_missing`，`last_run` 是上一轮运行里这张表那一行（含 `deferred` / `failed`）。两个顶层数组是同一批事实的另一种分组：`pending_new[]` 是来源里有、本绑定不发布的表，`missing[]` 是配置了、来源里已经没有的表（带 `docs` 与 `last_run`）。两者都不是动作：消失的表只是冻结，新表要人显式纳入。",
                 "operationId": "listConnectorTables",
                 "x-ragflow-permission": "read:connector",
                 "x-error-codes": ["40332", "40333"],
@@ -47161,6 +47723,408 @@
                     }
                 ],
                 "summary": "列出绑定来源的表与视图（只读）",
+                "tags": [
+                    "connector"
+                ]
+            },
+            "post": {
+                "description": "doc/410 §3.4、§8.4：来源里新出现的表要人显式纳入——自动纳入会让一次 `GRANT` 扩权悄悄把陌生表灌进知识库。请求体只有这一张表的映射（`probe` 缺省为真），服务端按保存前的同一套判据校验：静态规则 S1–S9（表与列存在、主键非空、内容列可读、列不跨互斥位置重复、时间列类型）先跑，`probe=true` 再跑实跑探测 P1/P2/P4（身份列唯一、非空、内容列可读），三档结论 `proven` / `sampled` / `not_checked` 如实返回。全部通过后只把这一条追加进 `spec_json.tables[]`，其余表的映射一字不动（所以两个操作者同时纳入两张表不会互相覆盖），同时重算并写入 schema 指纹，避免纳入后第一轮运行就被结构闸门拒掉。审计动作 `connector.tables.adopt`。已在该绑定里的表返回 40341，v1 键形绑定要求先换键，同租户同数据集表集合与他人重叠返回 409/40346。\n需要 `manage:connector` 权限，缺少时按标准错误信封返回 40305。",
+                "operationId": "adoptConnectorTable",
+                "x-ragflow-permission": "manage:connector",
+                "x-error-codes": ["40060", "40305", "40332", "40333", "40341", "40342", "40344", "40346"],
+                "parameters": [
+                    {
+                        "description": "连接器 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.AdoptConnectorTableRequest",
+                                "summary": "body",
+                                "description": "一张表与它的映射（`probe` 缺省为真）"
+                            }
+                        }
+                    },
+                    "description": "一张表与它的映射（`probe` 缺省为真）",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.AdoptConnectorTableEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40060（请求体不是合法 JSON）/ 40333（该 provider 不支持表发现或探测、spec 或凭据无效）/ 40341（静态规则未通过、表已在该绑定里、v1 键形绑定不接受第二张表）/ 40342（探测未通过：身份列有重复值或空值）/ 40344（表数超过单连接器上限）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40305 缺少 manage:connector 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "连接器不存在或不可见"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40346（同租户同数据集里，这个表集合已经属于另一个绑定）"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40332（来源连不上，或探测在发现之后失去连接）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "纳入一张表：单表映射经校验后写进绑定",
+                "tags": [
+                    "connector"
+                ]
+            }
+        },
+        "/api/v1/connectors/{id}/tables/retire": {
+            "get": {
+                "description": "doc/410 §3.4：下线是「配置与文档一起下线」——从 `tables[]` 移除该表，并把它的活文档全部墓碑化，因为两者对读者是同一件事：这批文档不再被更新。这一句只数不决定：逐表给出 `documents`（该表当前拥有的活文档数，取自账本每个键的最新修订）、合计 `documents`、以及分母 `live_documents`（本数据集当前的活文档总数）。`mass_removal_required=true` 表示这次下线一次退役的文档达到阈值（超过 20% 或 100 篇），提交时必须带 `mass_removal_approved: true`，否则 409 且什么都不写；`refusal` 是规则自己的原话，让对话框不能承诺一次会被服务器拒绝的重试。`missing` 标记来源里已经没有的表——那种表正是该被下线的表。只读，不改任何东西。表名必须是本绑定正在发布的表，否则 40341。\n需要 `manage:connector` 权限，缺少时按标准错误信封返回 40305。",
+                "operationId": "previewConnectorTableRetire",
+                "x-ragflow-permission": "manage:connector",
+                "x-error-codes": ["40305", "40333", "40341"],
+                "parameters": [
+                    {
+                        "description": "连接器 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "要下线的表（可重复；也可用 `tables=a,b`）",
+                        "in": "query",
+                        "name": "table",
+                        "schema": {
+                            "items": {
+                                "type": "string"
+                            },
+                            "type": "array"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.ConnectorTableRetirePreviewEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40333（该 provider 不支持表发现、spec 无效）/ 40341（表名为空、不是本绑定发布的表、v1 键形绑定不允许下线唯一那张表）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40305 缺少 manage:connector 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "连接器不存在或不可见"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "预演下线一张表：会退役多少篇文档",
+                "tags": [
+                    "connector"
+                ]
+            },
+            "post": {
+                "description": "doc/410 §3.4、§12 P6：把表从 `spec_json.tables[]` 移除，同时把它的活文档全部墓碑化（`TombstoneIncrementalSource`，与扫描发现行消失走同一条退役路径），并删掉这些键的游标、入队删除变更事件。退役先落账本、后写 spec：中途失败留下的是「仍然读这张表但没有游标」的绑定，下一轮会重发一遍（吵但自愈）；反过来会留下没人再更新的文档，而没有任何绑定提到它们。`mass_removal_approved` 只在预演说需要时才是必需的，未带而超阈值时返回 409 且一行未动。下线后这张表回到「待纳入」，可以再次纳入。审计动作 `connector.tables.retire`，明细里记表名、退役篇数与是否带了批量确认。禁止下线绑定的最后一张表（40341，应删除连接器本身），v1 键形绑定也不允许（它的文档键里没有表段）。\n需要 `manage:connector` 权限，缺少时按标准错误信封返回 40305。",
+                "operationId": "retireConnectorTables",
+                "x-ragflow-permission": "manage:connector",
+                "x-error-codes": ["40060", "40305", "40333", "40341", "41173"],
+                "parameters": [
+                    {
+                        "description": "连接器 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.RetireConnectorTablesRequest",
+                                "summary": "body",
+                                "description": "要下线的表与批量退役确认"
+                            }
+                        }
+                    },
+                    "description": "要下线的表与批量退役确认",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.ConnectorTableRetireEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40060（请求体不是合法 JSON）/ 40333（spec 无效）/ 40341（表名为空、不是本绑定发布的表、拒绝下线最后一张表、v1 键形绑定）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40305 缺少 manage:connector 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "连接器不存在或不可见"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 41173（一次退役的文档数超过阈值且未带 `mass_removal_approved: true`，一行未动）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "下线一张表：移除配置并退役它的文档",
+                "tags": [
+                    "connector"
+                ]
+            }
+        },
+        "/api/v1/connectors/{id}/tables/suggest": {
+            "get": {
+                "description": "doc/410 §8.4：详情页的「纳入这张表」不该让人手抄一份映射。这一句读库里的 spec 与凭据，按 `tables/suggest` 同一套规则给出一张表的默认值与理由（`reasons` 说明哪条规则、多可信，`status` 区分 `ready` / `review` / `unverified` / `blocked`）。只读一次目录、不连数据、不落库；需要真实数据才能下的结论（唯一性、时间列内容）仍是 `unverified`，由 `POST /connectors/tables/validate` 去跑。表名必须是来源里真实存在的表，否则 40341。\n需要 `manage:connector` 权限，缺少时按标准错误信封返回 40305。",
+                "operationId": "suggestConnectorTableFor",
+                "x-ragflow-permission": "manage:connector",
+                "x-error-codes": ["40305", "40332", "40333", "40341"],
+                "parameters": [
+                    {
+                        "description": "连接器 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "表的裸名（不带 schema 前缀）",
+                        "in": "query",
+                        "name": "table",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.ConnectorTableSuggestEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40333（该 provider 不支持表发现、spec 或凭据无效）/ 40341（表名缺失或来源里没有这张表）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40305 缺少 manage:connector 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "连接器不存在或不可见"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40332（来源连不上）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "为已保存的绑定里的一张新表给出默认映射",
                 "tags": [
                     "connector"
                 ]
@@ -52476,7 +53440,7 @@
         },
         "/api/v1/datasets/{id}/freshness/sources": {
             "get": {
-                "description": "每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。筛选参数各自只作用于同名维度：`sync_health` 不会筛出「发布失败」，因为它们是两个问题。`actions` 只列出真实存在的入口（当前只有 `view_status`，打开逻辑文档三维状态页），不存在的能力不会出现在这里：按来源重扫要到 P0b 才有路由，因此现在不会出现在 `actions` 里，失败原因只以 `ledger_failure_reason` 原样透出（doc/339 §4 N-04）。",
+                "description": "每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。`table` 是该文档来自哪张表，从来源键里读（`\u003cprovider\u003e:\u003c库\u003e:\u003c作用域\u003e:\u003c表\u003e__\u003c主键\u003e.md`），键里没有表身份时给空串——v1 绑定的键不带表，REST 来源根本没有表（doc/410 §8.5）。筛选参数各自只作用于同名维度：`sync_health` 不会筛出「发布失败」，因为它们是两个问题。`actions` 只列出真实存在的入口（当前只有 `view_status`，打开逻辑文档三维状态页），不存在的能力不会出现在这里：按来源重扫要到 P0b 才有路由，因此现在不会出现在 `actions` 里，失败原因只以 `ledger_failure_reason` 原样透出（doc/339 §4 N-04）。",
                 "operationId": "listDatasetFreshnessSources",
                 "x-ragflow-permission": "read:dataset",
                 "x-error-codes": [],

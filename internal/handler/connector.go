@@ -224,12 +224,124 @@ func (h *Handler) ListConnectorTables(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	tables, err := h.Service.ListConnectorTables(c.Request.Context(), true, nil, c.Param("id"))
+	view, err := h.Service.ConnectorTablesOverview(c.Request.Context(), true, nil, c.Param("id"))
 	if err != nil {
 		response.Err(c, err)
 		return
 	}
-	response.OK(c, ConnectorTablesList{Items: tables})
+	response.OK(c, ConnectorTablesList{Items: view.Items, Missing: view.Missing, PendingNew: view.PendingNew})
+}
+
+// SuggestConnectorTableFor derives a default mapping for one table the binding does
+// not publish from yet (doc/410 §8.4). It reads the stored spec and credential, so
+// the adoption dialog cannot be used to probe a source the caller cannot reach
+// through the binding itself.
+func (h *Handler) SuggestConnectorTableFor(c *gin.Context) {
+	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "manage", "connector"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	tenantID := c.GetString(middleware.ContextTenantID)
+	result, err := h.Service.SuggestConnectorTableFor(c.Request.Context(), false, []string{tenantID}, c.Param("id"), c.Query("table"))
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+// AdoptConnectorTable adds one table to a binding's spec (doc/410 §3.4, §8.4).
+//
+// The body is one table and its mapping, never a whole spec: an adoption is an
+// intent about one table, and an endpoint that accepted the spec could be used to
+// rewrite the other tables' mappings without saying so.
+func (h *Handler) AdoptConnectorTable(c *gin.Context) {
+	var req AdoptConnectorTableRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, 40060, "invalid connector table payload")
+		return
+	}
+	ctx := c.Request.Context()
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(ctx, userID, "manage", "connector"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	tenantID := c.GetString(middleware.ContextTenantID)
+	// Probing is the point of the step: a table adopted on a mapping nobody measured
+	// publishes duplicates until someone notices. `probe:false` stays available for
+	// the slow-source case, and it is the caller's word, not a default.
+	probe := true
+	if req.Probe != nil {
+		probe = *req.Probe
+	}
+	_, result, err := h.Service.AdoptConnectorTable(ctx, false, []string{tenantID}, c.Param("id"), service.ConnectorTableAdoptInput{
+		Table: req.Table, Mapping: req.Mapping, Probe: probe,
+	})
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+// PreviewConnectorTableRetire sizes a retirement before anyone confirms it
+// (doc/410 §3.4). A GET because it changes nothing: reading how many documents
+// would stop being updated must be possible without deciding to stop updating them.
+func (h *Handler) PreviewConnectorTableRetire(c *gin.Context) {
+	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "manage", "connector"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	tenantID := c.GetString(middleware.ContextTenantID)
+	preview, err := h.Service.PreviewConnectorTableRetire(c.Request.Context(), false, []string{tenantID}, c.Param("id"), connectorTableQuery(c))
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, preview)
+}
+
+// RetireConnectorTables removes tables from a binding and retires their documents
+// (doc/410 §3.4, §12 P6).
+//
+// `mass_removal_approved` is a separate field rather than a flag on the table list
+// for the same reason the incremental batch keeps it separate: it is a second
+// question, and a caller answering the first should not answer the second by
+// accident.
+func (h *Handler) RetireConnectorTables(c *gin.Context) {
+	var req RetireConnectorTablesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, 40060, "invalid connector table retire payload")
+		return
+	}
+	ctx := c.Request.Context()
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(ctx, userID, "manage", "connector"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	tenantID := c.GetString(middleware.ContextTenantID)
+	result, err := h.Service.RetireConnectorTables(ctx, false, []string{tenantID}, c.Param("id"), req.Tables, req.MassRemovalApproved)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+// connectorTableQuery reads the tables a retire preview is about. Repeated `table`
+// parameters and one comma-separated `tables` both work, so a client that builds
+// URLs with a list library does not have to know which one this endpoint prefers.
+func connectorTableQuery(c *gin.Context) []string {
+	out := make([]string, 0, 2)
+	out = append(out, c.QueryArray("table")...)
+	for _, part := range strings.Split(c.Query("tables"), ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }
 
 func (h *Handler) CreateConnector(c *gin.Context) {
@@ -589,6 +701,53 @@ func (h *Handler) SyncConnectorNow(c *gin.Context) {
 		return
 	}
 	response.OK(c, SyncConnectorNowResponse{Queued: queued})
+}
+
+// PreviewConnectorRekey reports what migrating this binding's document identity
+// would retire and republish (doc/410 §4.3). It is a GET because it changes
+// nothing: reading the numbers must be possible without approving them.
+func (h *Handler) PreviewConnectorRekey(c *gin.Context) {
+	ctx := c.Request.Context()
+	tenantID := c.GetString(middleware.ContextTenantID)
+	if err := h.Service.Authorize(ctx, c.GetString(middleware.ContextUserID), "manage", "connector"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	preview, err := h.Service.ConnectorRekeyPreviewFor(ctx, false, []string{tenantID}, c.Param("id"))
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, preview)
+}
+
+// ConfirmConnectorRekey records the one approval that lets the next run move this
+// binding's documents to their table-scoped keys (doc/410 §4.3). The body is
+// mandatory and explicit: a confirmation that a client can omit is one a buggy
+// client can send by accident, and this approval retires documents.
+func (h *Handler) ConfirmConnectorRekey(c *gin.Context) {
+	var req ConfirmConnectorRekeyRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, 40060, "invalid connector rekey payload")
+		return
+	}
+	ctx := c.Request.Context()
+	tenantID := c.GetString(middleware.ContextTenantID)
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(ctx, userID, "manage", "connector"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	if !req.Confirm {
+		response.Fail(c, 409, 40347, "the re-key must be confirmed explicitly")
+		return
+	}
+	preview, err := h.Service.ConfirmConnectorRekey(ctx, false, []string{tenantID}, c.Param("id"), userID)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, preview)
 }
 
 // SetConnectorSchedule changes the period or switches between manual/interval/

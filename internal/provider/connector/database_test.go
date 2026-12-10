@@ -1,10 +1,21 @@
 package connector
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
 )
+
+// oneTableSpec spells a flat v1 spec, which is also the shape the service
+// derives for each table of a v2 spec.
+func oneTableSpec(pairs ...string) map[string]any {
+	out := make(map[string]any, len(pairs)/2)
+	for i := 0; i+1 < len(pairs); i += 2 {
+		out[pairs[i]] = pairs[i+1]
+	}
+	return out
+}
 
 func dbSpecFor(t *testing.T, dialect string, extra map[string]any) dbSpec {
 	t.Helper()
@@ -120,6 +131,35 @@ func TestDBEntryKeyAndRevision(t *testing.T) {
 		t.Fatalf("odd key %q is not a document name", odd)
 	}
 
+	// A v2 mapping carries table_scope, and then the key names the table twice: in
+	// the prefix (identity) and in the basename (display name). Without the second
+	// half every table of a database would hand the engine a document called
+	// `id=10086.md` (doc/410 §4.1, §5.8).
+	scoped := ds
+	scoped.TableScope = "erp.orders"
+	got := scoped.entryKey("id=10086")
+	if got != "mysql:erp:erp.orders:orders__id=10086.md" {
+		t.Fatalf("scoped key = %q", got)
+	}
+	if !strings.HasSuffix(got, ":orders__id=10086.md") {
+		t.Fatalf("the key's last segment must carry the table, got %q", got)
+	}
+	if key == got {
+		t.Fatal("a scoped key must not collide with the unscoped one")
+	}
+	if _, err := parseDBSpec("postgresql", oneTableSpec("host", "h", "database", "d", "table", "kb_articles",
+		"primary_key", "id", "content_columns", "*", "table_scope", "public.kb_links")); err == nil {
+		t.Fatal("table_scope must name the table it is attached to")
+	}
+	if _, err := parseDBSpec("postgresql", oneTableSpec("host", "h", "database", "d", "table", "kb_articles",
+		"primary_key", "id", "content_columns", "*", "table_scope", "public.a.b.kb_articles")); err == nil {
+		t.Fatal("table_scope must not be deeper than schema.table")
+	}
+	if parsed, err := parseDBSpec("postgresql", oneTableSpec("host", "h", "database", "d", "table", "kb_articles",
+		"primary_key", "id", "content_columns", "*", "table_scope", "public.kb_articles")); err != nil || parsed.TableScope != "public.kb_articles" {
+		t.Fatalf("a well-formed scope must parse: %v %q", err, parsed.TableScope)
+	}
+
 	row := ds.bindRow(ds.selectedColumns(), []dbValue{
 		{kind: "int", text: "1"}, {kind: "text", text: "title"}, {kind: "text", text: "body"},
 	})
@@ -180,10 +220,10 @@ func TestDBRenderThenDownload(t *testing.T) {
 	p.cache.max = 1024
 	key := ds.entryKey(row.pkDisplay())
 	p.cache.remember(key, []byte(out))
-	if got, err := p.Download(nil, nil, nil, key); err != nil || string(got) != out {
+	if got, err := p.Download(context.Background(), nil, nil, key); err != nil || string(got) != out {
 		t.Fatalf("cached download = %q, %v", got, err)
 	}
-	if _, err := p.Download(nil, nil, nil, ds.entryKey("id=8")); err == nil {
+	if _, err := p.Download(context.Background(), nil, nil, ds.entryKey("id=8")); err == nil {
 		t.Fatal("a key outside the scan must be refused")
 	}
 }
@@ -297,7 +337,7 @@ func TestDBProviderTypes(t *testing.T) {
 	// A closed provider must refuse work instead of nil-dereferencing.
 	p := r.New("postgresql").(*PostgresProvider)
 	_ = p.Close()
-	if _, _, err := p.List(nil, map[string]any{"host": "h", "database": "d", "table": "t", "primary_key": "id", "content_columns": "b"}, nil, ""); err == nil {
+	if _, _, err := p.List(context.Background(), map[string]any{"host": "h", "database": "d", "table": "t", "primary_key": "id", "content_columns": "b"}, nil, ""); err == nil {
 		t.Fatal("a closed provider accepted a scan")
 	}
 }

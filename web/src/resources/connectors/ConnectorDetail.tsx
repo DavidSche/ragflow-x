@@ -10,7 +10,9 @@ import { Separator } from "@/components/ui/separator";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { api, ApiError } from "@/lib/api";
 import { approvalHoldFromResponse } from "@/lib/approval-hold";
+import { ConnectorRekeyBanner } from "./ConnectorRekeyBanner";
 import { ConnectorRunsPanel } from "./ConnectorRunsPanel";
+import { ConnectorTablesPanel } from "./ConnectorTablesPanel";
 import type { ConnectorRow } from "./ConnectorList";
 
 const toHHMM = (minutes?: number) => {
@@ -181,6 +183,10 @@ function DetailBody() {
         />
       </dl>
 
+      {/* doc/410 §9.2: the approval sits above everything an operator can click,
+          because a v2 binding does not run until it is given. */}
+      <ConnectorRekeyBanner connectorId={row.id} canManage={Boolean(canManage)} />
+
       <Separator />
 
       <section className="space-y-3" aria-label={t("connectors.schedule_edit")}>
@@ -229,6 +235,9 @@ function DetailBody() {
           </Button>
         </div>
       </section>
+
+      <Separator />
+      <ConnectorTablesPanel connectorId={row.id} />
 
       <Separator />
       <ConnectorRunsPanel connectorId={row.id} />

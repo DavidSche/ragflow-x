@@ -236,6 +236,7 @@ func TestSupersedeDocumentVersionPublishesMetadataAndAttempts(t *testing.T) {
 	result := outcome.Published
 	if result == nil {
 		t.Fatal("supersede returned neither a publish result nor an intent")
+		return
 	}
 	if result.PreviousVersion == nil || *result.PreviousVersion != previous.Version || result.PublishedVersion != newVersion.Version {
 		t.Fatalf("unexpected publish result: %+v", result)

@@ -2251,6 +2251,30 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connectors/{id}/rekey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 预演换键：将退役的旧文档与将重发的文档有多少条
+         * @description doc/410 §4.3：一个 v2 绑定把文档命名成 `<table>__<pk>.md`，键里带表；v1 既不带表也不带前缀，两种键在引擎眼里是不同的文档。因此把一个旧绑定换到新身份是单向动作，必须先看数字再批准。是否需要换键只看账本：仍处于 `active`/`parsing`/`needs_review`、且该键不被当前任何表前缀覆盖的文档存在，就需要换键——不靠迁移打标，所以「库升级」与「运维用新向导改表」两条路都适用。`required` 区分「必须」与「可以」：v2 spec 下未批准即拒绝运行，v1 spec 下数字只是「升级身份会怎样」的预演，不影响它继续按自己的键同步。返回 `will_tombstone`（要退役的老文档数）、`will_publish`（重发数，等于前者，源里已消失的行不会重发）、`estimated_unsearchable_seconds`（按本绑定上一轮成功运行的耗时估计的空窗）与最多 5 条 `from`/`to` 样例。只读，不改任何东西。
+         */
+        get: operations["previewConnectorRekey"];
+        put?: never;
+        /**
+         * 确认换键：一次批准，下一轮运行扫描前先退役旧文档
+         * @description doc/410 §4.3：批准与「把 v1 spec 归一到单表 v2 形状」在同一次写入里落地（`rekey_approved_at` + `spec_json`），因为批准而不归一会让旧键继续产出新文档、归而不批准会让下一轮运行默默退役整个知识库。归一不写 `spec_version`，也不改连接参数与列映射。确认本身不动账本一行：退役发生在「确认后第一次运行、扫描之前」，这样这段空窗只有一轮运行那么长，而预演已经估过它。未确认时手动同步返回 409/40347，定时任务不入队（不产生一串“同步失败”的红行）。重复确认幂等：已批准时直接返回当前预演，不重写 spec。
+         */
+        post: operations["confirmConnectorRekey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connectors/{id}/runs": {
         parameters: {
             query?: never;
@@ -2341,8 +2365,61 @@ export type paths = {
         /**
          * 列出绑定来源的表与视图（只读）
          * @description doc/409 T06：向导不该让人从 psql 里抄表名。这是对来源的一次读取——列名与类型来自 `information_schema`，视图也算，`columns` 按序号排列。超过 500 张表直接拒绝而不是截断：被截断的清单会被读成「这个库就这么大」。只支持结构化来源（mysql / postgresql），文件型与 REST 来源返回 40333。
+         *     doc/410 §8.4：同一份响应对详情页多回答三件事，字段全部是新增（`items` 键不变，只按名字读表的消费方不受影响）。`items[].configured` 说明本绑定是否从这张表发布，`docs` 是它当前拥有的活文档数（取自账本每个键的最新修订，退役与墓碑不计），`drift` 取 `none` 或 `table_missing`，`last_run` 是上一轮运行里这张表那一行（含 `deferred` / `failed`）。两个顶层数组是同一批事实的另一种分组：`pending_new[]` 是来源里有、本绑定不发布的表，`missing[]` 是配置了、来源里已经没有的表（带 `docs` 与 `last_run`）。两者都不是动作：消失的表只是冻结，新表要人显式纳入。
          */
         get: operations["listConnectorTables"];
+        put?: never;
+        /**
+         * 纳入一张表：单表映射经校验后写进绑定
+         * @description doc/410 §3.4、§8.4：来源里新出现的表要人显式纳入——自动纳入会让一次 `GRANT` 扩权悄悄把陌生表灌进知识库。请求体只有这一张表的映射（`probe` 缺省为真），服务端按保存前的同一套判据校验：静态规则 S1–S9（表与列存在、主键非空、内容列可读、列不跨互斥位置重复、时间列类型）先跑，`probe=true` 再跑实跑探测 P1/P2/P4（身份列唯一、非空、内容列可读），三档结论 `proven` / `sampled` / `not_checked` 如实返回。全部通过后只把这一条追加进 `spec_json.tables[]`，其余表的映射一字不动（所以两个操作者同时纳入两张表不会互相覆盖），同时重算并写入 schema 指纹，避免纳入后第一轮运行就被结构闸门拒掉。审计动作 `connector.tables.adopt`。已在该绑定里的表返回 40341，v1 键形绑定要求先换键，同租户同数据集表集合与他人重叠返回 409/40346。
+         *     需要 `manage:connector` 权限，缺少时按标准错误信封返回 40305。
+         */
+        post: operations["adoptConnectorTable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connectors/{id}/tables/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 预演下线一张表：会退役多少篇文档
+         * @description doc/410 §3.4：下线是「配置与文档一起下线」——从 `tables[]` 移除该表，并把它的活文档全部墓碑化，因为两者对读者是同一件事：这批文档不再被更新。这一句只数不决定：逐表给出 `documents`（该表当前拥有的活文档数，取自账本每个键的最新修订）、合计 `documents`、以及分母 `live_documents`（本数据集当前的活文档总数）。`mass_removal_required=true` 表示这次下线一次退役的文档达到阈值（超过 20% 或 100 篇），提交时必须带 `mass_removal_approved: true`，否则 409 且什么都不写；`refusal` 是规则自己的原话，让对话框不能承诺一次会被服务器拒绝的重试。`missing` 标记来源里已经没有的表——那种表正是该被下线的表。只读，不改任何东西。表名必须是本绑定正在发布的表，否则 40341。
+         *     需要 `manage:connector` 权限，缺少时按标准错误信封返回 40305。
+         */
+        get: operations["previewConnectorTableRetire"];
+        put?: never;
+        /**
+         * 下线一张表：移除配置并退役它的文档
+         * @description doc/410 §3.4、§12 P6：把表从 `spec_json.tables[]` 移除，同时把它的活文档全部墓碑化（`TombstoneIncrementalSource`，与扫描发现行消失走同一条退役路径），并删掉这些键的游标、入队删除变更事件。退役先落账本、后写 spec：中途失败留下的是「仍然读这张表但没有游标」的绑定，下一轮会重发一遍（吵但自愈）；反过来会留下没人再更新的文档，而没有任何绑定提到它们。`mass_removal_approved` 只在预演说需要时才是必需的，未带而超阈值时返回 409 且一行未动。下线后这张表回到「待纳入」，可以再次纳入。审计动作 `connector.tables.retire`，明细里记表名、退役篇数与是否带了批量确认。禁止下线绑定的最后一张表（40341，应删除连接器本身），v1 键形绑定也不允许（它的文档键里没有表段）。
+         *     需要 `manage:connector` 权限，缺少时按标准错误信封返回 40305。
+         */
+        post: operations["retireConnectorTables"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connectors/{id}/tables/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 为已保存的绑定里的一张新表给出默认映射
+         * @description doc/410 §8.4：详情页的「纳入这张表」不该让人手抄一份映射。这一句读库里的 spec 与凭据，按 `tables/suggest` 同一套规则给出一张表的默认值与理由（`reasons` 说明哪条规则、多可信，`status` 区分 `ready` / `review` / `unverified` / `blocked`）。只读一次目录、不连数据、不落库；需要真实数据才能下的结论（唯一性、时间列内容）仍是 `unverified`，由 `POST /connectors/tables/validate` 去跑。表名必须是来源里真实存在的表，否则 40341。
+         *     需要 `manage:connector` 权限，缺少时按标准错误信封返回 40305。
+         */
+        get: operations["suggestConnectorTableFor"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2385,6 +2462,46 @@ export type paths = {
         get: operations["listConnectorProvidersMeta"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connectors/tables/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 为未保存的来源逐表给出默认映射建议
+         * @description doc/410 §8.2：向导在连接测试通过后问这一句，让操作者「审」默认值而不是「造」spec。每个字段都带 `reasons`（哪条规则、多可信）与 `status`（`ready` / `review` / `unverified` / `blocked`）：需要真实数据才能下的结论（唯一性探测、时间列内容）一律留 `unverified`，由校验步骤去跑，本接口不连数据、只读目录且不落库。`tables` 为空表示整库；`limit` 默认 100、上限 500；点名的表不存在或 `limit` 越界返回 40341，超过 `limit` 时 `discovered.truncated=true`。
+         */
+        post: operations["suggestConnectorTables"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connectors/tables/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 保存前校验表映射：静态规则 + 实跑探测
+         * @description doc/410 §7、§8.3：向导在保存前把整批映射交上来一次校验，返回逐表结论，不落库、不入队。静态规则 S1–S9（表/列存在、主键非空、内容列可读、列不跨互斥位置重复、时间列与身份列类型、表数上限）只看目录，`probe=false` 时到此为止，用于边改边校验。`probe=true` 再跑实跑探测：P1 身份列唯一、P2 身份列非空、P4 内容列可读；结论分三档——表体量在阈值内则全表聚合 `proven`，否则有界抽样 `sampled`，超时或空表 `not_checked`（不阻止保存，由运行期兜底）。静态不过返回 400/40341，探测不过返回 400/40342，表数超上限返回 400/40344，两种失败都把完整结果放在 `data` 里（字段级 `errors[].rule` 与实测 `probes[]`），与 200 同形。
+         */
+        post: operations["validateConnectorTables"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3260,7 +3377,7 @@ export type paths = {
         };
         /**
          * 分页列出数据集的来源及其三个新鲜度维度（只读）
-         * @description 每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。筛选参数各自只作用于同名维度：`sync_health` 不会筛出「发布失败」，因为它们是两个问题。`actions` 只列出真实存在的入口（当前只有 `view_status`，打开逻辑文档三维状态页），不存在的能力不会出现在这里：按来源重扫要到 P0b 才有路由，因此现在不会出现在 `actions` 里，失败原因只以 `ledger_failure_reason` 原样透出（doc/339 §4 N-04）。
+         * @description 每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。`table` 是该文档来自哪张表，从来源键里读（`<provider>:<库>:<作用域>:<表>__<主键>.md`），键里没有表身份时给空串——v1 绑定的键不带表，REST 来源根本没有表（doc/410 §8.5）。筛选参数各自只作用于同名维度：`sync_health` 不会筛出「发布失败」，因为它们是两个问题。`actions` 只列出真实存在的入口（当前只有 `view_status`，打开逻辑文档三维状态页），不存在的能力不会出现在这里：按来源重扫要到 P0b 才有路由，因此现在不会出现在 `actions` 里，失败原因只以 `ledger_failure_reason` 原样透出（doc/339 §4 N-04）。
          */
         get: operations["listDatasetFreshnessSources"];
         put?: never;
@@ -10968,6 +11085,18 @@ export type components = {
             last_run_status?: string;
             name?: string;
             provider?: string;
+            /**
+             * @description RekeyApprovedAt is when an operator confirmed the one-way identity migration
+             *     (doc/410 §4.3): the documents of this binding move from the old keys to the
+             *     table-scoped ones, the old ones are retired, and there is no way back.
+             *
+             *     Nil means "nobody has read the numbers yet", which is not the same as
+             *     "nothing to migrate": whether there is work is a fact about the ledger (old
+             *     keys still live), not about this column. The column is the permission, and a
+             *     run that would need the permission is refused (409/40347) rather than
+             *     quietly retiring a knowledge base nobody approved.
+             */
+            rekey_approved_at?: string;
             schedule_kind?: string;
             /** @description doc/225 F7 */
             schedule_tz_offset_min?: number;
@@ -13410,7 +13539,25 @@ export type components = {
             label?: string;
             placeholder?: string;
             required?: boolean;
+            /**
+             * @description Scope says which half of a binding this field belongs to. Empty means
+             *     FieldScopeConnection: a field that is not table-scoped is connection-scoped, and
+             *     saying so on every `host`/`port` of every provider would be noise the reader
+             *     still has to check (doc/410 §9.2).
+             *
+             *     It is presentation metadata only. Validation reads the spec, never this flag, so
+             *     a v1 spec validates byte-for-byte as it did before this field existed.
+             */
+            scope?: string;
             secret?: boolean;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_provider_connector.MappingProblem": {
+            /** @description primary_key | content_columns | timestamp_column | metadata_columns | soft_delete_column | exclude_columns */
+            field?: string;
+            message?: string;
+            /** @description S1..S9 (static), P1..P4 (probe) */
+            rule?: string;
+            table?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_provider_connector.Meta": {
             closure?: string;
@@ -13433,11 +13580,53 @@ export type components = {
             tier?: string;
             type?: string;
         };
-        "github_com_ragflow-x_ragflow-x_internal_provider_connector.TableInfo": {
+        "github_com_ragflow-x_ragflow-x_internal_provider_connector.ProbeCheck": {
+            /**
+             * @description Duplicates holds up to a handful of example keys that appeared more than
+             *     once, rendered as text, so an operator can go and look at them.
+             */
+            duplicates?: string[];
+            /**
+             * @description ExaminedRows is how many rows the probe actually looked at, which is what
+             *     turns "sampled" from a hedge into a measurement.
+             */
+            examined_rows?: number;
+            /** @description primary_key | content_columns */
+            field?: string;
+            note?: string;
+            /** @description NullRows is how many examined rows had a NULL in some identity column. */
+            null_rows?: number;
+            /** @description proven | sampled | not_checked */
+            verdict?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_provider_connector.SuggestionReason": {
+            /** @description proven | probable | proven_after_probe | policy | unverified */
+            confidence?: string;
+            /** @description primary_key | content_columns | timestamp_column | metadata_columns | soft_delete_column | exclude_columns */
+            field?: string;
+            /** @description stable rule code: R1..R6, C1..C4, T1..T5, M1, D1, S1 */
+            rule?: string;
+            /** @description one sentence for a human */
+            text?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_provider_connector.TableMapping": {
+            content_all?: boolean;
+            content_columns?: string[];
+            exclude_columns?: string[];
+            metadata_columns?: string[];
+            primary_key?: string[];
+            soft_delete_column?: string;
+            soft_delete_values?: string[];
+            timestamp_column?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_provider_connector.TableSuggestion": {
             columns?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_connector.ColumnInfo"][];
-            /** @description "table" | "view" */
+            estimated_rows?: number;
             kind?: string;
-            name?: string;
+            mapping?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_connector.TableMapping"];
+            reasons?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_connector.SuggestionReason"][];
+            status?: string;
+            table?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_provider_ragflow.AddedModel": {
             instance_name?: string;
@@ -14314,6 +14503,12 @@ export type components = {
             runtime_job_id?: string;
             slice_seq?: number;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorDiscoverySummary": {
+            blocked?: number;
+            tables?: number;
+            truncated?: boolean;
+            views?: number;
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.ConnectorHealth": {
             auth_ok?: boolean;
             checked_at?: string;
@@ -14335,6 +14530,12 @@ export type components = {
              */
             schema_fingerprint?: string;
             skipped?: number;
+            /**
+             * @description Tables reports what each table of a multi-table binding contributed to this
+             *     preview (doc/410 §4.7). A v1 binding has one entry, so a reader that shows the
+             *     list for every version shows nothing misleading on either.
+             */
+            tables?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorPreviewTable"][];
         };
         "github_com_ragflow-x_ragflow-x_internal_service.ConnectorPreviewEntry": {
             /** @description added | changed | deleted | unchanged */
@@ -14343,6 +14544,203 @@ export type components = {
             kind?: string;
             revision?: string;
             size?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorPreviewTable": {
+            added?: number;
+            changed?: number;
+            deleted?: number;
+            error?: string;
+            status?: string;
+            table?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorRekeyPreview": {
+            /** @description ApprovedAt is when an operator said yes (nil: nobody has been asked yet). */
+            approved_at?: string;
+            /**
+             * @description Attributed says whether the numbers are per-table. It is false for a
+             *     multi-table binding, whose old keys name no table and so cannot be split.
+             */
+            attributed?: boolean;
+            /**
+             * @description EstimatedUnsearchableSeconds is how long the retirement window can last,
+             *     measured from the binding's own last successful run: between the old documents
+             *     going dark and the new ones being searchable the dataset answers from neither.
+             *     Zero means "no completed run to measure" (never "instantaneous").
+             */
+            estimated_unsearchable_seconds?: number;
+            /**
+             * @description FromPrefix is the identity documents are under today
+             *     (`postgresql:rgx_src:`), ToPrefix where they are going for a single-table
+             *     binding. A multi-table binding has one prefix per table and leaves ToPrefix
+             *     empty rather than inventing a summary that no key ever equals.
+             */
+            from_prefix?: string;
+            /**
+             * @description NeedsRekey is true while documents still live under the old identity. It stays
+             *     true after confirmation and until the approved run has retired them: the
+             *     approval is permission, not an accomplishment.
+             */
+            needs_rekey?: boolean;
+            /**
+             * @description Required is whether the *current* spec needs that approval before it may run.
+             *     It is false for a v1 binding even when NeedsRekey is true: a v1 run keeps its own
+             *     identity, and the numbers are the offer to upgrade, not a block.
+             */
+            required?: boolean;
+            sample?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorRekeySample"][];
+            tables?: string[];
+            to_prefix?: string;
+            will_publish?: number;
+            /**
+             * @description WillTombstone is the number of documents this re-key would retire, and
+             *     WillPublish how many of them reappear under the new keys. Both are one per
+             *     live old key: a document that moved identity is retired once and published
+             *     once. WillPublish is therefore an upper bound on a source that lost rows
+             *     since its last run — a row that no longer exists is retired and not republished.
+             */
+            will_tombstone?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorRekeySample": {
+            from?: string;
+            to?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorSuggestResult": {
+            discovered?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorDiscoverySummary"];
+            tables?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_connector.TableSuggestion"][];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableAdoptResult": {
+            /**
+             * @description EstimatedRows is what discovery said about the table, so the operator learns
+             *     how much work they just authorized rather than only that it was accepted.
+             */
+            estimated_rows?: number;
+            table?: string;
+            /**
+             * @description Validate is the verdict the mapping earned, echoed so the dialog can show the
+             *     probe it ran instead of claiming success without evidence.
+             */
+            validate?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidateResult"];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableEntry": {
+            columns?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_connector.ColumnInfo"][];
+            /** @description Configured means the binding's spec publishes from this table. */
+            configured?: boolean;
+            /**
+             * @description Docs is how many live documents this table currently owns. It is the number the
+             *     "offline this table" confirmation will show, so it is read from the ledger and
+             *     not estimated.
+             */
+            docs?: number;
+            /**
+             * @description Drift is `none` or `table_missing` (doc/410 §8.4). Structural drift is not
+             *     reported here: it is one fingerprint for the whole binding this release, so a
+             *     per-table `schema_changed` would have to guess which table moved.
+             */
+            drift?: string;
+            estimated_rows?: number;
+            kind?: string;
+            /**
+             * @description LastRun is this table's row from the binding's latest run, absent when no run
+             *     has reported on it yet.
+             */
+            last_run?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.connectorTableRunStats"];
+            name?: string;
+            primary_key?: string[];
+            unique_keys?: string[][];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableGone": {
+            docs?: number;
+            last_run?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.connectorTableRunStats"];
+            table?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableRetirePreview": {
+            /** @description Documents is the sum of `tables[].documents`: the numerator. */
+            documents?: number;
+            /**
+             * @description LiveDocuments is the dataset's live source count, the denominator the
+             *     mass-removal rule measures against.
+             */
+            live_documents?: number;
+            /**
+             * @description MassRemovalRequired means the request will be refused with 409 unless it
+             *     carries `mass_removal_approved: true`. It is computed with the same rule the
+             *     write applies, so the dialog cannot promise a quiet retry the server will
+             *     refuse.
+             */
+            mass_removal_required?: boolean;
+            /** @description Refusal is the rule's own sentence, empty when the removal is small enough. */
+            refusal?: string;
+            tables?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableRetireRow"][];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableRetireResult": {
+            /**
+             * @description MassRemovalApproved echoes the confirmation this request carried, because the
+             *     audit detail is the only other place it is written down.
+             */
+            mass_removal_approved?: boolean;
+            tables?: string[];
+            /**
+             * @description Tombstoned counts the documents that stopped being live. Zero is a legitimate
+             *     answer: a table can be retired before it ever published.
+             */
+            tombstoned?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableRetireRow": {
+            /**
+             * @description Documents is how many live documents this table owns right now — the same
+             *     number the table view shows, read from the ledger rather than estimated.
+             */
+            documents?: number;
+            /**
+             * @description Missing marks a table the source no longer has: retiring it is the same act,
+             *     but the reason shown to the operator is different.
+             */
+            missing?: boolean;
+            table?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.connectorTableRunStats": {
+            added?: number;
+            changed?: number;
+            deleted?: number;
+            deletion_candidates?: number;
+            error?: string;
+            failed?: number;
+            pages?: number;
+            rows?: number;
+            skipped?: number;
+            snapshot_status?: string;
+            status?: string;
+            table?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidatedTable": {
+            errors?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_connector.MappingProblem"][];
+            estimated_rows?: number;
+            ok?: boolean;
+            primary_key?: string[];
+            probes?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_connector.ProbeCheck"][];
+            table?: string;
+            warnings?: string[];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidateMapping": {
+            mapping?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_connector.TableMapping"];
+            table?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidateResult": {
+            ok?: boolean;
+            probe?: boolean;
+            summary?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidateSummary"];
+            tables?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidatedTable"][];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidateSummary": {
+            failed?: number;
+            not_checked?: number;
+            passed?: number;
+            probe_failures?: number;
+            probed?: number;
+            proven?: number;
+            sampled?: number;
+            static_failures?: number;
+            tables?: number;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.ConversationAssistant": {
             agent_flow_readiness?: number;
@@ -14910,6 +15308,14 @@ export type components = {
             source_key?: string;
             sync_health?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusDimension"];
             sync_sla_due_at?: string;
+            /**
+             * @description Table is the source table this document came from, empty when the key carries
+             *     no table identity: a v1 binding published `postgresql:<db>:<pk>.md` and a REST
+             *     source has no tables at all. Read from the key rather than joined from the
+             *     binding's spec so a row keeps saying which table it belongs to after the spec
+             *     changes (doc/410 §8.5).
+             */
+            table?: string;
             timeline?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusTimeline"];
         };
         "github_com_ragflow-x_ragflow-x_internal_service.FreshnessTotals": {
@@ -17952,6 +18358,26 @@ export type components = {
             team_id?: string;
             user_id?: string;
         };
+        "internal_handler.AdoptConnectorTableEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableAdoptResult"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.AdoptConnectorTableRequest": {
+            /**
+             * @description Mapping is the same shape `POST /connectors/tables/suggest` hands back, so the
+             *     dialog posts back what the operator reviewed instead of transcribing it.
+             */
+            mapping?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_connector.TableMapping"];
+            /**
+             * @description Probe runs the data-dependent checks before saving; nil means true.
+             * @example true
+             */
+            probe?: boolean;
+            /** @example orders */
+            table?: string;
+        };
         "internal_handler.AgentAuthoringOptionsEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.AgentAuthoringOptions"];
@@ -18405,6 +18831,10 @@ export type components = {
             deleted?: boolean;
             message_id?: number;
         };
+        "internal_handler.ConfirmConnectorRekeyRequest": {
+            /** @example true */
+            confirm?: boolean;
+        };
         "internal_handler.ConfirmReportOutlineEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConfirmReportOutlineResult"];
@@ -18450,6 +18880,24 @@ export type components = {
             };
             target_dataset_id?: string;
         };
+        "internal_handler.ConnectorRekeyEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorRekeyPreview"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.ConnectorTableRetireEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableRetireResult"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.ConnectorTableRetirePreviewEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableRetirePreview"];
+            message?: string;
+            trace_id?: string;
+        };
         "internal_handler.ConnectorTablesEnvelope": {
             code?: number;
             data?: components["schemas"]["internal_handler.ConnectorTablesList"];
@@ -18457,7 +18905,15 @@ export type components = {
             trace_id?: string;
         };
         "internal_handler.ConnectorTablesList": {
-            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_connector.TableInfo"][];
+            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableEntry"][];
+            missing?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableGone"][];
+            pending_new?: string[];
+        };
+        "internal_handler.ConnectorTableSuggestEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorSuggestResult"];
+            message?: string;
+            trace_id?: string;
         };
         "internal_handler.ConvertBadcaseToEvalCaseEnvelope": {
             code?: number;
@@ -21868,6 +22324,21 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.RetireConnectorTablesRequest": {
+            /**
+             * @description MassRemovalApproved is required only above the mass-removal threshold; the
+             *     preview says whether this request will need it.
+             * @example false
+             */
+            mass_removal_approved?: boolean;
+            /**
+             * @example [
+             *       "orders",
+             *       "order_items"
+             *     ]
+             */
+            tables?: string[];
+        };
         "internal_handler.RetireEnterpriseConnectionEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.EnterpriseConnectionView"];
@@ -22350,6 +22821,29 @@ export type components = {
         };
         "internal_handler.StopDocumentsResponse": {
             stopped?: number;
+        };
+        "internal_handler.SuggestConnectorTablesEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorSuggestResult"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.SuggestConnectorTablesRequest": {
+            credential?: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description Limit bounds the number of answers (default 100, cap 500).
+             * @example 100
+             */
+            limit?: number;
+            /** @example postgresql */
+            provider?: string;
+            spec?: {
+                [key: string]: unknown;
+            };
+            /** @description Tables narrows the answer to the named tables; empty means the whole schema. */
+            tables?: string[];
         };
         "internal_handler.SupersedeLogicalDocumentVersionEnvelope": {
             code?: number;
@@ -23036,6 +23530,33 @@ export type components = {
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.AgentDslValidation"];
             message?: string;
             trace_id?: string;
+        };
+        "internal_handler.ValidateConnectorTablesEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidateResult"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.ValidateConnectorTablesRequest": {
+            credential?: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description Probe=false stops after the static rules: the fast feedback the wizard uses
+             *     while the operator is still editing.
+             * @example true
+             */
+            probe?: boolean;
+            /** @example postgresql */
+            provider?: string;
+            spec?: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description Tables carries the mappings under test — the same `mapping` shape suggest
+             *     returned, so the wizard posts back what it showed.
+             */
+            tables?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorValidateMapping"][];
         };
         "internal_handler.VerifyAuditChainEnvelope": {
             code?: number;
@@ -31441,6 +31962,120 @@ export interface operations {
             };
         };
     };
+    previewConnectorRekey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 连接器 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ConnectorRekeyEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40305 缺少 manage:connector 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 连接器不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    confirmConnectorRekey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 连接器 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 必须显式确认（`confirm: true`） */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.ConfirmConnectorRekeyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ConnectorRekeyEnvelope"];
+                };
+            };
+            /** @description 错误码 40060（请求体不是合法 JSON）/ 40333（归一后的 spec 不是运行期能扫的形状） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40305 缺少 manage:connector 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40347（未传 `confirm: true`，或绑定下已经没有任何老键，无需换键） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     listConnectorRuns: {
         parameters: {
             query?: {
@@ -31799,6 +32434,294 @@ export interface operations {
             };
         };
     };
+    adoptConnectorTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 连接器 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 一张表与它的映射（`probe` 缺省为真） */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.AdoptConnectorTableRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.AdoptConnectorTableEnvelope"];
+                };
+            };
+            /** @description 错误码 40060（请求体不是合法 JSON）/ 40333（该 provider 不支持表发现或探测、spec 或凭据无效）/ 40341（静态规则未通过、表已在该绑定里、v1 键形绑定不接受第二张表）/ 40342（探测未通过：身份列有重复值或空值）/ 40344（表数超过单连接器上限） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40305 缺少 manage:connector 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 连接器不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40346（同租户同数据集里，这个表集合已经属于另一个绑定） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40332（来源连不上，或探测在发现之后失去连接） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    previewConnectorTableRetire: {
+        parameters: {
+            query?: {
+                /** @description 要下线的表（可重复；也可用 `tables=a,b`） */
+                table?: string[];
+            };
+            header?: never;
+            path: {
+                /** @description 连接器 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ConnectorTableRetirePreviewEnvelope"];
+                };
+            };
+            /** @description 错误码 40333（该 provider 不支持表发现、spec 无效）/ 40341（表名为空、不是本绑定发布的表、v1 键形绑定不允许下线唯一那张表） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40305 缺少 manage:connector 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 连接器不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    retireConnectorTables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 连接器 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 要下线的表与批量退役确认 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.RetireConnectorTablesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ConnectorTableRetireEnvelope"];
+                };
+            };
+            /** @description 错误码 40060（请求体不是合法 JSON）/ 40333（spec 无效）/ 40341（表名为空、不是本绑定发布的表、拒绝下线最后一张表、v1 键形绑定） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40305 缺少 manage:connector 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 连接器不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41173（一次退役的文档数超过阈值且未带 `mass_removal_approved: true`，一行未动） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    suggestConnectorTableFor: {
+        parameters: {
+            query: {
+                /** @description 表的裸名（不带 schema 前缀） */
+                table: string;
+            };
+            header?: never;
+            path: {
+                /** @description 连接器 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ConnectorTableSuggestEnvelope"];
+                };
+            };
+            /** @description 错误码 40333（该 provider 不支持表发现、spec 或凭据无效）/ 40341（表名缺失或来源里没有这张表） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40305 缺少 manage:connector 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 连接器不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40332（来源连不上） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     testConnectorByID: {
         parameters: {
             query?: {
@@ -31916,6 +32839,128 @@ export interface operations {
             };
             /** @description 错误码 40305 */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    suggestConnectorTables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 来源与（可选的）表清单 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.SuggestConnectorTablesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.SuggestConnectorTablesEnvelope"];
+                };
+            };
+            /** @description 错误码 40060（请求体不是合法 JSON）/ 40333（该 provider 不支持表发现、spec 或凭据无效）/ 40341（点名的表不存在、limit 越界） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40305 缺少 manage:connector 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40332（来源连不上） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    validateConnectorTables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 来源、凭据与待校验的逐表映射 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.ValidateConnectorTablesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ValidateConnectorTablesEnvelope"];
+                };
+            };
+            /** @description 错误码 40060（请求体不是合法 JSON）/ 40333（该 provider 不支持发现或探测、spec 或凭据无效）/ 40341（静态规则未通过：表或列不存在、主键为空、类型不可渲染……）/ 40342（探测未通过：主键有重复值或空值）/ 40344（表数超过单连接器上限） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40305 缺少 manage:connector 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40332（来源连不上，或探测在发现之后失去连接） */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

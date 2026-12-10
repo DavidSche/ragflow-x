@@ -112,6 +112,34 @@ func connectorRunDetail(stats *connectorRunStats) string {
 		// only this field says which. `""` means the run never reached the gate (it
 		// errored earlier), which must not read as `complete`.
 		"snapshot_status": stats.SnapshotStatus,
+		// The per-table list is empty for a run that never reached a table (it errored
+		// on the connection, say) and has exactly one entry for a v1 connector, so a
+		// reader can always tell "one table, healthy" from "nothing was scanned".
+		"tables": stats.Tables,
+	}
+	// The re-key block is present only on a run that migrated an identity. Absent is
+	// the stronger statement: "this run had no old keys to retire", which a reader can
+	// rely on without checking a counter, whereas `null` would be a value that could
+	// also be written by a run that failed before the retirement started.
+	if stats.Rekey != nil {
+		detail["rekey"] = stats.Rekey
+	}
+	// How wide this run scanned (doc/410 §5.7), written only when it ran wider than
+	// one table: a `parallel` block on every run would make the default look like a
+	// decision someone took, and its absence then reads as "serial", which is exactly
+	// what an absent budget block reads as "nothing was deferred".
+	if stats.ParallelTables > 1 {
+		detail["parallel"] = map[string]any{"tables": stats.ParallelTables}
+	}
+	// Why a run is short, when it is short for a reason nobody chose (doc/410 §5.6).
+	// Written only when a table was actually deferred: a `budget` block on every run
+	// would suggest a limit was hit when nothing was.
+	if n := connectorTablesWithStatus(stats.Tables, connectorTableDeferred); n > 0 {
+		detail["budget"] = map[string]any{
+			"max_docs_per_run": stats.Budget,
+			"published":        stats.Added + stats.Changed,
+			"deferred_tables":  n,
+		}
 	}
 	encoded, err := json.Marshal(detail)
 	if err != nil {

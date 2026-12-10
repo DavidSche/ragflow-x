@@ -30,6 +30,7 @@ const (
 	RuleIdentityType    = "S7"
 	RuleContentType     = "S8"
 	RuleTableCount      = "S9"
+	RuleExcludeNoAll    = "S10"
 )
 
 // Probe rule codes (doc/410 §7.2), same stability rule as above.
@@ -93,6 +94,13 @@ func ValidateMapping(t TableInfo, m TableMapping) []MappingProblem {
 	if len(m.PrimaryKey) == 0 {
 		add("primary_key", RulePrimaryKeyEmpty,
 			"主键不能为空：文档身份由主键决定，没有主键的表无法判定「同一条记录」")
+	}
+	// S10: `exclude_columns` only subtracts from `content_columns: "*"`. Next to an
+	// explicit column list the provider refuses the pair (40333), so the static
+	// pass has to say it before the operator meets it at submit time.
+	if len(m.ExcludeColumns) > 0 && !m.ContentAll && !containsString(m.ContentColumns, "*") {
+		add("exclude_columns", RuleExcludeNoAll,
+			"排除列只在内容列为 * 时生效；已指定内容列时，把不要的列从内容列里去掉即可")
 	}
 	// S4
 	if len(m.ContentColumns) == 0 && !m.ContentAll {

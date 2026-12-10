@@ -134,3 +134,51 @@ func TestS3CredentialAliases(t *testing.T) {
 		t.Fatal("missing secret should fail")
 	}
 }
+
+// TestDatabaseMetasDeclareTheTableHalf is doc/410 §9.2: the provider metadata, not
+// the wizard, says which spec fields are per table. The set has to be exactly the
+// mapping the suggest endpoint fills in — a key that is table-scoped in one place and
+// connection-scoped in the other is how one value for a whole database gets entered.
+func TestDatabaseMetasDeclareTheTableHalf(t *testing.T) {
+	r := NewRegistry()
+	want := map[string]bool{
+		"table": true, "primary_key": true, "content_columns": true,
+		"timestamp_column": true, "metadata_columns": true,
+		"soft_delete_column": true, "soft_delete_values": true, "exclude_columns": true,
+	}
+	for _, ty := range []string{"postgresql", "mysql"} {
+		meta, ok := r.MetaFor(ty)
+		if !ok {
+			t.Fatalf("no meta for %s", ty)
+		}
+		got := map[string]bool{}
+		for _, f := range meta.SpecFields {
+			switch f.Scope {
+			case "", FieldScopeConnection, FieldScopeTable:
+			default:
+				t.Fatalf("%s field %s has unknown scope %q", ty, f.Key, f.Scope)
+			}
+			if f.Scope == FieldScopeTable {
+				got[f.Key] = true
+			}
+		}
+		if len(got) != len(want) {
+			t.Fatalf("%s table-scoped fields = %v, want %v", ty, got, want)
+		}
+		for key := range want {
+			if !got[key] {
+				t.Fatalf("%s does not mark %q as table-scoped", ty, key)
+			}
+		}
+	}
+	// A REST collection has no tables at all, so nothing of its may claim to be
+	// per-table: the wizard would keep the field off the connection step for a source
+	// that has no later step to ask on.
+	if meta, ok := r.MetaFor("rest_json"); ok {
+		for _, f := range meta.SpecFields {
+			if f.Scope == FieldScopeTable {
+				t.Fatalf("rest_json field %s claims table scope", f.Key)
+			}
+		}
+	}
+}

@@ -258,11 +258,17 @@ func TestSuggestMetadataSoftDeleteAndExclusion(t *testing.T) {
 	if r := reasonFor(t, s, "soft_delete_column"); r.Rule != "D1" || r.Confidence != confidenceProbable {
 		t.Fatalf("soft delete reason = %s/%s", r.Rule, r.Confidence)
 	}
-	if want := []string{"internal_memo"}; !reflect.DeepEqual(s.Mapping.ExcludeColumns, want) {
-		t.Fatalf("exclude = %#v, want %#v", s.Mapping.ExcludeColumns, want)
+	// `exclude_columns` next to an explicit content list is refused by the provider
+	// (40333), so the suggestion must not carry it: internal_memo/password_hash are
+	// out of the mapping because they never became content columns, not because a
+	// field says so.
+	if len(s.Mapping.ExcludeColumns) != 0 {
+		t.Fatalf("exclude = %#v, want none next to an explicit content list", s.Mapping.ExcludeColumns)
 	}
-	if r := reasonFor(t, s, "exclude_columns"); r.Rule != "S1" || r.Confidence != confidencePolicy {
-		t.Fatalf("exclude reason = %s/%s", r.Rule, r.Confidence)
+	for _, r := range s.Reasons {
+		if r.Field == "exclude_columns" {
+			t.Fatalf("reason %q explains a field the mapping does not carry", r.Text)
+		}
 	}
 	// A guessed soft-delete column is a review item, not a ready row.
 	if s.Status != SuggestionReview {
@@ -294,6 +300,34 @@ func TestSuggestMetadataSoftDeleteAndExclusion(t *testing.T) {
 		if n > 1 {
 			t.Fatalf("column %q assigned to %d roles", col, n)
 		}
+	}
+}
+
+// A table with nothing readable as text takes the whole row, and only then does
+// `exclude_columns` mean anything — that is the one mode where the provider
+// accepts it, so it is the one mode where the suggestion may use it.
+func TestSuggestExclusionOnlyInContentAllMode(t *testing.T) {
+	table := TableInfo{Name: "t", Kind: "table", PrimaryKey: []string{"id"}, Columns: cols(
+		"id", "bigint",
+		"payload", "bytea",
+		"internal_memo", "text",
+		"secret_note", "text",
+	)}
+	s := SuggestTable(table)
+
+	if !s.Mapping.ContentAll || len(s.Mapping.ContentColumns) != 0 {
+		t.Fatalf("content = %#v all=%v, want the whole-row mode", s.Mapping.ContentColumns, s.Mapping.ContentAll)
+	}
+	if want := []string{"internal_memo", "secret_note"}; !reflect.DeepEqual(s.Mapping.ExcludeColumns, want) {
+		t.Fatalf("exclude = %#v, want %#v", s.Mapping.ExcludeColumns, want)
+	}
+	if r := reasonFor(t, s, "exclude_columns"); r.Rule != "S1" || r.Confidence != confidencePolicy {
+		t.Fatalf("exclude reason = %s/%s", r.Rule, r.Confidence)
+	}
+	// The suggestion has to survive its own validator: that is the whole point of
+	// the mapping arriving pre-filled.
+	if problems := ValidateMapping(table, s.Mapping); len(problems) != 0 {
+		t.Fatalf("the suggestion is rejected by ValidateMapping: %v", rulesOf(problems))
 	}
 }
 

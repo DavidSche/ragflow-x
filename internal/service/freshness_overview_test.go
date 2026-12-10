@@ -459,3 +459,51 @@ func containsAction(actions []string, want string) bool {
 	}
 	return false
 }
+
+// TestConnectorKeyTableReadsTheTableOutOfTheKey is doc/410 §8.5: a freshness row
+// says which table its document came from, read from the key, and says nothing when
+// the key has no table to name.
+func TestConnectorKeyTableReadsTheTableOutOfTheKey(t *testing.T) {
+	for name, tc := range map[string]struct {
+		key  string
+		want string
+	}{
+		"postgres v2": {"connector:conn-1:postgresql:rgx_src:public.kb_sop_articles:kb_sop_articles__id=SOP-0001.md", "kb_sop_articles"},
+		"mysql v2":    {"connector:conn-1:mysql:crm:orders:orders__id=42.md", "orders"},
+		"postgres v1": {"connector:conn-1:postgresql:rgx_src:id=SOP-0001.md", ""},
+		// A REST key has segments too, but none of them is a table: the leaf is a
+		// record id, and the `__` marker is what keeps this from inventing one.
+		"rest":      {"connector:conn-1:rest:orders:1712.json", ""},
+		"no binder": {"manual:upload:doc-1.md", ""},
+		"empty":     {"", ""},
+	} {
+		if got := connectorKeyTable(tc.key); got != tc.want {
+			t.Fatalf("%s: connectorKeyTable(%q) = %q, want %q", name, tc.key, got, tc.want)
+		}
+	}
+}
+
+// TestFreshnessSourceItemCarriesItsTable: the wiring, not just the parser — a v2 key
+// surfaces the table in the freshness row and a v1 key surfaces an empty one.
+func TestFreshnessSourceItemCarriesItsTable(t *testing.T) {
+	f := newFreshnessFixture(t, "freshness-table")
+	v2 := "connector:conn-1:postgresql:rgx_src:public.orders:orders__id=1.md"
+	v1 := "connector:conn-1:postgresql:rgx_src:id=2.md"
+	f.addSource(t, v2, model.IncrementalStateActive, strings.Repeat("5", 64), true)
+	f.addSource(t, v1, model.IncrementalStateActive, strings.Repeat("6", 64), true)
+
+	items, _, err := f.svc.ListDatasetFreshnessSources(f.ctx, f.tenant.ID, f.dataset.ID, FreshnessSourceFilter{Page: 1, PageSize: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byKey := map[string]FreshnessSourceItem{}
+	for _, item := range items {
+		byKey[item.SourceKey] = item
+	}
+	if got := byKey[v2].Table; got != "orders" {
+		t.Fatalf("v2 table = %q, want orders", got)
+	}
+	if got := byKey[v1].Table; got != "" {
+		t.Fatalf("v1 table = %q, want empty", got)
+	}
+}

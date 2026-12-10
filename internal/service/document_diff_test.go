@@ -167,6 +167,7 @@ func TestAnUnreadableEngineIsRecordedInTheDiffInsteadOfFailingTheRequest(t *test
 	summary := storedDiff(t, fixture.svc, fixture.tenant.ID, fixture.new.ID)
 	if summary == nil {
 		t.Fatal("a provider failure left no diff record: the panel cannot tell that anything went wrong")
+		return
 	}
 	if summary.Status != model.DocumentDiffUnavailable {
 		t.Fatalf("diff status = %q, want unavailable", summary.Status)

@@ -431,6 +431,7 @@ func TestReleasedAppliedAttemptFinishesThePublishThroughTheCommitPath(t *testing
 	}
 	if released == nil {
 		t.Fatalf("no release audit among %d rows", len(audits))
+		return
 	}
 	if released.UserID != "admin" {
 		t.Fatalf("release audit author = %q, want the operator rather than system", released.UserID)

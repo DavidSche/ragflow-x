@@ -85,6 +85,78 @@ describe("ConnectorRunsPanel", () => {
     expect(document.querySelectorAll("[data-pipeline-stage]")).toHaveLength(4);
   });
 
+  it("splits a multi-table run into per-table readings and names the budget", async () => {
+    get
+      .mockResolvedValueOnce({
+        data: {
+          code: 0,
+          data: {
+            items: [{ id: "run-2", trigger: "scheduled", status: "running", added: 4, changed: 0, failed: 1 }],
+            total: 1,
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: 0,
+          data: {
+            id: "run-2",
+            detail: {
+              tables: [
+                { table: "public.orders", status: "ok", added: 2, changed: 1, deleted: 0, skipped: 3 },
+                {
+                  table: "public.customers",
+                  status: "failed",
+                  error: "schema drift: in effect abc, observed def",
+                },
+                { table: "public.invoices", status: "deferred", added: 0 },
+              ],
+              budget: { max_docs_per_run: 2, published: 2, deferred_tables: 1 },
+              failures: ["public.customers: schema drift: in effect abc, observed def"],
+            },
+          },
+        },
+      });
+
+    render(<ConnectorRunsPanel connectorId="conn-1" />);
+    await screen.findByText("connectors.runs.show_details");
+    await userEvent.click(screen.getByRole("button", { name: "connectors.runs.show_details" }));
+
+    // doc/410 §4.7: the run's own counters stay the totals (one row, above); the detail
+    // says which table failed and which one never started. `deferred` is not `failed`
+    // and not `skipped`: nothing was read, so nothing can be inferred from it.
+    expect(await screen.findByText("public.orders")).toBeInTheDocument();
+    expect(document.querySelector('[data-run-table="public.orders"]')?.getAttribute("data-status")).toBe("ok");
+    expect(document.querySelector('[data-run-table="public.customers"]')?.getAttribute("data-status")).toBe("failed");
+    expect(
+      document.querySelector('[data-run-table="public.customers"]')?.textContent,
+    ).toContain("schema drift: in effect abc, observed def");
+    expect(document.querySelector('[data-run-table="public.invoices"]')?.getAttribute("data-status")).toBe("deferred");
+    expect(document.querySelector("[data-run-tables]")?.getAttribute("data-run-tables")).toBe("3");
+    // The fingerprint pair is unreadable anywhere but in a failure line, so both the
+    // per-table error and the run-level failure list have to show it verbatim.
+    expect(screen.getByText("public.customers: schema drift: in effect abc, observed def")).toBeInTheDocument();
+    expect(document.querySelector("[data-budget-block]")?.getAttribute("data-budget-block")).toBe("2");
+    expect(screen.getByText("connectors.runs.budget")).toBeInTheDocument();
+  });
+
+  it("labels a partial run as partial instead of printing the raw status key", async () => {
+    // `partial` is what a multi-table run reports when the budget ran out with tables
+    // still to read (doc/410 §4.8). Its label is reached through a dynamic key, so no
+    // i18n gate sees it: this test is the only thing that would catch a missing one.
+    get.mockResolvedValueOnce({
+      data: {
+        code: 0,
+        data: { items: [{ id: "run-budget", trigger: "manual", status: "partial" }], total: 1 },
+      },
+    });
+
+    render(<ConnectorRunsPanel connectorId="conn-1" />);
+
+    expect(await screen.findByText("connectors.runs.status_partial")).toBeInTheDocument();
+    expect(document.querySelector("[data-run-status='partial']")).not.toBeNull();
+  });
+
   it("says a run has no per-object reading instead of printing four zeros", async () => {
     get
       .mockResolvedValueOnce({

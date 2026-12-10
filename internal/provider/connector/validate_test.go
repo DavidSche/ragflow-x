@@ -120,9 +120,28 @@ func TestValidateMappingRejectsATypeThatCannotRender(t *testing.T) {
 	}
 }
 
-func TestValidateMappingRejectsTwoRolesForOneColumn(t *testing.T) {
+func TestValidateMappingRejectsExclusionNextToAnExplicitContentList(t *testing.T) {
 	m := goodMapping()
-	m.ExcludeColumns = []string{"body"}
+	m.ExcludeColumns = []string{"category"}
+
+	// The provider refuses the pair at parse time (40333); the static pass has to
+	// say it first, or the wizard goes green and the create call fails.
+	if rules := rulesOf(ValidateMapping(probeTable(), m)); !containsString(rules, RuleExcludeNoAll) {
+		t.Fatalf("rules = %v, want %s", rules, RuleExcludeNoAll)
+	}
+
+	m.ContentAll = true
+	m.ContentColumns = nil
+	if rules := rulesOf(ValidateMapping(probeTable(), m)); containsString(rules, RuleExcludeNoAll) {
+		t.Fatalf("rules = %v, want no %s in the whole-row mode", rules, RuleExcludeNoAll)
+	}
+}
+
+func TestValidateMappingRejectsTwoRolesForOneColumn(t *testing.T) {
+	// The overlap is built without `exclude_columns`: next to an explicit content
+	// list that field is its own problem (S10), which would mask the one under test.
+	m := goodMapping()
+	m.MetadataColumns = append(m.MetadataColumns, "body")
 	problems := ValidateMapping(probeTable(), m)
 	if len(problems) != 1 || problems[0].Rule != RuleColumnOverlap {
 		t.Fatalf("problems = %v, want exactly one S5", rulesOf(problems))

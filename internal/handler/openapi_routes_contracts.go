@@ -175,7 +175,7 @@ func contractGetDatasetFreshness() {}
 // contractListDatasetFreshnessSources documents GET /api/v1/datasets/{id}/freshness/sources.
 //
 // @Summary 分页列出数据集的来源及其三个新鲜度维度（只读）
-// @Description 每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。筛选参数各自只作用于同名维度：`sync_health` 不会筛出「发布失败」，因为它们是两个问题。`actions` 只列出真实存在的入口（当前只有 `view_status`，打开逻辑文档三维状态页），不存在的能力不会出现在这里：按来源重扫要到 P0b 才有路由，因此现在不会出现在 `actions` 里，失败原因只以 `ledger_failure_reason` 原样透出（doc/339 §4 N-04）。
+// @Description 每个来源一行：六时间戳与派生 lag（缺任一端为 null）、三个维度各自的 state/reason/due_at、账本失败原因原样透出。`table` 是该文档来自哪张表，从来源键里读（`<provider>:<库>:<作用域>:<表>__<主键>.md`），键里没有表身份时给空串——v1 绑定的键不带表，REST 来源根本没有表（doc/410 §8.5）。筛选参数各自只作用于同名维度：`sync_health` 不会筛出「发布失败」，因为它们是两个问题。`actions` 只列出真实存在的入口（当前只有 `view_status`，打开逻辑文档三维状态页），不存在的能力不会出现在这里：按来源重扫要到 P0b 才有路由，因此现在不会出现在 `actions` 里，失败原因只以 `ledger_failure_reason` 原样透出（doc/339 §4 N-04）。
 // @Tags dataset
 // @ID listDatasetFreshnessSources
 // @Produce json
@@ -768,6 +768,7 @@ func contractSaveConnectorMapping() {}
 //
 // @Summary 列出绑定来源的表与视图（只读）
 // @Description doc/409 T06：向导不该让人从 psql 里抄表名。这是对来源的一次读取——列名与类型来自 `information_schema`，视图也算，`columns` 按序号排列。超过 500 张表直接拒绝而不是截断：被截断的清单会被读成「这个库就这么大」。只支持结构化来源（mysql / postgresql），文件型与 REST 来源返回 40333。
+// @Description doc/410 §8.4：同一份响应对详情页多回答三件事，字段全部是新增（`items` 键不变，只按名字读表的消费方不受影响）。`items[].configured` 说明本绑定是否从这张表发布，`docs` 是它当前拥有的活文档数（取自账本每个键的最新修订，退役与墓碑不计），`drift` 取 `none` 或 `table_missing`，`last_run` 是上一轮运行里这张表那一行（含 `deferred` / `failed`）。两个顶层数组是同一批事实的另一种分组：`pending_new[]` 是来源里有、本绑定不发布的表，`missing[]` 是配置了、来源里已经没有的表（带 `docs` 与 `last_run`）。两者都不是动作：消失的表只是冻结，新表要人显式纳入。
 // @Tags connector
 // @ID listConnectorTables
 // @Produce json
@@ -779,6 +780,88 @@ func contractSaveConnectorMapping() {}
 // @Security BearerAuth
 // @Router /api/v1/connectors/{id}/tables [get]
 func contractListConnectorTables() {}
+
+// contractSuggestConnectorTableFor documents GET /api/v1/connectors/{id}/tables/suggest.
+//
+// @Summary 为已保存的绑定里的一张新表给出默认映射
+// @Description doc/410 §8.4：详情页的「纳入这张表」不该让人手抄一份映射。这一句读库里的 spec 与凭据，按 `tables/suggest` 同一套规则给出一张表的默认值与理由（`reasons` 说明哪条规则、多可信，`status` 区分 `ready` / `review` / `unverified` / `blocked`）。只读一次目录、不连数据、不落库；需要真实数据才能下的结论（唯一性、时间列内容）仍是 `unverified`，由 `POST /connectors/tables/validate` 去跑。表名必须是来源里真实存在的表，否则 40341。
+// @Description 需要 `manage:connector` 权限，缺少时按标准错误信封返回 40305。
+// @Tags connector
+// @ID suggestConnectorTableFor
+// @Produce json
+// @Param id path string true "连接器 ID"
+// @Param table query string true "表的裸名（不带 schema 前缀）"
+// @Success 200 {object} ConnectorTableSuggestEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40333（该 provider 不支持表发现、spec 或凭据无效）/ 40341（表名缺失或来源里没有这张表）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "40305 缺少 manage:connector 权限"
+// @Failure 404 {object} docs.Envelope "连接器不存在或不可见"
+// @Failure 502 {object} docs.Envelope "错误码 40332（来源连不上）"
+// @Security BearerAuth
+// @Router /api/v1/connectors/{id}/tables/suggest [get]
+func contractSuggestConnectorTableFor() {}
+
+// contractAdoptConnectorTable documents POST /api/v1/connectors/{id}/tables.
+//
+// @Summary 纳入一张表：单表映射经校验后写进绑定
+// @Description doc/410 §3.4、§8.4：来源里新出现的表要人显式纳入——自动纳入会让一次 `GRANT` 扩权悄悄把陌生表灌进知识库。请求体只有这一张表的映射（`probe` 缺省为真），服务端按保存前的同一套判据校验：静态规则 S1–S9（表与列存在、主键非空、内容列可读、列不跨互斥位置重复、时间列类型）先跑，`probe=true` 再跑实跑探测 P1/P2/P4（身份列唯一、非空、内容列可读），三档结论 `proven` / `sampled` / `not_checked` 如实返回。全部通过后只把这一条追加进 `spec_json.tables[]`，其余表的映射一字不动（所以两个操作者同时纳入两张表不会互相覆盖），同时重算并写入 schema 指纹，避免纳入后第一轮运行就被结构闸门拒掉。审计动作 `connector.tables.adopt`。已在该绑定里的表返回 40341，v1 键形绑定要求先换键，同租户同数据集表集合与他人重叠返回 409/40346。
+// @Description 需要 `manage:connector` 权限，缺少时按标准错误信封返回 40305。
+// @Tags connector
+// @ID adoptConnectorTable
+// @Accept json
+// @Produce json
+// @Param id path string true "连接器 ID"
+// @Param body body AdoptConnectorTableRequest true "一张表与它的映射（`probe` 缺省为真）"
+// @Success 200 {object} AdoptConnectorTableEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40060（请求体不是合法 JSON）/ 40333（该 provider 不支持表发现或探测、spec 或凭据无效）/ 40341（静态规则未通过、表已在该绑定里、v1 键形绑定不接受第二张表）/ 40342（探测未通过：身份列有重复值或空值）/ 40344（表数超过单连接器上限）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "40305 缺少 manage:connector 权限"
+// @Failure 404 {object} docs.Envelope "连接器不存在或不可见"
+// @Failure 409 {object} docs.Envelope "错误码 40346（同租户同数据集里，这个表集合已经属于另一个绑定）"
+// @Failure 502 {object} docs.Envelope "错误码 40332（来源连不上，或探测在发现之后失去连接）"
+// @Security BearerAuth
+// @Router /api/v1/connectors/{id}/tables [post]
+func contractAdoptConnectorTable() {}
+
+// contractPreviewConnectorTableRetire documents GET /api/v1/connectors/{id}/tables/retire.
+//
+// @Summary 预演下线一张表：会退役多少篇文档
+// @Description doc/410 §3.4：下线是「配置与文档一起下线」——从 `tables[]` 移除该表，并把它的活文档全部墓碑化，因为两者对读者是同一件事：这批文档不再被更新。这一句只数不决定：逐表给出 `documents`（该表当前拥有的活文档数，取自账本每个键的最新修订）、合计 `documents`、以及分母 `live_documents`（本数据集当前的活文档总数）。`mass_removal_required=true` 表示这次下线一次退役的文档达到阈值（超过 20% 或 100 篇），提交时必须带 `mass_removal_approved: true`，否则 409 且什么都不写；`refusal` 是规则自己的原话，让对话框不能承诺一次会被服务器拒绝的重试。`missing` 标记来源里已经没有的表——那种表正是该被下线的表。只读，不改任何东西。表名必须是本绑定正在发布的表，否则 40341。
+// @Description 需要 `manage:connector` 权限，缺少时按标准错误信封返回 40305。
+// @Tags connector
+// @ID previewConnectorTableRetire
+// @Produce json
+// @Param id path string true "连接器 ID"
+// @Param table query []string false "要下线的表（可重复；也可用 `tables=a,b`）"
+// @Success 200 {object} ConnectorTableRetirePreviewEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40333（该 provider 不支持表发现、spec 无效）/ 40341（表名为空、不是本绑定发布的表、v1 键形绑定不允许下线唯一那张表）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "40305 缺少 manage:connector 权限"
+// @Failure 404 {object} docs.Envelope "连接器不存在或不可见"
+// @Security BearerAuth
+// @Router /api/v1/connectors/{id}/tables/retire [get]
+func contractPreviewConnectorTableRetire() {}
+
+// contractRetireConnectorTables documents POST /api/v1/connectors/{id}/tables/retire.
+//
+// @Summary 下线一张表：移除配置并退役它的文档
+// @Description doc/410 §3.4、§12 P6：把表从 `spec_json.tables[]` 移除，同时把它的活文档全部墓碑化（`TombstoneIncrementalSource`，与扫描发现行消失走同一条退役路径），并删掉这些键的游标、入队删除变更事件。退役先落账本、后写 spec：中途失败留下的是「仍然读这张表但没有游标」的绑定，下一轮会重发一遍（吵但自愈）；反过来会留下没人再更新的文档，而没有任何绑定提到它们。`mass_removal_approved` 只在预演说需要时才是必需的，未带而超阈值时返回 409 且一行未动。下线后这张表回到「待纳入」，可以再次纳入。审计动作 `connector.tables.retire`，明细里记表名、退役篇数与是否带了批量确认。禁止下线绑定的最后一张表（40341，应删除连接器本身），v1 键形绑定也不允许（它的文档键里没有表段）。
+// @Description 需要 `manage:connector` 权限，缺少时按标准错误信封返回 40305。
+// @Tags connector
+// @ID retireConnectorTables
+// @Accept json
+// @Produce json
+// @Param id path string true "连接器 ID"
+// @Param body body RetireConnectorTablesRequest true "要下线的表与批量退役确认"
+// @Success 200 {object} ConnectorTableRetireEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40060（请求体不是合法 JSON）/ 40333（spec 无效）/ 40341（表名为空、不是本绑定发布的表、拒绝下线最后一张表、v1 键形绑定）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "40305 缺少 manage:connector 权限"
+// @Failure 404 {object} docs.Envelope "连接器不存在或不可见"
+// @Failure 409 {object} docs.Envelope "错误码 41173（一次退役的文档数超过阈值且未带 `mass_removal_approved: true`，一行未动）"
+// @Security BearerAuth
+// @Router /api/v1/connectors/{id}/tables/retire [post]
+func contractRetireConnectorTables() {}
 
 // contractSuggestConnectorTables documents POST /api/v1/connectors/tables/suggest.
 //
@@ -815,6 +898,41 @@ func contractSuggestConnectorTables() {}
 // @Security BearerAuth
 // @Router /api/v1/connectors/tables/validate [post]
 func contractValidateConnectorTables() {}
+
+// contractPreviewConnectorRekey documents GET /api/v1/connectors/{id}/rekey.
+//
+// @Summary 预演换键：将退役的旧文档与将重发的文档有多少条
+// @Description doc/410 §4.3：一个 v2 绑定把文档命名成 `<table>__<pk>.md`，键里带表；v1 既不带表也不带前缀，两种键在引擎眼里是不同的文档。因此把一个旧绑定换到新身份是单向动作，必须先看数字再批准。是否需要换键只看账本：仍处于 `active`/`parsing`/`needs_review`、且该键不被当前任何表前缀覆盖的文档存在，就需要换键——不靠迁移打标，所以「库升级」与「运维用新向导改表」两条路都适用。`required` 区分「必须」与「可以」：v2 spec 下未批准即拒绝运行，v1 spec 下数字只是「升级身份会怎样」的预演，不影响它继续按自己的键同步。返回 `will_tombstone`（要退役的老文档数）、`will_publish`（重发数，等于前者，源里已消失的行不会重发）、`estimated_unsearchable_seconds`（按本绑定上一轮成功运行的耗时估计的空窗）与最多 5 条 `from`/`to` 样例。只读，不改任何东西。
+// @Tags connector
+// @ID previewConnectorRekey
+// @Produce json
+// @Param id path string true "连接器 ID"
+// @Success 200 {object} ConnectorRekeyEnvelope
+// @Failure 404 {object} docs.Envelope "连接器不存在或不可见"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "40305 缺少 manage:connector 权限"
+// @Security BearerAuth
+// @Router /api/v1/connectors/{id}/rekey [get]
+func contractPreviewConnectorRekey() {}
+
+// contractConfirmConnectorRekey documents POST /api/v1/connectors/{id}/rekey.
+//
+// @Summary 确认换键：一次批准，下一轮运行扫描前先退役旧文档
+// @Description doc/410 §4.3：批准与「把 v1 spec 归一到单表 v2 形状」在同一次写入里落地（`rekey_approved_at` + `spec_json`），因为批准而不归一会让旧键继续产出新文档、归而不批准会让下一轮运行默默退役整个知识库。归一不写 `spec_version`，也不改连接参数与列映射。确认本身不动账本一行：退役发生在「确认后第一次运行、扫描之前」，这样这段空窗只有一轮运行那么长，而预演已经估过它。未确认时手动同步返回 409/40347，定时任务不入队（不产生一串“同步失败”的红行）。重复确认幂等：已批准时直接返回当前预演，不重写 spec。
+// @Tags connector
+// @ID confirmConnectorRekey
+// @Accept json
+// @Produce json
+// @Param id path string true "连接器 ID"
+// @Param body body ConfirmConnectorRekeyRequest true "必须显式确认（`confirm: true`）"
+// @Success 200 {object} ConnectorRekeyEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40060（请求体不是合法 JSON）/ 40333（归一后的 spec 不是运行期能扫的形状）"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "40305 缺少 manage:connector 权限"
+// @Failure 409 {object} docs.Envelope "错误码 40347（未传 `confirm: true`，或绑定下已经没有任何老键，无需换键）"
+// @Security BearerAuth
+// @Router /api/v1/connectors/{id}/rekey [post]
+func contractConfirmConnectorRekey() {}
 
 // contractGetConnectorACLPolicy documents GET /api/v1/connectors/{id}/acl-policy.
 //
@@ -1365,4 +1483,8 @@ var (
 	_ = connectorpkg.MappingProblem{}
 	_ = connectorpkg.ProbeCheck{}
 	_ = service.RestoreIncrementalSourceResult{}
+	_ = ConfirmConnectorRekeyRequest{}
+	_ = ConnectorRekeyEnvelope{}
+	_ = service.ConnectorRekeyPreview{}
+	_ = service.ConnectorRekeySample{}
 )

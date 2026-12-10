@@ -47,6 +47,16 @@ describe("getErrorMessage", () => {
       .toBe("not minted yet");
   });
 
+  // doc/410 §13 Q11: shrinking `tables[]` in place is refused with 40349, whose backend
+  // body names the table and its document count. The remedy — retire it, do not delete
+  // the row — is the one thing that body cannot say, so the code must not fall through.
+  test("maps the connector shrink refusal to its remedy", () => {
+    expect(
+      getErrorMessage(40349, 409, "connector table removal needs the retire endpoint: customers (1 live document(s))"),
+    ).toContain("下线");
+    expect(getErrorMessage(40349, 409, "x")).not.toBe("x");
+  });
+
   test("preserves detailed backend messages before HTTP fallback", () => {
     expect(getErrorMessage(12345, 403, "denied")).toBe("denied");
     expect(getErrorMessage(99999, 404, "missing resource")).toBe("missing resource");

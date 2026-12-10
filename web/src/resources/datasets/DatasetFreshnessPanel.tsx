@@ -22,6 +22,12 @@
  *   * `unavailable_stages` — "we cannot produce `indexed_at` yet" is information;
  *   * `policy.configured === false` — no SLA is compared, so no due time is shown, and
  *     the panel says why instead of printing 0 minutes as if it were a threshold.
+ *
+ * The sources list folds by table (doc/410 §9.4). The fold is display only — see
+ * `freshness-groups.ts` for the four rules it obeys — and it disappears when there is
+ * nothing to fold (one group), so a single-binding dataset is unchanged. Headings carry
+ * the table name and how many rows this page holds for it, never a state: the three
+ * badges on each row stay the only verdicts, and they are never summed into one.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useNotify, useRecordContext, useTranslate } from "ra-core";
@@ -32,6 +38,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CircleAlert, Clock3, Info, RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import { useDatasetFacts } from "@/lib/dataset-refresh";
+import { groupFreshnessSources } from "./freshness-groups";
 import {
   coverageText,
   isUnmeasured,
@@ -207,6 +214,84 @@ const SourceRow = ({ item }: { item: FreshnessSourceItem }) => {
   );
 };
 
+/**
+ * The sources list, folded by table when there is something to fold.
+ *
+ * `page.total` counts the whole dataset while `items` is one page, so a per-page heading
+ * would print "3 篇" for a table that has 300: the head says what the counts are scoped to
+ * whenever the two differ, instead of letting the reader assume.
+ */
+const SourceList = ({
+  items,
+  total,
+  truncated,
+}: {
+  items: FreshnessSourceItem[];
+  total: number;
+  truncated: boolean;
+}) => {
+  const t = useTranslate();
+  const groups = groupFreshnessSources(items);
+  // One group is not a grouping: headings that say "this whole list is one table" add a
+  // level of nesting and no information. This is what keeps a single-binding dataset (and
+  // an uploads-only one) reading exactly as before.
+  const grouped = groups.length > 1;
+  const pageScoped = items.length < total;
+
+  return (
+    <div className="space-y-1">
+      <div className="text-xs text-muted-foreground" data-testid="freshness-sources-head">
+        {t("datasets.freshness_sources")}（{total}）
+        {truncated && ` · ${t("datasets.freshness_truncated")}`}
+        {pageScoped && ` · ${t("datasets.freshness_group_page_hint")}`}
+      </div>
+      <div className="space-y-1" data-testid="freshness-source-list" data-grouped={grouped}>
+        {grouped && (
+          <div className="text-xs text-muted-foreground" data-testid="freshness-group-hint">
+            {t("datasets.freshness_group_hint")}
+          </div>
+        )}
+        {grouped
+          ? groups.map((group, index) => (
+              // A native <details> rather than a state toggle: it collapses without
+              // JavaScript, it is keyboard reachable and announced as a disclosure, and
+              // "open" is the default reading of the list rather than something to click
+              // for. Open by default because the panel is a reading, not a table of
+              // contents.
+              <details
+                key={`${index}:${group.table}`}
+                open
+                className="rounded-md border bg-muted/30"
+                data-testid="freshness-source-group"
+                data-table={group.table}
+                data-untabled={group.table === ""}
+              >
+                <summary className="flex cursor-pointer flex-wrap items-center gap-2 rounded-md px-2 py-1.5 text-xs">
+                  <span className="font-mono font-medium" data-testid="freshness-group-name">
+                    {group.table || t("datasets.freshness_group_untabled")}
+                  </span>
+                  <span className="text-muted-foreground" data-testid="freshness-group-count">
+                    {t("datasets.freshness_group_count", { count: group.items.length })}
+                  </span>
+                  {group.table === "" && (
+                    <Badge variant="outline" data-testid="freshness-group-untabled-hint">
+                      {t("datasets.freshness_group_untabled_hint")}
+                    </Badge>
+                  )}
+                </summary>
+                <div className="space-y-1 p-1.5 pt-0">
+                  {group.items.map((item) => (
+                    <SourceRow key={item.source_key} item={item} />
+                  ))}
+                </div>
+              </details>
+            ))
+          : items.map((item) => <SourceRow key={item.source_key} item={item} />)}
+      </div>
+    </div>
+  );
+};
+
 export const DatasetFreshnessPanel = () => {
   const record = useRecordContext<{ id?: string }>();
   const datasetId = record?.id;
@@ -338,17 +423,11 @@ export const DatasetFreshnessPanel = () => {
               </div>
             )}
 
-            <div className="space-y-1">
-              <div className="text-xs text-muted-foreground">
-                {t("datasets.freshness_sources")}（{page?.total ?? 0}）
-                {detail.summary.truncated && ` · ${t("datasets.freshness_truncated")}`}
-              </div>
-              <div className="space-y-1" data-testid="freshness-source-list">
-                {(page?.items ?? []).map((item) => (
-                  <SourceRow key={item.source_key} item={item} />
-                ))}
-              </div>
-            </div>
+            <SourceList
+              items={page?.items ?? []}
+              total={page?.total ?? 0}
+              truncated={detail.summary.truncated}
+            />
           </>
         )}
       </CardContent>

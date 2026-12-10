@@ -79,6 +79,14 @@ export interface SourceTimeline {
 export interface FreshnessSourceItem {
   source_key: string;
   name: string;
+  /**
+   * The source table this document came from, read by the backend out of the source key
+   * (`doc/410 §8.5`), and empty when the key carries no table identity: a v1 binding
+   * published `postgresql:<db>:<pk>.md`, a REST source has no tables, an upload has none
+   * either. Empty is a reading, not a missing field — so the UI never guesses a table
+   * from the display name.
+   */
+  table: string;
   logical_document_id: string;
   binding_id: string;
   provider: string;

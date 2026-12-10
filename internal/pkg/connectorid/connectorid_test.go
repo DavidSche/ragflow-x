@@ -229,3 +229,92 @@ func TestCanonicalTargetUnknownProviderFallsBack(t *testing.T) {
 		t.Fatalf("fallback = %q", a)
 	}
 }
+
+// The multi-table identity has three jobs at once: keep a one-table v2 spec
+// indistinguishable from the `table=` spelling it replaces, make the set order
+// free, and stay small enough for the binding rows. Each of them is invisible
+// until it is wrong — a target that drifts mints a second connector over the same
+// source, and a target that collapses makes two sources share one cursor.
+func TestMultiTableTargetKeepsOneTableIdenticalAndHashesSets(t *testing.T) {
+	conn := spec("host", "pg.corp.internal", "database", "rgx_src", "schema", "public")
+	one := withField(conn, "table", "kb_articles")
+	two := withAnyField(conn, "tables", []any{
+		map[string]any{"table": "kb_articles"},
+		map[string]any{"table": "kb_links"},
+	})
+	reversed := withAnyField(conn, "tables", []any{
+		map[string]any{"table": "kb_links"},
+		map[string]any{"table": "kb_articles"},
+	})
+
+	if got := CanonicalTarget("postgresql", one); !strings.Contains(got, "|table=kb_articles") {
+		t.Fatalf("a one-table spec must keep the single-table tail, got %q", got)
+	}
+	// The same table, spelled as a one-entry list: same source, so the target must
+	// not change, or re-saving the spec would create a second binding.
+	if a, b := CanonicalTarget("postgresql", one),
+		CanonicalTarget("postgresql", withAnyField(conn, "tables", []any{map[string]any{"table": "kb_articles"}})); a != b {
+		t.Fatalf("one table must have one identity:\n  table= %q\n  tables= %q", a, b)
+	}
+	if a, b := CanonicalTarget("postgresql", two), CanonicalTarget("postgresql", reversed); a != b {
+		t.Fatalf("the set order must not be part of the identity:\n  %q\n  %q", a, b)
+	}
+	if got := CanonicalTarget("postgresql", two); !strings.Contains(got, "|tables=2:") {
+		t.Fatalf("a multi-table target must name its cardinality, got %q", got)
+	}
+	if a, b := CanonicalTarget("postgresql", two), CanonicalTarget("postgresql", one); a == b {
+		t.Fatal("two tables and one table of the same database are different sources")
+	}
+	// A third table is a different set; so is the same set on another database.
+	three := withAnyField(conn, "tables", []any{
+		map[string]any{"table": "kb_articles"},
+		map[string]any{"table": "kb_links"},
+		map[string]any{"table": "kb_tags"},
+	})
+	if a, b := CanonicalTarget("postgresql", two), CanonicalTarget("postgresql", three); a == b {
+		t.Fatal("adding a table must change the set identity")
+	}
+	if a, b := CanonicalTarget("postgresql", two),
+		CanonicalTarget("postgresql", withField(two, "database", "rgx_other")); a == b {
+		t.Fatal("the same tables in another database are another source")
+	}
+	// Page size is a read knob, not part of what is read.
+	if a, b := CanonicalTarget("postgresql", two),
+		CanonicalTarget("postgresql", withAnyField(two, "page_size", float64(500))); a != b {
+		t.Fatal("page_size must not change identity")
+	}
+	// The scope is the connection half, so two connectors reading disjoint tables
+	// share it — that is what the overlap guard compares.
+	if a, b := DatabaseScope("postgresql", one), DatabaseScope("postgresql", two); a != b {
+		t.Fatalf("scope must not depend on the table set:\n  %q\n  %q", a, b)
+	}
+	if a, b := DatabaseScope("postgresql", two), DatabaseScope("postgresql", withField(two, "schema", "archive")); a == b {
+		t.Fatal("scope must include the schema")
+	}
+	if a, b := DatabaseScope("mysql", two), DatabaseScope("postgresql", two); a == b {
+		t.Fatal("mysql has no separate schema layer and must not share a scope with postgresql")
+	}
+	if got := TableNames(two); len(got) != 2 || got[0] != "kb_articles" || got[1] != "kb_links" {
+		t.Fatalf("TableNames must be sorted and deduped, got %v", got)
+	}
+	if got := TableNames(withAnyField(conn, "tables", []any{
+		map[string]any{"table": "b"}, map[string]any{"table": "a"}, map[string]any{"table": "b"},
+		map[string]any{"table": ""},
+	})); len(got) != 2 || got[0] != "a" || got[1] != "b" {
+		t.Fatalf("TableNames must drop empties and repeats, got %v", got)
+	}
+	if got := TableNames(one); len(got) != 0 {
+		t.Fatalf("a v1 spec declares no table set, got %v", got)
+	}
+}
+
+// withAnyField is withField for the values that are not strings (a table set, a
+// number), kept separate so the string helper stays a string helper.
+func withAnyField(in map[string]any, key string, value any) map[string]any {
+	out := make(map[string]any, len(in)+1)
+	for k, v := range in {
+		out[k] = v
+	}
+	out[key] = value
+	return out
+}

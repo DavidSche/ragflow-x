@@ -4,7 +4,7 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/db"
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/response"
-	connector "github.com/ragflow-x/ragflow-x/internal/provider/connector"
+	connectorpkg "github.com/ragflow-x/ragflow-x/internal/provider/connector"
 	"github.com/ragflow-x/ragflow-x/internal/service"
 )
 
@@ -496,12 +496,22 @@ type SaveConnectorMappingEnvelope struct {
 	Data SaveConnectorMappingResponse `json:"data"`
 }
 
-// ConnectorTablesList is the (unpaged) table and view set of one binding's source.
-// It is unpaged on purpose: discovery refuses more than dbMaxDiscoveredTables rather
-// than truncating, because a truncated list reads as "this schema is small" and the
-// wizard would then offer a subset of the source as if it were the whole source.
+// ConnectorTablesList is the (unpaged) table and view set of one binding's source
+// with the binding's own side folded in (doc/410 §8.4). It is unpaged on purpose:
+// discovery refuses more than dbMaxDiscoveredTables rather than truncating, because a
+// truncated list reads as "this schema is small" and the detail page would then offer
+// a subset of the source as if it were the whole source.
+//
+// `items` keeps its name from the pre-multi-table endpoint: the new fields are
+// additive, so a reader that only walks `items[].name`/`columns` keeps working. The
+// two lists beside it are the same facts grouped for the detail page — configured
+// tables the source no longer has, and source tables the binding does not publish
+// from. Neither one is an action: a gone table freezes and a new one waits for an
+// explicit edit (doc/410 §3.4).
 type ConnectorTablesList struct {
-	Items []connector.TableInfo `json:"items"`
+	Items      []service.ConnectorTableEntry `json:"items"`
+	Missing    []service.ConnectorTableGone  `json:"missing"`
+	PendingNew []string                      `json:"pending_new"`
 }
 
 // ConnectorTablesEnvelope is the success envelope of
@@ -555,6 +565,76 @@ type ValidateConnectorTablesRequest struct {
 type ValidateConnectorTablesEnvelope struct {
 	EnvelopeMeta
 	Data *service.ConnectorValidateResult `json:"data"`
+}
+
+// AdoptConnectorTableRequest is the body of POST /api/v1/connectors/{id}/tables
+// (doc/410 §8.4). One table and its mapping: the connection half is already stored,
+// and an adoption that could rewrite it would be the whole-spec update this endpoint
+// exists to avoid.
+type AdoptConnectorTableRequest struct {
+	Table string `json:"table" example:"orders"`
+	// Mapping is the same shape `POST /connectors/tables/suggest` hands back, so the
+	// dialog posts back what the operator reviewed instead of transcribing it.
+	Mapping connectorpkg.TableMapping `json:"mapping"`
+	// Probe runs the data-dependent checks before saving; nil means true.
+	Probe *bool `json:"probe" example:"true"`
+}
+
+// AdoptConnectorTableEnvelope is the success envelope of POST
+// /api/v1/connectors/{id}/tables. It echoes the validate verdict it ran, because
+// "adopted" without the measurements behind it is a claim, not evidence.
+type AdoptConnectorTableEnvelope struct {
+	EnvelopeMeta
+	Data *service.ConnectorTableAdoptResult `json:"data"`
+}
+
+// ConnectorTableSuggestEnvelope is the success envelope of GET
+// /api/v1/connectors/{id}/tables/suggest, for one table of an existing binding.
+type ConnectorTableSuggestEnvelope struct {
+	EnvelopeMeta
+	Data *service.ConnectorSuggestResult `json:"data"`
+}
+
+// RetireConnectorTablesRequest is the body of POST
+// /api/v1/connectors/{id}/tables/retire (doc/410 §3.4). `mass_removal_approved` is
+// a separate field from the table list on purpose: it is a second question, and the
+// answer to "which tables" must not answer "and discard most of the dataset" too.
+type RetireConnectorTablesRequest struct {
+	Tables []string `json:"tables" example:"orders,order_items"`
+	// MassRemovalApproved is required only above the mass-removal threshold; the
+	// preview says whether this request will need it.
+	MassRemovalApproved bool `json:"mass_removal_approved" example:"false"`
+}
+
+// ConnectorTableRetirePreviewEnvelope is the success envelope of GET
+// /api/v1/connectors/{id}/tables/retire.
+type ConnectorTableRetirePreviewEnvelope struct {
+	EnvelopeMeta
+	Data *service.ConnectorTableRetirePreview `json:"data"`
+}
+
+// ConnectorTableRetireEnvelope is the success envelope of POST
+// /api/v1/connectors/{id}/tables/retire.
+type ConnectorTableRetireEnvelope struct {
+	EnvelopeMeta
+	Data *service.ConnectorTableRetireResult `json:"data"`
+}
+
+// ConfirmConnectorRekeyRequest is the body of POST /api/v1/connectors/{id}/rekey
+// (doc/410 §4.3). `confirm` has no default: the whole point of the endpoint is that a
+// caller says yes to a number it read from the preview, so a missing field is a 409
+// rather than an implicit yes.
+type ConfirmConnectorRekeyRequest struct {
+	Confirm bool `json:"confirm" example:"true"`
+}
+
+// ConnectorRekeyEnvelope is the success envelope of both re-key routes. The preview
+// and the confirmation answer the same payload on purpose: after approval the numbers
+// are still the numbers, and a client that showed them before is showing the same
+// thing it approved.
+type ConnectorRekeyEnvelope struct {
+	EnvelopeMeta
+	Data *service.ConnectorRekeyPreview `json:"data"`
 }
 
 // ConnectorACLPolicyEnvelope is the success envelope of
