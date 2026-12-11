@@ -51,11 +51,16 @@ export const NAVIGATION_BUILTIN_ROLE_VIEWS: Readonly<Record<string, NavigationVi
 export const NAVIGATION_VIEW_DEFAULT_EXPANDED: Readonly<
   Record<NavigationView, readonly string[] | undefined>
 > = {
-  // Platform admin: workspace users/governance are the daily surface; keep
-  // knowledge/assistant/lifecycle/system tucked to reduce noise.
-  "platform-admin-view": ["workspace", "governance", "audit"],
-  // Business admin (tenant/team): manage people + approvals.
-  "workspace-admin-view": ["workspace", "governance"],
+  // Platform admin: workspace users/governance are the daily surface, plus the
+  // knowledge group that now holds the data-source connector; assistant,
+  // lifecycle and system stay tucked to reduce noise.
+  // "knowledge" joins the expanded set because the data-source connector lives
+  // there: leaving it collapsed would make the connector one click further away
+  // than it was in the governance group it used to sit in.
+  "platform-admin-view": ["workspace", "knowledge", "governance", "audit"],
+  // Business admin (tenant/team): manage people + approvals, plus the source
+  // and dataset journey they answer questions about.
+  "workspace-admin-view": ["workspace", "knowledge", "governance"],
   // Data engineer: data + release lifecycle is the working set.
   "operator-view": ["knowledge", "lifecycle"],
   // Business user: the assistant/interaction surface first; datasets on demand.
@@ -80,6 +85,19 @@ const group = (
 });
 
 const KNOWLEDGE_RESOURCES = ["datasets", "tasks", "projects"] as const;
+// The two admin views put the data-source connector in front of the dataset it
+// feeds (a connector is how knowledge arrives; the wizard then materialises the
+// dataset), so the entry reads as the first step of the same journey rather
+// than as an approval/alert. It is deliberately *not* folded into
+// KNOWLEDGE_RESOURCES: that constant is shared with the operator and read-only
+// profiles, and `connector` is an admin-owned resource (permission_intent.go
+// calls it "admin/operator owned"), so widening the shared list would hand
+// those views an item that only stays hidden while their permission set
+// happens to filter it out.
+const ADMIN_KNOWLEDGE_RESOURCES: readonly string[] = [
+  "connectors",
+  ...KNOWLEDGE_RESOURCES,
+];
 const ASSISTANT_APP_RESOURCES = [
   "scenario-templates",
   "agents",
@@ -99,17 +117,25 @@ const LIFECYCLE_RESOURCES = [
   "assistant-releases",
 ] as const;
 
+// `enterprise-connections` is registered and served (doc/develop/77 §11.2,
+// `GET /enterprise-connections`) but has no menu entry in any profile. The
+// surface is the read-only governance list doc/77 §45 asked for, and nothing in
+// the product creates a connection, a binding or a model-route pin, so the item
+// only ever opened an empty table. Leaving it out of the profiles keeps the API
+// and the list URL working while the menu stops offering a dead end; once the
+// connection catalog gets a create/bind surface it belongs in "gateway", not in
+// the workspace group, because it governs model credentials rather than people.
 const PLATFORM_ADMIN_GROUPS: NavigationGroupProfile[] = [
   group("workspace", "sidebar.group_workspace", [
-    "tenants", "users", "teams", "roles", "enterprise-connections", "branding",
+    "tenants", "users", "teams", "roles", "branding",
   ]),
-  group("knowledge", "sidebar.group_knowledge", KNOWLEDGE_RESOURCES),
+  group("knowledge", "sidebar.group_knowledge", ADMIN_KNOWLEDGE_RESOURCES),
   group("assistant-apps", "sidebar.group_assistant_apps", ASSISTANT_APP_RESOURCES),
   group("interaction", "sidebar.group_interaction", INTERACTION_RESOURCES),
   group("lifecycle", "sidebar.group_lifecycle", LIFECYCLE_RESOURCES),
   group("gateway", "sidebar.group_gateway", ["model-providers", "api-keys", "usage"]),
   group("governance", "sidebar.group_governance", [
-    "approvals", "approval-policies", "alerts", "alert-deliveries", "connectors",
+    "approvals", "approval-policies", "alerts", "alert-deliveries",
   ]),
   group("audit", "sidebar.group_audit", ["audit"]),
   group("system", "sidebar.group_system", ["system"]),
@@ -117,9 +143,9 @@ const PLATFORM_ADMIN_GROUPS: NavigationGroupProfile[] = [
 
 const WORKSPACE_ADMIN_GROUPS: NavigationGroupProfile[] = [
   group("workspace", "sidebar.group_workspace", [
-    "users", "teams", "roles", "enterprise-connections", "branding",
+    "users", "teams", "roles", "branding",
   ]),
-  group("knowledge", "sidebar.group_knowledge", KNOWLEDGE_RESOURCES),
+  group("knowledge", "sidebar.group_knowledge", ADMIN_KNOWLEDGE_RESOURCES),
   group("assistant-apps", "sidebar.group_assistant_apps", ASSISTANT_APP_RESOURCES),
   group("interaction", "sidebar.group_interaction", INTERACTION_RESOURCES),
   group("lifecycle", "sidebar.group_lifecycle", LIFECYCLE_RESOURCES),
@@ -127,7 +153,7 @@ const WORKSPACE_ADMIN_GROUPS: NavigationGroupProfile[] = [
     "model-providers", "api-keys", "usage",
   ]),
   group("governance", "sidebar.group_governance", [
-    "approvals", "approval-policies", "alerts", "alert-deliveries", "connectors",
+    "approvals", "approval-policies", "alerts", "alert-deliveries",
   ]),
   group("audit", "sidebar.group_audit", ["audit"]),
   group("system", "sidebar.group_system", ["system"]),
@@ -139,7 +165,7 @@ const OPERATOR_GROUPS: NavigationGroupProfile[] = [
   group("interaction", "sidebar.group_interaction", INTERACTION_RESOURCES),
   group("lifecycle", "sidebar.group_lifecycle", LIFECYCLE_RESOURCES),
   group("access-usage", "sidebar.group_access_usage", [
-    "enterprise-connections", "model-providers", "api-keys", "usage",
+    "model-providers", "api-keys", "usage",
   ]),
   group("audit", "sidebar.group_audit", ["audit", "alerts", "alert-deliveries"]),
   group("system", "sidebar.group_system", ["system"]),
@@ -189,7 +215,7 @@ const AUDIT_VIEW_GROUPS: NavigationGroupProfile[] = [
     "projects", "datasets", "tasks",
   ]),
   group("access-usage", "sidebar.group_access_usage", [
-    "enterprise-connections", "model-providers", "api-keys", "usage", "branding",
+    "model-providers", "api-keys", "usage", "branding",
   ]),
   group("system", "sidebar.group_system", ["system"]),
 ];

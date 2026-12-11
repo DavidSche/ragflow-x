@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   NAVIGATION_BUILTIN_ROLE_VIEWS,
+  NAVIGATION_VIEW_DEFAULT_EXPANDED,
   NAVIGATION_VIEW_LABELS,
   NAVIGATION_VIEW_PROFILES,
   resolveNavigationGroups,
@@ -60,7 +61,10 @@ describe("navigation views", () => {
       .flatMap((group) => group.resources);
 
     expect(new Set(resources).size).toBe(resources.length);
-    expect(resources).toContain("enterprise-connections");
+    // `enterprise-connections` used to be listed here. It is deliberately not
+    // part of the lossless set any more: the catalog has no write surface, so
+    // its only menu entry opened an empty table (see "offers no menu entry for
+    // the connection catalog that has no write surface").
     expect(resources).toContain("alert-deliveries");
     expect(resources).toContain("release-governance");
   });
@@ -73,7 +77,7 @@ describe("navigation views", () => {
       "gateway", "governance", "audit", "system",
     ]);
     expect(groups.find((group) => group.key === "knowledge")?.resources).toEqual([
-      "datasets", "tasks", "projects",
+      "connectors", "datasets", "tasks", "projects",
     ]);
     expect(groups.find((group) => group.key === "assistant-apps")?.resources).toEqual([
       "scenario-templates", "agents", "chats", "search-apps", "trial-runs",
@@ -177,6 +181,59 @@ describe("navigation views", () => {
     expect(resolveHomePath("chat-user-view")).toBe("/conversation-center");
     expect(resolveHomePath("read-only-view")).toBeNull();
     expect(resolveHomePath("business-user-view")).toBeNull();
+  });
+
+  // The connector builds a dataset out of an external source, so it belongs in
+  // front of the dataset it feeds rather than in "治理与通知", where it read as
+  // one more approval subject. Two admin views only: KNOWLEDGE_RESOURCES is
+  // shared with the operator and read-only profiles, whose `connector` grant
+  // does not exist, and a shared list would make this a permission accident
+  // instead of a decision.
+  it("opens the knowledge group with the connector that feeds it", () => {
+    for (const view of ["platform-admin-view", "workspace-admin-view"] as const) {
+      const groups = NAVIGATION_VIEW_PROFILES[view].groups;
+
+      expect(groups.find((group) => group.key === "knowledge")?.resources[0]).toBe(
+        "connectors",
+      );
+      expect(groups.find((group) => group.key === "governance")?.resources).not.toContain(
+        "connectors",
+      );
+    }
+    // The non-admin profiles keep the connector out entirely.
+    for (const view of ["operator-view", "read-only-view", "audit-view"] as const) {
+      const resources = NAVIGATION_VIEW_PROFILES[view].groups.flatMap(
+        (group) => group.resources,
+      );
+
+      expect(resources).not.toContain("connectors");
+    }
+  });
+
+  // Moving the connector into a collapsed group would cost a click, so the two
+  // admin views open "知识与数据" by default (doc/223 §3 T8 seeds these).
+  it("opens the knowledge group where the connector now lives", () => {
+    expect(NAVIGATION_VIEW_DEFAULT_EXPANDED["platform-admin-view"]).toContain(
+      "knowledge",
+    );
+    expect(NAVIGATION_VIEW_DEFAULT_EXPANDED["workspace-admin-view"]).toContain(
+      "knowledge",
+    );
+    expect(NAVIGATION_VIEW_DEFAULT_EXPANDED["read-only-view"] ?? []).not.toContain(
+      "knowledge",
+    );
+  });
+
+  // doc/77 §45 shipped the connection catalog as a read-only governance list;
+  // nothing in the product creates a connection, a binding or a model-route
+  // pin, so a menu entry only opened an empty table. The resource and its API
+  // stay reachable — only the menu stops pointing at it.
+  it("offers no menu entry for the connection catalog that has no write surface", () => {
+    const navigationResources = Object.values(NAVIGATION_VIEW_PROFILES)
+      .flatMap((view) => view.groups)
+      .flatMap((group) => group.resources);
+
+    expect(navigationResources).not.toContain("enterprise-connections");
   });
 
   it("keeps navigation aliases mapped to backend permissions", () => {

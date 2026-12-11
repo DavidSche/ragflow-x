@@ -1,69 +1,13 @@
-import type { ErrorInfo } from "react";
-import { Suspense, useState } from "react";
-import { cn } from "@/lib/utils";
-import type { CoreLayoutProps } from "ra-core";
-import { ErrorBoundary } from "react-error-boundary";
-import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { UserMenu } from "@/components/admin/user-menu";
-import { ThemeModeToggle } from "@/components/admin/theme-mode-toggle";
-import { Notification } from "@/components/admin/notification";
-import { AppSidebar } from "@/components/admin/app-sidebar";
-import { RefreshButton } from "@/components/admin/refresh-button";
-import { LocalesMenuButton } from "@/components/admin/locales-menu-button";
-import { Error } from "@/components/admin/error";
-import { Loading } from "@/components/admin/loading";
-
 /**
- * The main application layout with sidebar, header, and content area.
+ * The kit's `layout` slot: one shell, re-exported.
  *
- * Renders the app structure with a collapsible sidebar, header with breadcrumb navigation,
- * theme toggle, user menu, and main content area. Includes error boundary and loading states.
- *
- * @see {@link https://marmelab.com/shadcn-admin-kit/docs/layout/ Layout documentation}
+ * This module used to hold a second application shell of its own, whose sidebar
+ * (`./app-sidebar.tsx`) read a second menu table — 组织与权限 / 内容治理 / 对话运营 /
+ * 网关与模型 / 观测与运维. Nothing rendered it: `App` passes
+ * `layout={layouts/Layout}`, which is spread over this default, so the shell and
+ * its table were unreachable. The table was the real hazard — it looked like the
+ * place to move a menu entry, while `@/lib/navigationRoles` is the single source
+ * of truth (doc/223 §3 T8). Both are gone; `<Admin>` without a `layout` prop now
+ * renders exactly what `App` renders instead of a shell that never shipped.
  */
-export const Layout = (props: CoreLayoutProps) => {
-  const [errorInfo, setErrorInfo] = useState<ErrorInfo | undefined>(undefined);
-  const handleError = (_: unknown, info: ErrorInfo) => {
-    setErrorInfo(info);
-  };
-  return (
-    <SidebarProvider>
-      <AppSidebar />
-      <main
-        className={cn(
-          "ml-auto w-full max-w-full",
-          "peer-data-[state=collapsed]:w-[calc(100%-var(--sidebar-width-icon)-1rem)]",
-          "peer-data-[state=expanded]:w-[calc(100%-var(--sidebar-width))]",
-          "sm:transition-[width] sm:duration-200 sm:ease-linear",
-          "flex h-svh flex-col",
-          "group-data-[scroll-locked=1]/body:h-full",
-          "has-[main.fixed-main]:group-data-[scroll-locked=1]/body:h-svh",
-        )}
-      >
-        <header className="flex h-16 md:h-12 shrink-0 items-center gap-2 px-4">
-          <SidebarTrigger className="scale-125 sm:scale-100" />
-          <div className="flex-1 flex items-center" id="breadcrumb" />
-          <LocalesMenuButton />
-          <ThemeModeToggle />
-          <RefreshButton />
-          <UserMenu />
-        </header>
-        <ErrorBoundary
-          onError={handleError}
-          fallbackRender={({ error, resetErrorBoundary }) => (
-            <Error
-              error={error}
-              errorInfo={errorInfo}
-              resetErrorBoundary={resetErrorBoundary}
-            />
-          )}
-        >
-          <Suspense fallback={<Loading />}>
-            <div className="flex flex-1 flex-col px-4 ">{props.children}</div>
-          </Suspense>
-        </ErrorBoundary>
-      </main>
-      <Notification />
-    </SidebarProvider>
-  );
-};
+export { Layout } from "@/layouts/Layout";
