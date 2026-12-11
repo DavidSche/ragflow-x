@@ -1,0 +1,220 @@
+跳转到主内容
+raven-x测试一下知识库系统的名称是否合适，太长的话会出现什么情况
+仪表板
+工作区与访问
+工作区管理
+用户管理
+团队管理
+角色权限
+品牌配置
+知识与数据
+数据源连接器
+数据集
+任务中心
+项目管理
+助手与应用
+对话与体验
+生命周期与质量
+网关与模型
+治理与通知
+告警事件
+告警投递
+审计与观测
+审计日志
+系统配置
+Toggle Sidebar
+仪表板
+数据源连接器
+易用性验收-postgresql
+ZH
+Toggle theme
+a
+数据源连接器 易用性验收-postgresql
+易用性验收-postgresql
+正常
+
+postgresql · 目标数据集: 19e2223085f04a73a0eab4a4440b82d2
+
+立即同步
+禁用
+删除
+最近运行
+2026/12/11 19:14:52
+最近结果
+succeeded
+已配置凭据
+是
+凭据版本
+1
+执行方式
+X 原生
+创建人
+c38d215f681a4fdbb0f3f5b73ff5e255
+同步计划
+仅手动
+修改同步计划
+计划模式
+仅手动
+按间隔
+每日定时
+保存
+预览：这次会改什么
+
+只读一遍来源，不写文档、不动游标。数字是这一轮会新增/变更/删除/跳过的条目数。
+
+预览变更
+0
+新增
+0
+变更
+0
+删除
+11
+跳过
+条目	大小	版本标记	这一轮
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001.md	381 B	db:7d945faa76961c2c85043a08e30d0e43	未变
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002.md	414 B	db:fa89279f884164f59d138321332bda98	未变
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003.md	327 B	db:f4dbb4b41f37b0ae0c3bd5596f780670	未变
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004.md	318 B	db:e1c324c2bc18043e2ccd448ec861536c	未变
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1.md	284 B	db:8477763059cef45637185ae38ef32c52	未变
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2.md	281 B	db:af3d47067ff48318195ebeef1fcc3e6d	未变
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3.md	251 B	db:99b68927ff61f80dc4d4107e9960b906	未变
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4.md	272 B	db:21b6d711d3b2e27ad9cf4583568fd3d8	未变
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1.md	331 B	db:a33e57255f4255c0c89d75e8cf5e30da	未变
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2.md	307 B	db:9eb72a493ba9b5c51cb303c328b482fd	未变
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3.md	307 B	db:63d25e51db0fcec01ab55fb82ab17345	未变
+
+逐表读数
+
+kb_sop_articles
+已读
+新增 0，变更 0，删除 0
+kb_sop_forms
+已读
+新增 0，变更 0，删除 0
+kb_sop_notices
+已读
+新增 0，变更 0，删除 0
+
+试读：前 3 条长什么样
+
+按运行会走的那条路径真读一遍，正文就是会入库的正文；同样不写文档。
+
+试读
+
+读到 3 条，读不到 0 条
+
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001.md
+381 B · db:7d945faa76961c2c85043a08e30d0e43
+# id=SOP-0001
+
+- source: postgresql:rgx_src.kb_sop_articles
+- primary key: id=SOP-0001
+- updated_at: 2026-11-01T01:00:00Z
+- category: 作业许可
+- owner: 安全部
+
+## title
+
+受限空间作业审批
+
+## body
+
+进入受限空间前必须完成氧含量、可燃气体、有毒气体三项检测，检测记录随作业票一并归档。审批人不得由作业负责人兼任。
+
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002.md
+414 B · db:fa89279f884164f59d138321332bda98
+# id=SOP-0002
+
+- source: postgresql:rgx_src.kb_sop_articles
+- primary key: id=SOP-0002
+- updated_at: 2026-12-11T08:52:03.450534Z
+- category: 作业许可
+- owner: 安全部
+
+## title
+
+动火作业分级管理
+
+## body
+
+一级动火作业由企业主要负责人审批，二级动火由安全部门审批。动火前必须清除半径十米内的可燃物。 现场复核：本条正文由 M1 验收追加一句。
+
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003.md
+327 B · db:f4dbb4b41f37b0ae0c3bd5596f780670
+# id=SOP-0003
+
+- source: postgresql:rgx_src.kb_sop_articles
+- primary key: id=SOP-0003
+- updated_at: 2026-11-01T01:10:00Z
+- category: 个体防护
+- owner: 设备部
+
+## title
+
+高处作业安全带使用
+
+## body
+
+两米以上高处作业必须系挂安全带，安全带应高挂低用，挂点强度不低于两千牛顿。
+
+这个连接器管哪些表
+刷新表清单
+
+已配置
+
+这张表在跑，文档按表命名。
+
+kb_sop_articles
+表
+已完成
+当前文档
+10
+身份列
+id
+估算行数
+10
+下线这张表
+kb_sop_forms
+表
+已完成
+当前文档
+4
+身份列
+id
+估算行数
+4
+下线这张表
+kb_sop_notices
+表
+已完成
+当前文档
+3
+身份列
+id
+估算行数
+3
+下线这张表
+
+待纳入
+
+来源里有，但本连接器没在发布。要人在向导里显式纳入。
+
+kb_sop_audit_log
+纳入这张表
+v_sop_titles
+纳入这张表
+
+已消失
+
+配置里有，来源里已经没有。文档保留、不再扫描，删除要人确认。
+
+配置的表都还在。
+
+运行历史
+刷新
+开始时间	触发方式	触发人	状态	+ / ~ / -	耗时	Trace ID	详情
+2026/12/11 19:14:52	手动	c38d215f681a4fdbb0f3f5b73ff5e255	成功	0 / 0 / 0	0s	—	显示详情
+2026/12/11 19:05:23	手动	c38d215f681a4fdbb0f3f5b73ff5e255	成功	17 / 0 / 0	3s	—	显示详情
+已提交同步任务
+0

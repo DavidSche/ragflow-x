@@ -1,0 +1,96 @@
+{
+  "generated_at": "2026-12-11T20:09:45",
+  "results": [
+    {
+      "id": "keep.1.seeded",
+      "ok": true,
+      "detail": "同步后它自己的 freshness 行=13，在线文档=13"
+    },
+    {
+      "id": "keep.2.deleted",
+      "ok": true,
+      "detail": "DELETE /connectors/:id -> 200 {\"code\": 0, \"message\": \"ok\", \"data\": {\"ok\": true}, \"trace_id\": \"24418995-848d-4b3a-968d-6d3cb1c6389f\"}"
+    },
+    {
+      "id": "keep.3.no_ghost_rows",
+      "ok": true,
+      "detail": "删后 freshness 里属于它的行=0（期望 0）[]"
+    },
+    {
+      "id": "keep.4.no_needs_review_ghost",
+      "ok": true,
+      "detail": "整个数据集里 needs_review 行=0（期望 0；这是演练里那个「已禁用却还挂着一行」的幽灵）"
+    },
+    {
+      "id": "keep.5.documents_stay_online",
+      "ok": true,
+      "detail": "在线文档 13 -> 13（消失了 0 篇，期望 0）"
+    },
+    {
+      "id": "keep.6.still_retrievable",
+      "ok": true,
+      "detail": "删绑定后问「进入受限空间前必须完成氧含量」命中=True（文档留在库里就该问得到）"
+    },
+    {
+      "id": "withdraw.1.seeded",
+      "ok": true,
+      "detail": "同步后：它的行=10 引擎文档=10，旁观者的行=3 引擎文档=3，在线文档共 13"
+    },
+    {
+      "id": "withdraw.2.deleted",
+      "ok": true,
+      "detail": "DELETE ?withdraw_documents=true -> 200 {\"code\": 0, \"message\": \"ok\", \"data\": {\"ok\": true}, \"trace_id\": \"1ea7603f-4bc1-4d80-9b3d-ffc6e3277b05\"}"
+    },
+    {
+      "id": "withdraw.3.no_live_rows",
+      "ok": true,
+      "detail": "下架后它的行状态={'tombstone': 10}（期望没有 active/parsing/needs_review）"
+    },
+    {
+      "id": "withdraw.4.tombstoned",
+      "ok": true,
+      "detail": "墓碑行=10 / 原有 10（观察期与 purge 记账都留在行上，整批都要在）"
+    },
+    {
+      "id": "withdraw.5.documents_offline",
+      "ok": true,
+      "detail": "在线文档 13 -> 3（被下架的 10 篇里仍在线 0 篇，期望 0；旁观者 3 篇仍在，期望全部）"
+    },
+    {
+      "id": "withdraw.6.not_retrievable",
+      "ok": true,
+      "detail": "下架后问 articles 那句「进入受限空间前必须完成氧含量」命中=False（期望未命中）"
+    },
+    {
+      "id": "withdraw.7.witness_still_retrievable",
+      "ok": true,
+      "detail": "同一个数据集里旁观者那句「冬季安全生产大检查」命中=True（期望命中：下架不该波及别人）"
+    },
+    {
+      "id": "withdraw.8.witness_rows_untouched",
+      "ok": true,
+      "detail": "旁观者的行 3 -> 3，状态=['active']（期望原样、没有墓碑）"
+    }
+  ],
+  "rows": {
+    "keep": {
+      "connector": "e822c0f34e3247f3a87ffa4792ade90b",
+      "dataset": "0d401ca78d2e4469b4585dfd0fb4fc48",
+      "rows": 13,
+      "live_before": 13,
+      "live_after": 13
+    },
+    "withdraw": {
+      "connector": "e85b6ed9ff974498a64903a9ead05329",
+      "witness": "851adb35354c499d9d9f2cd288d835d2",
+      "dataset": "429be5e16eee4bf88ed8bfd02ceeb4ef",
+      "states": {
+        "tombstone": 10
+      },
+      "live_before": 13,
+      "live_after": 3,
+      "witness_docs": 3
+    },
+    "duplicates": {}
+  }
+}

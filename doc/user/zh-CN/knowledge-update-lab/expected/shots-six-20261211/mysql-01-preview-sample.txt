@@ -1,0 +1,83 @@
+预览：这次会改什么
+
+只读一遍来源，不写文档、不动游标。数字是这一轮会新增/变更/删除/跳过的条目数。
+
+预览变更
+0
+新增
+0
+变更
+0
+删除
+4
+跳过
+条目	大小	版本标记	这一轮
+mysql:rgx_src:id=1.md	225 B	db:e4b211d9d8edf672f75278ca419140cc	未变
+mysql:rgx_src:id=2.md	210 B	db:c251d9d2f4c231d6f23552d50619385c	未变
+mysql:rgx_src:id=3.md	216 B	db:26ad75873685b39459266dc6c3c2e4f1	未变
+mysql:rgx_src:id=4.md	225 B	db:9ee76be531f4781d0a4dab622f8f3abe	未变
+
+逐表读数
+
+kb_articles
+已读
+新增 0，变更 0，删除 0
+
+试读：前 3 条长什么样
+
+按运行会走的那条路径真读一遍，正文就是会入库的正文；同样不写文档。
+
+试读
+
+读到 3 条，读不到 0 条
+
+mysql:rgx_src:id=1.md
+225 B · db:e4b211d9d8edf672f75278ca419140cc
+# id=1
+
+- source: mysql:rgx_src.kb_articles
+- primary key: id=1
+- updated_at: 2026-12-01T00:00:00Z
+- category: 作业许可
+
+## title
+
+受限空间作业审批要点
+
+## body
+
+进入受限空间前必须完成气体检测。
+
+mysql:rgx_src:id=2.md
+210 B · db:c251d9d2f4c231d6f23552d50619385c
+# id=2
+
+- source: mysql:rgx_src.kb_articles
+- primary key: id=2
+- updated_at: 2026-12-01T00:00:00Z
+- category: 作业许可
+
+## title
+
+动火作业分级
+
+## body
+
+一级动火由企业主要负责人审批。
+
+mysql:rgx_src:id=3.md
+216 B · db:26ad75873685b39459266dc6c3c2e4f1
+# id=3
+
+- source: mysql:rgx_src.kb_articles
+- primary key: id=3
+- updated_at: 2026-12-01T00:00:00Z
+- category: 个体防护
+
+## title
+
+高处作业安全带要求
+
+## body
+
+两米以上作业必须系挂安全带。

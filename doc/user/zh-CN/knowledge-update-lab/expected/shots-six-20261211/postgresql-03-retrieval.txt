@@ -1,0 +1,1577 @@
+跳转到主内容
+raven-x测试一下知识库系统的名称是否合适，太长的话会出现什么情况
+仪表板
+工作区与访问
+工作区管理
+用户管理
+团队管理
+角色权限
+品牌配置
+知识与数据
+数据源连接器
+数据集
+任务中心
+项目管理
+助手与应用
+对话与体验
+生命周期与质量
+网关与模型
+治理与通知
+告警事件
+告警投递
+审计与观测
+审计日志
+系统配置
+Toggle Sidebar
+仪表板
+数据集
+易用性验收-PostgreSQL
+ZH
+Toggle theme
+a
+数据集 易用性验收-PostgreSQL
+名称：易用性验收-PostgreSQL
+上传文档
+清理过期墓碑
+解析选中
+停止解析
+删除选中
+刷新
+	名称	上传时间	大小	分块	令牌	启用	解析状态	操作
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3(5).md
+	2026/12/11 19:05:27	307 B	3	131	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2(5).md
+	2026/12/11 19:05:26	307 B	3	129	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1(5).md
+	2026/12/11 19:05:26	331 B	3	128	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4(5).md
+	2026/12/11 19:05:26	272 B	3	119	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3(5).md
+	2026/12/11 19:05:26	251 B	3	119	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2(5).md
+	2026/12/11 19:05:26	281 B	3	122	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1(5).md
+	2026/12/11 19:05:25	284 B	3	125	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010(5).md
+	2026/12/11 19:05:25	324 B	3	142	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009(5).md
+	2026/12/11 19:05:25	324 B	3	148	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008(5).md
+	2026/12/11 19:05:25	327 B	3	146	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007(5).md
+	2026/12/11 19:05:25	324 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006(5).md
+	2026/12/11 19:05:24	318 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005(5).md
+	2026/12/11 19:05:24	348 B	3	148	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004(5).md
+	2026/12/11 19:05:24	318 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003(5).md
+	2026/12/11 19:05:24	327 B	3	152	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002(5).md
+	2026/12/11 19:05:24	414 B	3	183	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001(5).md
+	2026/12/11 19:05:24	381 B	3	158	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3(4).md
+	2026/12/11 18:55:41	307 B	3	131	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2(4).md
+	2026/12/11 18:55:40	307 B	3	129	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1(4).md
+	2026/12/11 18:55:40	331 B	3	128	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4(4).md
+	2026/12/11 18:55:40	272 B	3	119	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3(4).md
+	2026/12/11 18:55:40	251 B	3	119	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2(4).md
+	2026/12/11 18:55:40	281 B	3	122	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1(4).md
+	2026/12/11 18:55:39	284 B	3	125	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010(4).md
+	2026/12/11 18:55:39	324 B	3	142	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009(4).md
+	2026/12/11 18:55:39	324 B	3	148	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008(4).md
+	2026/12/11 18:55:39	327 B	3	146	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007(4).md
+	2026/12/11 18:55:39	324 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006(4).md
+	2026/12/11 18:55:38	318 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005(4).md
+	2026/12/11 18:55:38	348 B	3	148	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004(4).md
+	2026/12/11 18:55:38	318 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003(4).md
+	2026/12/11 18:55:38	327 B	3	152	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002(4).md
+	2026/12/11 18:55:38	414 B	3	183	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001(4).md
+	2026/12/11 18:55:38	381 B	3	158	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3(3).md
+	2026/12/11 18:39:47	307 B	3	131	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2(3).md
+	2026/12/11 18:39:47	307 B	3	129	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1(3).md
+	2026/12/11 18:39:47	331 B	3	128	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4(3).md
+	2026/12/11 18:39:47	272 B	3	119	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3(3).md
+	2026/12/11 18:39:47	251 B	3	119	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2(3).md
+	2026/12/11 18:39:46	281 B	3	122	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1(3).md
+	2026/12/11 18:39:46	284 B	3	125	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010(3).md
+	2026/12/11 18:39:46	324 B	3	142	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009(3).md
+	2026/12/11 18:39:46	324 B	3	148	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008(3).md
+	2026/12/11 18:39:46	327 B	3	146	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007(3).md
+	2026/12/11 18:39:45	324 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006(3).md
+	2026/12/11 18:39:45	318 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005(3).md
+	2026/12/11 18:39:45	348 B	3	148	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004(3).md
+	2026/12/11 18:39:45	318 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003(3).md
+	2026/12/11 18:39:45	327 B	3	152	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002(3).md
+	2026/12/11 18:39:44	414 B	3	183	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001(3).md
+	2026/12/11 18:39:44	381 B	3	158	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3(2).md
+	2026/12/11 18:29:49	307 B	3	131	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2(2).md
+	2026/12/11 18:29:49	307 B	3	129	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1(2).md
+	2026/12/11 18:29:49	331 B	3	128	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4(2).md
+	2026/12/11 18:29:49	272 B	3	119	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3(2).md
+	2026/12/11 18:29:48	251 B	3	119	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2(2).md
+	2026/12/11 18:29:48	281 B	3	122	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1(2).md
+	2026/12/11 18:29:48	284 B	3	125	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010(2).md
+	2026/12/11 18:29:48	324 B	3	142	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009(2).md
+	2026/12/11 18:29:48	324 B	3	148	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008(2).md
+	2026/12/11 18:29:47	327 B	3	146	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007(2).md
+	2026/12/11 18:29:47	324 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006(2).md
+	2026/12/11 18:29:47	318 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005(2).md
+	2026/12/11 18:29:47	348 B	3	148	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004(2).md
+	2026/12/11 18:29:47	318 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003(2).md
+	2026/12/11 18:29:47	327 B	3	152	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002(2).md
+	2026/12/11 18:29:46	414 B	3	183	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001(2).md
+	2026/12/11 18:29:46	381 B	3	158	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3(1).md
+	2026/12/11 18:22:07	307 B	3	131	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2(1).md
+	2026/12/11 18:22:07	307 B	3	129	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1(1).md
+	2026/12/11 18:22:07	331 B	3	128	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4(1).md
+	2026/12/11 18:22:07	272 B	3	119	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3(1).md
+	2026/12/11 18:22:06	251 B	3	119	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2(1).md
+	2026/12/11 18:22:06	281 B	3	122	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1(1).md
+	2026/12/11 18:22:06	284 B	3	125	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010(1).md
+	2026/12/11 18:22:06	324 B	3	142	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009(1).md
+	2026/12/11 18:22:06	324 B	3	148	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008(1).md
+	2026/12/11 18:22:06	327 B	3	146	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007(1).md
+	2026/12/11 18:22:05	324 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006(1).md
+	2026/12/11 18:22:05	318 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005(1).md
+	2026/12/11 18:22:05	348 B	3	148	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004(1).md
+	2026/12/11 18:22:05	318 B	3	144	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003(1).md
+	2026/12/11 18:22:05	327 B	3	152	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002(1).md
+	2026/12/11 18:22:04	414 B	3	183	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001(1).md
+	2026/12/11 18:22:04	381 B	3	158	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3.md
+	2026/12/11 17:53:19	307 B	3	128	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2.md
+	2026/12/11 17:53:19	307 B	3	126	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1.md
+	2026/12/11 17:53:19	331 B	3	125	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4.md
+	2026/12/11 17:53:18	272 B	3	116	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3.md
+	2026/12/11 17:53:18	251 B	3	116	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2.md
+	2026/12/11 17:53:18	281 B	3	119	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1.md
+	2026/12/11 17:53:18	284 B	3	122	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010.md
+	2026/12/11 17:53:18	324 B	3	139	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009.md
+	2026/12/11 17:53:17	324 B	3	145	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008.md
+	2026/12/11 17:53:17	327 B	3	143	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007.md
+	2026/12/11 17:53:17	324 B	3	141	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006.md
+	2026/12/11 17:53:17	318 B	3	141	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005.md
+	2026/12/11 17:53:17	348 B	3	145	停用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004.md
+	2026/12/11 17:53:17	318 B	3	141	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003.md
+	2026/12/11 17:53:16	327 B	3	149	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002.md
+	2026/12/11 17:53:16	414 B	3	180	启用	已完成	
+
+	
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001.md
+	2026/12/11 17:53:16	381 B	3	155	启用	已完成	
+关联数据源
+易用性验收-postgresql
+postgresql
+正常
+2026/12/11 19:16:19
+变更事件队列
+一个来源键一次变更一条事件；未完成的队列包含死信
+筛选
+未完成（含死信）
+待发布
+已暂存
+已发布
+死信
+已忽略
+刷新
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:41
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:41
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:40
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:40
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:40
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:40
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:40
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:39
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:39
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:39
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:39
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:39
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:38
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:38
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:38
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:38
+重新入队
+the revision is still parsing
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:55:38
+重新入队
+the revision is still parsing
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3.md
+新增/更新
+死信
+#1
+1
+已重试 5 次
+2026/12/11 18:39:47
+重新入队
+the revision is still parsing
+connector:e8fdcba862a84d7da25243b051a110dd:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005.md
+新增/更新
+死信
+#1
+1
+已重试 4 次
+2026/12/11 17:53:17
+重新入队
+verified document is disabled
+发布队列
+按暂存版本看：谁能发、谁被门禁拦住、拦住的原因是人能决定的还是工作没做完
+筛选
+全部版本
+只看被拦住的
+只看可发布的
+等谁来解锁
+全部
+这份数据集自己产出的证据
+一个能测它的构建
+这一趟没有读的证据
+排序
+等得最久的在前
+刚暂存的在前
+按文档名
+阻塞原因
+全部原因
+待人工复核
+管线还没走到可发布
+管线失败
+权限投影不可用
+解析证据不通过，不能发布
+刷新
+共 0 个版本
+可发布 0
+被拦住 0
+等人决定 0
+暂存区是空的：没有等待发布的版本。
+无出口的发布
+按发布尝试看：这一行自己能证明引擎是什么样、在等谁，以及谁还在系统手里
+状态
+全部开放状态
+准备中
+引擎已更新
+被门禁拦住
+转人工复核
+等谁
+全部（不筛选）
+只等人工释放
+还在系统手里
+刷新
+开放 0
+等人工释放 0
+被拦住 0
+reconciler 仍在动 0
+没有开放中的发布尝试：这个数据集没有卡住的发布。
+知识新鲜度
+三个维度各自判定，不合并、不算总分
+刷新
+同步健康
+观测覆盖：100%（102/102）
+健康 102
+发布新鲜度
+观测覆盖：100%（102/102）
+待发布 101
+受阻 1
+内容有效性
+观测覆盖：0%（0/102）
+未观测 102
+该版本没有有效期或复核日期，未做时效判定
+no freshness policy storage exists in P0a (doc/306 §11.5 is P1a), so Sync Health is judged against each connector's own schedule and Publication/Validity carry no SLA yet
+当前无法产出的阶段（不是「正常」，是「没有测」）：
+source_updated_at: the source timestamp is not captured until P0b's source adapter lands
+indexed_at: the ledger records verification, not the engine's parse completion
+binding_to_document_identity: no source_key↔logical_document mapping yet (P1a), so Sync Health is judged per dataset
+publish_attempts: joined per logical document, so a source with no logical document shows the ledger verdict only
+freshness_policy: no policy table in P0a, so no SLA is compared and no due_at is guessed
+来源明细（102） · 篇数只数本页
+按来源键里的表分组；同一张表也可能被别的绑定喂到别的数据集。
+kb_sop_articles
+31 篇
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005.md
+同步健康
+健康
+发布新鲜度
+受阻
+内容有效性
+未观测
+verified document is disabled
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a revision exists but is still being parsed, verified, evaluated, or approved
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+kb_sop_forms
+12 篇
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+kb_sop_notices
+7 篇
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+被删除的源
+被扫描判定移除的来源：哪些还能恢复上线，哪些只剩重扫这条路
+刷新
+移除 0 个
+可恢复 0 个
+只能重扫 0 个
+没有被移除的来源：最近七天的扫描没有删除任何文档。
+来源身份映射
+来源键	状态	置信度	逻辑文档	选择
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3.md	生效	exact	5059a12a8673465085e93d05a7c1494f	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2.md	生效	exact	ff04e4621fb54c189ce58de064113c7b	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1.md	生效	exact	0967fecddd32473cabc8c9cc8b25e997	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4.md	生效	exact	587bd786b33141a88f1fc662ad4fe7dc	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3.md	生效	exact	e7df8d2fc4ad438a917aa5e2a671f18e	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2.md	生效	exact	6a14c108068c479ebe8ff381885b6382	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1.md	生效	exact	c82d8cc7defc4bbf90897220f3c28463	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010.md	生效	exact	5fa1ade0e86f4296a7a458c041e74ab8	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009.md	生效	exact	74305d56a2b6402d869cb3161361cd3b	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008.md	生效	exact	85f1b478824c4b8cbde0166d0833181a	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007.md	生效	exact	9fa931465d504768adc4c9897ebaa916	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006.md	生效	exact	f25fa41fd3c04717a904e5aa284f3ad3	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005.md	生效	exact	bd256de685804a988b4138ace3fc42f6	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004.md	生效	exact	951f7df3cd7f4a83b3b780e3d002a17b	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003.md	生效	exact	7b51fbac234c4555b11609f22b57bcd0	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002.md	生效	exact	eb56bce42eda45688489afb65a87093b	
+connector:5ed1068fcc904f26b81a24730a18db39:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001.md	生效	exact	38783066ab8340bea3e25de7d8ce3b5e	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3.md	生效	exact	0c25741cdc1c420ea9c50f7931de3e1b	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2.md	生效	exact	5df938c84d6a4b65985db4b31a811a38	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1.md	生效	exact	305f273ed1bd40dd81ba8349461c691b	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4.md	生效	exact	f3930d5a5cfb40088e32fafd5fb69802	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3.md	生效	exact	803e497db72c469396c8b4f807aeed2a	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2.md	生效	exact	a1bf0d79d470428daff1c0c1c9d36261	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1.md	生效	exact	386c27eac5f94fba8f753a59b9810d71	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010.md	生效	exact	898823f8ee8d404b9bf3dee48c3cab1d	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009.md	生效	exact	1634f87dc3a642b18dffac82b040bbbb	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008.md	生效	exact	5bbc38d23b2846af8c06e68fb3e9e16d	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007.md	生效	exact	ee8cf4902ff841e0914148c4cd07d6a6	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006.md	生效	exact	3c4b8b2de50a4e74ba6a9fd7f77f67ad	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005.md	生效	exact	5e720087ce6c4a7ebebe9d191852f9f1	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004.md	生效	exact	786bf5fc4e75416281cd568c0d1f442a	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003.md	生效	exact	a13ad0196029493e92568505dc1798ef	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002.md	生效	exact	372c3402b160472c9538f7a5610aa684	
+connector:2ee48f3771d04777936acfec8bf3069e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001.md	生效	exact	dd4ffb5fa9da4d8f986876a670ece3b4	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3.md	生效	exact	82b3f8b4184f4121a715dcbe94b2f05f	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2.md	生效	exact	71bf14b5e1e54b749fc77acf89c7e061	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1.md	生效	exact	cc75dc1121584eca8ee22fc5f960badd	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4.md	生效	exact	1f563cb09cc64364a633be17bf48b2ff	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3.md	生效	exact	f5146c31883f41c19302fa9471de9ac4	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2.md	生效	exact	1cd233799df74a59a798fba32821230e	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1.md	生效	exact	d0fc30206b0c49abbe2091ba2b1cc817	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010.md	生效	exact	7406e7f3827048958332fda314f6af6e	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009.md	生效	exact	64833bcc69a54bff8cf2e9c262537b4a	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008.md	生效	exact	9cb1da0c0302423db59959c9e09eeb89	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007.md	生效	exact	eceda64b08144bb0861b65a2752712d5	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006.md	生效	exact	019217da7de545dfb34b3e8a26b93645	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005.md	生效	exact	cbf7ce2d6d154939b007391e15498c63	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004.md	生效	exact	85b052bf27434a39a63a5aa06c93c24d	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003.md	生效	exact	d0787a858588409c85fad7a705739064	
+connector:0eed33b1c94d41e9b3f578054163bd5e:postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002.md	生效	exact	46f4f4c275304baeb3cd4bb037d2bdbd	
+按来源键查询
+查询
+来源 ACL 策略
+选择连接器
+易用性验收-postgresql
+继承来源 ACL（读不到即不可读）
+公开（需依据）
+仅数据集成员
+最大陈旧秒数
+保存策略
+ACL 投影
+该数据集还没有 ACL 投影
+检索测试
+问题
+返回条数
+相似度阈值
+向量权重
+重排模型
+关键词匹配
+运行
+5 条结果
+相似度阈值: 0.2
+向量权重: 0.3
+427 ms
+#1
+score: 0.6171
+
+## body
+进入受限空间前必须完成氧含量、可燃气体、有毒气体三项检测，检测记录随作业票一并归档。审批人不得由作业负责人兼任。
+
+#2
+score: 0.6171
+
+## body
+进入受限空间前必须完成氧含量、可燃气体、有毒气体三项检测，检测记录随作业票一并归档。审批人不得由作业负责人兼任。
+
+#3
+score: 0.6171
+
+## body
+进入受限空间前必须完成氧含量、可燃气体、有毒气体三项检测，检测记录随作业票一并归档。审批人不得由作业负责人兼任。
+
+#4
+score: 0.6171
+
+## body
+进入受限空间前必须完成氧含量、可燃气体、有毒气体三项检测，检测记录随作业票一并归档。审批人不得由作业负责人兼任。
+
+#5
+score: 0.6170
+
+## body
+进入受限空间前必须完成氧含量、可燃气体、有毒气体三项检测，检测记录随作业票一并归档。审批人不得由作业负责人兼任。
+
+数据集配置
+切分方式
+naive
+qa
+manual
+table
+paper
+book
+laws
+presentation
+picture
+picture_ocr
+email
+one
+tag
+Embedding 模型
+qwen3-embedding-0.6b
+权限
+仅自己
+团队
+分块 token 数
+*
+512 tokens
+
+1 ~ 2048
+
+描述
+保存配置
+知识图谱（只读）
+刷新
+
+暂无图谱——编译文档后生成知识图谱。
+
+知识编译治理
+知识画像
+暂无知识画像
+编译运行
+暂无编译运行
+编译产物
+暂无已同步产物
+对账编译运行
+不使用知识画像
+wiki
+page_index
+tree
+graph
+mindmap
+timeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001(5).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001(4).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001(3).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001(2).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001(1).md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=3.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=2.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_notices:kb_sop_notices__id=1.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=4.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=3.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=2.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_forms:kb_sop_forms__id=1.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0010.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0009.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0008.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0007.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0006.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0005.md
+未绑定 Ingestion Pipeline
+文档未启用
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0004.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002.md
+未绑定 Ingestion Pipeline
+postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001.md
+未绑定 Ingestion Pipeline
+提交编译运行
+0

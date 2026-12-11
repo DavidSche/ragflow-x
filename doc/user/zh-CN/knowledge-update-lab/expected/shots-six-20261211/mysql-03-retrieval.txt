@@ -1,0 +1,643 @@
+跳转到主内容
+raven-x测试一下知识库系统的名称是否合适，太长的话会出现什么情况
+仪表板
+工作区与访问
+工作区管理
+用户管理
+团队管理
+角色权限
+品牌配置
+知识与数据
+数据源连接器
+数据集
+任务中心
+项目管理
+助手与应用
+对话与体验
+生命周期与质量
+网关与模型
+治理与通知
+告警事件
+告警投递
+审计与观测
+审计日志
+系统配置
+Toggle Sidebar
+仪表板
+数据集
+易用性验收-MySQL
+ZH
+Toggle theme
+a
+数据集 易用性验收-MySQL
+名称：易用性验收-MySQL
+上传文档
+清理过期墓碑
+解析选中
+停止解析
+删除选中
+刷新
+	名称	上传时间	大小	分块	令牌	启用	解析状态	操作
+	
+mysql:rgx_src:id=4(5).md
+	2026/12/11 19:09:14	225 B	3	96	启用	已完成	
+
+	
+mysql:rgx_src:id=3(5).md
+	2026/12/11 19:09:14	216 B	3	95	启用	已完成	
+
+	
+mysql:rgx_src:id=2(5).md
+	2026/12/11 19:09:14	210 B	3	92	启用	已完成	
+
+	
+mysql:rgx_src:id=1(5).md
+	2026/12/11 19:09:13	225 B	3	93	启用	已完成	
+
+	
+mysql:rgx_src:id=4(4).md
+	2026/12/11 18:59:45	225 B	3	96	启用	已完成	
+
+	
+mysql:rgx_src:id=3(4).md
+	2026/12/11 18:59:45	216 B	3	95	启用	已完成	
+
+	
+mysql:rgx_src:id=2(4).md
+	2026/12/11 18:59:45	210 B	3	92	启用	已完成	
+
+	
+mysql:rgx_src:id=1(4).md
+	2026/12/11 18:59:44	225 B	3	93	启用	已完成	
+
+	
+mysql:rgx_src:id=4(3).md
+	2026/12/11 18:44:15	225 B	3	96	启用	已完成	
+
+	
+mysql:rgx_src:id=3(3).md
+	2026/12/11 18:44:14	216 B	3	95	启用	已完成	
+
+	
+mysql:rgx_src:id=2(3).md
+	2026/12/11 18:44:14	210 B	3	92	启用	已完成	
+
+	
+mysql:rgx_src:id=1(3).md
+	2026/12/11 18:44:14	225 B	3	93	启用	已完成	
+
+	
+mysql:rgx_src:id=4(2).md
+	2026/12/11 18:34:15	225 B	3	96	启用	已完成	
+
+	
+mysql:rgx_src:id=3(2).md
+	2026/12/11 18:34:14	216 B	3	95	启用	已完成	
+
+	
+mysql:rgx_src:id=2(2).md
+	2026/12/11 18:34:14	210 B	3	92	启用	已完成	
+
+	
+mysql:rgx_src:id=1(2).md
+	2026/12/11 18:34:14	225 B	3	93	启用	已完成	
+
+	
+mysql:rgx_src:id=4(1).md
+	2026/12/11 18:26:15	225 B	3	96	启用	已完成	
+
+	
+mysql:rgx_src:id=3(1).md
+	2026/12/11 18:26:14	216 B	3	95	启用	已完成	
+
+	
+mysql:rgx_src:id=2(1).md
+	2026/12/11 18:26:14	210 B	3	92	启用	已完成	
+
+	
+mysql:rgx_src:id=1(1).md
+	2026/12/11 18:26:14	225 B	3	93	启用	已完成	
+
+	
+mysql:rgx_src:id=4.md
+	2026/12/11 17:57:06	225 B	3	93	启用	已完成	
+
+	
+mysql:rgx_src:id=3.md
+	2026/12/11 17:57:05	216 B	3	92	启用	已完成	
+
+	
+mysql:rgx_src:id=2.md
+	2026/12/11 17:57:05	210 B	3	89	启用	已完成	
+
+	
+mysql:rgx_src:id=1.md
+	2026/12/11 17:57:05	225 B	3	90	启用	已完成	
+关联数据源
+易用性验收-mysql
+mysql
+正常
+2026/12/11 19:16:28
+变更事件队列
+一个来源键一次变更一条事件；未完成的队列包含死信
+筛选
+未完成（含死信）
+待发布
+已暂存
+已发布
+死信
+已忽略
+刷新
+没有未完成的变更：这个数据集的队列是空的。
+发布队列
+按暂存版本看：谁能发、谁被门禁拦住、拦住的原因是人能决定的还是工作没做完
+筛选
+全部版本
+只看被拦住的
+只看可发布的
+等谁来解锁
+全部
+这份数据集自己产出的证据
+一个能测它的构建
+这一趟没有读的证据
+排序
+等得最久的在前
+刚暂存的在前
+按文档名
+阻塞原因
+全部原因
+待人工复核
+管线还没走到可发布
+管线失败
+权限投影不可用
+解析证据不通过，不能发布
+刷新
+共 0 个版本
+可发布 0
+被拦住 0
+等人决定 0
+暂存区是空的：没有等待发布的版本。
+无出口的发布
+按发布尝试看：这一行自己能证明引擎是什么样、在等谁，以及谁还在系统手里
+状态
+全部开放状态
+准备中
+引擎已更新
+被门禁拦住
+转人工复核
+等谁
+全部（不筛选）
+只等人工释放
+还在系统手里
+刷新
+开放 0
+等人工释放 0
+被拦住 0
+reconciler 仍在动 0
+没有开放中的发布尝试：这个数据集没有卡住的发布。
+知识新鲜度
+三个维度各自判定，不合并、不算总分
+刷新
+同步健康
+观测覆盖：100%（24/24）
+健康 24
+发布新鲜度
+观测覆盖：100%（24/24）
+待发布 24
+内容有效性
+观测覆盖：0%（0/24）
+未观测 24
+该版本没有有效期或复核日期，未做时效判定
+no freshness policy storage exists in P0a (doc/306 §11.5 is P1a), so Sync Health is judged against each connector's own schedule and Publication/Validity carry no SLA yet
+当前无法产出的阶段（不是「正常」，是「没有测」）：
+source_updated_at: the source timestamp is not captured until P0b's source adapter lands
+indexed_at: the ledger records verification, not the engine's parse completion
+binding_to_document_identity: no source_key↔logical_document mapping yet (P1a), so Sync Health is judged per dataset
+publish_attempts: joined per logical document, so a source with no logical document shows the ledger verdict only
+freshness_policy: no policy table in P0a, so no SLA is compared and no due_at is guessed
+来源明细（24）
+mysql:rgx_src:id=1.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=2.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=3.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=4.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=1.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=2.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=3.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=4.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=1.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=2.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=3.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=4.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=1.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=2.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=3.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=4.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=1.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=2.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=3.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=4.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=1.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=2.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=3.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+mysql:rgx_src:id=4.md
+同步健康
+健康
+发布新鲜度
+待发布
+内容有效性
+未观测
+同步健康：every connector feeding this dataset ran when it was due
+发布新鲜度：a observation exists but no revision has been published
+内容有效性：no validity window or review date is recorded for this revision
+被删除的源
+被扫描判定移除的来源：哪些还能恢复上线，哪些只剩重扫这条路
+刷新
+移除 0 个
+可恢复 0 个
+只能重扫 0 个
+没有被移除的来源：最近七天的扫描没有删除任何文档。
+来源身份映射
+来源键	状态	置信度	逻辑文档	选择
+connector:db19abe852f64d21bdcbf30cff1bcee1:mysql:rgx_src:id=4.md	生效	exact	d3bcd54b343945d4800289668ad73bf3	
+connector:db19abe852f64d21bdcbf30cff1bcee1:mysql:rgx_src:id=3.md	生效	exact	9be353b84efb4feab5faaa0dc9f13e9b	
+connector:db19abe852f64d21bdcbf30cff1bcee1:mysql:rgx_src:id=2.md	生效	exact	49b94290c23a467a96003637acc1168a	
+connector:db19abe852f64d21bdcbf30cff1bcee1:mysql:rgx_src:id=1.md	生效	exact	690cf42e140744849c2cb9eedbcb40a3	
+connector:67d4e3f7fbb34f4db671582fdaf35d8c:mysql:rgx_src:id=4.md	生效	exact	62857efc863e40bb8a8ffd85878d372c	
+connector:67d4e3f7fbb34f4db671582fdaf35d8c:mysql:rgx_src:id=3.md	生效	exact	2ed084f9e8ce4c73a585c4bd836f6713	
+connector:67d4e3f7fbb34f4db671582fdaf35d8c:mysql:rgx_src:id=2.md	生效	exact	a63c2db10e134aa394bd0445da23e99f	
+connector:67d4e3f7fbb34f4db671582fdaf35d8c:mysql:rgx_src:id=1.md	生效	exact	231018c57b5747579734ba8595664c94	
+connector:123332fd29a444e1bf3478b729095e51:mysql:rgx_src:id=4.md	生效	exact	937d947d20444e6b983fd8adcbb742b4	
+connector:123332fd29a444e1bf3478b729095e51:mysql:rgx_src:id=3.md	生效	exact	a2df45dd027740368eec0faf77242569	
+connector:123332fd29a444e1bf3478b729095e51:mysql:rgx_src:id=2.md	生效	exact	6dae7a5d456f4257a030b78083a0bceb	
+connector:123332fd29a444e1bf3478b729095e51:mysql:rgx_src:id=1.md	生效	exact	aac2e90d7e944487b2edf9c793e123f1	
+connector:89b94f35eeda4bf5876cbeba4f10f6ce:mysql:rgx_src:id=4.md	生效	exact	9256fb6b185046858f446a45396cd3f5	
+connector:89b94f35eeda4bf5876cbeba4f10f6ce:mysql:rgx_src:id=3.md	生效	exact	36abb9a3092d4259a1d843d20cdd4d81	
+connector:89b94f35eeda4bf5876cbeba4f10f6ce:mysql:rgx_src:id=2.md	生效	exact	5b21914b24154278850e5dd5f2641b4e	
+connector:89b94f35eeda4bf5876cbeba4f10f6ce:mysql:rgx_src:id=1.md	生效	exact	832435ca722e4978a28af900e0e3533c	
+connector:574f2d73e4b746b78c6db036808e277e:mysql:rgx_src:id=4.md	生效	exact	332d17cf8e6a45f7b0f4808c066a2691	
+connector:574f2d73e4b746b78c6db036808e277e:mysql:rgx_src:id=3.md	生效	exact	c8434876cb0e4fce8d0511210f86b933	
+connector:574f2d73e4b746b78c6db036808e277e:mysql:rgx_src:id=2.md	生效	exact	6cb9bba4991d4a779921bf477f42f7bd	
+connector:574f2d73e4b746b78c6db036808e277e:mysql:rgx_src:id=1.md	生效	exact	820024c541c14ced823567db009fb334	
+connector:6203c79c04084061a1b9247c4bcb7a21:mysql:rgx_src:id=4.md	生效	exact	34165ddff6ed4d848097c41d8438e2d4	
+connector:6203c79c04084061a1b9247c4bcb7a21:mysql:rgx_src:id=3.md	生效	exact	c3c90987bf15464ab1801fb42f377faa	
+connector:6203c79c04084061a1b9247c4bcb7a21:mysql:rgx_src:id=2.md	生效	exact	d46595328b4f45f2985137e2990f6d81	
+connector:6203c79c04084061a1b9247c4bcb7a21:mysql:rgx_src:id=1.md	生效	exact	b94ba0154ffe4ad78b986bb6f6a3eb2e	
+按来源键查询
+查询
+来源 ACL 策略
+选择连接器
+易用性验收-mysql
+继承来源 ACL（读不到即不可读）
+公开（需依据）
+仅数据集成员
+最大陈旧秒数
+保存策略
+ACL 投影
+该数据集还没有 ACL 投影
+检索测试
+问题
+返回条数
+相似度阈值
+向量权重
+重排模型
+关键词匹配
+运行
+5 条结果
+相似度阈值: 0.2
+向量权重: 0.3
+258 ms
+#1
+score: 0.5351
+
+## body
+两米以上作业必须系挂安全带。
+
+#2
+score: 0.5351
+
+## body
+两米以上作业必须系挂安全带。
+
+#3
+score: 0.5350
+
+## body
+两米以上作业必须系挂安全带。
+
+#4
+score: 0.5350
+
+## body
+两米以上作业必须系挂安全带。
+
+#5
+score: 0.5350
+
+## body
+两米以上作业必须系挂安全带。
+
+数据集配置
+切分方式
+naive
+qa
+manual
+table
+paper
+book
+laws
+presentation
+picture
+picture_ocr
+email
+one
+tag
+Embedding 模型
+qwen3-embedding-0.6b
+权限
+仅自己
+团队
+分块 token 数
+*
+512 tokens
+
+1 ~ 2048
+
+描述
+保存配置
+知识图谱（只读）
+刷新
+
+暂无图谱——编译文档后生成知识图谱。
+
+知识编译治理
+知识画像
+暂无知识画像
+编译运行
+暂无编译运行
+编译产物
+暂无已同步产物
+对账编译运行
+不使用知识画像
+wiki
+page_index
+tree
+graph
+mindmap
+timeline
+mysql:rgx_src:id=4(5).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=3(5).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=2(5).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=1(5).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=4(4).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=3(4).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=2(4).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=1(4).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=4(3).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=3(3).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=2(3).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=1(3).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=4(2).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=3(2).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=2(2).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=1(2).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=4(1).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=3(1).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=2(1).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=1(1).md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=4.md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=3.md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=2.md
+未绑定 Ingestion Pipeline
+mysql:rgx_src:id=1.md
+未绑定 Ingestion Pipeline
+提交编译运行
+0

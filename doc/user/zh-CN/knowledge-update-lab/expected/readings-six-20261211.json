@@ -1,0 +1,541 @@
+{
+  "generated_at": "2026-12-11T19:14:18",
+  "only": [],
+  "results": [
+    {
+      "id": "pg.1.connect",
+      "ok": true,
+      "detail": "POST /connectors/test -> 200"
+    },
+    {
+      "id": "pg.2.preview",
+      "ok": true,
+      "detail": "added=11 changed=0 deleted=0 skipped=0 tables=[('kb_sop_articles', 'ok', 4), ('kb_sop_forms', 'ok', 4), ('kb_sop_notices', 'ok', 3)]"
+    },
+    {
+      "id": "pg.3.sample",
+      "ok": true,
+      "detail": "条数=3 read=3 failed=0 前三条状态=['text:239字', 'text:258字', 'text:221字']"
+    },
+    {
+      "id": "pg.4.sync",
+      "ok": true,
+      "detail": "run status=succeeded +17 ~0 -0 !0 跳过=0（首次期望 +17；重跑期望 +0）"
+    },
+    {
+      "id": "pg.5.retrieval",
+      "ok": true,
+      "detail": "问「进入受限空间前必须完成氧含量」片段=10 top=0.6170871930699151 命中=True"
+    },
+    {
+      "id": "mysql.1.connect",
+      "ok": true,
+      "detail": "POST /connectors/test -> 200"
+    },
+    {
+      "id": "mysql.2.preview",
+      "ok": true,
+      "detail": "added=4 changed=0 deleted=0 skipped=0 tables=[('kb_articles', 'ok', 4)]"
+    },
+    {
+      "id": "mysql.3.sample",
+      "ok": true,
+      "detail": "条数=3 read=3 failed=0 前三条状态=['text:165字', 'text:160字', 'text:162字']"
+    },
+    {
+      "id": "mysql.4.sync",
+      "ok": true,
+      "detail": "run status=succeeded +4 ~0 -0 !0 跳过=0（首次期望 +4；重跑期望 +0）"
+    },
+    {
+      "id": "mysql.5.retrieval",
+      "ok": true,
+      "detail": "问「两米以上作业必须系挂安全带」片段=10 top=0.5351218111521548 命中=True"
+    },
+    {
+      "id": "rest.1.connect",
+      "ok": true,
+      "detail": "POST /connectors/test -> 200"
+    },
+    {
+      "id": "rest.2.preview",
+      "ok": true,
+      "detail": "added=5 changed=0 deleted=0 skipped=0 tables=无（非表状源）"
+    },
+    {
+      "id": "rest.3.sample",
+      "ok": true,
+      "detail": "条数=3 read=3 failed=0 前三条状态=['text:198字', 'text:181字', 'text:183字']"
+    },
+    {
+      "id": "rest.3b.sample-limit",
+      "ok": true,
+      "detail": "limit=5 -> 200；limit=6 -> 400 code=40337 msg=connector sample limit exceeded"
+    },
+    {
+      "id": "rest.4.sync",
+      "ok": true,
+      "detail": "run status=succeeded +5 ~0 -0 !0 跳过=0（首次期望 +5；重跑期望 +0）"
+    },
+    {
+      "id": "rest.5.retrieval",
+      "ok": true,
+      "detail": "问「进入受限空间前必须完成气体检测」片段=10 top=0.5505679366754817 命中=True"
+    },
+    {
+      "id": "local.1.connect",
+      "ok": true,
+      "detail": "POST /connectors/test -> 200"
+    },
+    {
+      "id": "local.2.preview",
+      "ok": true,
+      "detail": "added=3 changed=0 deleted=0 skipped=0 tables=无（非表状源）"
+    },
+    {
+      "id": "local.3.sample",
+      "ok": true,
+      "detail": "条数=3 read=3 failed=0 前三条状态=['text:149字', 'text:143字', 'text:123字']"
+    },
+    {
+      "id": "local.4.sync",
+      "ok": true,
+      "detail": "run status=succeeded +3 ~0 -0 !0 跳过=1（首次期望 +3；重跑期望 +0）"
+    },
+    {
+      "id": "local.5.retrieval",
+      "ok": true,
+      "detail": "问「动火作业票有效期不超过八小时」片段=10 top=0.4514701189733013 命中=True"
+    },
+    {
+      "id": "s3.1.connect",
+      "ok": true,
+      "detail": "POST /connectors/test -> 200"
+    },
+    {
+      "id": "s3.2.preview",
+      "ok": true,
+      "detail": "added=3 changed=0 deleted=0 skipped=0 tables=无（非表状源）"
+    },
+    {
+      "id": "s3.3.sample",
+      "ok": true,
+      "detail": "条数=3 read=3 failed=0 前三条状态=['text:149字', 'text:143字', 'text:123字']"
+    },
+    {
+      "id": "s3.4.sync",
+      "ok": true,
+      "detail": "run status=succeeded +3 ~0 -0 !0 跳过=1（首次期望 +3；重跑期望 +0）"
+    },
+    {
+      "id": "s3.5.retrieval",
+      "ok": true,
+      "detail": "问「综合应急预案每年至少演练一次」片段=3 top=0.5479412743136793 命中=True"
+    },
+    {
+      "id": "webdav.1.connect",
+      "ok": true,
+      "detail": "POST /connectors/test -> 200"
+    },
+    {
+      "id": "webdav.2.preview",
+      "ok": true,
+      "detail": "added=4 changed=0 deleted=0 skipped=0 tables=无（非表状源）"
+    },
+    {
+      "id": "webdav.3.sample",
+      "ok": true,
+      "detail": "条数=3 read=3 failed=0 前三条状态=['text:34字', 'text:149字', 'text:143字']"
+    },
+    {
+      "id": "webdav.4.sync",
+      "ok": true,
+      "detail": "run status=succeeded +4 ~0 -0 !0 跳过=1（首次期望 +4；重跑期望 +0）"
+    },
+    {
+      "id": "webdav.5.retrieval",
+      "ok": true,
+      "detail": "问「动火作业票有效期不超过八小时」片段=4 top=0.45142110497330135 命中=True"
+    }
+  ],
+  "sources": [
+    {
+      "source": "postgresql",
+      "label": "PostgreSQL（多表）",
+      "dataset": "19e2223085f04a73a0eab4a4440b82d2",
+      "connector": "5ed1068fcc904f26b81a24730a18db39",
+      "preview": {
+        "added": 11,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 0
+      },
+      "tables": [
+        {
+          "table": "kb_sop_articles",
+          "status": "ok",
+          "added": 4,
+          "changed": 0,
+          "deleted": 0
+        },
+        {
+          "table": "kb_sop_forms",
+          "status": "ok",
+          "added": 4,
+          "changed": 0,
+          "deleted": 0
+        },
+        {
+          "table": "kb_sop_notices",
+          "status": "ok",
+          "added": 3,
+          "changed": 0,
+          "deleted": 0
+        }
+      ],
+      "unsupported": [],
+      "sample": {
+        "count": 3,
+        "read": 3,
+        "failed": 0,
+        "items": [
+          {
+            "key": "postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0001.md",
+            "size": 381,
+            "omitted": null,
+            "error": null,
+            "chars": 239
+          },
+          {
+            "key": "postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0002.md",
+            "size": 414,
+            "omitted": null,
+            "error": null,
+            "chars": 258
+          },
+          {
+            "key": "postgresql:rgx_src:kb_demo.kb_sop_articles:kb_sop_articles__id=SOP-0003.md",
+            "size": 327,
+            "omitted": null,
+            "error": null,
+            "chars": 221
+          }
+        ]
+      },
+      "sync": {
+        "status": "succeeded",
+        "added": 17,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 0,
+        "failed": 0,
+        "error": ""
+      },
+      "retrieval": {
+        "question": "进入受限空间前必须完成氧含量",
+        "chunks": 10,
+        "hit": true
+      },
+      "name": "易用性验收-postgresql"
+    },
+    {
+      "source": "mysql",
+      "label": "MySQL（单表）",
+      "dataset": "3b81ca55efa5412d9b16ec1646d54741",
+      "connector": "db19abe852f64d21bdcbf30cff1bcee1",
+      "preview": {
+        "added": 4,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 0
+      },
+      "tables": [
+        {
+          "table": "kb_articles",
+          "status": "ok",
+          "added": 4,
+          "changed": 0,
+          "deleted": 0
+        }
+      ],
+      "unsupported": [],
+      "sample": {
+        "count": 3,
+        "read": 3,
+        "failed": 0,
+        "items": [
+          {
+            "key": "mysql:rgx_src:id=1.md",
+            "size": 225,
+            "omitted": null,
+            "error": null,
+            "chars": 165
+          },
+          {
+            "key": "mysql:rgx_src:id=2.md",
+            "size": 210,
+            "omitted": null,
+            "error": null,
+            "chars": 160
+          },
+          {
+            "key": "mysql:rgx_src:id=3.md",
+            "size": 216,
+            "omitted": null,
+            "error": null,
+            "chars": 162
+          }
+        ]
+      },
+      "sync": {
+        "status": "succeeded",
+        "added": 4,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 0,
+        "failed": 0,
+        "error": ""
+      },
+      "retrieval": {
+        "question": "两米以上作业必须系挂安全带",
+        "chunks": 10,
+        "hit": true
+      },
+      "name": "易用性验收-mysql"
+    },
+    {
+      "source": "rest_json",
+      "label": "REST 集合接口",
+      "dataset": "9f22fc997d2d402d8974ec9df80a0420",
+      "connector": "aa5309830f51415dbcbc90fd82df62a1",
+      "preview": {
+        "added": 5,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 0
+      },
+      "tables": [],
+      "unsupported": [],
+      "sample": {
+        "count": 3,
+        "read": 3,
+        "failed": 0,
+        "items": [
+          {
+            "key": "rest:ART-1001.md",
+            "size": 280,
+            "omitted": null,
+            "error": null,
+            "chars": 198
+          },
+          {
+            "key": "rest:ART-1002.md",
+            "size": 231,
+            "omitted": null,
+            "error": null,
+            "chars": 181
+          },
+          {
+            "key": "rest:ART-1003.md",
+            "size": 237,
+            "omitted": null,
+            "error": null,
+            "chars": 183
+          }
+        ]
+      },
+      "sync": {
+        "status": "succeeded",
+        "added": 5,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 0,
+        "failed": 0,
+        "error": ""
+      },
+      "retrieval": {
+        "question": "进入受限空间前必须完成气体检测",
+        "chunks": 10,
+        "hit": true
+      },
+      "name": "易用性验收-rest_json"
+    },
+    {
+      "source": "local_folder",
+      "label": "本地目录",
+      "dataset": "d665cde5be754a7dab7f920ab78dd2ef",
+      "connector": "54a9aaec8a19434099e729135e0a4393",
+      "preview": {
+        "added": 3,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 0
+      },
+      "tables": [],
+      "unsupported": [
+        "logo.png"
+      ],
+      "sample": {
+        "count": 3,
+        "read": 3,
+        "failed": 0,
+        "items": [
+          {
+            "key": "01-restricted-space.md",
+            "size": 429,
+            "omitted": null,
+            "error": null,
+            "chars": 149
+          },
+          {
+            "key": "02-hot-work.md",
+            "size": 411,
+            "omitted": null,
+            "error": null,
+            "chars": 143
+          },
+          {
+            "key": "03-emergency-drill.md",
+            "size": 351,
+            "omitted": null,
+            "error": null,
+            "chars": 123
+          }
+        ]
+      },
+      "sync": {
+        "status": "succeeded",
+        "added": 3,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 1,
+        "failed": 0,
+        "error": ""
+      },
+      "retrieval": {
+        "question": "动火作业票有效期不超过八小时",
+        "chunks": 10,
+        "hit": true
+      },
+      "name": "易用性验收-local_folder"
+    },
+    {
+      "source": "s3",
+      "label": "MinIO / S3",
+      "dataset": "49bd171c122e4f42b00956fc6f74d044",
+      "connector": "84e8637fca94435e9e30db10d386deeb",
+      "preview": {
+        "added": 3,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 0
+      },
+      "tables": [],
+      "unsupported": [
+        "logo.png"
+      ],
+      "sample": {
+        "count": 3,
+        "read": 3,
+        "failed": 0,
+        "items": [
+          {
+            "key": "01-restricted-space.md",
+            "size": 429,
+            "omitted": null,
+            "error": null,
+            "chars": 149
+          },
+          {
+            "key": "02-hot-work.md",
+            "size": 411,
+            "omitted": null,
+            "error": null,
+            "chars": 143
+          },
+          {
+            "key": "03-emergency-drill.md",
+            "size": 351,
+            "omitted": null,
+            "error": null,
+            "chars": 123
+          }
+        ]
+      },
+      "sync": {
+        "status": "succeeded",
+        "added": 3,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 1,
+        "failed": 0,
+        "error": ""
+      },
+      "retrieval": {
+        "question": "综合应急预案每年至少演练一次",
+        "chunks": 3,
+        "hit": true
+      },
+      "name": "易用性验收-s3"
+    },
+    {
+      "source": "webdav",
+      "label": "WebDAV",
+      "dataset": "71e870c47ccc4b509f7905d35643df6e",
+      "connector": "aa037c50c37e4e9da55b2ede2641ecb0",
+      "preview": {
+        "added": 4,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 0
+      },
+      "tables": [],
+      "unsupported": [
+        "policies/logo.png"
+      ],
+      "sample": {
+        "count": 3,
+        "read": 3,
+        "failed": 0,
+        "items": [
+          {
+            "key": "archive/README.md",
+            "size": 92,
+            "omitted": null,
+            "error": null,
+            "chars": 34
+          },
+          {
+            "key": "policies/01-restricted-space.md",
+            "size": 429,
+            "omitted": null,
+            "error": null,
+            "chars": 149
+          },
+          {
+            "key": "policies/02-hot-work.md",
+            "size": 411,
+            "omitted": null,
+            "error": null,
+            "chars": 143
+          }
+        ]
+      },
+      "sync": {
+        "status": "succeeded",
+        "added": 4,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 1,
+        "failed": 0,
+        "error": ""
+      },
+      "retrieval": {
+        "question": "动火作业票有效期不超过八小时",
+        "chunks": 4,
+        "hit": true
+      },
+      "name": "易用性验收-webdav"
+    }
+  ]
+}

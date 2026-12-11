@@ -195,13 +195,11 @@ deps/cl100k_base.tiktoken
 # Local-only agent red lines (never commit)
 /AGENTS.local.md
 
-# Docs under doc/ are reviewed on their own before they ship: the Chinese manual,
-# the measured report and the reproducible drill package for database/REST sources
-# are still being revised, so they stay on the workstation for now (the manual's
-# screenshots travel with it). Drop the matching line once a doc passes review.
+# The Chinese manual for database/REST sources and its measured report are for the
+# workstation only: they are handed out on their own, not shipped with the source
+# tree, so neither the two documents nor the manual's screenshots are committed.
 doc/user/zh-CN/使用手册-*.md
 doc/user/zh-CN/实测报告-*.md
-doc/user/zh-CN/knowledge-update-lab/
 doc/user/zh-CN/img/mu-*.png
 
 # Reusable local-only tooling (never commit; mirrors doc/ and AGENTS.local.md)

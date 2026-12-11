@@ -1,0 +1,1134 @@
+新建数据源连接器 · 第 3/5 步
+postgresql · <平台地址>:5433/rgx_src · schema lab_burst
+
+默认全选并采用服务端推荐映射；标为「需确认」的表建议逐张看一眼再提交。
+
+源库共 101 张表、0 个视图
+
+已选 101/101
+只看需确认（101）
+全部按推荐
+校验全部（0 张）
+已选 101 张表，一个连接器最多 100 张，请拆成两个连接器，或先只绑用得上的表
+表	估算行数	身份列	内容列	时间列	
+
+t001
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t002
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t003
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t004
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t005
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t006
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t007
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t008
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t009
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t010
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t011
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t012
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t013
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t014
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t015
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t016
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t017
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t018
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t019
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t020
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t021
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t022
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t023
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t024
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t025
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t026
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t027
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t028
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t029
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t030
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t031
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t032
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t033
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t034
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t035
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t036
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t037
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t038
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t039
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t040
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t041
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t042
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t043
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t044
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t045
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t046
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t047
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t048
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t049
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t050
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t051
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t052
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t053
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t054
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t055
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t056
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t057
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t058
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t059
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t060
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t061
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t062
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t063
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t064
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t065
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t066
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t067
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t068
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t069
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t070
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t071
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t072
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t073
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t074
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t075
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t076
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t077
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t078
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t079
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t080
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t081
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t082
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t083
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t084
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t085
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t086
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t087
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t088
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t089
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t090
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t091
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t092
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t093
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t094
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t095
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t096
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t097
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t098
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t099
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t100
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+t101
+就绪
+1 处错误
+	—	
+id
+	
+title
+body
+	updated_at	
+展开
+
+键盘：Tab 进入清单后 ↑/↓ 换行、Home/End 首末行、Space 勾选、Enter 展开映射、Esc 收起。
+
+预计文档 至少 0 篇
+101 张表有错误
+已跑实跑探测
+有表存在校验错误，请按红色标记修正
+上一步
+下一步
+关闭
