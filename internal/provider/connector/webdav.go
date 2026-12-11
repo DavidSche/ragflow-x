@@ -224,14 +224,10 @@ func (p *WebDAVProvider) listDir(ctx context.Context, baseURL string, dir davDir
 
 	baseAbs := strings.TrimSuffix(dir.Abs, "/")
 	if dir.Rel == "" {
-		// Trust the server's canonical self href for the root so servers that
-		// publish a different absolute path still yield correct keys.
-		for _, r := range result.Responses {
-			if h := strings.TrimSuffix(decodeHref(r.Href), "/"); h != "" {
-				baseAbs = h
-				break
-			}
-		}
+		// The DAV root is the one collection whose own href trims to "", so the
+		// server's self entry cannot be recognised by comparing with baseAbs.
+		// Pick it structurally instead — see canonicalDavBase.
+		baseAbs = canonicalDavBase(result.Responses, baseAbs)
 	}
 
 	files := make([]davFile, 0, len(result.Responses))
@@ -257,6 +253,48 @@ func (p *WebDAVProvider) listDir(ctx context.Context, baseURL string, dir davDir
 	return files, dirs, nil
 }
 
+// canonicalDavBase decides which href a directory's children hang off.
+//
+// A Depth:1 PROPFIND answers with the collection itself plus its children, but
+// RFC 4918 fixes neither their order nor that the collection comes first. Taking
+// the first non-empty href as the base is therefore wrong: for the DAV root
+// ("/") the collection's own href trims to "" and gets skipped, so the base
+// silently becomes the first *child* (say "/archive") — every child then fails
+// davChild, and a folder holding four documents reads as empty with no error
+// at all. That is the worst shape a listing can fail in, because "0 objects"
+// looks like an answer.
+//
+// So: use the collection href that is an ancestor of every other response (that
+// is the self entry, even when a rewrite proxy publishes a path different from
+// the one requested), and fall back to the path we actually asked for when the
+// server sent no self entry.
+func canonicalDavBase(resps []webdavResponse, requestPath string) string {
+	hrefs := make([]string, len(resps))
+	for i, r := range resps {
+		hrefs[i] = strings.TrimSuffix(decodeHref(r.Href), "/")
+	}
+	for i, r := range resps {
+		if !isCollection(r) {
+			continue
+		}
+		self, prefix := hrefs[i], hrefs[i]+"/"
+		ancestor := true
+		for j, other := range hrefs {
+			if i == j || other == "" {
+				continue
+			}
+			if other != self && !strings.HasPrefix(other, prefix) {
+				ancestor = false
+				break
+			}
+		}
+		if ancestor {
+			return self
+		}
+	}
+	return requestPath
+}
+
 // davChild returns the direct child name of href under baseAbs.
 func davChild(href, baseAbs string) (string, bool) {
 	prefix := baseAbs + "/"
@@ -275,7 +313,7 @@ func davChild(href, baseAbs string) (string, bool) {
 
 func isCollection(r webdavResponse) bool {
 	for _, ps := range r.Propstats {
-		if ps.Prop.Resourcetype.Collection {
+		if len(ps.Prop.Resourcetype.Collection) > 0 {
 			return true
 		}
 	}
@@ -398,8 +436,12 @@ type webdavResponse struct {
 
 type webdavPropstat struct {
 	Prop struct {
+		// A collection is signalled by the *presence* of <collection/>, an empty
+		// element — `bool` would need chardata ("true") and silently stays false
+		// for the empty element every DAV server actually sends, which is how a
+		// folder tree reads as a flat list of files named after its directories.
 		Resourcetype struct {
-			Collection bool `xml:"collection"`
+			Collection []struct{} `xml:"collection"`
 		} `xml:"resourcetype"`
 		GetETag          *string `xml:"getetag"`
 		GetLastModified  *string `xml:"getlastmodified"`
