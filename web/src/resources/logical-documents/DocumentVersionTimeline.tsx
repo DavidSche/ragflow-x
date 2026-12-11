@@ -18,8 +18,15 @@
  *      presence of `content_snapshot_path` (doc/376). A stored path is an intention; the
  *      three statuses are three different sentences, and only one of them means the bytes
  *      can be re-read here.
+ *   e. The compare card (M1 / N-01) shows a diff **computed for the pair the reader picked**
+ *      and stores nothing. It is not the queue's stored preview: that one compares a revision
+ *      with whatever was online at publish time, so it cannot answer "what changed between v2
+ *      and v5". The card prints through the same component the queue uses, so `+1 ~0 -0`
+ *      cannot mean two things in one product. Two sentences this card must keep apart:
+ *      `unavailable` (the engine could not be read — retry, and never print 0/0/0) and
+ *      "only one revision" (nothing to compare, no card at all).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNotify, useParams, useTranslate } from "ra-core";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,6 +34,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import { useVisibleReload } from "@/lib/page-freshness";
+import { DocumentDiffSummaryView } from "@/resources/datasets/DocumentDiffSummaryView";
+import type { DocumentDiffSummary } from "@/resources/datasets/publish-queue-types";
 import {
   VERSION_TIMELINE,
   knownContentSnapshotStatus,
@@ -54,6 +63,16 @@ const PRODUCT_STATUS_TONE: Record<string, "default" | "secondary" | "destructive
   superseded: "outline",
   archived: "outline",
 };
+
+/**
+ * The compare card's four states. `ready` carries the summary as sent, including `undefined`:
+ * "the backend answered without a payload" is a sentence of its own, not a loading state.
+ */
+type CompareState =
+  | { kind: "idle" }
+  | { kind: "loading" }
+  | { kind: "ready"; summary: DocumentDiffSummary | undefined }
+  | { kind: "failed"; message: string };
 
 /**
  * SnapshotCell is the original-bytes cell. Three recorded statuses get a translated
@@ -92,6 +111,13 @@ export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocument
   const documentID = logicalDocumentID ?? params?.id ?? "";
   const [rows, setRows] = useState<DocumentVersionRow[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [fromId, setFromId] = useState("");
+  const [toId, setToId] = useState("");
+  const [compare, setCompare] = useState<CompareState>({ kind: "idle" });
+  // Two reads can be in flight at once (the reader flips the pair while the first is still
+  // loading), and the slower one must not win: its answer describes revisions nobody has
+  // selected anymore.
+  const compareToken = useRef(0);
 
   const load = useCallback(async () => {
     if (!documentID) return;
@@ -116,12 +142,61 @@ export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocument
   useEffect(() => {
     void load();
   }, [load]);
+
+  // The default pair is "latest two revisions", taken from `version` and not from the row
+  // order: the endpoint's order is the backend's to change, and a card that compared the
+  // bottom two rows of a reversed list would still look plausible.
+  useEffect(() => {
+    if (!rows || rows.length < 2) return;
+    const known = new Set(rows.map((item) => item.id));
+    if (known.has(fromId) && known.has(toId) && fromId !== toId) return;
+    const byVersion = [...rows].sort((a, b) => b.version - a.version);
+    setToId(byVersion[0].id);
+    setFromId(byVersion[1].id);
+  }, [rows, fromId, toId]);
+
+  const loadCompare = useCallback(async () => {
+    if (!documentID || !fromId || !toId || fromId === toId) {
+      setCompare({ kind: "idle" });
+      return;
+    }
+    const token = compareToken.current + 1;
+    compareToken.current = token;
+    setCompare({ kind: "loading" });
+    try {
+      const data = await unwrap(
+        api.get<ApiEnvelope<DocumentDiffSummary | undefined>>(
+          `/logical-documents/${encodeURIComponent(documentID)}/versions/${encodeURIComponent(fromId)}/diff/${encodeURIComponent(toId)}`,
+        ),
+      );
+      if (compareToken.current !== token) return;
+      // An answer without a payload is `absent`, which the shared view prints as its own
+      // sentence — not as "0 changed".
+      setCompare({ kind: "ready", summary: data ?? undefined });
+    } catch (error) {
+      if (compareToken.current !== token) return;
+      setCompare({
+        kind: "failed",
+        message: error instanceof ApiError ? error.displayMessage : String(error),
+      });
+    }
+  }, [documentID, fromId, toId]);
+
+  useEffect(() => {
+    void loadCompare();
+  }, [loadCompare]);
   // doc/383: nothing on this card moves on its own, so there is no timer — but the revision this card
   // describes *can* be published, superseded or re-parsed from another tab, and coming back to this
   // one is the moment the operator asks whether it happened. One read per return, none while hidden.
   useVisibleReload(load);
 
   if (!documentID) return null;
+
+  // Version numbers of the picked pair, for the "v3 → v4" label. A pair that is no longer in
+  // `rows` (a refresh dropped a revision) prints an empty label rather than a stale number, and
+  // the default-pair effect above replaces it on the next pass.
+  const fromRow = rows?.find((item) => item.id === fromId);
+  const toRow = rows?.find((item) => item.id === toId);
 
   return (
     <Card data-testid="logical-document-versions">
@@ -156,6 +231,7 @@ export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocument
             <table className="w-full text-left text-xs">
               <thead className="text-muted-foreground">
                 <tr>
+                  <th className="py-1 pr-3 font-medium">{t("logical_documents.compare_pick")}</th>
                   <th className="py-1 pr-3 font-medium">{t("logical_documents.version_revision")}</th>
                   <th className="py-1 pr-3 font-medium">{t("logical_documents.version_product_status")}</th>
                   <th className="py-1 pr-3 font-medium">{t("logical_documents.version_stage")}</th>
@@ -173,6 +249,40 @@ export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocument
                   const productStatus = knownProductStatus(row.product_status);
                   return (
                     <tr key={row.id} data-testid="logical-document-version-row" data-version={row.version}>
+                      <td
+                        className="py-1 pr-3"
+                        data-testid="logical-document-compare-select"
+                        data-version={row.version}
+                      >
+                        <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                          {/*
+                           * Two radio groups rather than checkboxes: the URL takes a *direction*
+                           * (`from` → `to`), and added/removed swap with it. Each group disables
+                           * the revision the other one holds, so "compare a revision with itself"
+                           * (400/40350) cannot be built from the UI in the first place.
+                           */}
+                          {(
+                            [
+                              { group: "from", labelKey: "logical_documents.compare_from", value: fromId, set: setFromId, blocked: toId },
+                              { group: "to", labelKey: "logical_documents.compare_to", value: toId, set: setToId, blocked: fromId },
+                            ] as const
+                          ).map((picker) => (
+                            <label key={picker.group} className="inline-flex items-center gap-1">
+                              <input
+                                type="radio"
+                                className="size-3"
+                                name={`logical-document-compare-${picker.group}-${documentID}`}
+                                checked={picker.value === row.id}
+                                disabled={picker.blocked === row.id}
+                                onChange={() => picker.set(row.id)}
+                                data-testid={`logical-document-compare-${picker.group}`}
+                                data-version={row.version}
+                              />
+                              {t(picker.labelKey)}
+                            </label>
+                          ))}
+                        </span>
+                      </td>
                       <td className="py-1 pr-3 font-mono">
                         v{row.version}
                         {row.status ? ` · ${row.status}` : ""}
@@ -241,6 +351,48 @@ export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocument
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+        {!failed && rows !== null && rows.length === 1 && (
+          <div className="mt-2 text-xs text-muted-foreground" data-testid="logical-document-compare-single">
+            {t("logical_documents.compare_single_revision")}
+          </div>
+        )}
+        {!failed && rows !== null && rows.length > 1 && (
+          <div className="mt-3 border-t pt-2" data-testid="logical-document-compare">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-medium">{t("logical_documents.compare_title")}</span>
+              <span
+                className="font-mono text-muted-foreground"
+                data-testid="logical-document-compare-pair"
+                data-from={fromRow?.version ?? ""}
+                data-to={toRow?.version ?? ""}
+              >
+                {t("logical_documents.compare_pair", { from: fromRow?.version ?? 0, to: toRow?.version ?? 0 })}
+              </span>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 text-xs underline"
+                onClick={() => void loadCompare()}
+                data-testid="logical-document-compare-refresh"
+              >
+                <RefreshCw className="size-3" aria-hidden />
+                {t("logical_documents.retry")}
+              </button>
+            </div>
+            {compare.kind === "loading" && (
+              <div className="mt-1 text-xs text-muted-foreground" data-testid="logical-document-compare-loading">
+                {t("logical_documents.compare_loading")}
+              </div>
+            )}
+            {compare.kind === "failed" && (
+              <div className="mt-1 text-xs text-destructive" data-testid="logical-document-compare-failed">
+                {t("logical_documents.compare_failed", { message: compare.message })}
+              </div>
+            )}
+            {compare.kind === "ready" && (
+              <DocumentDiffSummaryView diff={compare.summary} testIdPrefix="logical-document-compare" />
+            )}
           </div>
         )}
       </CardContent>

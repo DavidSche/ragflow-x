@@ -203,6 +203,7 @@ func protectedRoutes() []string {
 		"PATCH /api/v1/logical-documents/:id",
 		"DELETE /api/v1/logical-documents/:id",
 		"GET /api/v1/logical-documents/:id/versions",
+		"GET /api/v1/logical-documents/:id/versions/:fromId/diff/:toId",
 		"POST /api/v1/logical-documents/:id/supersede",
 		"POST /api/v1/logical-documents/:id/restore",
 		"GET /api/v1/logical-documents/:id/publish-attempts",

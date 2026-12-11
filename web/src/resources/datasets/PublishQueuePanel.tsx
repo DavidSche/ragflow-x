@@ -64,6 +64,7 @@ import { CircleAlert, ListChecks, RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import { useDatasetFacts } from "@/lib/dataset-refresh";
 import { POLL_INTERVAL_MS, usePollWhileMoving } from "@/lib/page-freshness";
+import { DocumentDiffSummaryView } from "./DocumentDiffSummaryView";
 import {
   PUBLISH_BLOCKED_REASONS,
   PUBLISH_QUEUE_FILTERS,
@@ -72,8 +73,6 @@ import {
   knownPublishQueueOrder,
   blockedReasonLabelKey,
   decidable,
-  diffShowsSomething,
-  diffStatusLabelKey,
   gateCheckLabelKey,
   gateChecks,
   gateMeasured,
@@ -84,19 +83,11 @@ import {
   queueRowsMovingByThemselves,
   queueStageFingerprint,
   revisionText,
-  rowDiffHasCounts,
-  rowIdentityLabelKey,
-  schemaColumnCount,
-  schemaDiffHasComparison,
   stageLabelKey,
   totalsConsistent,
-  type DocumentDiffSample,
   type DocumentDiffSummary,
-  type DocumentFieldDiff,
   type DocumentGateReport,
   type DocumentGateWait,
-  type DocumentRowDiff,
-  type DocumentSchemaDiff,
   type PublishDecision,
   type PublishIntentDecision,
   type PublishQueue,
@@ -155,301 +146,16 @@ const BlockedBadge = ({ item }: { item: PublishQueueItem }) => {
 };
 
 /**
- * The diff (P1c, doc/306 §8.3). This is the panel's answer to "what am I approving", and the
- * three statuses are three different sentences on purpose:
- *
- *   - `computed` prints the four counts and up to three excerpts per kind. The denominators are
- *     always printed beside the deltas, because "1 added" means nothing without "of 42".
- *   - `no_previous` says there was nothing to compare. It does not print zeros: zeros would
- *     claim a comparison and report it as "nothing changed".
- *   - `unavailable` names the reason and says the approval will be refused. The refusal itself
- *     stays in the backend (409/41195) — the panel only stops the operator from being surprised
- *     by it after writing a reason.
- *
- * Absent diff (`diff === undefined`) is its own sentence: a row from before P1c, or a column
- * the service could not parse.
+ * The diff the queue shows is the one **stored with the revision**, printed by the same
+ * component the revision timeline uses for an on-demand comparison
+ * (`DocumentDiffSummaryView`). The extraction is what keeps "+1 ~0 -0" from meaning two
+ * things on two screens; this wrapper only supplies the queue's own testid prefix and the
+ * one sentence that is true here and false on a read-only page ("the approval will be
+ * refused").
  */
-const DiffSamples = ({ samples }: { samples: DocumentDiffSample[] | undefined }) => {
-  if (!samples || samples.length === 0) return null;
-  return (
-    <ul className="mt-1 space-y-0.5 text-muted-foreground">
-      {samples.map((sample, index) => (
-        <li key={`${sample.chunk_id ?? sample.previous_chunk_id ?? "sample"}-${index}`} data-testid="publish-queue-diff-sample">
-          {sample.similarity === undefined ? "" : `${Math.round(sample.similarity * 100)}% · `}
-          {sample.excerpt}
-        </li>
-      ))}
-    </ul>
-  );
-};
-
-/**
- * The field-level half of the diff (§8.3 layer 3). Two sentences, and the empty one matters as
- * much as the populated one: "nothing this row records moved" is the answer for a re-parse that
- * changed the text while every provenance column stayed put, and it is the case an approver most
- * needs stated — a screen that printed nothing there would look like a missing payload.
- *
- * Absent (`fields === undefined`) is a third sentence: a summary stored before this release, or
- * a first revision. It is not printed as "nothing moved", because that would be a claim.
- */
-const FieldDiffList = ({ fields }: { fields: DocumentFieldDiff[] | undefined }) => {
-  const t = useTranslate();
-  if (fields === undefined) return null;
-  if (fields.length === 0) {
-    return (
-      <div className="text-muted-foreground" data-testid="publish-queue-diff-fields" data-fields="none">
-        {t("datasets.publish_queue_diff_fields_none")}
-      </div>
-    );
-  }
-  return (
-    <div data-testid="publish-queue-diff-fields" data-fields="present">
-      <span className="text-muted-foreground">{t("datasets.publish_queue_diff_fields_title")}</span>
-      <ul className="space-y-0.5">
-        {fields.map((field) => (
-          <li key={field.field} className="text-muted-foreground" data-testid="publish-queue-diff-field" data-field={field.field}>
-            {t("datasets.publish_queue_diff_field", {
-              field: field.field,
-              previous: field.previous || t("datasets.publish_queue_diff_field_absent"),
-              current: field.current || t("datasets.publish_queue_diff_field_absent"),
-            })}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-};
-
-/**
- * The row and column layers (doc/381): "how many rows, and which of them moved".
- *
- * This is the layer a table operator actually approves on. Without it, a revision that rewrote
- * one row of 42 arrives as `1 of 900 chunks modified` beside `0 added, 0 removed` at the row
- * layer's absence — the numbers are true and the operator cannot tell a one-row edit from a
- * table swap.
- *
- * Four rules, because each of them is a place where "no number" can be printed as a number:
- *
- *   a. a status that has no counts (`not_tabular`, `unavailable`, absent) prints a *sentence*,
- *      never `0 → 0`. A table with no rows and a PDF with no rows are not the same fact.
- *   b. `identity` is printed with the counts. Without a declared key an edited row is one
- *      removal plus one addition, and `modified: 0` would otherwise read as "no row was edited".
- *   c. the window is printed whenever either side is truncated: `0 ragged` about the first 2000
- *      of 12000 rows is a true count and a false census.
- *   d. a ragged row is red. It is the one row-layer defect a reviewer cannot accept: cells are
- *      read by position, so a short row attributes every later cell to the wrong column.
- */
-const RowLayerBlock = ({ rows, schema }: { rows?: DocumentRowDiff; schema?: DocumentSchemaDiff }) => {
-  const t = useTranslate();
-  if (!rows && !schema) return null;
-  const counts = rowDiffHasCounts(rows) ? rows : undefined;
-  const status = rows?.status ?? "absent";
-  return (
-    <div className="space-y-0.5" data-testid="publish-queue-diff-rows" data-rows-status={status}>
-      {counts && counts.status === "computed" && (
-        <div data-testid="publish-queue-diff-row-total">
-          {t("datasets.publish_queue_diff_rows", {
-            previous: counts.previous ?? 0,
-            current: counts.current ?? 0,
-            added: counts.added ?? 0,
-            removed: counts.removed ?? 0,
-            unchanged: counts.unchanged ?? 0,
-          })}
-        </div>
-      )}
-      {counts && counts.status === "no_previous" && (
-        <div className="text-muted-foreground" data-testid="publish-queue-diff-row-total">
-          {t("datasets.publish_queue_diff_rows_first", { current: counts.current ?? 0 })}
-        </div>
-      )}
-      {rows && !counts && (
-        <div className="text-muted-foreground" data-testid="publish-queue-diff-row-absence">
-          {status === "unavailable"
-            ? t("datasets.publish_queue_diff_rows_unavailable", { reason: rows.reason || "" })
-            : t("datasets.publish_queue_diff_rows_none", { format: rows.format || "" })}
-        </div>
-      )}
-      {counts && counts.identity && (
-        <div className="text-muted-foreground" data-testid="publish-queue-diff-row-identity" data-identity={counts.identity}>
-          {t(rowIdentityLabelKey(counts.identity), { _: counts.identity })}
-        </div>
-      )}
-      {counts && counts.truncated && (
-        <div className="text-muted-foreground" data-testid="publish-queue-diff-row-window" data-truncated="true">
-          {t("datasets.publish_queue_diff_rows_window", {
-            current: counts.current ?? 0,
-            source: counts.source_rows ?? counts.current ?? 0,
-          })}
-        </div>
-      )}
-      {counts && (counts.ragged ?? 0) > 0 && (
-        <div
-          className="text-destructive"
-          data-testid="publish-queue-diff-row-ragged"
-          data-ragged={counts.ragged}
-          data-ragged-first={counts.ragged_first ?? 0}
-        >
-          {t("datasets.publish_queue_diff_rows_ragged", {
-            count: counts.ragged ?? 0,
-            width: counts.width ?? 0,
-            first: counts.ragged_first ?? 0,
-          })}
-        </div>
-      )}
-      {counts && (counts.duplicate_rows ?? 0) > 0 && (
-        <div className="text-muted-foreground" data-testid="publish-queue-diff-row-duplicates" data-duplicates={counts.duplicate_rows}>
-          {t("datasets.publish_queue_diff_rows_duplicates", { count: counts.duplicate_rows ?? 0 })}
-        </div>
-      )}
-      {counts && (counts.empty_rows ?? 0) > 0 && (
-        <div className="text-muted-foreground" data-testid="publish-queue-diff-row-empty" data-empty={counts.empty_rows}>
-          {t("datasets.publish_queue_diff_rows_empty", { count: counts.empty_rows ?? 0 })}
-        </div>
-      )}
-      <SchemaLine schema={schema} />
-    </div>
-  );
-};
-
-/**
- * The column-set line. `computed` prints what moved; `no_previous` prints why there is nothing
- * to compare; a column set that is not a table is left to the row sentence above (printing it
- * twice would make the absence look like two findings). A passing comparison still names the
- * half it did not examine: a CSV declares no types, so a retyped column is invisible here.
- */
-const SchemaLine = ({ schema }: { schema: DocumentSchemaDiff | undefined }) => {
-  const t = useTranslate();
-  if (!schema) return null;
-  const removed = schema.removed ?? [];
-  const added = schema.added ?? [];
-  return (
-    <div data-testid="publish-queue-diff-schema" data-schema-status={schema.status}>
-      {schemaDiffHasComparison(schema) && removed.length > 0 && (
-        <div className="text-muted-foreground" data-testid="publish-queue-diff-schema-removed" data-removed={removed.length}>
-          {t("datasets.publish_queue_diff_schema_removed", { columns: removed.join(", ") })}
-        </div>
-      )}
-      {schemaDiffHasComparison(schema) && added.length > 0 && (
-        <div className="text-muted-foreground" data-testid="publish-queue-diff-schema-added" data-added={added.length}>
-          {t("datasets.publish_queue_diff_schema_added", { columns: added.join(", ") })}
-        </div>
-      )}
-      {schemaDiffHasComparison(schema) && schema.reordered && (
-        <div className="text-muted-foreground" data-testid="publish-queue-diff-schema-reordered">
-          {t("datasets.publish_queue_diff_schema_reordered", { count: schemaColumnCount(schema) })}
-        </div>
-      )}
-      {schemaDiffHasComparison(schema) && removed.length === 0 && added.length === 0 && !schema.reordered && (
-        <div className="text-muted-foreground" data-testid="publish-queue-diff-schema-same">
-          {t("datasets.publish_queue_diff_schema_same", { count: schemaColumnCount(schema) })}
-        </div>
-      )}
-      {schema.status === "no_previous" && (
-        <div className="text-muted-foreground" data-testid="publish-queue-diff-schema-first">
-          {t("datasets.publish_queue_diff_schema_no_previous", { count: schemaColumnCount(schema) })}
-        </div>
-      )}
-      {schemaDiffHasComparison(schema) && schema.types_declared !== true && (
-        <div className="text-muted-foreground" data-testid="publish-queue-diff-schema-types">
-          {t("datasets.publish_queue_diff_schema_types_undeclared")}
-        </div>
-      )}
-    </div>
-  );
-};
-
-const DiffSummaryBlock = ({ diff }: { diff: DocumentDiffSummary | undefined }) => {
-  const t = useTranslate();
-  if (!diff) {
-    return (
-      <div className="mt-1 text-muted-foreground" data-testid="publish-queue-diff" data-diff-status="absent">
-        {t("datasets.publish_queue_diff_absent")}
-      </div>
-    );
-  }
-  if (!diffShowsSomething(diff)) {
-    return (
-      <div className="mt-1" data-testid="publish-queue-diff" data-diff-status={diff.status}>
-        <span className="text-destructive">{t(diffStatusLabelKey(diff.status), { _: diff.status })}</span>
-        <div className="text-muted-foreground" data-testid="publish-queue-diff-reason">
-          {diff.reason || t("datasets.publish_queue_diff_no_reason")}
-        </div>
-        <div className="text-muted-foreground">{t("datasets.publish_queue_diff_blocks_approval")}</div>
-      </div>
-    );
-  }
-  if (diff.status === "no_previous") {
-    return (
-      <div className="mt-1 space-y-1" data-testid="publish-queue-diff" data-diff-status="no_previous">
-        <div className="text-muted-foreground">
-          {t("datasets.publish_queue_diff_no_previous", { chunks: diff.chunks.current })}
-        </div>
-        {/*
-         * A first revision still has a row plane, and its counts are evidence: "42 rows, 0
-         * ragged" is the only structural claim anyone can make about a table nobody has
-         * compared yet. Leaving this branch without it made the first revision the one screen
-         * where a ragged CSV looked clean.
-         */}
-        <RowLayerBlock rows={diff.rows} schema={diff.schema} />
-      </div>
-    );
-  }
-  const counts = diff.chunks;
-  return (
-    <div className="mt-1 space-y-1" data-testid="publish-queue-diff" data-diff-status="computed">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{t("datasets.publish_queue_diff_title")}</span>
-        <span data-testid="publish-queue-diff-total">
-          {t("datasets.publish_queue_diff_total", { previous: counts.previous, current: counts.current })}
-        </span>
-        <span data-testid="publish-queue-diff-modified">
-          {t("datasets.publish_queue_diff_modified", { count: counts.modified })}
-        </span>
-        <span data-testid="publish-queue-diff-added">
-          {t("datasets.publish_queue_diff_added", { count: counts.added })}
-        </span>
-        <span data-testid="publish-queue-diff-removed">
-          {t("datasets.publish_queue_diff_removed", { count: counts.removed })}
-        </span>
-        <span className="text-muted-foreground" data-testid="publish-queue-diff-unchanged">
-          {t("datasets.publish_queue_diff_unchanged", { count: counts.unchanged })}
-        </span>
-        {counts.samples_truncated && (
-          <span className="text-muted-foreground">{t("datasets.publish_queue_diff_truncated")}</span>
-        )}
-      </div>
-      {/*
-       * The citation denominator (doc/306 §8.4 引用完整性). Printed for every computed diff, including
-       * `0 / 0`: "this parse has no locators" is why the gate row says `not measured`, and an
-       * operator who cannot see the fraction cannot tell that from a lost citation.
-       */}
-      <div
-        className="text-muted-foreground"
-        data-testid="publish-queue-diff-locators"
-        data-unlocatable={counts.unlocatable}
-        data-total={counts.locatable + counts.unlocatable}
-      >
-        {t("datasets.publish_queue_diff_locators", {
-          locatable: counts.locatable,
-          total: counts.locatable + counts.unlocatable,
-        })}
-      </div>
-      {counts.injections > 0 && (
-        <div className="text-muted-foreground" data-testid="publish-queue-diff-injections" data-injections={counts.injections}>
-          {t("datasets.publish_queue_diff_injections", {
-            count: counts.injections,
-            marker: counts.injection_marker || t("datasets.publish_queue_diff_injection_unnamed"),
-          })}
-        </div>
-      )}
-      <RowLayerBlock rows={diff.rows} schema={diff.schema} />
-      <FieldDiffList fields={diff.fields} />
-      <DiffSamples samples={counts.modified_samples} />
-      <DiffSamples samples={counts.added_samples} />
-      <DiffSamples samples={counts.removed_samples} />
-    </div>
-  );
-};
+const DiffSummaryBlock = ({ diff }: { diff: DocumentDiffSummary | undefined }) => (
+  <DocumentDiffSummaryView diff={diff} testIdPrefix="publish-queue" showsApprovalHint />
+);
 
 /**
  * The structural gate (P1c, doc/306 §8.4). Two checks are implemented, four statuses, and the

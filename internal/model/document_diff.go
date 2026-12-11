@@ -111,8 +111,13 @@ type DocumentChunkDiff struct {
 	// judgement needs the denominator: `Unlocatable = 3` means "three chunks cannot
 	// be pointed at" only when the rest can, and a parse with no locators at all is
 	// a different fact (see `DocumentGateCitationIntegrity`).
-	Locatable   int `json:"locatable,omitempty"`
-	Unlocatable int `json:"unlocatable,omitempty"`
+	//
+	// Neither carries `omitempty`: the reader's sentence is "N of M chunks", so a
+	// dropped zero comes back as a literal `%{locatable}` beside a `NaN` denominator
+	// — the one place the payload was quietly allowed to lose the distinction it
+	// exists to make.
+	Locatable   int `json:"locatable"`
+	Unlocatable int `json:"unlocatable"`
 	// Injections counts current-side chunks that match an instruction-override
 	// marker, and InjectionMarker names the first marker that matched. Both are
 	// counted at diff time (like `Empty`) so the stored evidence and the advisory the

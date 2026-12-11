@@ -502,6 +502,7 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		protected.GET("/connectors/:id/runs", h.ListConnectorRuns)
 		protected.GET("/connectors/:id/runs/:runID", h.GetConnectorRun)
 		protected.POST("/connectors/:id/preview", h.PreviewConnector)
+		protected.POST("/connectors/:id/sample", h.SampleConnector)
 		protected.GET("/connectors/:id/tables", h.ListConnectorTables)
 		protected.GET("/connectors/:id/tables/suggest", h.SuggestConnectorTableFor)
 		protected.POST("/connectors/:id/tables", h.AdoptConnectorTable)

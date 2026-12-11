@@ -170,6 +170,26 @@ func getLogicalDocumentCitationImpact(c *gin.Context) {
 	response.OK(c, item)
 }
 
+// getLogicalDocumentVersionDiff answers "what changed between these two revisions"
+// (M1 / N-01). It is the read side of `document_diff.go`: the stored summary compares a
+// revision with the one it would replace, which cannot answer an audit question about an
+// arbitrary pair, so this path recomputes and does not persist.
+//
+// An engine that cannot be read is a `200` with `status=unavailable` and a reason, not a
+// 5xx: the caller's question has an answer, and an empty box would read as "nothing
+// changed".
+func getLogicalDocumentVersionDiff(c *gin.Context) {
+	tenantID := c.GetString(middleware.ContextTenantID)
+	item, err := handlerFrom(c).Service.InspectDocumentVersionDiff(
+		c.Request.Context(), tenantID, c.Param("id"), c.Param("fromId"), c.Param("toId"),
+	)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, item)
+}
+
 func RegisterLogicalDocumentRoutes(group *gin.RouterGroup) {
 	group.GET("/logical-documents", listLogicalDocuments)
 	group.POST("/logical-documents", createLogicalDocument)
@@ -178,6 +198,7 @@ func RegisterLogicalDocumentRoutes(group *gin.RouterGroup) {
 	group.PATCH("/logical-documents/:id", updateLogicalDocument)
 	group.DELETE("/logical-documents/:id", deleteLogicalDocument)
 	group.GET("/logical-documents/:id/versions", listLogicalDocumentVersions)
+	group.GET("/logical-documents/:id/versions/:fromId/diff/:toId", getLogicalDocumentVersionDiff)
 	group.POST("/logical-documents/:id/supersede", supersedeLogicalDocumentVersion)
 	group.POST("/logical-documents/:id/restore", restoreLogicalDocumentVersion)
 	group.GET("/logical-documents/:id/publish-attempts", listLogicalDocumentPublishAttempts)

@@ -586,6 +586,10 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "PATCH", Path: "/api/v1/logical-documents/:id", Action: "manage", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "DELETE", Path: "/api/v1/logical-documents/:id", Action: "manage", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "GET", Path: "/api/v1/logical-documents/:id/versions", Action: "read", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
+		// M1 / N-01: comparing two revisions is a read of the same evidence the publish
+		// gate stores, so it needs `read` and nothing more — no `execute`, even though the
+		// answer is computed from the engine rather than read from a row.
+		{Method: "GET", Path: "/api/v1/logical-documents/:id/versions/:fromId/diff/:toId", Action: "read", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "POST", Path: "/api/v1/logical-documents/:id/supersede", Action: "execute", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "POST", Path: "/api/v1/logical-documents/:id/restore", Action: "execute", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "GET", Path: "/api/v1/logical-documents/:id/publish-attempts", Action: "read", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
