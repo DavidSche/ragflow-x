@@ -151,3 +151,63 @@ func TestConversationAssistantPermissions(t *testing.T) {
 		t.Fatalf("viewer must not discover executable assistants: total=%d items=%+v", total, items)
 	}
 }
+
+// A chat deleted outside DeleteChat/BatchDeleteChats (a reseed, a migration, a
+// dropped shadow) leaves its catalog row behind, and the conversation center
+// lists the catalog: the stale row is then offered as a usable target and
+// answers 404 "chat not found" the moment it is opened. Reconcile owns the
+// catalog's truth, so it must drop those rows — and only in its own tenant.
+func TestReconcileAssistantCatalogDropsRowsForDeletedChats(t *testing.T) {
+	ctx := context.Background()
+	svc := newAuthzSvc(t)
+	tenant, err := svc.CreateTenant(ctx, "CatalogPrune")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := svc.CreateTenant(ctx, "CatalogPruneOther")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := svc.CreateChat(ctx, tenant.ID, "prune-kept-chat", []string{"d1"})
+	if err != nil {
+		t.Fatalf("create kept chat: %v", err)
+	}
+	gone, err := svc.CreateChat(ctx, tenant.ID, "prune-gone-chat", []string{"d1"})
+	if err != nil {
+		t.Fatalf("create doomed chat: %v", err)
+	}
+	elsewhere, err := svc.CreateChat(ctx, other.ID, "prune-other-chat", []string{"d1"})
+	if err != nil {
+		t.Fatalf("create other tenant chat: %v", err)
+	}
+	if err := svc.ReconcileAssistantCatalog(ctx, tenant.ID); err != nil {
+		t.Fatalf("reconcile after create: %v", err)
+	}
+	if row, err := svc.Store.GetAssistantCatalog(ctx, tenant.ID, model.AssistantKindChat, gone.ID); err != nil || row == nil {
+		t.Fatalf("catalog row must exist while the chat does: row=%+v err=%v", row, err)
+	}
+	if err := svc.ReconcileAssistantCatalog(ctx, other.ID); err != nil {
+		t.Fatalf("reconcile other tenant: %v", err)
+	}
+
+	// Delete the shadow without touching the catalog, which is exactly what a
+	// path that bypasses the delete handlers leaves behind.
+	if err := svc.Store.DeleteChatShadow(ctx, gone.ID); err != nil {
+		t.Fatalf("delete shadow: %v", err)
+	}
+	if err := svc.ReconcileAssistantCatalog(ctx, tenant.ID); err != nil {
+		t.Fatalf("reconcile after shadow delete: %v", err)
+	}
+
+	if row, err := svc.Store.GetAssistantCatalog(ctx, tenant.ID, model.AssistantKindChat, gone.ID); err != nil {
+		t.Fatalf("get pruned row: %v", err)
+	} else if row != nil {
+		t.Fatalf("catalog still offers a deleted chat: %+v", row)
+	}
+	if row, err := svc.Store.GetAssistantCatalog(ctx, tenant.ID, model.AssistantKindChat, kept.ID); err != nil || row == nil {
+		t.Fatalf("live chat lost its catalog row: row=%+v err=%v", row, err)
+	}
+	if row, err := svc.Store.GetAssistantCatalog(ctx, other.ID, model.AssistantKindChat, elsewhere.ID); err != nil || row == nil {
+		t.Fatalf("prune reached another tenant: row=%+v err=%v", row, err)
+	}
+}

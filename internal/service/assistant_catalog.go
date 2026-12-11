@@ -139,6 +139,13 @@ func (s *Service) ReconcileAssistantCatalog(ctx context.Context, tenantID string
 		}
 		page++
 	}
+	// Upserting only the live shadows never removes a row whose chat is gone, so
+	// a chat deleted outside the two delete endpoints (a reseed, a migration, a
+	// dropped shadow) stays discoverable forever and 404s when opened. Sweep the
+	// leftovers now that the live set is known.
+	if err := s.Store.PruneMissingChatCatalog(ctx, tenantID); err != nil {
+		return err
+	}
 
 	liveAgents := map[string]string{}
 	liveTotal := int64(0)

@@ -24,6 +24,7 @@ type AssistantCatalogRepo interface {
 	UpdateAssistantGovernanceFields(ctx context.Context, item *model.AssistantCatalog) error
 	ListAssistantCatalogs(ctx context.Context, tenantID string, filter AssistantCatalogFilter, page, pageSize int) ([]model.AssistantCatalog, int64, error)
 	DeleteAssistantCatalog(ctx context.Context, tenantID, kind, targetID string) error
+	PruneMissingChatCatalog(ctx context.Context, tenantID string) error
 }
 
 func (s *store) UpsertAssistantCatalog(ctx context.Context, item *model.AssistantCatalog) error {
@@ -106,5 +107,22 @@ func (s *store) ListAssistantCatalogs(ctx context.Context, tenantID string, filt
 func (s *store) DeleteAssistantCatalog(ctx context.Context, tenantID, kind, targetID string) error {
 	return s.WithContext(ctx).
 		Where("tenant_id = ? AND kind = ? AND target_id = ?", tenantID, kind, targetID).
+		Delete(&model.AssistantCatalog{}).Error
+}
+
+// PruneMissingChatCatalog drops chat catalog rows whose shadow is gone. The
+// catalog is a read model over live chats, so a row with no chat behind it is
+// not a disabled assistant: it is a pointer to something deleted, and the
+// conversation center would list it and then answer 404 when it is opened.
+// Deleting the chat through its endpoints already removes the row; this sweep
+// is what catches every other way a shadow disappears.
+func (s *store) PruneMissingChatCatalog(ctx context.Context, tenantID string) error {
+	liveChats := s.WithContext(ctx).
+		Model(&model.ChatShadow{}).
+		Select("id").
+		Where("tenant_id = ?", tenantID)
+	return s.WithContext(ctx).
+		Where("tenant_id = ? AND kind = ?", tenantID, model.AssistantKindChat).
+		Where("target_id NOT IN (?)", liveChats).
 		Delete(&model.AssistantCatalog{}).Error
 }
