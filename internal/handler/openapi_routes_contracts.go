@@ -142,6 +142,25 @@ func contractGetRolePermissions() {}
 // @Router /api/v1/logical-documents/{id}/citation-impact [get]
 func contractGetLogicalDocumentCitationImpact() {}
 
+// contractGetLogicalDocumentVersionDiff documents GET /api/v1/logical-documents/{id}/versions/{fromId}/diff/{toId}.
+//
+// @Summary 读取两个修订之间的差异（按需计算，不落库）
+// @Description M1 / N-01：审批人要看「这次发布改了什么」，审计员要看「v2 到 v5 改了什么」；后者答不了——落库的 `diff_summary_json` 是发布时刻算的「该版 vs 当时的线上版」，另一侧不是读者选的那一版。所以这条读路径按两个修订 id 重新计算，并**不写** `diff_summary_json`（那一列是审批的证据，只归发布/决策路径写）。两侧都是既有修订，所以 `status` 只会是 `computed` 或 `unavailable`：后者是 200 + `reason`，绝不把不可读渲染成 0/0/0（空对照会被读成「没变，可以放心批准」）。两侧必须是同一份逻辑文档的修订，否则 404；两个 id 相同是 400（40350）。方向由调用方决定：`fromId`/`toId` 反过来，`added`/`removed` 跟着反过来。
+// @Tags logical-document
+// @ID getLogicalDocumentVersionDiff
+// @Produce json
+// @Param id path string true "逻辑文档 ID"
+// @Param fromId path string true "起点修订 ID"
+// @Param toId path string true "终点修订 ID"
+// @Success 200 {object} DocumentDiffEnvelope
+// @Failure 400 {object} docs.Envelope "起终点是同一个修订（40350）"
+// @Failure 404 {object} docs.Envelope "逻辑文档、修订或数据集不存在，或修订不属于该文档"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope
+// @Security BearerAuth
+// @Router /api/v1/logical-documents/{id}/versions/{fromId}/diff/{toId} [get]
+func contractGetLogicalDocumentVersionDiff() {}
+
 // contractGetLogicalDocumentStatus documents GET /api/v1/logical-documents/{id}/status.
 //
 // @Summary 读取逻辑文档的新鲜度投影（只读）
@@ -841,6 +860,27 @@ func contractAdoptConnectorTable() {}
 // @Security BearerAuth
 // @Router /api/v1/connectors/{id}/tables/retire [get]
 func contractPreviewConnectorTableRetire() {}
+
+// contractSampleConnector documents POST /api/v1/connectors/{id}/sample.
+//
+// @Summary 试读几条：把来源里真正的内容读出来给人看
+// @Description 预览给的是「多少条新增/变更/删除」，但读数为 0 的源到底是空源、路径写错了、还是对象都读不了，只有把内容读出来才答得了。这条只读路径按运行会走的同一份计划（v2 绑定逐表）列出第一页，取前 `limit` 条（默认 3、上限 5）走 provider 自己的 Download——展示的就是运行会写进引擎的那些字节，不是另走一条路取到的内容。每条给 `key`/`size`/`revision` 和正文摘录（最多 2,000 字，`truncated` 标明是否截断）；没有正文的三种情况分开说（`omitted`: binary / large / empty），读失败只挂在单条的 `error` 上而不是让整次回答失败——「另外两条是什么」在知道一条读不到之后仍然问得出来。不写文档、不动游标、不落账本：空源是 200 + 空 `items`，每一张表都读不到才是 502（40332），让「源是空的」和「源连不上」在响应里就不是一回事。
+// @Tags connector
+// @ID sampleConnector
+// @Accept json
+// @Produce json
+// @Param id path string true "连接器 ID"
+// @Param body body ConnectorSampleRequest false "请求体（ConnectorSampleRequest）"
+// @Success 200 {object} ConnectorSampleEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40333 / 40337 / 40348"
+// @Failure 401 {object} docs.Envelope
+// @Failure 403 {object} docs.Envelope "40305 缺少 manage:connector 权限"
+// @Failure 404 {object} docs.Envelope "错误码 40330（连接器不存在或不可见）"
+// @Failure 500 {object} docs.Envelope "错误码 40340"
+// @Failure 502 {object} docs.Envelope "错误码 40332（来源连不上，或每一张表都没读到）"
+// @Security BearerAuth
+// @Router /api/v1/connectors/{id}/sample [post]
+func contractSampleConnector() {}
 
 // contractRetireConnectorTables documents POST /api/v1/connectors/{id}/tables/retire.
 //

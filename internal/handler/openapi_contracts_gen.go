@@ -7541,17 +7541,19 @@ func contractTestConnectorEnvelope() {}
 // contractDeleteConnectorEnvelope documents DELETE /api/v1/connectors/{id}.
 //
 // @Summary Delete Connector
-// @Description 需要权限 manage:connector（由 accessRules 强制）。成功返回 DeleteConnectorResponse。声明了 3 个业务错误码：40305(403)、40330(404)、40339(409)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:connector（由 accessRules 强制）。成功返回 DeleteConnectorResponse。声明了 4 个业务错误码：40305(403)、40330(404)、40339(409)、50000(500)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID deleteConnector
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
+// @Param withdraw_documents query string false "查询参数 withdraw_documents"
 // @Success 200 {object} DeleteConnectorEnvelope
 // @Success 202 {object} DeleteConnectorEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 40330"
 // @Failure 409 {object} docs.Envelope "错误码 40339"
+// @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Router /api/v1/connectors/{id} [delete]
 func contractDeleteConnectorEnvelope() {}
 

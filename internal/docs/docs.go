@@ -1865,7 +1865,7 @@ const docTemplate = `{
                         "type": "integer"
                     },
                     "locatable": {
-                        "description": "Locatable/Unlocatable count current-side chunks with and without an engine\nlocator (§8.4 引用完整性). They are a pair rather than one number because the\njudgement needs the denominator: ` + "`" + `Unlocatable = 3` + "`" + ` means \"three chunks cannot\nbe pointed at\" only when the rest can, and a parse with no locators at all is\na different fact (see ` + "`" + `DocumentGateCitationIntegrity` + "`" + `).",
+                        "description": "Locatable/Unlocatable count current-side chunks with and without an engine\nlocator (§8.4 引用完整性). They are a pair rather than one number because the\njudgement needs the denominator: ` + "`" + `Unlocatable = 3` + "`" + ` means \"three chunks cannot\nbe pointed at\" only when the rest can, and a parse with no locators at all is\na different fact (see ` + "`" + `DocumentGateCitationIntegrity` + "`" + `).\n\nNeither carries ` + "`" + `omitempty` + "`" + `: the reader's sentence is \"N of M chunks\", so a\ndropped zero comes back as a literal ` + "`" + `%{locatable}` + "`" + ` beside a ` + "`" + `NaN` + "`" + ` denominator\n— the one place the payload was quietly allowed to lose the distinction it\nexists to make.",
                         "type": "integer"
                     },
                     "modified": {
@@ -10082,7 +10082,7 @@ const docTemplate = `{
             "github_com_ragflow-x_ragflow-x_internal_service.ConnectorPreviewEntry": {
                 "properties": {
                     "change": {
-                        "description": "added | changed | deleted | unchanged",
+                        "description": "added | changed | deleted | unchanged | unsupported",
                         "type": "string"
                     },
                     "key": {
@@ -10183,6 +10183,53 @@ const docTemplate = `{
                     },
                     "to": {
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorSample": {
+                "properties": {
+                    "failed": {
+                        "type": "integer"
+                    },
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorSampleItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "read": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConnectorSampleItem": {
+                "properties": {
+                    "error": {
+                        "type": "string"
+                    },
+                    "key": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "omitted": {
+                        "type": "string"
+                    },
+                    "revision": {
+                        "type": "string"
+                    },
+                    "size": {
+                        "type": "integer"
+                    },
+                    "text": {
+                        "type": "string"
+                    },
+                    "truncated": {
+                        "type": "boolean"
                     }
                 },
                 "type": "object"
@@ -20196,6 +20243,32 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.ConnectorSampleEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConnectorSample"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.ConnectorSampleRequest": {
+                "properties": {
+                    "limit": {
+                        "example": 3,
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.ConnectorTableRetireEnvelope": {
                 "properties": {
                     "code": {
@@ -22580,6 +22653,23 @@ const docTemplate = `{
                     },
                     "data": {
                         "$ref": "#/components/schemas/docs.CallbackAck"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.DocumentDiffEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSummary"
                     },
                     "message": {
                         "type": "string"
@@ -47416,6 +47506,118 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/v1/connectors/{id}/sample": {
+            "post": {
+                "description": "预览给的是「多少条新增/变更/删除」，但读数为 0 的源到底是空源、路径写错了、还是对象都读不了，只有把内容读出来才答得了。这条只读路径按运行会走的同一份计划（v2 绑定逐表）列出第一页，取前 ` + "`" + `limit` + "`" + ` 条（默认 3、上限 5）走 provider 自己的 Download——展示的就是运行会写进引擎的那些字节，不是另走一条路取到的内容。每条给 ` + "`" + `key` + "`" + `/` + "`" + `size` + "`" + `/` + "`" + `revision` + "`" + ` 和正文摘录（最多 2,000 字，` + "`" + `truncated` + "`" + ` 标明是否截断）；没有正文的三种情况分开说（` + "`" + `omitted` + "`" + `: binary / large / empty），读失败只挂在单条的 ` + "`" + `error` + "`" + ` 上而不是让整次回答失败——「另外两条是什么」在知道一条读不到之后仍然问得出来。不写文档、不动游标、不落账本：空源是 200 + 空 ` + "`" + `items` + "`" + `，每一张表都读不到才是 502（40332），让「源是空的」和「源连不上」在响应里就不是一回事。",
+                "operationId": "sampleConnector",
+                "x-ragflow-permission": "manage:connector",
+                "x-error-codes": ["40305", "40330", "40332", "40333", "40337", "40340", "40348"],
+                "parameters": [
+                    {
+                        "description": "连接器 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.ConnectorSampleRequest",
+                                "summary": "body",
+                                "description": "请求体（ConnectorSampleRequest）"
+                            }
+                        }
+                    },
+                    "description": "请求体（ConnectorSampleRequest）"
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.ConnectorSampleEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40333 / 40337 / 40348"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40305 缺少 manage:connector 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40330（连接器不存在或不可见）"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40340"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40332（来源连不上，或每一张表都没读到）"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "试读几条：把来源里真正的内容读出来给人看",
+                "tags": [
+                    "connector"
+                ]
+            }
+        },
         "/api/v1/connectors/{id}/schedule": {
             "put": {
                 "description": "SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 10 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40346(409)、40349(409)、41191(409)、50000(500)（括号内是 HTTP 状态）",
@@ -65105,6 +65307,104 @@ const docTemplate = `{
                     }
                 ],
                 "summary": "list Logical Document Versions",
+                "tags": [
+                    "logical-document"
+                ]
+            }
+        },
+        "/api/v1/logical-documents/{id}/versions/{fromId}/diff/{toId}": {
+            "get": {
+                "description": "M1 / N-01：审批人要看「这次发布改了什么」，审计员要看「v2 到 v5 改了什么」；后者答不了——落库的 ` + "`" + `diff_summary_json` + "`" + ` 是发布时刻算的「该版 vs 当时的线上版」，另一侧不是读者选的那一版。所以这条读路径按两个修订 id 重新计算，并**不写** ` + "`" + `diff_summary_json` + "`" + `（那一列是审批的证据，只归发布/决策路径写）。两侧都是既有修订，所以 ` + "`" + `status` + "`" + ` 只会是 ` + "`" + `computed` + "`" + ` 或 ` + "`" + `unavailable` + "`" + `：后者是 200 + ` + "`" + `reason` + "`" + `，绝不把不可读渲染成 0/0/0（空对照会被读成「没变，可以放心批准」）。两侧必须是同一份逻辑文档的修订，否则 404；两个 id 相同是 400（40350）。方向由调用方决定：` + "`" + `fromId` + "`" + `/` + "`" + `toId` + "`" + ` 反过来，` + "`" + `added` + "`" + `/` + "`" + `removed` + "`" + ` 跟着反过来。",
+                "operationId": "getLogicalDocumentVersionDiff",
+                "x-ragflow-permission": "read:logical-document",
+                "x-error-codes": ["40350"],
+                "parameters": [
+                    {
+                        "description": "逻辑文档 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "起点修订 ID",
+                        "in": "path",
+                        "name": "fromId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "终点修订 ID",
+                        "in": "path",
+                        "name": "toId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.DocumentDiffEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "起终点是同一个修订（40350）"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "逻辑文档、修订或数据集不存在，或修订不属于该文档"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取两个修订之间的差异（按需计算，不落库）",
                 "tags": [
                     "logical-document"
                 ]

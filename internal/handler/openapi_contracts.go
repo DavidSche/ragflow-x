@@ -241,6 +241,23 @@ type CitationImpactEnvelope struct {
 	Data model.CitationImpact `json:"data"`
 }
 
+// DocumentDiffEnvelope is the success envelope carrying a comparison of two revisions
+// (GET /api/v1/logical-documents/{id}/versions/{fromId}/diff/{toId}, M1 / N-01).
+//
+// The payload is the same `model.DocumentDiffSummary` the approval queue reads, because
+// the two surfaces must not be able to disagree about what "+1 ~0 -0" means. What
+// differs is only where it came from: the queue prints the summary stored with the
+// revision at publish time, this endpoint computes one for the pair the caller named and
+// stores nothing.
+//
+// `status` is the closed three-word answer. `unavailable` is a 200 with a `reason`: the
+// comparison could not be made, which is a different sentence from "0 changed" and the
+// one place this payload has to stay honest.
+type DocumentDiffEnvelope struct {
+	EnvelopeMeta
+	Data model.DocumentDiffSummary `json:"data"`
+}
+
 // DatasetFreshnessEnvelope is the success envelope carrying doc/306 P0a's
 // dataset-level freshness summary (GET /api/v1/datasets/{id}/freshness). The three
 // dimensions are three sibling objects with their own coverage; there is no
@@ -604,6 +621,25 @@ type RetireConnectorTablesRequest struct {
 	// MassRemovalApproved is required only above the mass-removal threshold; the
 	// preview says whether this request will need it.
 	MassRemovalApproved bool `json:"mass_removal_approved" example:"false"`
+}
+
+// ConnectorSampleRequest is the body of POST /api/v1/connectors/{id}/sample. `limit`
+// defaults to 3 and is capped at 5: every entry is a full object download, and the
+// endpoint answers "is this the right source, with the right shape" rather than
+// dumping a bucket through the API.
+type ConnectorSampleRequest struct {
+	Limit int `json:"limit" example:"3"`
+}
+
+// ConnectorSampleEnvelope is the success envelope of POST
+// /api/v1/connectors/{id}/sample. Each item carries the bytes a run would upload
+// (`text`, capped at 2,000 runes) or says why there is no excerpt
+// (`omitted`: binary / large / empty) or why it could not be read (`error`). An
+// empty block would read as "this document is empty", which is a different and
+// wrong claim, so the three states never collapse.
+type ConnectorSampleEnvelope struct {
+	EnvelopeMeta
+	Data *service.ConnectorSample `json:"data"`
 }
 
 // ConnectorTableRetirePreviewEnvelope is the success envelope of GET
