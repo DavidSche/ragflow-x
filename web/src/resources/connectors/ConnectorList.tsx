@@ -5,8 +5,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { DataTable, List, ListLoadingBar, SelectInput } from "@/components/admin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { api, ApiError } from "@/lib/api";
+import { ConnectorDeleteDialog } from "./ConnectorDeleteDialog";
 import { ConnectorWizardDialog } from "./ConnectorWizardDialog";
 import { approvalHoldFromResponse } from "@/lib/approval-hold";
 
@@ -52,13 +52,24 @@ const scheduleLabel = (
   return t("connectors.schedule_manual");
 };
 
-function ConnectorRowActions({ row }: { row: ConnectorRow }) {
+/**
+ * The delete confirmation lives at the list level, not inside the row: a dialog
+ * rendered from a table cell is one row's dialog, and the row re-renders (filter,
+ * refresh, focus) faster than a human can answer it — it closed itself before it
+ * could be read. One dialog for the list, holding which row it is about.
+ */
+function ConnectorRowActions({
+  row,
+  onDelete,
+}: {
+  row: ConnectorRow;
+  onDelete: (row: ConnectorRow) => void;
+}) {
   const t = useTranslate();
   const notify = useNotify();
   const qc = useQueryClient();
   const { canAccess: canManage } = useCanAccess({ resource: "connector", action: "manage" });
   const [pending, setPending] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<ConnectorRow | null>(null);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["connectors"] });
 
@@ -95,25 +106,15 @@ function ConnectorRowActions({ row }: { row: ConnectorRow }) {
     }
   };
 
-  const remove = async () => {
-    if (!confirmDelete) return;
-    try {
-      const res = await api.delete(`/connectors/${confirmDelete.id}`);
-      if (approvalHoldFromResponse(res)) {
-        notify(t("connectors.approval_pending"), { type: "info" });
-      } else {
-        notify(t("connectors.deleted"), { type: "success" });
-      }
-      await refresh();
-    } catch (err) {
-      notify(err instanceof ApiError ? err.displayMessage : t("connectors.delete_failed"), { type: "error" });
-    } finally {
-      setConfirmDelete(null);
-    }
-  };
-
   return (
-    <div className="flex flex-wrap gap-1">
+    // 整行可点：点这一行的任何地方都会进详情页（数据表的 rowClick）。动作区必须把点击
+    // 挡住，否则点「删除」先把自己送到详情页，确认框跟着页面一起消失 —— 列表上的删除
+    // 从来没生效过，而没人看得出来，因为页面看起来正常地跳转了。
+    <div
+      className="flex flex-wrap gap-1"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
       <Button size="sm" variant="ghost" asChild>
         <Link to={`/connectors/${row.id}/show`}>{t("connectors.detail")}</Link>
       </Button>
@@ -145,20 +146,11 @@ function ConnectorRowActions({ row }: { row: ConnectorRow }) {
               ? t("connectors.enable")
               : t("connectors.disable")}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(row)}>
+          <Button size="sm" variant="ghost" onClick={() => onDelete(row)}>
             {t("connectors.delete")}
           </Button>
         </>
       ) : null}
-      <ConfirmDialog
-        open={confirmDelete !== null}
-        onOpenChange={(next) => setConfirmDelete(next ? confirmDelete : null)}
-        title={t("connectors.delete_title")}
-        message={t("connectors.delete_message", { name: confirmDelete?.name ?? "" })}
-        confirmLabel={t("connectors.delete")}
-        cancelLabel={t("connectors.wizard.cancel")}
-        onConfirm={() => void remove()}
-      />
     </div>
   );
 }
@@ -171,6 +163,8 @@ function ConnectorRowActions({ row }: { row: ConnectorRow }) {
  */
 export function ConnectorList() {
   const t = useTranslate();
+  const qc = useQueryClient();
+  const [confirmDelete, setConfirmDelete] = useState<ConnectorRow | null>(null);
   const filters = [
     <SelectInput
       source="status"
@@ -237,9 +231,16 @@ export function ConnectorList() {
         <DataTable.Col
           source="id"
           label={t("connectors.actions")}
-          render={(row: ConnectorRow) => <ConnectorRowActions row={row} />}
+          render={(row: ConnectorRow) => <ConnectorRowActions row={row} onDelete={setConfirmDelete} />}
         />
       </DataTable>
+      <ConnectorDeleteDialog
+        open={confirmDelete !== null}
+        connectorId={confirmDelete?.id ?? ""}
+        connectorName={confirmDelete?.name ?? confirmDelete?.id ?? ""}
+        onClose={() => setConfirmDelete(null)}
+        onDeleted={() => void qc.invalidateQueries({ queryKey: ["connectors"] })}
+      />
     </List>
   );
 }

@@ -384,6 +384,47 @@ export function applyHomogeneous(
   return { state: { ...state, rows }, applied };
 }
 
+/** One validate round as the HTTP layer hands it over (`validateStatus` left open). */
+export interface ValidateResponse {
+  status: number;
+  /** The envelope; its `data` is a `ValidateResult` on 200 **and, unchanged, on 400**. */
+  payload?: { code?: number; message?: string; data?: unknown };
+}
+
+export interface ValidateReading {
+  /** Verdicts to merge into the rows. Present on a 400 too — that is the point. */
+  result: ValidateResult | null;
+  /** Why the round failed, or null when it succeeded. */
+  failure: { code: number; message: string; tableLimit: boolean } | null;
+}
+
+/**
+ * Splits one validate response into «what goes on the rows» and «what goes on top».
+ *
+ * A failed round is not an empty answer: the server puts the same
+ * `ConnectorValidateResult` in `data` on 400 (internal/service/connector_validate.go:
+ * one shape, only the status decides whether the save button stays disabled). Reading
+ * only `message` is what made a 101-table submission show one English sentence while
+ * 101 Chinese `S9` rows sat unused in the body.
+ *
+ * `data` counts as verdicts only when it really carries `tables[]`. Most failures bring
+ * no data at all (40333 with a spec error, 40060 with a malformed body), and inventing
+ * an empty result for them would wipe the verdicts the rows already had.
+ */
+export function readValidateResponse(res: ValidateResponse): ValidateReading {
+  const payload = res.payload;
+  const data = payload?.data as ValidateResult | undefined;
+  const result = data && typeof data === "object" && Array.isArray(data.tables) ? data : null;
+  const code = payload?.code ?? res.status;
+  const failed = res.status >= 300 || !payload || code !== 0;
+  return {
+    result,
+    // 40344 is the table-count refusal: its own sentence is English and carries no
+    // number, while the rows carry `S9`「单连接器最多 N 张表，当前 M 张」.
+    failure: failed ? { code, message: payload?.message ?? "", tableLimit: code === 40344 } : null,
+  };
+}
+
 /** Attaches a validate answer to the rows it describes, and leaves the rest alone. */
 export function mergeValidation(state: TableStepState, result: ValidateResult): TableStepState {
   const byTable = new Map(result.tables.map((t) => [t.table, t]));
@@ -475,10 +516,42 @@ export function visibleRows(state: TableStepState): TableRow[] {
  * unprobed is not blocking: the probe answers "is this key unique in the data",
  * the save path re-checks it, and refusing to move on would make a 200-table
  * source feel broken.
+ *
+ * The request has a state of its own, and it is not visible on any row: a round
+ * that failed at the transport layer (or answered without `data.tables[]`) leaves
+ * every row looking "就绪" while nothing was actually checked. That is why the
+ * gate takes `validate` — being unverified is not the same as being fine, and the
+ * step-2 rule ("test the connection first") is the same rule (doc/410 §8.7).
  */
-export function blocking(state: TableStepState): boolean {
-  if (!state.rows.some((row) => row.selected)) return true;
-  return state.rows.some((row) => row.selected && row.errors.length > 0);
+export type AdvanceBlocker = "" | "no_table" | "table_errors" | "validate_missing" | "validating";
+
+/** States of the last validation round that live outside the rows. */
+export interface ValidateGate {
+  /** A round is in flight: the screen has no verdict for this selection yet. */
+  validating?: boolean;
+  /** The last round ended without a verdict, so nothing on screen is fresh. */
+  missing?: boolean;
+}
+
+/**
+ * Why "下一步" is refused, in a form the caller can turn into a sentence.
+ *
+ * The order is the order the operator can act on: nothing selected is the most
+ * concrete; a running round explains the disabled button *right now*; "the check
+ * never finished" comes before the red marks, because those marks are older than
+ * the failed round and may no longer describe the current mapping.
+ */
+export function advanceBlocker(state: TableStepState, gate: ValidateGate = {}): AdvanceBlocker {
+  const selected = state.rows.filter((row) => row.selected);
+  if (selected.length === 0) return "no_table";
+  if (gate.validating) return "validating";
+  if (gate.missing) return "validate_missing";
+  if (selected.some((row) => row.errors.length > 0)) return "table_errors";
+  return "";
+}
+
+export function blocking(state: TableStepState, gate: ValidateGate = {}): boolean {
+  return advanceBlocker(state, gate) !== "";
 }
 
 /** Tables big enough to warn about, and the ones that need a second look. */

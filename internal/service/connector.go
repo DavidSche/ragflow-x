@@ -169,8 +169,15 @@ type ConnectorPreviewEntry struct {
 	Kind     string `json:"kind"`
 	Size     int64  `json:"size"`
 	Revision string `json:"revision"`
-	Change   string `json:"change"` // added | changed | deleted | unchanged
+	Change   string `json:"change"` // added | changed | deleted | unchanged | unsupported
 }
+
+// connectorPreviewChangeUnsupported marks an entry the run will not publish
+// because the parser does not accept its format. It is its own change value
+// rather than a skip, because `skipped` already means "unchanged" in this
+// response and the two are different facts: one entry is up to date, the other
+// cannot become a document at all.
+const connectorPreviewChangeUnsupported = "unsupported"
 
 // ConnectorPreview is the dry-run response; it never writes documents or the
 // durable cursor (doc/225 §7.2: preview ≤50 entries).
@@ -845,8 +852,20 @@ func (s *Service) UpdateConnector(ctx context.Context, scopeAll bool, tenantIDs 
 	return c, nil
 }
 
+// DeleteConnectorOptions carries the one choice the delete confirmation asks for.
+//
+type DeleteConnectorOptions struct {
+	// WithdrawDocuments retires the documents this binding published before the binding
+	// goes away: each source's engine document is disabled and its ledger row enters the
+	// observation window a scan's own removals use (doc/306 §8.6), so the material leaves
+	// retrieval now and can be purged later. False keeps the documents online and only
+	// drops the ledger rows, because those rows exist to bind source keys to documents and
+	// the binding is what is being deleted.
+	WithdrawDocuments bool
+}
+
 // DeleteConnector removes the binding; run history is retained (doc/225 F4).
-func (s *Service) DeleteConnector(ctx context.Context, scopeAll bool, tenantIDs []string, id string) error {
+func (s *Service) DeleteConnector(ctx context.Context, scopeAll bool, tenantIDs []string, id string, opts DeleteConnectorOptions) error {
 	c, err := s.Store.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
 	if err != nil {
 		return err
@@ -859,11 +878,82 @@ func (s *Service) DeleteConnector(ctx context.Context, scopeAll bool, tenantIDs 
 	} else if n > 0 {
 		return httperr.New(409, 40339, errConnectorStillReferenced)
 	}
+	// Dispose of the ledger before the binding row: the withdrawal needs the connector
+	// (its namespace and its cursor), and a failure here must leave the connector in place
+	// rather than half-deleted — a binding that is gone with its documents still online is
+	// the state nobody can act on afterwards.
+	if derr := s.disposeConnectorLedger(ctx, c, opts.WithdrawDocuments); derr != nil {
+		return derr
+	}
 	if _, derr := s.Store.DeleteConnector(ctx, c.TenantID, id); derr != nil {
 		return derr
 	}
 	s.cancelConnectorScheduledJobs(ctx, c.TenantID, c.ID)
 	s.recordConnectorAudit(ctx, c.TenantID, "connector.delete", id, "")
+	return nil
+}
+
+// connectorWithdrawBucket is the single "table" a whole-connector withdrawal is
+// expressed as, so the retirement below reuses the table retirement's event-and-
+// tombstone path instead of a second copy of it.
+const connectorWithdrawBucket = "*"
+
+// disposeConnectorLedger settles what happens to the sources this connector recorded.
+//
+// Two outcomes, one per answer in the delete dialog:
+//
+//   - keep the documents: the namespace is dropped whole. Every row under it names a
+//     source key no connector can produce again, and a row whose binding is gone can
+//     only show up in the dataset's freshness view as a source nobody at.
+//   - withdraw them: each live source is tombstoned — engine document disabled, revision
+//     retired, and a delete change event queued — which is the same disposal a scan's own
+//     removal performs. Those rows stay: a tombstone carries the observation window and
+//     the purge bookkeeping, and deleting it would leave the disabled documents with no
+//     record that they may be cleaned up.
+func (s *Service) disposeConnectorLedger(ctx context.Context, c *model.Connector, withdraw bool) error {
+	if c.TargetDatasetID == "" {
+		return nil
+	}
+	namespace := connectorSourceNamespace(c)
+	if !withdraw {
+		if _, err := s.Store.DeleteIncrementalLedgerBySourceKeyPrefix(ctx, c.TenantID, c.TargetDatasetID, namespace); err != nil {
+			return httperr.Internal("incremental ledger cleanup failed")
+		}
+		return nil
+	}
+	rows, err := s.Store.ListIncrementalLedger(ctx, c.TenantID, c.TargetDatasetID)
+	if err != nil {
+		return httperr.Internal("incremental ledger lookup failed")
+	}
+	newest := make(map[string]model.IncrementalLedger, len(rows))
+	for _, row := range rows {
+		if prev, seen := newest[row.SourceKey]; seen && prev.Revision >= row.Revision {
+			continue
+		}
+		newest[row.SourceKey] = row
+	}
+	keys := make([]string, 0, len(newest))
+	for sourceKey, row := range newest {
+		if !strings.HasPrefix(sourceKey, namespace) || !connectorLedgerLive(row.State) {
+			continue
+		}
+		keys = append(keys, strings.TrimPrefix(sourceKey, namespace))
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	sort.Strings(keys)
+	live := map[string][]string{connectorWithdrawBucket: keys}
+	dropping := map[string]struct{}{connectorWithdrawBucket: {}}
+	// No mass-removal guard here on purpose: `withdraw_documents` is itself the
+	// confirmation, ticked in the dialog that names the count's consequence, whereas a
+	// scan's removals are answers nobody was asked for.
+	if _, terr := s.retireConnectorTableSources(ctx, c, live, dropping, "connector deleted: documents withdrawn"); terr != nil {
+		// 500 and not a business code: nothing about the request is wrong, the engine
+		// refused to disable a document, and the retry the operator needs is the same
+		// request again once the engine answers.
+		return httperr.Internal("withdraw connector documents failed: " + terr.Error())
+	}
 	return nil
 }
 
@@ -1175,12 +1265,13 @@ func (s *Service) PreviewConnector(ctx context.Context, scopeAll bool, tenantIDs
 		if len(out.Entries) >= limit {
 			break
 		}
+		label := connectorPreviewTableName(c.Provider, cs, run)
 		if present != nil {
 			if _, found := present[run.Table]; !found {
 				// A table the source no longer has is reported, not read: its columns are
 				// unreadable, and this preview is where the operator accepts that it went
 				// away. The next run freezes its documents (doc/410 §3.4).
-				out.Tables = append(out.Tables, ConnectorPreviewTable{Table: run.Table, Status: connectorTableMissing})
+				out.Tables = append(out.Tables, ConnectorPreviewTable{Table: label, Status: connectorTableMissing})
 				read++
 				row = &connectorTableRunStats{}
 				continue
@@ -1191,15 +1282,19 @@ func (s *Service) PreviewConnector(ctx context.Context, scopeAll bool, tenantIDs
 			if firstErr == nil {
 				firstErr = terr
 			}
-			out.Tables = append(out.Tables, ConnectorPreviewTable{Table: run.Table, Status: connectorTableFailed, Error: strutil.Truncate(terr.Error(), 300)})
+			if label != "" {
+				out.Tables = append(out.Tables, ConnectorPreviewTable{Table: label, Status: connectorTableFailed, Error: strutil.Truncate(terr.Error(), 300)})
+			}
 			// Reset the per-table row as well: without it the next table's preview
 			// would be reported with this table's counts folded in.
 			row = &connectorTableRunStats{}
 			continue
 		}
 		read++
-		out.Tables = append(out.Tables, ConnectorPreviewTable{Table: run.Table, Status: connectorTableOK,
-			Added: row.Added, Changed: row.Changed, Deleted: row.Deleted})
+		if label != "" {
+			out.Tables = append(out.Tables, ConnectorPreviewTable{Table: label, Status: connectorTableOK,
+				Added: row.Added, Changed: row.Changed, Deleted: row.Deleted})
+		}
 		row = &connectorTableRunStats{}
 	}
 	if read == 0 && firstErr != nil {
@@ -1226,18 +1321,24 @@ func (s *Service) previewConnectorTable(ctx context.Context, p connectorpkg.Prov
 			break
 		}
 		local[e.Key] = struct{}{}
+		old, exists := cursor[e.Key]
 		change := "added"
-		if old, ok := cursor[e.Key]; ok {
-			if old == e.Revision {
-				change = "unchanged"
-				running.Skipped++
-				row.Skipped++
-			} else {
-				change = "changed"
-				running.Changed++
-				row.Changed++
-			}
-		} else {
+		switch {
+		case !connectorPublishableEntry(p.Type(), e.Key):
+			// A file the parser cannot turn into a document (a logo, an archive) is
+			// neither new nor changed knowledge: the run skips it, so the preview must
+			// not fold it into `added`. It is still listed, because "this folder holds
+			// four files and three documents" is the answer the operator came for.
+			change = connectorPreviewChangeUnsupported
+		case exists && old == e.Revision:
+			change = "unchanged"
+			running.Skipped++
+			row.Skipped++
+		case exists:
+			change = "changed"
+			running.Changed++
+			row.Changed++
+		default:
 			running.Added++
 			row.Added++
 		}
@@ -1250,6 +1351,10 @@ func (s *Service) previewConnectorTable(ctx context.Context, p connectorpkg.Prov
 	if next == "" {
 		for _, key := range cursorSliceOf(cursor, run.Prefix) {
 			if _, ok := local[key]; ok {
+				continue
+			}
+			if !connectorPublishableEntry(p.Type(), key) {
+				// It never became a document, so its disappearance retires nothing.
 				continue
 			}
 			running.Deleted++
@@ -1427,7 +1532,8 @@ type connectorRunStats struct {
 	// difference between a quiet run and a source nobody has read fully (doc/306
 	// §8.6), and only the snapshot knows which one happened.
 	SnapshotStatus string
-	// SkippedItems carries bounded skip reasons (currently oversize objects).
+	// SkippedItems carries bounded skip reasons: an oversize object ("large") or a
+	// file the parser cannot turn into a document ("unsupported").
 	SkippedItems []connectorSkippedItem
 	// Pipeline is doc/306 §75's four-way split of what happened to each object the
 	// run attempted (see connectorPipelineStats). It is reported, not enforced: the
@@ -1835,6 +1941,17 @@ func (s *Service) scanConnectorTable(ctx context.Context, c *model.Connector, p 
 				cursors.set(entry.Key, entry.Revision)
 				continue
 			}
+			if !connectorPublishableEntry(c.Provider, entry.Key) {
+				// A folder, bucket or collection holds more than documents: logos,
+				// archives, exports. The upload gate refuses each of them, and one
+				// refusal turns the whole run red (and re-downloads the same bytes every
+				// run), which is how a perfectly healthy source gets reported as broken.
+				// Skipped before the download, with the same shape as the oversize case:
+				// the reason is recorded and the cursor moves past it.
+				stats.addSkip(entry.Key, "unsupported", entry.Size)
+				cursors.set(entry.Key, entry.Revision)
+				continue
+			}
 			sourceKey := connectorSourceKey(c, entry.Key)
 			// Read the ledger before uploading: it is the only place that knows a
 			// revision is already in flight. Re-uploading it would be refused with
@@ -2155,10 +2272,14 @@ func mustCursorJSON(cursor map[string]string) string {
 	return string(b)
 }
 
+func connectorSourceNamespace(c *model.Connector) string {
+	return "connector:" + c.ID + ":"
+}
+
 func connectorSourceKey(c *model.Connector, providerKey string) string {
 	// Namespace ledger source keys per connector so two connectors writing to
 	// the same dataset never collide on the (tenant,dataset,source_key) triple.
-	return "connector:" + c.ID + ":" + providerKey
+	return connectorSourceNamespace(c) + providerKey
 }
 
 // connectorCredential decrypts and parses a connector's sealed credential
@@ -2555,7 +2676,8 @@ func (s *Service) executeConnectorApproval(ctx context.Context, approval *model.
 		s.recordConnectorAudit(ctx, approval.TenantID, "connector.update.approved", c.ID, "via approval "+approval.ID)
 		return map[string]any{"connector_id": c.ID}, nil
 	case model.ApprovalActionDelete:
-		if derr := s.DeleteConnector(ctx, false, []string{approval.TenantID}, approval.ObjectID); derr != nil {
+		if derr := s.DeleteConnector(ctx, false, []string{approval.TenantID}, approval.ObjectID,
+			DeleteConnectorOptions{WithdrawDocuments: connectorWithdrawFromPayload(payload)}); derr != nil {
 			return nil, derr
 		}
 		s.recordConnectorAudit(ctx, approval.TenantID, "connector.delete.approved", approval.ObjectID, "via approval "+approval.ID)
@@ -2612,6 +2734,14 @@ func validateConnectorApproval(_ context.Context, svc *Service, approval *model.
 func connectorPayloadString(m map[string]any, key string) string {
 	v, _ := m[key].(string)
 	return strings.TrimSpace(v)
+}
+
+// connectorWithdrawFromPayload reads the delete dialog's "also withdraw its documents"
+// answer back out of a stored approval: the question was asked when the approval was
+// filed, so the decision has to travel with it and not be re-guessed at execution time.
+func connectorWithdrawFromPayload(m map[string]any) bool {
+	v, _ := m["withdraw_documents"].(bool)
+	return v
 }
 
 func connectorCreateInputFromPayload(payload map[string]any) (ConnectorCreateInput, error) {

@@ -1,6 +1,11 @@
 /**
  * ConfirmDialog – replaces window.confirm with a styled AlertDialog.
+ *
+ * `children` is for the one thing a yes/no box sometimes needs: a decision that changes
+ * what "yes" does (the connector delete's "also take down its documents"). It renders
+ * between the message and the buttons, so the choice sits next to the sentence it amends.
  */
+import type { ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,6 +27,7 @@ interface ConfirmDialogProps {
   variant?: "default" | "destructive";
   onConfirm: () => void;
   loading?: boolean;
+  children?: ReactNode;
 }
 
 export function ConfirmDialog({
@@ -34,6 +40,7 @@ export function ConfirmDialog({
   variant = "destructive",
   onConfirm,
   loading = false,
+  children,
 }: ConfirmDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -42,6 +49,7 @@ export function ConfirmDialog({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{message}</AlertDialogDescription>
         </AlertDialogHeader>
+        {children}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={loading}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction

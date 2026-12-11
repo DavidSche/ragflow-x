@@ -67,6 +67,28 @@ func (s *store) ListIncrementalLedger(ctx context.Context, tenantID, datasetID s
 	return rows, err
 }
 
+// DeleteIncrementalLedgerBySourceKeyPrefix removes every revision recorded under one
+// identity namespace.
+//
+// The namespace is `connector:<id>:`, and the one event that makes it permanently
+// unreachable is the connector being deleted: nothing can produce a source key under
+// that prefix again, so the rows answer no question — they only keep the dataset's
+// freshness view reporting a source whose connector does not exist.
+//
+// The match is `substr(...)` and not `LIKE prefix || '%'`: source keys carry real
+// underscores (`connector:…:postgresql:rgx_src:…`), and `_` is a LIKE wildcard, so the
+// pattern would match keys the caller never named.
+func (s *store) DeleteIncrementalLedgerBySourceKeyPrefix(ctx context.Context, tenantID, datasetID, prefix string) (int64, error) {
+	if prefix == "" {
+		return 0, gorm.ErrInvalidValue
+	}
+	result := s.WithContext(ctx).Where(
+		"tenant_id = ? AND dataset_id = ? AND substr(source_key, 1, ?) = ?",
+		tenantID, datasetID, len(prefix), prefix,
+	).Delete(&model.IncrementalLedger{})
+	return result.RowsAffected, result.Error
+}
+
 // CountLiveIncrementalLedgerByContentHash answers "does any source of this tenant still
 // own these bytes". `deleted` is excluded on purpose: that state is the tombstone left
 // after a purge, and a tombstone records that the source existed — it must not keep the

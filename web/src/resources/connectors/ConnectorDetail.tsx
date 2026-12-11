@@ -7,10 +7,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { api, ApiError } from "@/lib/api";
 import { approvalHoldFromResponse } from "@/lib/approval-hold";
+import { ConnectorDeleteDialog } from "./ConnectorDeleteDialog";
 import { ConnectorRekeyBanner } from "./ConnectorRekeyBanner";
+import { ConnectorPreviewPanel } from "./ConnectorPreviewPanel";
 import { ConnectorRunsPanel } from "./ConnectorRunsPanel";
 import { ConnectorTablesPanel } from "./ConnectorTablesPanel";
 import type { ConnectorRow } from "./ConnectorList";
@@ -96,25 +97,6 @@ function DetailBody() {
     }
   };
 
-  const remove = async () => {
-    setBusy(true);
-    try {
-      const res = await api.delete(`/connectors/${row.id}`);
-      if (approvalHoldFromResponse(res)) {
-        notify(t("connectors.approval_pending"), { type: "info" });
-      } else {
-        notify(t("connectors.deleted"), { type: "success" });
-      }
-      await refresh();
-      navigate("/connectors");
-    } catch (err) {
-      notify(err instanceof ApiError ? err.displayMessage : t("connectors.delete_failed"), { type: "error" });
-    } finally {
-      setBusy(false);
-      setConfirmDelete(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -135,9 +117,6 @@ function DetailBody() {
         <div className="flex flex-wrap gap-2">
           {canManage ? (
             <>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => void call("preview")}>
-                {t("connectors.preview")}
-              </Button>
               <Button size="sm" disabled={busy} onClick={() => void call("sync")}>
                 {t("connectors.sync_now")}
               </Button>
@@ -237,19 +216,29 @@ function DetailBody() {
       </section>
 
       <Separator />
+
+      {/* The preview's four numbers used to be a toast, which is the one shape they
+          cannot be read from: the operator ran it to see what would change, and a
+          toast is gone before the entries can be compared. The panel also owns the
+          sample, because "3 new, 0 changed" and "3 new, 0 changed, and here is what
+          they look like" are two halves of the same question. */}
+      <ConnectorPreviewPanel connectorId={row.id} />
+
+      <Separator />
       <ConnectorTablesPanel connectorId={row.id} />
 
       <Separator />
       <ConnectorRunsPanel connectorId={row.id} />
 
-      <ConfirmDialog
+      <ConnectorDeleteDialog
         open={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        title={t("connectors.delete_title")}
-        message={t("connectors.delete_message", { name: row.name ?? row.id })}
-        confirmLabel={t("connectors.delete")}
-        cancelLabel={t("connectors.wizard.cancel")}
-        onConfirm={() => void remove()}
+        connectorId={row.id}
+        connectorName={row.name ?? row.id}
+        onClose={() => setConfirmDelete(false)}
+        onDeleted={() => {
+          void refresh();
+          navigate("/connectors");
+        }}
       />
     </div>
   );

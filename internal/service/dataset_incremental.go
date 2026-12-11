@@ -1411,10 +1411,22 @@ func (s *Service) validateDocumentUpload(name string, size int64) error {
 	if limit := s.DocumentUploadLimit(); size > limit {
 		return httperr.New(413, 41300, fmt.Sprintf("document exceeds the %d MiB upload limit", limit>>20))
 	}
-	extension := strings.ToLower(filepath.Ext(name))
-	switch extension {
+	if !supportedDocumentExtension(name) {
+		return httperr.BadRequest(40000,
+			"document format must be txt, md, pdf, docx, csv, xls or xlsx")
+	}
+	return nil
+}
+
+// supportedDocumentExtension is the single list of formats the parse pipeline
+// will turn into a document. Two callers ask it: the upload gate above, and the
+// connector run before it downloads an object from a file source — one list, so a
+// folder's logo is skipped by the same rule that would have refused it as an
+// upload (see connectorPublishableEntry).
+func supportedDocumentExtension(name string) bool {
+	switch strings.ToLower(filepath.Ext(strings.TrimSpace(name))) {
 	case ".txt", ".md", ".pdf", ".docx":
-		return nil
+		return true
 	case ".csv", ".xls", ".xlsx":
 		// The engine parses spreadsheets natively (v1.0.0: 117 chunks with HTML
 		// tables from one 隐患台账.xlsx) and the evaluation path already scores
@@ -1422,10 +1434,9 @@ func (s *Service) validateDocumentUpload(name string, size int64) error {
 		// extensions. Refusing them only in the dataset path meant an operator
 		// could attach a table to a chat but not put it in a knowledge base
 		// (doc/251 §12.5 called this a gateway I/O gap; doc/286 §2 closes it).
-		return nil
+		return true
 	default:
-		return httperr.BadRequest(40000,
-			"document format must be txt, md, pdf, docx, csv, xls or xlsx")
+		return false
 	}
 }
 

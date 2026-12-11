@@ -466,7 +466,7 @@ func (s *Service) RetireConnectorTables(ctx context.Context, scopeAll bool, tena
 	if gerr := guardIncrementalMassRemoval(candidates, total, approved); gerr != nil {
 		return nil, fmt.Errorf("connector table retirement refused, nothing was tombstoned: %w", gerr)
 	}
-	tombstoned, terr := s.retireConnectorTableSources(ctx, c, live, dropping)
+	tombstoned, terr := s.retireConnectorTableSources(ctx, c, live, dropping, "connector table retired")
 	if terr != nil {
 		return nil, terr
 	}
@@ -679,7 +679,10 @@ func (s *Service) connectorTableLiveKeys(ctx context.Context, c *model.Connector
 // retireConnectorTableSources tombstones the live documents of the tables being
 // retired, in pages, with the same events a scan's deletions queue (doc/306 §8.6):
 // whoever publishes must learn the source is gone rather than infer it.
-func (s *Service) retireConnectorTableSources(ctx context.Context, c *model.Connector, live map[string][]string, dropping map[string]struct{}) (int, error) {
+//
+// `reason` is what the ledger row records as why the source left, so a reader can tell a
+// retired table from a deleted connector without consulting the run history.
+func (s *Service) retireConnectorTableSources(ctx context.Context, c *model.Connector, live map[string][]string, dropping map[string]struct{}, reason string) (int, error) {
 	keys := make([]string, 0, len(live))
 	for name := range dropping {
 		keys = append(keys, live[name]...)
@@ -706,7 +709,7 @@ func (s *Service) retireConnectorTableSources(ctx context.Context, c *model.Conn
 			return tombstoned, cerr
 		}
 		sourceKey := connectorSourceKey(c, key)
-		row, terr := s.TombstoneIncrementalSource(ctx, c.TenantID, c.TargetDatasetID, sourceKey, "connector table retired")
+		row, terr := s.TombstoneIncrementalSource(ctx, c.TenantID, c.TargetDatasetID, sourceKey, reason)
 		if terr != nil {
 			return tombstoned, fmt.Errorf("connector table retire tombstone %s: %w", key, terr)
 		}

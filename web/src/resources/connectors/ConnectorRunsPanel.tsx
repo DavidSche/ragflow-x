@@ -24,6 +24,13 @@ export type ConnectorRunRow = {
 };
 
 type SkippedItem = { key: string; reason: string; size?: number };
+
+/** One skipped object's size, in the unit a reader would use for it. */
+function skippedBytes(size: number): string {
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`;
+  return `${Math.round(size / (1024 * 1024))} MiB`;
+}
 /**
  * pipeline is doc/306 §75's four-way split, written by the scan since doc/340 S4.
  * It is optional because runs recorded before that split existed have no such key —
@@ -317,7 +324,9 @@ export function ConnectorRunsPanel({ connectorId }: { connectorId: string }) {
                                   {detail.skipped.map((item) => (
                                     <li key={`${item.key}:${item.reason}`} className="break-all">
                                       <code>{item.key}</code> — {item.reason}
-                                      {item.size ? ` (${Math.round(item.size / (1024 * 1024))} MiB)` : ""}
+                                      {/* A skipped object can be a 74-byte logo, and
+                                          "(0 MiB)" reads as a bug rather than a size. */}
+                                      {item.size ? ` (${skippedBytes(item.size)})` : ""}
                                     </li>
                                   ))}
                                 </ul>

@@ -125,3 +125,47 @@ func TestFindActiveIncrementalLedgerIgnoresOtherKeysAndReplacedRevisions(t *test
 		t.Fatalf("active row = %+v, want nil: replaced is not served and the other rows are other keys", found)
 	}
 }
+
+// A connector's namespace is `connector:<id>:`, and the delete asks the store to drop it
+// whole. The match has to be exact on the prefix: source keys carry real underscores
+// (`connector:c1:postgresql:rgx_src:public.users`), and `LIKE 'connector:c1:%'` would also
+// swallow a key under a `c1X` namespace.
+func TestDeleteIncrementalLedgerBySourceKeyPrefixIsExactAndScoped(t *testing.T) {
+	s := changeEventStore(t)
+	ctx := context.Background()
+	const tenant, dataset = "tenant-ledger", "ds-ledger"
+
+	for _, row := range []*model.IncrementalLedger{
+		ledgerRow("rev-a1", tenant, dataset, "connector:c1:postgresql:rgx_src:public.users", 1, model.IncrementalStateActive),
+		ledgerRow("rev-a2", tenant, dataset, "connector:c1:postgresql:rgx_src:public.orders", 1, model.IncrementalStateTombstone),
+		ledgerRow("rev-decoy", tenant, dataset, "connector:c1X:postgresql:rgx_src:public.users", 1, model.IncrementalStateActive),
+		ledgerRow("rev-other", tenant, dataset, "connector:c2:postgresql:rgx_src:public.users", 1, model.IncrementalStateActive),
+		ledgerRow("rev-other-dataset", tenant, "ds-other", "connector:c1:postgresql:rgx_src:public.users", 1, model.IncrementalStateActive),
+	} {
+		if err := s.CreateIncrementalLedger(ctx, row); err != nil {
+			t.Fatalf("create %s: %v", row.ID, err)
+		}
+	}
+
+	removed, err := s.DeleteIncrementalLedgerBySourceKeyPrefix(ctx, tenant, dataset, "connector:c1:")
+	if err != nil {
+		t.Fatalf("delete by prefix: %v", err)
+	}
+	if removed != 2 {
+		t.Fatalf("removed = %d, want the two rows of connector c1", removed)
+	}
+	left, err := s.ListIncrementalLedger(ctx, tenant, dataset)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	got := map[string]bool{}
+	for _, row := range left {
+		got[row.ID] = true
+	}
+	if len(got) != 2 || !got["rev-decoy"] || !got["rev-other"] {
+		t.Fatalf("surviving rows = %v, want the c1X decoy and the other connector", got)
+	}
+	if _, err := s.GetIncrementalLedger(ctx, tenant, "ds-other", "connector:c1:postgresql:rgx_src:public.users"); err != nil {
+		t.Fatalf("other dataset row: %v", err)
+	}
+}

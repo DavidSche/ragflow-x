@@ -190,6 +190,10 @@ type DatasetRepo interface {
 	// which is not the newest row once an attempt has failed (doc/306 §0.5's revert).
 	FindActiveIncrementalLedger(ctx context.Context, tenantID, datasetID, sourceKey string) (*model.IncrementalLedger, error)
 	ListIncrementalLedger(ctx context.Context, tenantID, datasetID string) ([]model.IncrementalLedger, error)
+	// DeleteIncrementalLedgerBySourceKeyPrefix drops every revision under one identity
+	// namespace (`connector:<id>:`). It exists for the one event that makes the namespace
+	// permanently unreachable: the connector owning it is deleted (see the store impl).
+	DeleteIncrementalLedgerBySourceKeyPrefix(ctx context.Context, tenantID, datasetID, prefix string) (int64, error)
 	CreateIncrementalLedger(ctx context.Context, ledger *model.IncrementalLedger) error
 	UpdateIncrementalLedger(ctx context.Context, ledger *model.IncrementalLedger) error
 	GetIncrementalLedgerByDocument(ctx context.Context, tenantID, ragflowDocumentID string) (*model.IncrementalLedger, error)

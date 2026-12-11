@@ -4,6 +4,7 @@ import {
   HUGE_TABLE_ROWS,
   LARGE_TABLE_ROWS,
   TABLE_FIELD_SCOPE,
+  advanceBlocker,
   allSelectableSelected,
   applyAllRecommendations,
   applyHomogeneous,
@@ -18,6 +19,7 @@ import {
   largeTables,
   mergeValidation,
   parseColumnList,
+  readValidateResponse,
   resetToSuggestion,
   rowsToValidate,
   setOnlyAttention,
@@ -120,6 +122,40 @@ describe("tableStepState", () => {
     state = toggleSelected(state, "a");
     expect(state.rows[0].selected).toBe(false);
     expect(blocking(state)).toBe(true); // nothing selected at all
+  });
+
+  it("refuses 下一步 while the request itself has no answer, even though every row looks ready", () => {
+    // The 2026-12-11 hole: a validate round that died at the transport layer leaves the
+    // rows exactly as they were, so the screen says "就绪" about tables nothing checked.
+    const state = initialState([suggestion("a"), suggestion("b")]);
+    expect(advanceBlocker(state)).toBe("");
+    expect(advanceBlocker(state, { validating: true })).toBe("validating");
+    expect(advanceBlocker(state, { missing: true })).toBe("validate_missing");
+
+    // A running round wins over everything except an empty selection: it is what the
+    // footer says right now, and its result is about to replace what is on screen.
+    const red = mergeValidation(state, {
+      ok: false,
+      probe: false,
+      tables: [
+        {
+          table: "a",
+          ok: false,
+          errors: [{ field: "content_columns", rule: "S2", message: "列 nope 不存在" }],
+        },
+      ],
+    });
+    expect(advanceBlocker(red, { validating: true })).toBe("validating");
+    // No round running: the failed round still wins, because those red marks are older
+    // than the failure — they describe a mapping nobody re-checked.
+    expect(advanceBlocker(red, { missing: true })).toBe("validate_missing");
+    expect(advanceBlocker(red)).toBe("table_errors");
+
+    // Nothing selected outranks both: it is the one the operator fixes by clicking.
+    expect(advanceBlocker(toggleSelected(toggleSelected(state, "a"), "b"), { missing: true })).toBe(
+      "no_table",
+    );
+    expect(blocking(state, { missing: true })).toBe(true);
   });
 
   it("clears a verdict the moment its mapping changes", () => {
@@ -338,6 +374,60 @@ describe("tableStepState", () => {
       { table: "kb_unknown", ...mapping() },
     ]);
     expect(buildTables(state)[0]).not.toBe(state.rows[0].mapping);
+  });
+
+  it("takes the verdicts out of a 400 as well, which is the only reason its rows can speak", () => {
+    const rows = [
+      {
+        table: "kb_articles",
+        ok: false,
+        errors: [
+          {
+            table: "kb_articles",
+            field: "tables",
+            rule: "S9",
+            message: "单连接器最多 100 张表，当前 101 张",
+          },
+        ],
+      },
+    ];
+    // doc/410 §7.4 / connector_validate.go: the 400 carries the same result in `data`.
+    const limited = readValidateResponse({
+      status: 400,
+      payload: { code: 40344, message: "connector table count exceeds the limit", data: { ok: false, probe: false, tables: rows } },
+    });
+    expect(limited.result?.tables).toHaveLength(1);
+    expect(limited.failure).toEqual({
+      code: 40344,
+      message: "connector table count exceeds the limit",
+      tableLimit: true,
+    });
+    // …and merging it is what puts the Chinese row on screen.
+    const merged = mergeValidation(initialState([suggestion("kb_articles")]), limited.result!);
+    expect(merged.rows[0].errors[0].message).toBe("单连接器最多 100 张表，当前 101 张");
+    expect(merged.rows[0].checked).toBe(true);
+    expect(blocking(merged)).toBe(true);
+
+    // A 200 is the same reading with no failure.
+    const ok = readValidateResponse({
+      status: 200,
+      payload: { code: 0, data: { ok: true, probe: false, tables: rows } },
+    });
+    expect(ok.failure).toBeNull();
+    expect(ok.result?.tables).toHaveLength(1);
+
+    // Failures without a result shape must not clear the verdicts already on screen.
+    const unreachable = readValidateResponse({
+      status: 400,
+      payload: { code: 40333, message: "invalid connector spec: host is empty" },
+    });
+    expect(unreachable.result).toBeNull();
+    expect(unreachable.failure).toEqual({
+      code: 40333,
+      message: "invalid connector spec: host is empty",
+      tableLimit: false,
+    });
+    expect(readValidateResponse({ status: 502 }).result).toBeNull();
   });
 
   it("takes the connection half of the spec from the provider's own scopes", () => {

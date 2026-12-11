@@ -22,12 +22,14 @@ import {
 import { ApprovalHoldDialog } from "../approvals/ApprovalHoldDialog";
 import { TableMappingPanel, type DiscoveryTally } from "./TableMappingPanel";
 import {
-  blocking,
+  advanceBlocker,
   buildTables,
   hugeTables,
   initialState,
   connectionSpecFields,
+  MAX_TABLES,
   mergeValidation,
+  readValidateResponse,
   rowsToValidate,
   summarize,
   type TableStepState,
@@ -112,6 +114,10 @@ export function ConnectorWizardDialog({ onCreated }: ConnectorWizardDialogProps)
   const [discovery, setDiscovery] = useState<DiscoveryTally | undefined>(undefined);
   const [validating, setValidating] = useState(false);
   const [validateError, setValidateError] = useState<string | null>(null);
+  // True when the last round never produced a verdict: the rows keep whatever they
+  // had (a 200-shaped answer merges them), so "no answer" has to be its own state —
+  // otherwise a dead validate request looks exactly like a clean bill of health.
+  const [verdictMissing, setVerdictMissing] = useState(false);
   const [probed, setProbed] = useState(false);
   const [hugeAck, setHugeAck] = useState(false);
   const autoValidated = useRef(false);
@@ -171,6 +177,7 @@ export function ConnectorWizardDialog({ onCreated }: ConnectorWizardDialogProps)
     setTableState(null);
     setDiscovery(undefined);
     setValidateError(null);
+    setVerdictMissing(false);
     setProbed(false);
     setHugeAck(false);
     autoValidated.current = false;
@@ -215,6 +222,7 @@ export function ConnectorWizardDialog({ onCreated }: ConnectorWizardDialogProps)
       setDiscovery(data.discovered);
       setProbed(false);
       setValidateError(null);
+      setVerdictMissing(false);
       setHugeAck(false);
       autoValidated.current = false;
       setTested(true);
@@ -264,8 +272,9 @@ export function ConnectorWizardDialog({ onCreated }: ConnectorWizardDialogProps)
    *
    * The 400 carries the same `ConnectorValidateResult` in `data` — the field-level
    * errors are the whole answer — so the request is sent with `validateStatus`
-   * open and read as an envelope; the default interceptor would keep only the
-   * HTTP number and the wizard would show one sentence for nine problems.
+   * open and read through `readValidateResponse`, which splits it into rows and a
+   * top line. The default interceptor would keep only the HTTP number and the
+   * wizard would show one sentence for nine problems.
    */
   const validateTables = async (probe: boolean) => {
     if (!tableState) return;
@@ -287,15 +296,26 @@ export function ConnectorWizardDialog({ onCreated }: ConnectorWizardDialogProps)
         },
         { validateStatus: () => true },
       );
-      const payload = res.data;
-      if (res.status >= 300 || !payload || payload.code !== 0 || !payload.data) {
-        setValidateError(payload?.message || t("connectors.wizard.tables.validate_failed"));
-        return;
+      const { result, failure } = readValidateResponse({ status: res.status, payload: res.data });
+      // A failed round still carries verdicts when the server had an answer to give
+      // (40344 echoes one `S9` per table), so the rows are merged before the top line.
+      if (result) {
+        setTableState((prev) => (prev ? mergeValidation(prev, result) : prev));
+        setProbed((prev) => prev || result.probe === true || probe);
       }
-      const result = payload.data;
-      setTableState((prev) => (prev ? mergeValidation(prev, result) : prev));
-      setProbed((prev) => prev || result.probe === true || probe);
+      setVerdictMissing(result === null);
+      if (failure) {
+        setValidateError(
+          failure.tableLimit
+            ? t("connectors.wizard.tables.too_many_tables", {
+                count: targets.length,
+                max: MAX_TABLES,
+              })
+            : failure.message || t("connectors.wizard.tables.validate_failed"),
+        );
+      }
     } catch (err) {
+      setVerdictMissing(true);
       setValidateError(
         err instanceof ApiError ? err.displayMessage : t("connectors.wizard.tables.validate_failed"),
       );
@@ -377,18 +397,18 @@ export function ConnectorWizardDialog({ onCreated }: ConnectorWizardDialogProps)
     }
     if (step === "connection" && !tested) return t("connectors.wizard.block_untested");
     if (step === "tables" && tableState) {
-      if (blocking(tableState)) {
-        return tableSummary && tableSummary.selected === 0
-          ? t("connectors.wizard.block_no_table")
-          : t("connectors.wizard.block_table_errors");
-      }
+      const reason = advanceBlocker(tableState, { validating, missing: verdictMissing });
+      if (reason === "table_errors") return t("connectors.wizard.block_table_errors");
+      if (reason === "validate_missing") return t("connectors.wizard.block_validate_missing");
+      if (reason === "validating") return t("connectors.wizard.block_validating");
+      if (reason === "no_table") return t("connectors.wizard.block_no_table");
       if (hugeCount > 0 && !hugeAck) return t("connectors.wizard.block_huge");
     }
     if (step === "target" && (!name.trim() || !targetDataset)) {
       return t("connectors.wizard.block_target");
     }
     return "";
-  }, [step, provider, missingRequired, credentialsMissing, tested, tableState, tableSummary, hugeCount, hugeAck, name, targetDataset, t]);
+  }, [step, provider, missingRequired, credentialsMissing, tested, tableState, tableSummary, hugeCount, hugeAck, name, targetDataset, validating, verdictMissing, t]);
 
   const canAdvance = nextBlocker === "";
   const isLast = step === "confirm";

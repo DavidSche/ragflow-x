@@ -2106,7 +2106,7 @@ export type paths = {
         put?: never;
         /**
          * Create Connector
-         * @description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 9 个业务错误码：40000(400)、40060(400)、40305(403)、40332(502)、40333(400)、40335(400)、40338(400)、41191(409)、50000(500)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 10 个业务错误码：40000(400)、40060(400)、40305(403)、40332(502)、40333(400)、40335(400)、40338(400)、40346(409)、41191(409)、50000(500)（括号内是 HTTP 状态）
          */
         post: operations["createConnector"];
         delete?: never;
@@ -2129,7 +2129,7 @@ export type paths = {
         get: operations["getConnector"];
         /**
          * Update Connector
-         * @description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 12 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、41191(409)、50000(500)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 15 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、40346(409)、40348(400)、40349(409)、41191(409)、50000(500)（括号内是 HTTP 状态）
          */
         put: operations["updateConnector"];
         post?: never;
@@ -2242,7 +2242,7 @@ export type paths = {
         put?: never;
         /**
          * PreviewConnector dry-runs one scan page and reports the diff (read-only)
-         * @description PreviewConnector dry-runs one scan page and reports the diff (read-only).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 6 个业务错误码：40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)（括号内是 HTTP 状态）
+         * @description PreviewConnector dry-runs one scan page and reports the diff (read-only).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 7 个业务错误码：40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40348(400)（括号内是 HTTP 状态）
          */
         post: operations["previewConnector"];
         delete?: never;
@@ -2315,6 +2315,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connectors/{id}/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 试读几条：把来源里真正的内容读出来给人看
+         * @description 预览给的是「多少条新增/变更/删除」，但读数为 0 的源到底是空源、路径写错了、还是对象都读不了，只有把内容读出来才答得了。这条只读路径按运行会走的同一份计划（v2 绑定逐表）列出第一页，取前 `limit` 条（默认 3、上限 5）走 provider 自己的 Download——展示的就是运行会写进引擎的那些字节，不是另走一条路取到的内容。每条给 `key`/`size`/`revision` 和正文摘录（最多 2,000 字，`truncated` 标明是否截断）；没有正文的三种情况分开说（`omitted`: binary / large / empty），读失败只挂在单条的 `error` 上而不是让整次回答失败——「另外两条是什么」在知道一条读不到之后仍然问得出来。不写文档、不动游标、不落账本：空源是 200 + 空 `items`，每一张表都读不到才是 502（40332），让「源是空的」和「源连不上」在响应里就不是一回事。
+         */
+        post: operations["sampleConnector"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connectors/{id}/schedule": {
         parameters: {
             query?: never;
@@ -2325,7 +2345,7 @@ export type paths = {
         get?: never;
         /**
          * SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule)
-         * @description SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 8 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、41191(409)、50000(500)（括号内是 HTTP 状态）
+         * @description SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 10 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40346(409)、40349(409)、41191(409)、50000(500)（括号内是 HTTP 状态）
          */
         put: operations["setConnectorSchedule"];
         post?: never;
@@ -2346,7 +2366,7 @@ export type paths = {
         put?: never;
         /**
          * SyncConnectorNow enqueues a durable manual sync job
-         * @description SyncConnectorNow enqueues a durable manual sync job.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SyncConnectorNowResponse。声明了 5 个业务错误码：40305(403)、40330(404)、40334(400)、40336(409)、50000(500)（括号内是 HTTP 状态）
+         * @description SyncConnectorNow enqueues a durable manual sync job.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SyncConnectorNowResponse。声明了 7 个业务错误码：40305(403)、40330(404)、40333(400)、40334(400)、40336(409)、40347(409)、50000(500)（括号内是 HTTP 状态）
          */
         post: operations["syncConnectorNow"];
         delete?: never;
@@ -5761,6 +5781,26 @@ export type paths = {
          * @description 需要权限 read:logical-document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.DocumentVersion
          */
         get: operations["listLogicalDocumentVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logical-documents/{id}/versions/{fromId}/diff/{toId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取两个修订之间的差异（按需计算，不落库）
+         * @description M1 / N-01：审批人要看「这次发布改了什么」，审计员要看「v2 到 v5 改了什么」；后者答不了——落库的 `diff_summary_json` 是发布时刻算的「该版 vs 当时的线上版」，另一侧不是读者选的那一版。所以这条读路径按两个修订 id 重新计算，并**不写** `diff_summary_json`（那一列是审批的证据，只归发布/决策路径写）。两侧都是既有修订，所以 `status` 只会是 `computed` 或 `unavailable`：后者是 200 + `reason`，绝不把不可读渲染成 0/0/0（空对照会被读成「没变，可以放心批准」）。两侧必须是同一份逻辑文档的修订，否则 404；两个 id 相同是 400（40350）。方向由调用方决定：`fromId`/`toId` 反过来，`added`/`removed` 跟着反过来。
+         */
+        get: operations["getLogicalDocumentVersionDiff"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11266,6 +11306,11 @@ export type components = {
              *     judgement needs the denominator: `Unlocatable = 3` means "three chunks cannot
              *     be pointed at" only when the rest can, and a parse with no locators at all is
              *     a different fact (see `DocumentGateCitationIntegrity`).
+             *
+             *     Neither carries `omitempty`: the reader's sentence is "N of M chunks", so a
+             *     dropped zero comes back as a literal `%{locatable}` beside a `NaN` denominator
+             *     — the one place the payload was quietly allowed to lose the distinction it
+             *     exists to make.
              */
             locatable?: number;
             modified?: number;
@@ -14538,7 +14583,7 @@ export type components = {
             tables?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorPreviewTable"][];
         };
         "github_com_ragflow-x_ragflow-x_internal_service.ConnectorPreviewEntry": {
-            /** @description added | changed | deleted | unchanged */
+            /** @description added | changed | deleted | unchanged | unsupported */
             change?: string;
             key?: string;
             kind?: string;
@@ -14603,6 +14648,21 @@ export type components = {
         "github_com_ragflow-x_ragflow-x_internal_service.ConnectorRekeySample": {
             from?: string;
             to?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorSample": {
+            failed?: number;
+            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorSampleItem"][];
+            read?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConnectorSampleItem": {
+            error?: string;
+            key?: string;
+            kind?: string;
+            omitted?: string;
+            revision?: string;
+            size?: number;
+            text?: string;
+            truncated?: boolean;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.ConnectorSuggestResult": {
             discovered?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorDiscoverySummary"];
@@ -18886,6 +18946,16 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.ConnectorSampleEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorSample"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.ConnectorSampleRequest": {
+            /** @example 3 */
+            limit?: number;
+        };
         "internal_handler.ConnectorTableRetireEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorTableRetireResult"];
@@ -19775,6 +19845,12 @@ export type components = {
         "internal_handler.DingTalkCallbackEnvelope": {
             code?: number;
             data?: components["schemas"]["docs.CallbackAck"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.DocumentDiffEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.DocumentDiffSummary"];
             message?: string;
             trace_id?: string;
         };
@@ -31310,7 +31386,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 41191 */
+            /** @description 错误码 40346 / 41191 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -31438,7 +31514,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.UpdateConnectorEnvelope"];
                 };
             };
-            /** @description 错误码 40000 / 40060 / 40331 / 40333 / 40335 / 40338 */
+            /** @description 错误码 40000 / 40060 / 40331 / 40333 / 40335 / 40338 / 40348 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -31474,7 +31550,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 41191 */
+            /** @description 错误码 40346 / 40349 / 41191 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -31906,7 +31982,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.PreviewConnectorEnvelope"];
                 };
             };
-            /** @description 错误码 400 / 40333 / 40337 */
+            /** @description 错误码 400 / 40333 / 40337 / 40348 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -32201,6 +32277,88 @@ export interface operations {
             };
         };
     };
+    sampleConnector: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 连接器 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 请求体（ConnectorSampleRequest） */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.ConnectorSampleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ConnectorSampleEnvelope"];
+                };
+            };
+            /** @description 错误码 40333 / 40337 / 40348 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40305 缺少 manage:connector 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40330（连接器不存在或不可见） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40340 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40332（来源连不上，或每一张表都没读到） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     setConnectorSchedule: {
         parameters: {
             query?: never;
@@ -32272,7 +32430,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 41191 */
+            /** @description 错误码 40346 / 40349 / 41191 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -32328,7 +32486,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.SyncConnectorNowEnvelope"];
                 };
             };
-            /** @description 错误码 40334 */
+            /** @description 错误码 40333 / 40334 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -32364,7 +32522,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40336 */
+            /** @description 错误码 40336 / 40347 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -43740,6 +43898,69 @@ export interface operations {
                 };
             };
             /** @description 错误码 404 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getLogicalDocumentVersionDiff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 起点修订 ID */
+                fromId: string;
+                /** @description 逻辑文档 ID */
+                id: string;
+                /** @description 终点修订 ID */
+                toId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DocumentDiffEnvelope"];
+                };
+            };
+            /** @description 起终点是同一个修订（40350） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 逻辑文档、修订或数据集不存在，或修订不属于该文档 */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -25,6 +25,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/connectorid"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
 	connectorpkg "github.com/ragflow-x/ragflow-x/internal/provider/connector"
@@ -235,6 +236,35 @@ func (cs connSpec) plan(provider string) []connectorTableRun {
 		})
 	}
 	return out
+}
+
+// connectorPreviewTableName is the label one dry-run slice is reported under. A
+// v2 binding names each of its tables; a v1 database connector knows its table
+// from the flat spec and names it too, so the same list reads correctly at both
+// versions. Everything else (folders, buckets, DAV collections, REST, and any
+// other object source) is not tabular at all: it gets no label, and the preview
+// reports its entries without a table list rather than a row with an empty name.
+func connectorPreviewTableName(provider string, cs connSpec, run connectorTableRun) string {
+	if cs.multiTable() {
+		return run.Table
+	}
+	if !isDatabaseProvider(provider) {
+		return ""
+	}
+	return specStringValue(cs.Conn, "table")
+}
+
+// connectorPublishableEntry reports whether an entry of this source can become a
+// document at all. A database row and a REST record are documents by
+// construction; a file is one only if the parse pipeline accepts its extension,
+// and a folder or a bucket is expected to hold logos, archives and exports next
+// to its documents.
+func connectorPublishableEntry(provider, key string) bool {
+	switch provider {
+	case model.ConnectorProviderLocalFolder, model.ConnectorProviderS3, model.ConnectorProviderWebDAV:
+		return supportedDocumentExtension(key)
+	}
+	return true
 }
 
 // connectorTableKeyScope is the table path a v2 document key carries: postgresql

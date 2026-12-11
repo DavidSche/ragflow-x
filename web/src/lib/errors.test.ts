@@ -57,6 +57,23 @@ describe("getErrorMessage", () => {
     expect(getErrorMessage(40349, 409, "x")).not.toBe("x");
   });
 
+  // 40344 is the second exception in doc/410 §8.7's band: on the save and adopt paths
+  // its body is one English sentence with no table name and no number, so the ceiling
+  // and the two remedies have to come from here (`MAX_TABLES` is the same 100 the
+  // server counts with, connectorValidateMaxTables).
+  test("maps the connector table-count refusal to its ceiling and remedies", () => {
+    const sentence = getErrorMessage(40344, 400, "connector table count exceeds the limit");
+    expect(sentence).toContain("100 张表");
+    expect(sentence).toContain("拆成两个连接器");
+    // The save path's `101 > 100` detail is the only thing the body ever adds, and the
+    // remedy — not the arithmetic — is what an operator needs at that moment.
+    expect(getErrorMessage(40344, 400, "connector table count exceeds the limit: 101 > 100")).toBe(sentence);
+    // The band's neighbours still fall through to the backend detail.
+    expect(getErrorMessage(40341, 400, "static rule S2 failed: column nope does not exist")).toBe(
+      "static rule S2 failed: column nope does not exist",
+    );
+  });
+
   test("preserves detailed backend messages before HTTP fallback", () => {
     expect(getErrorMessage(12345, 403, "denied")).toBe("denied");
     expect(getErrorMessage(99999, 404, "missing resource")).toBe("missing resource");

@@ -628,16 +628,24 @@ func (h *Handler) DeleteConnector(c *gin.Context) {
 		return
 	}
 	id := c.Param("id")
+	// withdraw_documents is the delete dialog's "also take down the documents it synced"
+	// checkbox. Default false: a delete stops future syncs and leaves what is already
+	// searchable searchable, and only an explicit tick retires it (doc/225 F4).
+	withdraw := strings.EqualFold(c.Query("withdraw_documents"), "true")
 	current, gerr := h.Service.GetConnectorForScope(ctx, false, []string{tenantID}, id)
 	if gerr != nil {
 		response.Err(c, gerr)
 		return
 	}
-	payload := map[string]any{"provider": current.Provider, "sensitive": current.Sensitive}
+	payload := map[string]any{
+		"provider": current.Provider, "sensitive": current.Sensitive,
+		"withdraw_documents": withdraw,
+	}
 	if h.approvalHoldForce(c, model.ApprovalObjectConnector, model.ApprovalActionDelete, id, payload, current.Sensitive) {
 		return
 	}
-	if err := h.Service.DeleteConnector(ctx, false, []string{tenantID}, id); err != nil {
+	if err := h.Service.DeleteConnector(ctx, false, []string{tenantID}, id,
+		service.DeleteConnectorOptions{WithdrawDocuments: withdraw}); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -836,6 +844,30 @@ func (h *Handler) PreviewConnector(c *gin.Context) {
 		return
 	}
 	response.OK(c, preview)
+}
+
+// SampleConnector reads the first few entries of a connector's source and
+// returns their content, so the operator can see what it holds before trusting a
+// run (read-only).
+func (h *Handler) SampleConnector(c *gin.Context) {
+	var req ConnectorSampleRequest
+	_ = c.ShouldBindJSON(&req)
+	ctx := c.Request.Context()
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(ctx, userID, "manage", "connector"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	scope, ok := h.resolveGovernanceScope(c, "connector")
+	if !ok {
+		return
+	}
+	sample, err := h.Service.SampleConnector(ctx, scope.ScopeAll(), scope.AllowedTenantIDs, c.Param("id"), req.Limit)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, sample)
 }
 
 func (h *Handler) ListConnectorRuns(c *gin.Context) {

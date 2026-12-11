@@ -361,6 +361,7 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "GET", Path: "/api/v1/connectors/:id/runs", Action: "read", Resource: "connector"},
 		{Method: "GET", Path: "/api/v1/connectors/:id/runs/:runID", Action: "read", Resource: "connector"},
 		{Method: "POST", Path: "/api/v1/connectors/:id/preview", Action: "manage", Resource: "connector"},
+		{Method: "POST", Path: "/api/v1/connectors/:id/sample", Action: "manage", Resource: "connector"},
 		{Method: "GET", Path: "/api/v1/connectors/:id/tables", Action: "read", Resource: "connector"},
 		{Method: "GET", Path: "/api/v1/connectors/:id/tables/suggest", Action: "manage", Resource: "connector"},
 		{Method: "POST", Path: "/api/v1/connectors/:id/tables", Action: "manage", Resource: "connector"},

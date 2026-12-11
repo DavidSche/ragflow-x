@@ -196,6 +196,45 @@ describe("TableMappingPanel", () => {
     expect(rowOf("kb_links").getAttribute("data-selected")).toBe("true");
   });
 
+  it("shows a verdict about the request itself inside the row, not just its count", async () => {
+    // S9 refuses a 101-table submission with one problem per table and `field: "tables"`,
+    // which no input on the row owns. The badge counted it while the editor stayed empty.
+    const state = mergeValidation(initialState(tables), {
+      ok: false,
+      probe: false,
+      tables: [
+        {
+          table: "kb_links",
+          ok: false,
+          errors: [
+            {
+              table: "kb_links",
+              field: "tables",
+              rule: "S9",
+              message: "单连接器最多 100 张表，当前 101 张",
+            },
+          ],
+        },
+      ],
+    });
+    render(<Harness state={state} onValidate={vi.fn()} />);
+    expect(document.querySelector('[data-error-count="1"]')).not.toBeNull();
+
+    await userEvent.click(
+      within(rowOf("kb_links")).getByRole("button", { name: "connectors.wizard.tables.edit_row" }),
+    );
+    const editor = document.querySelector('[data-table-editor="kb_links"]') as HTMLElement;
+    const block = editor.querySelector('[data-request-errors="1"]');
+    expect(block?.querySelector('[data-rule="S9"]')?.textContent).toBe(
+      "单连接器最多 100 张表，当前 101 张",
+    );
+    // It stands above the fields, unclaimed: no input points at it with aria-describedby.
+    const described = [...editor.querySelectorAll("[aria-describedby]")].map((node) =>
+      node.getAttribute("aria-describedby"),
+    );
+    expect(described.some((ids) => (ids ?? "").includes("S9"))).toBe(false);
+  });
+
   it("filters the list by name without touching the selection", async () => {
     render(<Harness state={initialState(tables)} onValidate={vi.fn()} />);
 

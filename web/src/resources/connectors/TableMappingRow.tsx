@@ -62,6 +62,17 @@ function errorsFor(errors: MappingProblem[], field: string): MappingProblem[] {
   return errors.filter((problem) => problem.field === field);
 }
 
+/** Every mapping field the editor below actually draws an input for. */
+const ROW_FIELDS = new Set([
+  "primary_key",
+  "content_columns",
+  "timestamp_column",
+  "metadata_columns",
+  "soft_delete_column",
+  "soft_delete_values",
+  "exclude_columns",
+]);
+
 /**
  * The field's problems, under a stable id so the input can point at them with
  * `aria-describedby` (doc/410 §9.6). Without the id a screen reader only says
@@ -244,6 +255,8 @@ export function TableMappingRow({
   const oversized = row.estimatedRows > LARGE_TABLE_ROWS;
   const huge = row.estimatedRows > HUGE_TABLE_ROWS;
   const blocked = row.status === "blocked";
+  // Verdicts that belong to the request instead of one mapping field (see the editor).
+  const requestWide = row.errors.filter((problem) => !ROW_FIELDS.has(problem.field));
 
   const rowNode = useRef<HTMLTableRowElement | null>(null);
   const editorNode = useRef<HTMLTableRowElement | null>(null);
@@ -403,6 +416,17 @@ export function TableMappingRow({
           data-table-editor={row.table}
         >
           <td colSpan={6} className="p-3">
+            {/*
+             * Problems about the request rather than one field — S9's table-count
+             * refusal is the one that reaches here in bulk — carry a `field` no input
+             * owns, so the per-field slots below dropped them: 101 rows showed
+             * 「需确认 1 处」 and expanding one explained nothing (2026-12-11).
+             */}
+            {requestWide.length > 0 ? (
+              <div className="mb-3" data-request-errors={requestWide.length}>
+                <FieldError problems={requestWide} />
+              </div>
+            ) : null}
             <div className="grid gap-3 sm:grid-cols-2">
               <ListInput
                 label={t("connectors.wizard.tables.primary_key")}
