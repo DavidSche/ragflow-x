@@ -118,7 +118,8 @@ func TestRenderableScenarioAppTypesMatchesInstantiation(t *testing.T) {
 }
 
 // TestScenarioTemplateCatalogExposesRenderableAppTypes keeps the catalog honest:
-// the field the wizard gates buttons on must be present even for seeded v2 rows.
+// renderable_app_types stays a subset of the declared forms, and every seeded
+// pack ships a canvas, so the agent form must be renderable.
 func TestScenarioTemplateCatalogExposesRenderableAppTypes(t *testing.T) {
 	svc := newScenarioSeedService(t)
 	ctx := context.Background()
@@ -138,13 +139,17 @@ func TestScenarioTemplateCatalogExposesRenderableAppTypes(t *testing.T) {
 		if len(item.RenderableAppTypes) == 0 {
 			t.Errorf("%s: renderable_app_types is empty; the wizard would disable every form", item.Key)
 		}
+		agentOffered := false
 		for _, appType := range item.RenderableAppTypes {
 			if !containsString(item.AppTypes, appType) {
 				t.Errorf("%s: renderable app type %q is not declared in app_types%v", item.Key, appType, item.AppTypes)
 			}
 			if appType == "agent" {
-				t.Errorf("%s: seeded v2 template must not advertise a renderable agent", item.Key)
+				agentOffered = true
 			}
+		}
+		if !agentOffered {
+			t.Errorf("%s: seeded pack ships a canvas but does not advertise the agent form", item.Key)
 		}
 	}
 }
@@ -266,5 +271,114 @@ func TestScanScenarioContentStillRejectsCredentials(t *testing.T) {
 		if !errors.As(err, &apiErr) || apiErr.Code != 40116 {
 			t.Fatalf("key %q produced %v, want 40116", key, err)
 		}
+	}
+}
+
+// TestScenarioPackFormsKeepLegacyPacksSingle pins the compatibility promise: a
+// pack written before `application.appTypes` existed keeps exactly one form, so no
+// tenant-authored pack gains a button it was never reviewed for.
+func TestScenarioPackFormsKeepLegacyPacksSingle(t *testing.T) {
+	legacy := ScenarioPackApplication{AppType: "Chat"}
+	if got := legacy.Forms(); len(got) != 1 || got[0] != "chat" {
+		t.Fatalf("legacy forms=%v, want [chat]", got)
+	}
+	if legacy.SupportsForm("search") {
+		t.Fatal("a legacy chat pack must not accept search")
+	}
+	multi := ScenarioPackApplication{AppType: "agent", AppTypes: []string{"Chat", "search", "chat", " "}}
+	if got := multi.Forms(); len(got) != 3 || got[0] != "agent" || got[1] != "chat" || got[2] != "search" {
+		t.Fatalf("multi forms=%v, want [agent chat search]", got)
+	}
+	for _, form := range []string{"agent", "chat", "search"} {
+		if !multi.SupportsForm(form) {
+			t.Errorf("multi pack must accept %s", form)
+		}
+	}
+	if multi.SupportsForm("report") {
+		t.Fatal("report is not a product form; it has no instantiable object")
+	}
+}
+
+// TestScenarioPackValidateKeepsFormsConsistent pins the two write-time rules that
+// stop `app_types` and the pack from disagreeing: the declared set is a closed
+// set, and it must include the primary form.
+func TestScenarioPackValidateKeepsFormsConsistent(t *testing.T) {
+	document := validPackDocument()
+	application := document["application"].(map[string]interface{})
+	application["appTypes"] = []interface{}{"chat", "search"}
+	pack, err := DecodeScenarioPack(encodePack(t, document))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if err := pack.ValidateDraft(); err != nil {
+		t.Fatalf("a multi-form pack listing its own appType must validate: %v", err)
+	}
+
+	application["appType"] = "agent"
+	pack, err = DecodeScenarioPack(encodePack(t, document))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if err := pack.ValidateDraft(); err == nil {
+		t.Fatal("appTypes that omit the primary form must be rejected")
+	}
+
+	application["appType"] = "chat"
+	application["appTypes"] = []interface{}{"chat", "telepathy"}
+	pack, err = DecodeScenarioPack(encodePack(t, document))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if err := pack.ValidateDraft(); err == nil {
+		t.Fatal("an unknown declared form must be rejected")
+	}
+}
+
+// TestMultiFormPackServesEveryFormItDeclares is the shipped-template contract: one
+// document carrying prompt, retrieval knobs and a canvas is instantiable as chat,
+// search and agent, and the agent form is dropped — never degraded — when the
+// canvas is missing.
+func TestMultiFormPackServesEveryFormItDeclares(t *testing.T) {
+	document := validPackDocument()
+	document["application"].(map[string]interface{})["appTypes"] = []interface{}{"chat", "search", "agent"}
+	canvas := map[string]interface{}{
+		"ragflow": map[string]interface{}{"canvasDsl": map[string]interface{}{
+			"components": []interface{}{
+				map[string]interface{}{"obj": map[string]interface{}{"component_name": "Begin"}},
+				map[string]interface{}{"obj": map[string]interface{}{"component_name": "Retrieval"}},
+				map[string]interface{}{"obj": map[string]interface{}{"component_name": "Generate"}},
+			},
+		}},
+	}
+	document["runtimeExtension"] = canvas
+	pack, err := DecodeScenarioPack(encodePack(t, document))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	rendered, err := RenderScenarioPack(pack)
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	if len(rendered.AppTypes) != 3 || len(rendered.CanvasDSL) == 0 {
+		t.Fatalf("rendered forms=%v canvas=%v, want three forms and a canvas", rendered.AppTypes, rendered.CanvasDSL)
+	}
+	if got := renderableScenarioAppTypes([]string{"chat", "search", "agent"}, ScenarioTemplatePayload{Pack: pack}); len(got) != 3 {
+		t.Fatalf("renderable=%v, want all three forms", got)
+	}
+
+	delete(document, "runtimeExtension")
+	pack, err = DecodeScenarioPack(encodePack(t, document))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if _, err := RenderScenarioPack(pack); err == nil {
+		t.Fatal("a form set including agent must not render without a canvas")
+	}
+	if err := pack.ValidateDraft(); err != nil {
+		t.Fatalf("draft validation is structural and must tolerate a canvas-less draft: %v", err)
+	}
+	if got := renderableScenarioAppTypes([]string{"chat", "search", "agent"}, ScenarioTemplatePayload{Pack: pack}); len(got) != 2 ||
+		got[0] != "chat" || got[1] != "search" {
+		t.Fatalf("canvas-less multi-form pack renderable=%v, want [chat search]", got)
 	}
 }

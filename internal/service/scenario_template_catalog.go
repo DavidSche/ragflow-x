@@ -234,19 +234,21 @@ func (s *Service) newCatalogItem(ctx context.Context, asset model.ScenarioTempla
 // renderableScenarioAppTypes answers "which buttons can this template honour?".
 // It is deliberately conservative: chat and search are always renderable because
 // both paths have a server-side fallback (preset resolver / default search knobs),
-// while an agent needs a canvas that only a v3 pack supplies. A v3 pack is also
-// form-specific, so it only renders the form it declares.
+// while an agent needs a canvas and a canvas only ships inside a pack. A pack that
+// declares its forms restricts them: a form outside `application.forms()` is not
+// renderable even when the row's app_types lists it.
 func renderableScenarioAppTypes(declared []string, payload ScenarioTemplatePayload) []string {
 	out := make([]string, 0, len(declared))
 	for _, appType := range declared {
 		switch appType {
 		case "chat", "search":
-			if payload.Pack != nil && payload.Pack.Application.AppType != appType {
+			if payload.Pack != nil && !payload.Pack.Application.SupportsForm(appType) {
 				continue
 			}
 			out = append(out, appType)
 		case "agent":
-			if payload.Pack != nil && payload.Pack.RuntimeExtension.RAGFlow != nil &&
+			if payload.Pack != nil && payload.Pack.Application.SupportsForm("agent") &&
+				payload.Pack.RuntimeExtension.RAGFlow != nil &&
 				len(payload.Pack.RuntimeExtension.RAGFlow.CanvasDSL) > 0 {
 				out = append(out, appType)
 			}

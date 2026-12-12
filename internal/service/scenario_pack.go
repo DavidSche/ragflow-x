@@ -28,6 +28,7 @@ var (
 type ScenarioPackBusiness struct {
 	Role             string                                 `json:"role,omitempty"`
 	ExpectedOutcome  string                                 `json:"expectedOutcome,omitempty"`
+	PermissionAdvice string                                 `json:"permissionAdvice,omitempty"`
 	SampleQuestions  []string                               `json:"sampleQuestions,omitempty"`
 	PublishChecklist []string                               `json:"publishChecklist,omitempty"`
 	Translations     map[string]ScenarioTemplateTranslation `json:"translations,omitempty"`
@@ -62,10 +63,55 @@ type ScenarioPackModelRequirement struct {
 // ScenarioPackApplication is the engine-independent application half.
 type ScenarioPackApplication struct {
 	AppType          string                       `json:"appType"`
+	AppTypes         []string                     `json:"appTypes,omitempty"`
 	Prompt           ScenarioPackPrompt           `json:"prompt"`
 	Parameters       ScenarioPackParameters       `json:"parameters,omitempty"`
 	ProfileSource    string                       `json:"profileSource,omitempty"`
 	ModelRequirement ScenarioPackModelRequirement `json:"modelRequirement,omitempty"`
+}
+
+// Forms is the pack's form set: AppType always, plus every declared AppTypes
+// entry, normalized and de-duplicated in declaration order.
+func (a ScenarioPackApplication) Forms() []string {
+	seen := make(map[string]bool, len(a.AppTypes)+1)
+	out := make([]string, 0, len(a.AppTypes)+1)
+	for _, form := range append([]string{a.AppType}, a.AppTypes...) {
+		form = strings.ToLower(strings.TrimSpace(form))
+		if form == "" || seen[form] {
+			continue
+		}
+		seen[form] = true
+		out = append(out, form)
+	}
+	return out
+}
+
+// SupportsForm answers "may this pack be instantiated as that form?".
+func (a ScenarioPackApplication) SupportsForm(form string) bool {
+	form = strings.ToLower(strings.TrimSpace(form))
+	if form == "" {
+		return false
+	}
+	for _, candidate := range a.Forms() {
+		if candidate == form {
+			return true
+		}
+	}
+	return false
+}
+
+// declaresForm reads the written `appTypes` list only, without folding in the
+// primary form. Validation needs that distinction: "the author listed the primary
+// form" and "the effective set contains it" are different questions, and only the
+// first can catch `appType: agent` next to `appTypes: [chat, search]`.
+func (a ScenarioPackApplication) declaresForm(form string) bool {
+	form = strings.ToLower(strings.TrimSpace(form))
+	for _, candidate := range a.AppTypes {
+		if strings.ToLower(strings.TrimSpace(candidate)) == form {
+			return true
+		}
+	}
+	return false
 }
 
 // ScenarioPackEvalQuestion is one evaluation question shipped with a pack.
@@ -143,8 +189,11 @@ func (p *ScenarioPack) ValidateDraft() error {
 	if p.Schema != ScenarioPackSchemaV3 {
 		return scenarioPackError("scenario pack schema must be "+ScenarioPackSchemaV3, nil)
 	}
-	if _, err := validAppTypes([]string{p.Application.AppType}); err != nil {
-		return scenarioPackError("application.appType must be chat, search or agent", nil)
+	if _, err := validAppTypes(p.Application.Forms()); err != nil {
+		return scenarioPackError("application.appType and application.appTypes must be chat, search or agent", nil)
+	}
+	if len(p.Application.AppTypes) > 0 && !p.Application.declaresForm(p.Application.AppType) {
+		return scenarioPackError("application.appTypes must include application.appType", nil)
 	}
 	for _, capability := range p.Application.ModelRequirement.Capabilities {
 		if !scenarioPackModelCapabilities[strings.TrimSpace(capability)] {
@@ -197,8 +246,11 @@ func (p *ScenarioPack) Validate() error {
 	if p.Schema != ScenarioPackSchemaV3 {
 		return scenarioPackError("scenario pack schema must be "+ScenarioPackSchemaV3, nil)
 	}
-	if _, err := validAppTypes([]string{p.Application.AppType}); err != nil {
-		return scenarioPackError("application.appType must be chat, search or agent", nil)
+	if _, err := validAppTypes(p.Application.Forms()); err != nil {
+		return scenarioPackError("application.appType and application.appTypes must be chat, search or agent", nil)
+	}
+	if len(p.Application.AppTypes) > 0 && !p.Application.declaresForm(p.Application.AppType) {
+		return scenarioPackError("application.appTypes must include application.appType", nil)
 	}
 	if strings.TrimSpace(p.Application.Prompt.System) == "" {
 		return scenarioPackError("application.prompt.system is required", nil)
@@ -251,6 +303,8 @@ func (p *ScenarioPack) ProjectPayload() ScenarioTemplatePayload {
 	}
 	payload := ScenarioTemplatePayload{
 		Description:        p.Business.ExpectedOutcome,
+		ExpectedOutcome:    p.Business.ExpectedOutcome,
+		PermissionAdvice:   p.Business.PermissionAdvice,
 		DatasetSuggestions: packDatasetNames(p.Knowledge),
 		SampleQuestions:    append([]string(nil), p.Business.SampleQuestions...),
 		PublishChecklist:   append([]string(nil), p.Business.PublishChecklist...),

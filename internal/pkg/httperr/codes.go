@@ -43,6 +43,7 @@ const (
 	CodeTemplateAppTypeUnsupported = 41104 // template does not support the requested form
 	CodeTemplateAgentUnavailable   = 41105 // agent requested, template ships no canvas
 	CodeScenarioPackMismatch       = 41106 // pack declares a different app type than requested
+	CodeCanvasDatasetsMissing      = 41107 // template canvas reads knowledge but no dataset was selected
 
 	// Scenario template content and skeleton import (41110-41119).
 	CodeTemplatePayloadRequired     = 41110 // content update without content

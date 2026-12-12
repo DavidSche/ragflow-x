@@ -12,10 +12,10 @@ var scenarioParameterProfiles = map[string]struct {
 	vectorWeight        float64
 	llmSetting          map[string]interface{}
 }{
-	"safe":            {topN: 6, similarityThreshold: 0.32, vectorWeight: 0.35, llmSetting: map[string]interface{}{"temperature": 0.1, "top_p": 0.9, "max_tokens": 2048}},
+	"safe":            {topN: 10, similarityThreshold: 0.32, vectorWeight: 0.35, llmSetting: map[string]interface{}{"temperature": 0.1, "top_p": 0.9, "max_tokens": 2048}},
 	"balanced":        {topN: 8, similarityThreshold: 0.25, vectorWeight: 0.3, llmSetting: map[string]interface{}{"temperature": 0.2, "top_p": 0.9, "max_tokens": 2048}},
 	"deep":            {topN: 12, similarityThreshold: 0.18, vectorWeight: 0.35, llmSetting: map[string]interface{}{"temperature": 0.3, "top_p": 0.95, "max_tokens": 4096}},
-	"citation-strict": {topN: 8, similarityThreshold: 0.32, vectorWeight: 0.35, llmSetting: map[string]interface{}{"temperature": 0.05, "top_p": 0.8, "max_tokens": 2048}},
+	"citation-strict": {topN: 10, similarityThreshold: 0.32, vectorWeight: 0.35, llmSetting: map[string]interface{}{"temperature": 0.05, "top_p": 0.8, "max_tokens": 2048}},
 	"speed":           {topN: 4, similarityThreshold: 0.4, vectorWeight: 0.3, llmSetting: map[string]interface{}{"temperature": 0.15, "top_p": 0.85, "max_tokens": 1024}},
 }
 

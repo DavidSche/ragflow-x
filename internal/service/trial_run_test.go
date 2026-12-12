@@ -124,9 +124,13 @@ func TestTrialRunCompletesRetrievalOnly(t *testing.T) {
 	}
 	if final.Snapshot.TopN != authoring.TopN ||
 		final.Snapshot.SimilarityThreshold != authoring.SimilarityThreshold ||
-		final.Snapshot.VectorSimilarityWeight != authoring.VectorSimilarityWeight ||
-		final.Snapshot.PromptPresetID != f.template.Key {
+		final.Snapshot.VectorSimilarityWeight != authoring.VectorSimilarityWeight {
 		t.Fatalf("snapshot drifted from assistant config: snapshot=%+v authoring=%+v", final.Snapshot, authoring)
+	}
+	// A v3 pack inlines the prompt, so provenance is the prompt text itself (the
+	// v2 preset id no longer exists in the payload) plus the pinned version below.
+	if system, _ := final.Snapshot.PromptConfig["system"].(string); system == "" {
+		t.Fatalf("snapshot must capture the prompt that ran: %+v", final.Snapshot.PromptConfig)
 	}
 	if final.Snapshot.TemplateVersion != f.template.LatestVersion {
 		t.Fatalf("snapshot must pin the template version it ran: %+v", final.Snapshot)

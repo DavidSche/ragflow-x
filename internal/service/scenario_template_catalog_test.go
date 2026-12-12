@@ -28,14 +28,14 @@ func TestScenarioTemplateCatalogResolvesInstantiationDefaults(t *testing.T) {
 		t.Fatal("expected seeded templates")
 	}
 	for _, item := range items {
-		preset, ok := scenarioPromptPresets[item.PromptPresetID]
-		if !ok {
-			t.Fatalf("%s: unknown seeded preset %q", item.Key, item.PromptPresetID)
-		}
-		if item.Prompt.System != preset.system {
+		// v3 packs inline the prompt and the parameter profile, so the catalog
+		// preview no longer carries a preset id: it must resolve to the same text
+		// the shipped preset table holds for this template's key.
+		preset := builtinScenarioPrompt(item.Key)
+		if item.Prompt.System != preset.System {
 			t.Errorf("%s: catalog system prompt does not match instantiation resolver", item.Key)
 		}
-		if item.Prompt.Prologue != preset.prologue || item.Prompt.EmptyResponse != preset.emptyResponse {
+		if item.Prompt.Prologue != preset.Prologue || item.Prompt.EmptyResponse != preset.EmptyResponse {
 			t.Errorf("%s: catalog prologue/empty_response do not match instantiation resolver", item.Key)
 		}
 		profile, ok := scenarioParameterProfiles[item.ParameterProfileID]

@@ -1,0 +1,193 @@
+{
+ "graph": {
+  "nodes": [
+   {
+    "id": "begin",
+    "type": "beginNode",
+    "position": {
+     "x": 40,
+     "y": 200
+    },
+    "sourcePosition": "left",
+    "targetPosition": "right",
+    "data": {
+     "label": "销售支持",
+     "name": "begin",
+     "form": {
+      "mode": "conversational",
+      "prologue": "你好！输入客户行业或问题，我会整理销售口径。"
+     }
+    }
+   },
+   {
+    "id": "retr",
+    "type": "retrievalNode",
+    "position": {
+     "x": 300,
+     "y": 200
+    },
+    "sourcePosition": "left",
+    "targetPosition": "right",
+    "data": {
+     "label": "Knowledge",
+     "name": "Knowledge_0",
+     "form": {
+      "retrieval_from": "dataset",
+      "kb_ids": [],
+      "query": "{sys.query}",
+      "top_n": 8,
+      "top_k": 1024,
+      "similarity_threshold": 0.25,
+      "keywords_similarity_weight": 0.7,
+      "vector_similarity_weight": 0.3,
+      "rerank_id": "",
+      "empty_response": "知识库中没有匹配的销售资料，请先联系产品或市场负责人。",
+      "outputs": {}
+     }
+    }
+   },
+   {
+    "id": "llm",
+    "type": "generalNode",
+    "position": {
+     "x": 560,
+     "y": 200
+    },
+    "sourcePosition": "left",
+    "targetPosition": "right",
+    "data": {
+     "label": "Generate",
+     "name": "Generate_0",
+     "form": {
+      "llm_id": "",
+      "parameter": "Custom",
+      "temperature": 0.2,
+      "top_p": 0.9,
+      "presence_penalty": 0.4,
+      "frequency_penalty": 0.7,
+      "max_tokens": 2048,
+      "thinking": "default",
+      "system": "你是销售支持助手。请基于检索片段给出产品卖点、适用客户、案例和异议处理；不要给出未授权折扣、承诺或竞品贬低内容。",
+      "prompt": "请只根据下面的检索片段回答问题。\n\n【检索片段】\n{retr@formalized_content}\n\n【问题】\n{sys.query}\n\n回答要求：\n1. 先给客户能听懂的卖点表述；\n2. 列出适用客户与不适用场景；\n3. 给出异议处理的回应要点和可引用案例；\n4. 折扣、报价边界以检索片段为准，超出部分提示走审批。"
+     }
+    }
+   },
+   {
+    "id": "answer",
+    "type": "generalNode",
+    "position": {
+     "x": 820,
+     "y": 200
+    },
+    "sourcePosition": "left",
+    "targetPosition": "right",
+    "data": {
+     "label": "Answer",
+     "name": "Answer_0",
+     "form": {
+      "content": [
+       "{llm@content}"
+      ],
+      "message_history_window_size": 1
+     }
+    }
+   }
+  ],
+  "edges": [
+   {
+    "id": "e1",
+    "source": "begin",
+    "target": "retr"
+   },
+   {
+    "id": "e2",
+    "source": "retr",
+    "target": "llm"
+   },
+   {
+    "id": "e3",
+    "source": "llm",
+    "target": "answer"
+   }
+  ]
+ },
+ "components": {
+  "begin": {
+   "obj": {
+    "component_name": "Begin",
+    "params": {}
+   },
+   "upstream": [],
+   "downstream": [
+    "retr"
+   ]
+  },
+  "retr": {
+   "obj": {
+    "component_name": "Retrieval",
+    "params": {
+     "retrieval_from": "dataset",
+     "kb_ids": [],
+     "query": "{sys.query}",
+     "top_n": 8,
+     "top_k": 1024,
+     "similarity_threshold": 0.25,
+     "keywords_similarity_weight": 0.7,
+     "vector_similarity_weight": 0.3,
+     "rerank_id": "",
+     "empty_response": "知识库中没有匹配的销售资料，请先联系产品或市场负责人。",
+     "outputs": {}
+    }
+   },
+   "upstream": [
+    "begin"
+   ],
+   "downstream": [
+    "llm"
+   ]
+  },
+  "llm": {
+   "obj": {
+    "component_name": "llm",
+    "params": {
+     "llm_id": "",
+     "parameter": "Custom",
+     "temperature": 0.2,
+     "top_p": 0.9,
+     "presence_penalty": 0.4,
+     "frequency_penalty": 0.7,
+     "max_tokens": 2048,
+     "thinking": "default",
+     "system": "你是销售支持助手。请基于检索片段给出产品卖点、适用客户、案例和异议处理；不要给出未授权折扣、承诺或竞品贬低内容。",
+     "prompt": "请只根据下面的检索片段回答问题。\n\n【检索片段】\n{retr@formalized_content}\n\n【问题】\n{sys.query}\n\n回答要求：\n1. 先给客户能听懂的卖点表述；\n2. 列出适用客户与不适用场景；\n3. 给出异议处理的回应要点和可引用案例；\n4. 折扣、报价边界以检索片段为准，超出部分提示走审批。"
+    }
+   },
+   "upstream": [
+    "retr"
+   ],
+   "downstream": [
+    "answer"
+   ]
+  },
+  "answer": {
+   "obj": {
+    "component_name": "Message",
+    "params": {
+     "content": [
+      "{llm@content}"
+     ],
+     "message_history_window_size": 1
+    }
+   },
+   "upstream": [
+    "llm"
+   ],
+   "downstream": []
+  }
+ },
+ "history": [],
+ "path": [],
+ "retrieval": [],
+ "variables": {},
+ "globals": {}
+}

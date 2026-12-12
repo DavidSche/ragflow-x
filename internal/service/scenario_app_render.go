@@ -74,6 +74,7 @@ var scenarioLinkKeyPattern = regexp.MustCompile(`(?i)^(url|uri|endpoint|base[_-]
 // adapters (chat / search / agent) are allowed to consume.
 type RenderedScenarioApplication struct {
 	AppType          string
+	AppTypes         []string
 	PromptConfig     map[string]interface{}
 	LLMSetting       map[string]interface{}
 	TopN             int
@@ -117,6 +118,7 @@ func RenderScenarioPack(pack *ScenarioPack) (*RenderedScenarioApplication, error
 	}
 	rendered := &RenderedScenarioApplication{
 		AppType:          pack.Application.AppType,
+		AppTypes:         pack.Application.Forms(),
 		PromptConfig:     promptConfig,
 		LLMSetting:       llmSetting,
 		TopN:             pack.Application.Parameters.TopN,
@@ -130,10 +132,11 @@ func RenderScenarioPack(pack *ScenarioPack) (*RenderedScenarioApplication, error
 	if pack.RuntimeExtension.RAGFlow != nil {
 		rendered.CanvasDSL = pack.RuntimeExtension.RAGFlow.CanvasDSL
 	}
-	// §8.3: an agent pack without a DSL cannot be instantiated. Failing here
+	// §8.3: an agent form without a DSL cannot be instantiated. Failing here
 	// (instead of creating an empty canvas) keeps the engine free of canvases
-	// that no one can run.
-	if rendered.AppType == "agent" && len(rendered.CanvasDSL) == 0 {
+	// that no one can run. A pack that offers agent alongside chat/search is held
+	// to the same rule: the form is either runnable or not advertised.
+	if containsString(rendered.AppTypes, "agent") && len(rendered.CanvasDSL) == 0 {
 		return nil, httperr.BadRequest(40105, "agent scenario pack must carry runtimeExtension.ragflow.canvasDsl")
 	}
 	return rendered, nil
@@ -398,15 +401,9 @@ func (s *Service) resolveScenarioModelRequirement(ctx context.Context, rendered 
 	if rendered == nil || len(rendered.ModelRequirement.Capabilities) == 0 {
 		return nil, nil
 	}
-	statuses, err := s.GetTenantDefaultModels(ctx)
+	configured, err := s.usableScenarioModelDefaults(ctx)
 	if err != nil {
 		return nil, err
-	}
-	configured := map[string]string{}
-	for _, status := range statuses {
-		if status.Status == "configured" && status.ModelID != "" {
-			configured[status.ModelType] = status.ModelID
-		}
 	}
 	resolved := map[string]string{}
 	missing := make([]string, 0, len(rendered.ModelRequirement.Capabilities))
@@ -439,6 +436,44 @@ func (s *Service) resolveScenarioModelRequirement(ctx context.Context, rendered 
 		return nil, nil
 	}
 	return resolved, nil
+}
+
+// usableScenarioModelDefaults returns the tenant defaults that can actually run,
+// keyed by model type. GetTenantDefaultModels answers in four states
+// (ok | invalid | verify_failed | unset, doc/269 §4.3): only `ok` means the id is
+// set AND matched against the tenant's model list, so only `ok` is a default a
+// template may be instantiated against. This read used to test for "configured",
+// a value the four-state read never produces — every pack that declared a model
+// capability therefore answered "no tenant default" whatever the tenant had set.
+func (s *Service) usableScenarioModelDefaults(ctx context.Context) (map[string]string, error) {
+	statuses, err := s.GetTenantDefaultModels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(statuses))
+	for _, status := range statuses {
+		if status.Status == "ok" && status.ModelID != "" {
+			out[status.ModelType] = status.ModelID
+		}
+	}
+	return out, nil
+}
+
+// resolveAgentCanvasChatModel resolves the model an instantiated template canvas
+// runs on. The shipped canvases leave every LLM node's `llm_id` empty on purpose
+// (the model is a tenant setting, not a template decision), and the engine does
+// not fall back to the tenant default for an agent canvas — so the id is written
+// at instantiation time by bindScenarioCanvasModel.
+func (s *Service) resolveAgentCanvasChatModel(ctx context.Context) (string, error) {
+	defaults, err := s.usableScenarioModelDefaults(ctx)
+	if err != nil {
+		return "", err
+	}
+	if modelID := defaults["chat"]; modelID != "" {
+		return modelID, nil
+	}
+	return "", httperr.BadRequest(httperr.CodeScenarioModelDefaultMissing,
+		"this template's agent canvas needs a chat model: set the tenant default chat model first")
 }
 
 // scenarioModelTypeForCapability maps a pack capability onto the tenant default

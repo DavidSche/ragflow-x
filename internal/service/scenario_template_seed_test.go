@@ -2,11 +2,14 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/config"
 	"github.com/ragflow-x/ragflow-x/internal/db"
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/jwt"
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
@@ -82,8 +85,10 @@ func TestCreateTenantLeavesBaselineToPlatformCatalog(t *testing.T) {
 		if item.OverridesBaseline || item.BaselineKey != item.Key {
 			t.Fatalf("baseline item must not be reported as a workspace override: %+v", item)
 		}
-		if item.PromptPresetID == "" || item.ParameterProfileID == "" {
-			t.Fatalf("seeded template must carry preset/profile ids: %+v", item)
+		// v3 packs inline their prompt, so the row keeps no preset id: the content
+		// itself is the contract and must be present.
+		if strings.TrimSpace(item.Prompt.System) == "" || item.ParameterProfileID == "" {
+			t.Fatalf("seeded template must carry an inline prompt and a parameter profile: %+v", item)
 		}
 		if len(item.SampleQuestions) == 0 || len(item.EvaluationQuestions) == 0 {
 			t.Fatalf("seeded template must carry sample and evaluation questions: %+v", item.Key)
@@ -185,9 +190,74 @@ func TestEnsureBuiltinScenarioTemplatesKeepsTenantCustomization(t *testing.T) {
 	}
 }
 
+// TestEnsureBuiltinScenarioTemplatesUpgradesV2BaselineToV3 is the deploy path for
+// an installation that seeded the older v2 catalog: the shipped payload changed, so
+// the upgrade appends an immutable v3 version instead of rewriting version 1.
+func TestEnsureBuiltinScenarioTemplatesUpgradesV2BaselineToV3(t *testing.T) {
+	svc := newScenarioSeedService(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	v2Payload := `{"payload_schema":"` + scenarioTemplateSchema + `","role":"legacy"}`
+	legacy := &model.ScenarioTemplateAsset{
+		ID: id.New(), TenantID: model.PlatformTenantID, Key: "enterprise-qa", Name: "enterprise qa",
+		AppTypes: "chat,search", Description: "legacy", LatestVersion: 1,
+		Source: model.TemplateSourceBuiltin, Status: model.AssetStatusPublished,
+		PayloadJSON: v2Payload, BaselineKey: "enterprise-qa", BaselineVersion: 1,
+		LineageState: model.LineageStateConfirmedBaseline,
+		CreatedBy:    builtinScenarioBootstrapActor, CreatedAt: now, UpdatedAt: now,
+	}
+	version := &model.ScenarioTemplateVersion{
+		ID: id.New(), TenantID: model.PlatformTenantID, TemplateID: legacy.ID, Version: 1,
+		PayloadJSON: v2Payload, PayloadSchema: scenarioTemplateSchema, SnapshotProvenance: model.SnapshotAuthored,
+		ChangeNote: "legacy seed", CreatedBy: builtinScenarioBootstrapActor, CreatedAt: now,
+	}
+	if err := svc.Store.CreateScenarioTemplate(ctx, legacy, version); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.EnsureBuiltinScenarioTemplates(ctx, model.PlatformTenantID); err != nil {
+		t.Fatal(err)
+	}
+	upgraded, err := svc.Store.GetPlatformScenarioTemplateByKey(ctx, "enterprise-qa")
+	if err != nil || upgraded == nil {
+		t.Fatalf("baseline missing after upgrade: %v", err)
+	}
+	if upgraded.LatestVersion != 2 {
+		t.Fatalf("a changed baseline must append a version, latest=%d", upgraded.LatestVersion)
+	}
+	if !containsString(splitAssetAppTypes(upgraded.AppTypes), "agent") {
+		t.Fatalf("upgraded row must advertise the agent form: %q", upgraded.AppTypes)
+	}
+	versions, err := svc.Store.ListScenarioTemplateVersions(ctx, model.PlatformTenantID, upgraded.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(versions) != 2 {
+		t.Fatalf("baseline must carry exactly two versions, got %d", len(versions))
+	}
+	byVersion := map[int64]model.ScenarioTemplateVersion{}
+	for _, item := range versions {
+		byVersion[item.Version] = item
+	}
+	if byVersion[1].PayloadSchema != scenarioTemplateSchema {
+		t.Fatalf("the v2 version must stay immutable: %+v", byVersion[1])
+	}
+	if byVersion[2].PayloadSchema != model.TemplatePayloadSchemaV3 {
+		t.Fatalf("appended version schema = %q, want %q", byVersion[2].PayloadSchema, model.TemplatePayloadSchemaV3)
+	}
+	payload, err := parseTemplatePayload(byVersion[2].PayloadJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if payload.Pack == nil || !scenarioCanvasReadsKnowledge(payload.Pack.RuntimeExtension.RAGFlow.CanvasDSL) {
+		t.Fatalf("upgraded payload must ship the agent canvas")
+	}
+}
+
 // TestBuiltinScenarioContentIsComplete enforces the content contract: every
-// template ships valid preset/profile ids and a full English translation so
-// the wizard has a single source of truth for both locales.
+// template ships a v3 pack whose prompt/parameters resolve from the shipped
+// preset and profile tables, a canvas for every form that needs one, and a full
+// English translation so the wizard has a single source of truth for both
+// locales.
 func TestBuiltinScenarioContentIsComplete(t *testing.T) {
 	seen := map[string]bool{}
 	for _, item := range builtinScenarioTemplates {
@@ -198,14 +268,39 @@ func TestBuiltinScenarioContentIsComplete(t *testing.T) {
 		if !templateKeyPattern.MatchString(item.Key) {
 			t.Fatalf("invalid template key: %s", item.Key)
 		}
-		if _, err := validAppTypes(item.AppTypes); err != nil {
+		pack := item.Payload.Pack
+		if pack == nil {
+			t.Fatalf("builtin template %s must ship a v3 pack", item.Key)
+		}
+		if _, err := validAppTypes(item.Forms()); err != nil {
 			t.Fatalf("invalid app types for %s: %v", item.Key, err)
 		}
-		if _, ok := scenarioPromptPresets[item.Payload.PromptPresetID]; !ok {
-			t.Fatalf("unknown prompt preset %q for %s", item.Payload.PromptPresetID, item.Key)
+		if !containsString(item.Forms(), "agent") {
+			t.Fatalf("every shipped template offers the agent form, %s does not", item.Key)
 		}
-		if _, ok := scenarioParameterProfiles[item.Payload.ParameterProfileID]; !ok {
-			t.Fatalf("unknown parameter profile %q for %s", item.Payload.ParameterProfileID, item.Key)
+		// The prompt and the retrieval knobs resolve from the preset/profile
+		// tables, so a template cannot drift away from its shipped preset.
+		want := builtinScenarioPrompt(item.Key)
+		if pack.Application.Prompt.System != want.System || pack.Application.Prompt.Prologue != want.Prologue ||
+			pack.Application.Prompt.EmptyResponse != want.EmptyResponse {
+			t.Fatalf("prompt for %s does not match the preset %q", item.Key, item.Key)
+		}
+		if _, ok := scenarioParameterProfiles[pack.Application.ProfileSource]; !ok {
+			t.Fatalf("unknown parameter profile %q for %s", pack.Application.ProfileSource, item.Key)
+		}
+		if pack.Application.Parameters.TopN == 0 || pack.Application.Parameters.LLMSetting == nil {
+			t.Fatalf("parameters for %s did not resolve from the profile", item.Key)
+		}
+		if err := pack.Validate(); err != nil {
+			t.Fatalf("pack for %s is not publishable: %v", item.Key, err)
+		}
+		if _, err := RenderScenarioPack(pack); err != nil {
+			t.Fatalf("pack for %s is not renderable: %v", item.Key, err)
+		}
+		// Every agent form needs a canvas that reads the knowledge base: that is
+		// the shape instantiation knows how to bind datasets into.
+		if !scenarioCanvasReadsKnowledge(pack.RuntimeExtension.RAGFlow.CanvasDSL) {
+			t.Fatalf("canvas for %s has no knowledge node", item.Key)
 		}
 		en, ok := item.Payload.Translations["en"]
 		if !ok {

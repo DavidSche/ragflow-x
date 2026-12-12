@@ -206,8 +206,12 @@ func (s *Service) InstantiateScenarioTemplate(
 	}
 
 	dsl := input.AgentDSL
+	templateCanvas := false
 	if len(dsl) == 0 && rendered != nil {
-		dsl = rendered.CanvasDSL
+		// Private copy: the rendered pack is shared with the seed catalog and must
+		// not be rewritten with this workspace's dataset ids.
+		dsl = cloneScenarioCanvas(rendered.CanvasDSL)
+		templateCanvas = true
 	}
 	if len(dsl) == 0 {
 		// A template without an agent DSL cannot instantiate an agent. Fail loudly
@@ -218,13 +222,68 @@ func (s *Service) InstantiateScenarioTemplate(
 		return nil, httperr.BadRequest(httperr.CodeTemplateAgentUnavailable,
 			"this template cannot be instantiated as an agent: it ships no agent canvas, please choose the chat or search form")
 	}
+	if templateCanvas && scenarioCanvasReadsKnowledge(dsl) {
+		// The template's canvas is authored once and shared by every workspace, so
+		// its knowledge nodes cannot name datasets. Binding happens here, before
+		// validation, because a retrieval node with an empty scope is refused
+		// upstream (and, before that, by agent validation) with a message no
+		// operator can act on.
+		datasetIDs, err := s.resolveInstantiationDatasets(ctx, tenantID, input.DatasetIDs)
+		if err != nil {
+			s.failInstantiation(ctx, tenantID, instance.ID)
+			return nil, err
+		}
+		if len(datasetIDs) == 0 {
+			s.failInstantiation(ctx, tenantID, instance.ID)
+			return nil, httperr.BadRequest(httperr.CodeCanvasDatasetsMissing,
+				"this template's agent canvas answers from the knowledge base: select at least one dataset (dataset_ids)")
+		}
+		// The engine resolves kb_ids in its own id space, so the workspace's dataset
+		// ids must be translated before they are written: a canvas bound with the
+		// tenant id is accepted at creation and then fails every question with
+		// `Retrieval dependency permission: dataset "<id>": resource not found`
+		// (live 151, 2026-12-12). Same mapper chat and Search App authoring use.
+		engineIDs, err := s.resolveRAGFlowDatasetIDs(ctx, tenantID, datasetIDs)
+		if err != nil {
+			s.failInstantiation(ctx, tenantID, instance.ID)
+			return nil, err
+		}
+		bindScenarioCanvasDatasets(dsl, engineIDs)
+		if nodes := unboundScenarioCanvasNodes(dsl); len(nodes) > 0 {
+			s.failInstantiation(ctx, tenantID, instance.ID)
+			return nil, httperr.BadRequest(httperr.CodeCanvasDatasetsMissing,
+				"agent canvas node "+nodes[0]+" has no knowledge base selected")
+		}
+	}
+	if templateCanvas {
+		// The shipped canvas names no model: which chat model a workspace runs on is
+		// a tenant setting, and the same document is shared by every deployment. The
+		// engine does not fall back to that setting for an agent canvas, so the id is
+		// written here — without it the answer stream carries
+		// `invalid param "model_id": required` instead of an answer (live 151,
+		// 2026-12-12). A caller's own agent_dsl keeps whatever it named.
+		modelID, err := s.resolveAgentCanvasChatModel(ctx)
+		if err != nil {
+			s.failInstantiation(ctx, tenantID, instance.ID)
+			return nil, err
+		}
+		bindScenarioCanvasModel(dsl, modelID)
+	}
 	if err := validateCanvasDSLValue(dsl); err != nil {
 		s.failInstantiation(ctx, tenantID, instance.ID)
 		return nil, err
 	}
+	// The category decides whether the agent answers chat at all: the platform's
+	// own guard refuses a dataflow_canvas with 400/40162, and the engine keeps no
+	// conversation behind one. Every canvas that reaches here passed
+	// validateCanvasDSLValue, whose whitelist has no parse stage (File/Parser/
+	// Chunker/Tokenizer) — so the canvas is conversational by construction and the
+	// default must say so. It was dataflow_canvas, copied from the upload path
+	// where an uploaded DSL usually *is* a pipeline; that made every agent a
+	// scenario template built answer 400/40162 on its very first question.
 	canvasCategory := input.CanvasCategory
 	if canvasCategory == "" {
-		canvasCategory = model.AgentCanvasCategoryDataflow
+		canvasCategory = model.AgentCanvasCategoryWorkflow
 	}
 	agent, err := s.CreateAgent(ctx, tenantID, name, dsl, false, canvasCategory)
 	if err != nil {
@@ -256,12 +315,12 @@ func (s *Service) renderScenarioForInstantiation(
 	if payload.Pack == nil {
 		return nil, nil, nil
 	}
-	// A pack is only instantiated for the form it declares; the caller already
+	// A pack is only instantiated for a form it declares; the caller already
 	// checked app_types, so a mismatch here means the template row and its
 	// payload disagree — refuse rather than silently adapting.
-	if payload.Pack.Application.AppType != appType {
+	if !payload.Pack.Application.SupportsForm(appType) {
 		return nil, nil, httperr.BadRequest(httperr.CodeScenarioPackMismatch,
-			"scenario pack declares app type "+payload.Pack.Application.AppType+" but "+appType+" was requested")
+			"scenario pack cannot be instantiated as "+appType+": it declares "+strings.Join(payload.Pack.Application.Forms(), "/"))
 	}
 	rendered, err := RenderScenarioPack(payload.Pack)
 	if err != nil {
