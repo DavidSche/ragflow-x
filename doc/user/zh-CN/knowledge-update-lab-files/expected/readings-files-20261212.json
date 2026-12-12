@@ -1,0 +1,380 @@
+{
+  "generated_at": "2026-12-11T22:32:14",
+  "run": "20261212",
+  "only": [],
+  "results": [
+    {
+      "id": "local.1.connect",
+      "ok": true,
+      "detail": "POST /connectors/test -> 200"
+    },
+    {
+      "id": "local.2.scope",
+      "ok": true,
+      "detail": "7 条；缺=无；越界=无（根目录下一级的 .hidden/ 与 .trash/ 被整层剪掉）"
+    },
+    {
+      "id": "local.3.classify",
+      "ok": true,
+      "detail": "unsupported=['attach/logo.png']；预览的added=6 skipped=0；超大对象在预览里被记成 added=True（同步时才按 25 MiB 判 large）"
+    },
+    {
+      "id": "local.4.sample",
+      "ok": true,
+      "detail": "3 条（read=3 failed=0）：['正文', '正文', '正文']；01-… 读到末句=True（395 字）；limit=6 -> 400 code=40337"
+    },
+    {
+      "id": "local.5.sync",
+      "ok": true,
+      "detail": "run +5 ~0 -0 =2 !0（期望 +5）；skipped_items=[('attach/logo.png', 'unsupported'), ('big.csv', 'large')]；在服役的文档=5 篇"
+    },
+    {
+      "id": "local.6.retrieval",
+      "ok": true,
+      "detail": "问「一线城市住宿每晚不超过 600 元」片段=6 命中=True"
+    },
+    {
+      "id": "local.7.same-name",
+      "ok": true,
+      "detail": "同基名的文档=2 篇：['01-travel-policy(1).md', '01-travel-policy.md']（引擎给重复名字加 (1)）；旧版那句命中=True"
+    },
+    {
+      "id": "local.8.edit",
+      "ok": true,
+      "detail": "run ~1 !0；新句「入职第二周必须完成一次反诈培训」命中=True"
+    },
+    {
+      "id": "local.9.delete",
+      "ok": true,
+      "detail": "run -1；在服役=4 篇（原 5）；墓碑=tombstone purge_after=2026-12-18T14:25:19.424227Z can_restore=False"
+    },
+    {
+      "id": "local.10.rename",
+      "ok": true,
+      "detail": "run +1 -1（一次改名记成两条）；旧键墓碑=tombstone"
+    },
+    {
+      "id": "s3.1.connect",
+      "ok": true,
+      "detail": "POST /connectors/test -> 200"
+    },
+    {
+      "id": "s3.2.scope",
+      "ok": true,
+      "detail": "8 条；缺=无；越界=无（前缀之外的 other/README.md 不进钥匙；S3 没有点开头目录的规则，.hidden/ 照读）"
+    },
+    {
+      "id": "s3.3.classify",
+      "ok": true,
+      "detail": "unsupported=['kb/attach/logo.png']；预览的added=7 skipped=0；超大对象在预览里被记成 added=True（同步时才按 25 MiB 判 large）"
+    },
+    {
+      "id": "s3.4.sample",
+      "ok": true,
+      "detail": "3 条（read=3 failed=0）：['正文', '正文', '正文']；01-… 读到末句=True（395 字）；limit=6 -> 400 code=40337"
+    },
+    {
+      "id": "s3.5.sync",
+      "ok": true,
+      "detail": "run +6 ~0 -0 =2 !0（期望 +6）；skipped_items=[('kb/attach/logo.png', 'unsupported'), ('kb/big.csv', 'large')]；在服役的文档=6 篇"
+    },
+    {
+      "id": "s3.6.retrieval",
+      "ok": true,
+      "detail": "问「一线城市住宿每晚不超过 600 元」片段=6 命中=True"
+    },
+    {
+      "id": "s3.7.same-name",
+      "ok": true,
+      "detail": "同基名的文档=2 篇：['01-travel-policy(1).md', '01-travel-policy.md']（引擎给重复名字加 (1)）；旧版那句命中=True"
+    },
+    {
+      "id": "s3.8.edit",
+      "ok": true,
+      "detail": "run ~1 !0；新句「入职第二周必须完成一次反诈培训」命中=True"
+    },
+    {
+      "id": "s3.9.delete",
+      "ok": true,
+      "detail": "run -1；在服役=5 篇（原 6）；墓碑=tombstone purge_after=2026-12-18T14:28:35.444767Z can_restore=False"
+    },
+    {
+      "id": "s3.10.rename",
+      "ok": true,
+      "detail": "run +1 -1（一次改名记成两条）；旧键墓碑=tombstone"
+    },
+    {
+      "id": "dav.1.connect",
+      "ok": true,
+      "detail": "POST /connectors/test -> 200"
+    },
+    {
+      "id": "dav.2.scope",
+      "ok": true,
+      "detail": "8 条；缺=无；越界=无（配置目录之外的兄弟目录（policies/）不进钥匙；WebDAV 没有点开头目录的规则）"
+    },
+    {
+      "id": "dav.3.classify",
+      "ok": true,
+      "detail": "unsupported=['attach/logo.png']；预览的added=7 skipped=0；超大对象在预览里被记成 added=True（同步时才按 25 MiB 判 large）"
+    },
+    {
+      "id": "dav.4.sample",
+      "ok": true,
+      "detail": "3 条（read=3 failed=0）：['正文', '正文', '不下载:large']；01-… 读到末句=True（395 字）；limit=6 -> 400 code=40337"
+    },
+    {
+      "id": "dav.5.sync",
+      "ok": true,
+      "detail": "run +6 ~0 -0 =2 !0（期望 +6）；skipped_items=[('big.csv', 'large'), ('attach/logo.png', 'unsupported')]；在服役的文档=6 篇"
+    },
+    {
+      "id": "dav.6.retrieval",
+      "ok": true,
+      "detail": "问「一线城市住宿每晚不超过 600 元」片段=6 命中=True"
+    },
+    {
+      "id": "dav.7.same-name",
+      "ok": true,
+      "detail": "同基名的文档=2 篇：['01-travel-policy(1).md', '01-travel-policy.md']（引擎给重复名字加 (1)）；旧版那句命中=True"
+    },
+    {
+      "id": "dav.8.edit",
+      "ok": true,
+      "detail": "run ~1 !0；新句「入职第二周必须完成一次反诈培训」命中=True"
+    },
+    {
+      "id": "dav.9.delete",
+      "ok": true,
+      "detail": "run -1；在服役=5 篇（原 6）；墓碑=tombstone purge_after=2026-12-18T14:31:20.594291Z can_restore=False"
+    },
+    {
+      "id": "dav.10.rename",
+      "ok": true,
+      "detail": "run +1 -1（一次改名记成两条）；旧键墓碑=tombstone"
+    }
+  ],
+  "sources": [
+    {
+      "source": "local",
+      "label": "本地目录（/app/data/lab-files）",
+      "connector": "80eb6f8d657248fcad7a5837f2a870d2",
+      "dataset": "59b34e6f20b84bb788573d64dfb472ac",
+      "preview": {
+        "added": 6,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 0
+      },
+      "keys": [
+        "01-travel-policy.md",
+        "02-onboarding.md",
+        "archive/01-travel-policy.md",
+        "attach/logo.png",
+        "big.csv",
+        "forms/leave.csv",
+        "forms/travel.csv"
+      ],
+      "unsupported": [
+        "attach/logo.png"
+      ],
+      "sample": {
+        "count": 3,
+        "states": [
+          "正文",
+          "正文",
+          "正文"
+        ],
+        "chars": [
+          395,
+          228,
+          165
+        ]
+      },
+      "skipped_items": [
+        {
+          "key": "attach/logo.png",
+          "reason": "unsupported",
+          "size": 74
+        },
+        {
+          "key": "big.csv",
+          "reason": "large",
+          "size": 39199218
+        }
+      ],
+      "runs": {
+        "first": {
+          "status": "succeeded",
+          "added": 5,
+          "changed": 0,
+          "deleted": 0,
+          "skipped": 2,
+          "failed": 0,
+          "error": ""
+        }
+      },
+      "removed": [
+        {
+          "source_key": "connector:80eb6f8d657248fcad7a5837f2a870d2:forms/leave.csv",
+          "state": "tombstone",
+          "purge_after_at": "2026-12-18T14:25:35.60761Z"
+        },
+        {
+          "source_key": "connector:80eb6f8d657248fcad7a5837f2a870d2:forms/travel.csv",
+          "state": "tombstone",
+          "purge_after_at": "2026-12-18T14:25:19.424227Z"
+        }
+      ],
+      "name": "文件源验收-local"
+    },
+    {
+      "source": "s3",
+      "label": "S3 / MinIO（bucket=lab-files prefix=kb）",
+      "connector": "e8c7f30a975b43d2906c5c6ddf3be82b",
+      "dataset": "8fbebac5ea314f64a181826e69fed75f",
+      "preview": {
+        "added": 7,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 0
+      },
+      "keys": [
+        "kb/.hidden/secret.md",
+        "kb/01-travel-policy.md",
+        "kb/02-onboarding.md",
+        "kb/archive/01-travel-policy.md",
+        "kb/attach/logo.png",
+        "kb/big.csv",
+        "kb/forms/leave.csv",
+        "kb/forms/travel.csv"
+      ],
+      "unsupported": [
+        "kb/attach/logo.png"
+      ],
+      "sample": {
+        "count": 3,
+        "states": [
+          "正文",
+          "正文",
+          "正文"
+        ],
+        "chars": [
+          84,
+          395,
+          228
+        ]
+      },
+      "skipped_items": [
+        {
+          "key": "kb/attach/logo.png",
+          "reason": "unsupported",
+          "size": 74
+        },
+        {
+          "key": "kb/big.csv",
+          "reason": "large",
+          "size": 39199218
+        }
+      ],
+      "runs": {
+        "first": {
+          "status": "succeeded",
+          "added": 6,
+          "changed": 0,
+          "deleted": 0,
+          "skipped": 2,
+          "failed": 0,
+          "error": ""
+        }
+      },
+      "removed": [
+        {
+          "source_key": "connector:e8c7f30a975b43d2906c5c6ddf3be82b:kb/forms/leave.csv",
+          "state": "tombstone",
+          "purge_after_at": "2026-12-18T14:28:50.620384Z"
+        },
+        {
+          "source_key": "connector:e8c7f30a975b43d2906c5c6ddf3be82b:kb/forms/travel.csv",
+          "state": "tombstone",
+          "purge_after_at": "2026-12-18T14:28:35.444767Z"
+        }
+      ],
+      "name": "文件源验收-s3"
+    },
+    {
+      "source": "dav",
+      "label": "WebDAV（path=/files/kb）",
+      "connector": "d07dac3a0f18475199caeee0c79e97d8",
+      "dataset": "5d9da5196dbd497a9a6e10c30538cd74",
+      "preview": {
+        "added": 7,
+        "changed": 0,
+        "deleted": 0,
+        "skipped": 0
+      },
+      "keys": [
+        "01-travel-policy.md",
+        "02-onboarding.md",
+        "big.csv",
+        ".hidden/secret.md",
+        "archive/01-travel-policy.md",
+        "attach/logo.png",
+        "forms/leave.csv",
+        "forms/travel.csv"
+      ],
+      "unsupported": [
+        "attach/logo.png"
+      ],
+      "sample": {
+        "count": 3,
+        "states": [
+          "正文",
+          "正文",
+          "不下载:large"
+        ],
+        "chars": [
+          395,
+          228,
+          0
+        ]
+      },
+      "skipped_items": [
+        {
+          "key": "big.csv",
+          "reason": "large",
+          "size": 39199218
+        },
+        {
+          "key": "attach/logo.png",
+          "reason": "unsupported",
+          "size": 74
+        }
+      ],
+      "runs": {
+        "first": {
+          "status": "succeeded",
+          "added": 6,
+          "changed": 0,
+          "deleted": 0,
+          "skipped": 2,
+          "failed": 0,
+          "error": ""
+        }
+      },
+      "removed": [
+        {
+          "source_key": "connector:d07dac3a0f18475199caeee0c79e97d8:forms/leave.csv",
+          "state": "tombstone",
+          "purge_after_at": "2026-12-18T14:31:34.764003Z"
+        },
+        {
+          "source_key": "connector:d07dac3a0f18475199caeee0c79e97d8:forms/travel.csv",
+          "state": "tombstone",
+          "purge_after_at": "2026-12-18T14:31:20.594291Z"
+        }
+      ],
+      "name": "文件源验收-dav"
+    }
+  ]
+}
