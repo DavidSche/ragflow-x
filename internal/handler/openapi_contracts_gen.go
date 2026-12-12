@@ -5632,7 +5632,7 @@ func contractListAgentsEnvelope() {}
 // contractCreateAgentEnvelope documents POST /api/v1/agents.
 //
 // @Summary CreateAgent creates an agent owned by the caller's tenant
-// @Description CreateAgent creates an agent owned by the caller's tenant.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentCreatePayload。成功返回 *model.AgentShadow。声明了 8 个业务错误码：40000(400)、40088(400)、40099(400)、40305(403)、40911(409)、41167(400)、50000(500)、50281(502)（括号内是 HTTP 状态）
+// @Description CreateAgent creates an agent owned by the caller's tenant.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentCreatePayload。成功返回 *model.AgentShadow。声明了 9 个业务错误码：40000(400)、40088(400)、40099(400)、40305(403)、40911(409)、41167(400)、50000(500)、50281(502)、50283(502)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID createAgent
 // @Security BearerAuth
@@ -5648,7 +5648,7 @@ func contractListAgentsEnvelope() {}
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40911"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
-// @Failure 502 {object} docs.Envelope "错误码 50281"
+// @Failure 502 {object} docs.Envelope "错误码 50281 / 50283"
 // @Router /api/v1/agents [post]
 func contractCreateAgentEnvelope() {}
 
@@ -5690,7 +5690,7 @@ func contractValidateAgentDSLEnvelope() {}
 // contractDeleteAgentEnvelope documents DELETE /api/v1/agents/{id}.
 //
 // @Summary DeleteAgent deletes an agent
-// @Description DeleteAgent deletes an agent. The platform's ownership row is removed even when the engine answers that the canvas is no longer the caller's to delete (doc/develop/370 §5: the engine says `code 103` for both "missing" and "not yours"). A row whose canvas is gone is a dangling pointer that answers every later call with 50283 and that no endpoint could remove; the audit detail records the engine's sentence when that happens. A delete the engine never answered (transport, timeout, 5xx) still fails and keeps the row.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentResponse。声明了 3 个业务错误码：40000(400)、40305(403)、41167(400)（括号内是 HTTP 状态）
+// @Description DeleteAgent deletes an agent. The platform's ownership row is removed even when the engine answers that the canvas is no longer the caller's to delete (doc/develop/370 §5: the engine says `code 103` for both "missing" and "not yours"). A row whose canvas is gone is a dangling pointer that answers every later call with 50283 and that no endpoint could remove; the audit detail records the engine's sentence when that happens. A delete the engine never answered (transport, timeout, 5xx) still fails and keeps the row.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentResponse。声明了 4 个业务错误码：40000(400)、40305(403)、41167(400)、50283(502)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID deleteAgent
 // @Security BearerAuth
@@ -5703,6 +5703,7 @@ func contractValidateAgentDSLEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 502 {object} docs.Envelope "错误码 50283"
 // @Router /api/v1/agents/{id} [delete]
 func contractDeleteAgentEnvelope() {}
 
@@ -5771,7 +5772,7 @@ func contractAgentChatCompletionEnvelope() {}
 // contractStreamAgentChatCompletionEnvelope documents POST /api/v1/agents/{id}/chat/completions/stream.
 //
 // @Summary StreamAgentChatCompletion proxies an agent completion (SSE)
-// @Description StreamAgentChatCompletion proxies an agent completion (SSE).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回原始字节，媒体类型 text/event-stream。声明了 7 个业务错误码：40000(400)、40075(400)、40159(400)、40162(400)、40305(403)、40960(409)、50278(502)（括号内是 HTTP 状态）
+// @Description StreamAgentChatCompletion proxies an agent completion (SSE).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回原始字节，媒体类型 text/event-stream。声明了 8 个业务错误码：40000(400)、40075(400)、40159(400)、40162(400)、40305(403)、40960(409)、50278(502)、50289(502)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID streamAgentChatCompletion
 // @Security BearerAuth
@@ -5785,7 +5786,7 @@ func contractAgentChatCompletionEnvelope() {}
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40960"
-// @Failure 502 {object} docs.Envelope "错误码 50278"
+// @Failure 502 {object} docs.Envelope "错误码 50278 / 50289"
 // @Router /api/v1/agents/{id}/chat/completions/stream [post]
 func contractStreamAgentChatCompletionEnvelope() {}
 
@@ -5811,7 +5812,7 @@ func contractGetAgentDetailEnvelope() {}
 // contractPublishAgentEnvelope documents POST /api/v1/agents/{id}/publish.
 //
 // @Summary PublishAgent toggles an agent's publish/unpublish state
-// @Description PublishAgent toggles an agent's publish/unpublish state.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentPublishPayload。成功返回 *model.AgentShadow。声明了 6 个业务错误码：40000(400)、40099(400)、40305(403)、41167(400)、50280(502)、50282(502)（括号内是 HTTP 状态）
+// @Description PublishAgent toggles an agent's publish/unpublish state.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentPublishPayload。成功返回 *model.AgentShadow。声明了 7 个业务错误码：40000(400)、40099(400)、40305(403)、41167(400)、50280(502)、50282(502)、50290(502)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID publishAgent
 // @Security BearerAuth
@@ -5826,14 +5827,14 @@ func contractGetAgentDetailEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
-// @Failure 502 {object} docs.Envelope "错误码 50280 / 50282"
+// @Failure 502 {object} docs.Envelope "错误码 50280 / 50282 / 50290"
 // @Router /api/v1/agents/{id}/publish [post]
 func contractPublishAgentEnvelope() {}
 
 // contractListAgentSessionsEnvelope documents GET /api/v1/agents/{id}/sessions.
 //
 // @Summary ListAgentSessions lists an agent's sessions
-// @Description ListAgentSessions lists an agent's sessions.。需要权限 read:agent（由 accessRules 强制）。成功返回分页载荷，items 元素类型 ragflow.AgentSession。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description ListAgentSessions lists an agent's sessions.。需要权限 read:agent（由 accessRules 强制）。成功返回分页载荷，items 元素类型 ragflow.AgentSession。声明了 2 个业务错误码：40305(403)、50285(502)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID listAgentSessions
 // @Security BearerAuth
@@ -5845,13 +5846,14 @@ func contractPublishAgentEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 502 {object} docs.Envelope "错误码 50285"
 // @Router /api/v1/agents/{id}/sessions [get]
 func contractListAgentSessionsEnvelope() {}
 
 // contractCreateAgentSessionEnvelope documents POST /api/v1/agents/{id}/sessions.
 //
 // @Summary CreateAgentSession starts an agent session
-// @Description CreateAgentSession starts an agent session.。需要权限 session:create:agent（由 accessRules 强制）。请求体类型 agentSessionPayload。成功返回 *ragflow.AgentSession。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description CreateAgentSession starts an agent session.。需要权限 session:create:agent（由 accessRules 强制）。请求体类型 agentSessionPayload。成功返回 *ragflow.AgentSession。声明了 2 个业务错误码：40305(403)、50286(502)（括号内是 HTTP 状态）
 // @Tags create:agent
 // @ID createAgentSession
 // @Security BearerAuth
@@ -5862,13 +5864,14 @@ func contractListAgentSessionsEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 502 {object} docs.Envelope "错误码 50286"
 // @Router /api/v1/agents/{id}/sessions [post]
 func contractCreateAgentSessionEnvelope() {}
 
 // contractDeleteAgentSessionEnvelope documents DELETE /api/v1/agents/{id}/sessions/{sessionId}.
 //
 // @Summary DeleteAgentSession deletes an agent session
-// @Description DeleteAgentSession deletes an agent session.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentSessionResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description DeleteAgentSession deletes an agent session.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentSessionResponse。声明了 2 个业务错误码：40305(403)、50288(502)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID deleteAgentSession
 // @Security BearerAuth
@@ -5878,13 +5881,14 @@ func contractCreateAgentSessionEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 502 {object} docs.Envelope "错误码 50288"
 // @Router /api/v1/agents/{id}/sessions/{sessionId} [delete]
 func contractDeleteAgentSessionEnvelope() {}
 
 // contractGetAgentSessionEnvelope documents GET /api/v1/agents/{id}/sessions/{sessionId}.
 //
 // @Summary GetAgentSession returns an agent session
-// @Description GetAgentSession returns an agent session.。需要权限 read:agent（由 accessRules 强制）。成功返回 *ragflow.AgentSession。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description GetAgentSession returns an agent session.。需要权限 read:agent（由 accessRules 强制）。成功返回 *ragflow.AgentSession。声明了 2 个业务错误码：40305(403)、50287(502)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID getAgentSession
 // @Security BearerAuth
@@ -5894,13 +5898,14 @@ func contractDeleteAgentSessionEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 502 {object} docs.Envelope "错误码 50287"
 // @Router /api/v1/agents/{id}/sessions/{sessionId} [get]
 func contractGetAgentSessionEnvelope() {}
 
 // contractListAgentSessionMessagesEnvelope documents GET /api/v1/agents/{id}/sessions/{sessionId}/messages.
 //
 // @Summary ListAgentSessionMessages returns a bounded page of agent session messages
-// @Description ListAgentSessionMessages returns a bounded page of agent session messages.。需要权限 read:agent（由 accessRules 强制）。成功返回 ListAgentSessionMessagesResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description ListAgentSessionMessages returns a bounded page of agent session messages.。需要权限 read:agent（由 accessRules 强制）。成功返回 ListAgentSessionMessagesResponse。声明了 3 个业务错误码：40305(403)、50287(502)、50291(502)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID listAgentSessionMessages
 // @Security BearerAuth
@@ -5912,6 +5917,7 @@ func contractGetAgentSessionEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 502 {object} docs.Envelope "错误码 50287 / 50291"
 // @Router /api/v1/agents/{id}/sessions/{sessionId}/messages [get]
 func contractListAgentSessionMessagesEnvelope() {}
 
@@ -5955,7 +5961,7 @@ func contractAgentValidationEnvelope() {}
 // contractListAgentVersionsEnvelope documents GET /api/v1/agents/{id}/versions.
 //
 // @Summary ListAgentVersions lists an agent's versions
-// @Description ListAgentVersions lists an agent's versions.。需要权限 read:agent（由 accessRules 强制）。成功返回 []ragflow.AgentVersion。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description ListAgentVersions lists an agent's versions.。需要权限 read:agent（由 accessRules 强制）。成功返回 []ragflow.AgentVersion。声明了 2 个业务错误码：40305(403)、50284(502)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID listAgentVersions
 // @Security BearerAuth
@@ -5964,13 +5970,14 @@ func contractAgentValidationEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 502 {object} docs.Envelope "错误码 50284"
 // @Router /api/v1/agents/{id}/versions [get]
 func contractListAgentVersionsEnvelope() {}
 
 // contractGetAgentVersionEnvelope documents GET /api/v1/agents/{id}/versions/{versionId}.
 //
 // @Summary GetAgentVersion returns a single version of an agent
-// @Description GetAgentVersion returns a single version of an agent.。需要权限 read:agent（由 accessRules 强制）。成功返回 *ragflow.AgentVersion。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description GetAgentVersion returns a single version of an agent.。需要权限 read:agent（由 accessRules 强制）。成功返回 *ragflow.AgentVersion。声明了 2 个业务错误码：40305(403)、50284(502)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID getAgentVersion
 // @Security BearerAuth
@@ -5980,13 +5987,14 @@ func contractListAgentVersionsEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 502 {object} docs.Envelope "错误码 50284"
 // @Router /api/v1/agents/{id}/versions/{versionId} [get]
 func contractGetAgentVersionEnvelope() {}
 
 // contractRollbackAgentVersionEnvelope documents POST /api/v1/agents/{id}/versions/{versionId}/rollback.
 //
 // @Summary RollbackAgentVersion restores an agent's DSL from a saved version
-// @Description RollbackAgentVersion restores an agent's DSL from a saved version.。需要权限 manage:agent（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RollbackAgentVersionResponse。声明了 3 个业务错误码：40000(400)、40305(403)、41167(400)（括号内是 HTTP 状态）
+// @Description RollbackAgentVersion restores an agent's DSL from a saved version.。需要权限 manage:agent（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RollbackAgentVersionResponse。声明了 4 个业务错误码：40000(400)、40305(403)、41167(400)、50282(502)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID rollbackAgentVersion
 // @Security BearerAuth
@@ -6002,6 +6010,7 @@ func contractGetAgentVersionEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 502 {object} docs.Envelope "错误码 50282"
 // @Router /api/v1/agents/{id}/versions/{versionId}/rollback [post]
 func contractRollbackAgentVersionEnvelope() {}
 
@@ -13479,7 +13488,7 @@ func contractScenarioTemplateHealthEnvelope() {}
 // contractInstantiateScenarioTemplateEnvelope documents POST /api/v1/scenario-template-assets/{id}/instantiate.
 //
 // @Summary instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3)
-// @Description instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3). The idempotency key comes from the header only — never from the body.。需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.UnifiedInstantiateInput。成功返回 *service.UnifiedInstantiateResult。声明了 17 个业务错误码：40000(400)、40088(400)、40093(400)、40400(404)、40916(409)、41101(400)、41102(400)、41103(400)、41104(400)、41105(400)、41106(400)、41111(400)、41120(400)、42200(422)、42231(422)、50200(502)、50281(502)（括号内是 HTTP 状态）
+// @Description instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3). The idempotency key comes from the header only — never from the body.。需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.UnifiedInstantiateInput。成功返回 *service.UnifiedInstantiateResult。声明了 19 个业务错误码：40000(400)、40088(400)、40093(400)、40400(404)、40916(409)、41101(400)、41102(400)、41103(400)、41104(400)、41105(400)、41106(400)、41107(400)、41111(400)、41114(400)、41120(400)、42200(422)、42231(422)、50200(502)、50281(502)（括号内是 HTTP 状态）
 // @Tags scenario-template
 // @ID instantiateScenarioTemplate
 // @Security BearerAuth
@@ -13487,7 +13496,7 @@ func contractScenarioTemplateHealthEnvelope() {}
 // @Accept json
 // @Param body body service.UnifiedInstantiateInput true "请求体（service.UnifiedInstantiateInput）"
 // @Success 200 {object} InstantiateScenarioTemplateEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000 / 40088 / 40093 / 41101 / 41102 / 41103 / 41104 / 41105 / 41106 / 41111 / 41120"
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40088 / 40093 / 41101 / 41102 / 41103 / 41104 / 41105 / 41106 / 41107 / 41111 / 41114 / 41120"
 // @Failure 403 {object} docs.Envelope "错误码 403"
 // @Failure 404 {object} docs.Envelope "错误码 404 / 40400"
 // @Failure 409 {object} docs.Envelope "错误码 40916"

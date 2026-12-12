@@ -171,9 +171,9 @@
 - 说明：CreateAgent creates an agent owned by the caller's tenant
 - 鉴权：BearerAuth
 - 所需权限：`manage:agent`
-- 业务错误码：`40000`、`40088`、`40099`、`40305`、`40911`、`41167`、`50000`、`50281`
+- 业务错误码：`40000`、`40088`、`40099`、`40305`、`40911`、`41167`、`50000`、`50281`、`50283`
 - operationId：`createAgent`
-- 描述：CreateAgent creates an agent owned by the caller's tenant.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentCreatePayload。成功返回 *model.AgentShadow。声明了 8 个业务错误码：40000(400)、40088(400)、40099(400)、40305(403)、40911(409)、41167(400)、50000(500)、50281(502)（括号内是 HTTP 状态）
+- 描述：CreateAgent creates an agent owned by the caller's tenant.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentCreatePayload。成功返回 *model.AgentShadow。声明了 9 个业务错误码：40000(400)、40088(400)、40099(400)、40305(403)、40911(409)、41167(400)、50000(500)、50281(502)、50283(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -194,7 +194,7 @@
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
 | 409 | 错误码 40911 | application/json → `docs.Envelope` |
 | 500 | 错误码 50000 | application/json → `docs.Envelope` |
-| 502 | 错误码 50281 | application/json → `docs.Envelope` |
+| 502 | 错误码 50281 / 50283 | application/json → `docs.Envelope` |
 
 ### GET `/api/v1/agents/authoring-options`
 
@@ -302,9 +302,9 @@
 - 说明：DeleteAgent deletes an agent
 - 鉴权：BearerAuth
 - 所需权限：`manage:agent`
-- 业务错误码：`40000`、`40305`、`41167`
+- 业务错误码：`40000`、`40305`、`41167`、`50283`
 - operationId：`deleteAgent`
-- 描述：DeleteAgent deletes an agent. The platform's ownership row is removed even when the engine answers that the canvas is no longer the caller's to delete (doc/develop/370 §5: the engine says `code 103` for both &quot;missing&quot; and &quot;not yours&quot;). A row whose canvas is gone is a dangling pointer that answers every later call with 50283 and that no endpoint could remove; the audit detail records the engine's sentence when that happens. A delete the engine never answered (transport, timeout, 5xx) still fails and keeps the row.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentResponse。声明了 3 个业务错误码：40000(400)、40305(403)、41167(400)（括号内是 HTTP 状态）
+- 描述：DeleteAgent deletes an agent. The platform's ownership row is removed even when the engine answers that the canvas is no longer the caller's to delete (doc/develop/370 §5: the engine says `code 103` for both &quot;missing&quot; and &quot;not yours&quot;). A row whose canvas is gone is a dangling pointer that answers every later call with 50283 and that no endpoint could remove; the audit detail records the engine's sentence when that happens. A delete the engine never answered (transport, timeout, 5xx) still fails and keeps the row.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentResponse。声明了 4 个业务错误码：40000(400)、40305(403)、41167(400)、50283(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -320,6 +320,7 @@
 | 401 | 错误码 401 | application/json → `docs.Envelope` |
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
+| 502 | 错误码 50283 | application/json → `docs.Envelope` |
 
 ### POST `/api/v1/agents/{id}/chat/completions`
 
@@ -353,9 +354,9 @@
 - 说明：StreamAgentChatCompletion proxies an agent completion (SSE)
 - 鉴权：BearerAuth
 - 所需权限：`execute:agent`
-- 业务错误码：`40000`、`40075`、`40159`、`40162`、`40305`、`40960`、`50278`
+- 业务错误码：`40000`、`40075`、`40159`、`40162`、`40305`、`40960`、`50278`、`50289`
 - operationId：`streamAgentChatCompletion`
-- 描述：StreamAgentChatCompletion proxies an agent completion (SSE).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回原始字节，媒体类型 text/event-stream。声明了 7 个业务错误码：40000(400)、40075(400)、40159(400)、40162(400)、40305(403)、40960(409)、50278(502)（括号内是 HTTP 状态）
+- 描述：StreamAgentChatCompletion proxies an agent completion (SSE).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回原始字节，媒体类型 text/event-stream。声明了 8 个业务错误码：40000(400)、40075(400)、40159(400)、40162(400)、40305(403)、40960(409)、50278(502)、50289(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -373,7 +374,7 @@
 | 403 | 错误码 40305 | text/plain → `docs.Envelope` |
 | 404 | 错误码 404 | text/plain → `docs.Envelope` |
 | 409 | 错误码 40960 | text/plain → `docs.Envelope` |
-| 502 | 错误码 50278 | text/plain → `docs.Envelope` |
+| 502 | 错误码 50278 / 50289 | text/plain → `docs.Envelope` |
 
 ### GET `/api/v1/agents/{id}/detail`
 
@@ -404,9 +405,9 @@
 - 说明：PublishAgent toggles an agent's publish/unpublish state
 - 鉴权：BearerAuth
 - 所需权限：`manage:agent`
-- 业务错误码：`40000`、`40099`、`40305`、`41167`、`50280`、`50282`
+- 业务错误码：`40000`、`40099`、`40305`、`41167`、`50280`、`50282`、`50290`
 - operationId：`publishAgent`
-- 描述：PublishAgent toggles an agent's publish/unpublish state.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentPublishPayload。成功返回 *model.AgentShadow。声明了 6 个业务错误码：40000(400)、40099(400)、40305(403)、41167(400)、50280(502)、50282(502)（括号内是 HTTP 状态）
+- 描述：PublishAgent toggles an agent's publish/unpublish state.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentPublishPayload。成功返回 *model.AgentShadow。声明了 7 个业务错误码：40000(400)、40099(400)、40305(403)、41167(400)、50280(502)、50282(502)、50290(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -426,16 +427,16 @@
 | 401 | 错误码 401 | application/json → `docs.Envelope` |
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
-| 502 | 错误码 50280 / 50282 | application/json → `docs.Envelope` |
+| 502 | 错误码 50280 / 50282 / 50290 | application/json → `docs.Envelope` |
 
 ### GET `/api/v1/agents/{id}/sessions`
 
 - 说明：ListAgentSessions lists an agent's sessions
 - 鉴权：BearerAuth
 - 所需权限：`read:agent`
-- 业务错误码：`40305`
+- 业务错误码：`40305`、`50285`
 - operationId：`listAgentSessions`
-- 描述：ListAgentSessions lists an agent's sessions.。需要权限 read:agent（由 accessRules 强制）。成功返回分页载荷，items 元素类型 ragflow.AgentSession。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+- 描述：ListAgentSessions lists an agent's sessions.。需要权限 read:agent（由 accessRules 强制）。成功返回分页载荷，items 元素类型 ragflow.AgentSession。声明了 2 个业务错误码：40305(403)、50285(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -450,15 +451,16 @@
 | 401 | 错误码 401 | application/json → `docs.Envelope` |
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
+| 502 | 错误码 50285 | application/json → `docs.Envelope` |
 
 ### POST `/api/v1/agents/{id}/sessions`
 
 - 说明：CreateAgentSession starts an agent session
 - 鉴权：BearerAuth
 - 所需权限：`session:create:agent`
-- 业务错误码：`40305`
+- 业务错误码：`40305`、`50286`
 - operationId：`createAgentSession`
-- 描述：CreateAgentSession starts an agent session.。需要权限 session:create:agent（由 accessRules 强制）。请求体类型 agentSessionPayload。成功返回 *ragflow.AgentSession。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+- 描述：CreateAgentSession starts an agent session.。需要权限 session:create:agent（由 accessRules 强制）。请求体类型 agentSessionPayload。成功返回 *ragflow.AgentSession。声明了 2 个业务错误码：40305(403)、50286(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -474,15 +476,16 @@
 | 401 | 错误码 401 | application/json → `docs.Envelope` |
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
+| 502 | 错误码 50286 | application/json → `docs.Envelope` |
 
 ### GET `/api/v1/agents/{id}/sessions/{sessionId}`
 
 - 说明：GetAgentSession returns an agent session
 - 鉴权：BearerAuth
 - 所需权限：`read:agent`
-- 业务错误码：`40305`
+- 业务错误码：`40305`、`50287`
 - operationId：`getAgentSession`
-- 描述：GetAgentSession returns an agent session.。需要权限 read:agent（由 accessRules 强制）。成功返回 *ragflow.AgentSession。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+- 描述：GetAgentSession returns an agent session.。需要权限 read:agent（由 accessRules 强制）。成功返回 *ragflow.AgentSession。声明了 2 个业务错误码：40305(403)、50287(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -495,15 +498,16 @@
 | 401 | 错误码 401 | application/json → `docs.Envelope` |
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
+| 502 | 错误码 50287 | application/json → `docs.Envelope` |
 
 ### DELETE `/api/v1/agents/{id}/sessions/{sessionId}`
 
 - 说明：DeleteAgentSession deletes an agent session
 - 鉴权：BearerAuth
 - 所需权限：`manage:agent`
-- 业务错误码：`40305`
+- 业务错误码：`40305`、`50288`
 - operationId：`deleteAgentSession`
-- 描述：DeleteAgentSession deletes an agent session.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentSessionResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+- 描述：DeleteAgentSession deletes an agent session.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentSessionResponse。声明了 2 个业务错误码：40305(403)、50288(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -516,15 +520,16 @@
 | 401 | 错误码 401 | application/json → `docs.Envelope` |
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
+| 502 | 错误码 50288 | application/json → `docs.Envelope` |
 
 ### GET `/api/v1/agents/{id}/sessions/{sessionId}/messages`
 
 - 说明：ListAgentSessionMessages returns a bounded page of agent session messages
 - 鉴权：BearerAuth
 - 所需权限：`read:agent`
-- 业务错误码：`40305`
+- 业务错误码：`40305`、`50287`、`50291`
 - operationId：`listAgentSessionMessages`
-- 描述：ListAgentSessionMessages returns a bounded page of agent session messages.。需要权限 read:agent（由 accessRules 强制）。成功返回 ListAgentSessionMessagesResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+- 描述：ListAgentSessionMessages returns a bounded page of agent session messages.。需要权限 read:agent（由 accessRules 强制）。成功返回 ListAgentSessionMessagesResponse。声明了 3 个业务错误码：40305(403)、50287(502)、50291(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -539,6 +544,7 @@
 | 401 | 错误码 401 | application/json → `docs.Envelope` |
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
+| 502 | 错误码 50287 / 50291 | application/json → `docs.Envelope` |
 
 ### POST `/api/v1/agents/{id}/upload`
 
@@ -595,9 +601,9 @@
 - 说明：ListAgentVersions lists an agent's versions
 - 鉴权：BearerAuth
 - 所需权限：`read:agent`
-- 业务错误码：`40305`
+- 业务错误码：`40305`、`50284`
 - operationId：`listAgentVersions`
-- 描述：ListAgentVersions lists an agent's versions.。需要权限 read:agent（由 accessRules 强制）。成功返回 []ragflow.AgentVersion。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+- 描述：ListAgentVersions lists an agent's versions.。需要权限 read:agent（由 accessRules 强制）。成功返回 []ragflow.AgentVersion。声明了 2 个业务错误码：40305(403)、50284(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -609,15 +615,16 @@
 | 401 | 错误码 401 | application/json → `docs.Envelope` |
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
+| 502 | 错误码 50284 | application/json → `docs.Envelope` |
 
 ### GET `/api/v1/agents/{id}/versions/{versionId}`
 
 - 说明：GetAgentVersion returns a single version of an agent
 - 鉴权：BearerAuth
 - 所需权限：`read:agent`
-- 业务错误码：`40305`
+- 业务错误码：`40305`、`50284`
 - operationId：`getAgentVersion`
-- 描述：GetAgentVersion returns a single version of an agent.。需要权限 read:agent（由 accessRules 强制）。成功返回 *ragflow.AgentVersion。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+- 描述：GetAgentVersion returns a single version of an agent.。需要权限 read:agent（由 accessRules 强制）。成功返回 *ragflow.AgentVersion。声明了 2 个业务错误码：40305(403)、50284(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -630,15 +637,16 @@
 | 401 | 错误码 401 | application/json → `docs.Envelope` |
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
+| 502 | 错误码 50284 | application/json → `docs.Envelope` |
 
 ### POST `/api/v1/agents/{id}/versions/{versionId}/rollback`
 
 - 说明：RollbackAgentVersion restores an agent's DSL from a saved version
 - 鉴权：BearerAuth
 - 所需权限：`manage:agent`
-- 业务错误码：`40000`、`40305`、`41167`
+- 业务错误码：`40000`、`40305`、`41167`、`50282`
 - operationId：`rollbackAgentVersion`
-- 描述：RollbackAgentVersion restores an agent's DSL from a saved version.。需要权限 manage:agent（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RollbackAgentVersionResponse。声明了 3 个业务错误码：40000(400)、40305(403)、41167(400)（括号内是 HTTP 状态）
+- 描述：RollbackAgentVersion restores an agent's DSL from a saved version.。需要权限 manage:agent（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RollbackAgentVersionResponse。声明了 4 个业务错误码：40000(400)、40305(403)、41167(400)、50282(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -660,6 +668,7 @@
 | 401 | 错误码 401 | application/json → `docs.Envelope` |
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
+| 502 | 错误码 50282 | application/json → `docs.Envelope` |
 
 ### GET `/api/v1/agents/{id}/webhook`
 
@@ -12290,9 +12299,9 @@ Purge expired source tombstones for a dataset. Only expired tombstones are eligi
 - 说明：instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3)
 - 鉴权：BearerAuth
 - 所需权限：`manage:scenario-template`
-- 业务错误码：`40000`、`40088`、`40093`、`40400`、`40916`、`41101`、`41102`、`41103`、`41104`、`41105`、`41106`、`41111`、`41120`、`42200`、`42231`、`50200`、`50281`
+- 业务错误码：`40000`、`40088`、`40093`、`40400`、`40916`、`41101`、`41102`、`41103`、`41104`、`41105`、`41106`、`41107`、`41111`、`41114`、`41120`、`42200`、`42231`、`50200`、`50281`
 - operationId：`instantiateScenarioTemplate`
-- 描述：instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3). The idempotency key comes from the header only — never from the body.。需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.UnifiedInstantiateInput。成功返回 *service.UnifiedInstantiateResult。声明了 17 个业务错误码：40000(400)、40088(400)、40093(400)、40400(404)、40916(409)、41101(400)、41102(400)、41103(400)、41104(400)、41105(400)、41106(400)、41111(400)、41120(400)、42200(422)、42231(422)、50200(502)、50281(502)（括号内是 HTTP 状态）
+- 描述：instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3). The idempotency key comes from the header only — never from the body.。需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.UnifiedInstantiateInput。成功返回 *service.UnifiedInstantiateResult。声明了 19 个业务错误码：40000(400)、40088(400)、40093(400)、40400(404)、40916(409)、41101(400)、41102(400)、41103(400)、41104(400)、41105(400)、41106(400)、41107(400)、41111(400)、41114(400)、41120(400)、42200(422)、42231(422)、50200(502)、50281(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -12305,7 +12314,7 @@ Purge expired source tombstones for a dataset. Only expired tombstones are eligi
 | 状态码 | 说明 | 响应 schema |
 | --- | --- | --- |
 | 200 | OK | application/json → `internal_handler.InstantiateScenarioTemplateEnvelope` |
-| 400 | 错误码 40000 / 40088 / 40093 / 41101 / 41102 / 41103 / 41104 / 41105 / 41106 / 41111 / 41120 | application/json → `docs.Envelope` |
+| 400 | 错误码 40000 / 40088 / 40093 / 41101 / 41102 / 41103 / 41104 / 41105 / 41106 / 41107 / 41111 / 41114 / 41120 | application/json → `docs.Envelope` |
 | 403 | 错误码 403 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 / 40400 | application/json → `docs.Envelope` |
 | 409 | 错误码 40916 | application/json → `docs.Envelope` |
