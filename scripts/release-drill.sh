@@ -132,8 +132,11 @@ PY
   done
   if [ -n "$missing" ]; then
     echo "DRILL FAILED: packaging produced no:$missing" >&2
-    echo "  (the cross-build or the zip fallback skipped a platform without saying so;" >&2
-    echo "   check `go build -o` output above and whether `python` resolves on this shell)" >&2
+    # Single quotes on purpose: in double quotes the backticks would run `go build -o` and
+    # `python` — a failing drill then has to be read past a go usage dump and a Python REPL
+    # prompt, exactly the noise this message exists to avoid (2026-12-12).
+    echo '  (the cross-build or the zip fallback skipped a platform without saying so;' >&2
+    echo '   check `go build -o` output above and whether `python` resolves on this shell)' >&2
     exit 1
   fi
   sha256sum *.tar.gz *.zip openapi-*.json openapi-*.yaml api-reference-*.html > SHA256SUMS
