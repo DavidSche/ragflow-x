@@ -311,14 +311,18 @@ func TestReportCodeTableMatchesTheFrontendContract(t *testing.T) {
 // table, the codes are simply reached from inside the service layer instead of from a
 // hand-written `@Failure` row. Freezing the set keeps the gap from growing quietly; the entries
 // only ever leave it by being documented.
+//
+// 44102, 44121 and 44122 left it on 2026-12-12: the scanner now follows the service calls one
+// hop further (it used to stop at the third frame), so the create-time capability recheck and
+// the two export gates are documented with the status the server answers (400 and 409/409).
+// The four that remain are still not a handler's answer: 44103 is written by the generation
+// worker, 44111 into the finalize decision record, 44115 and 44116 are degraded to a body field
+// by the paths that raise them.
 var reportCodesNotInMachineReadableStatus = map[int]string{
-	44102: "raised by the create-time capability recheck inside CreateReport; only the check endpoint has an annotation",
 	44103: "raised inside the generation worker (report_generate.go), never as a handler response",
 	44111: "written into the finalize decision record as a job failure code, not returned by an endpoint",
 	44115: "produced by the retention cursor gate; the export path degrades it to `reset_required` in the body",
 	44116: "produced by the assemble gate on re-export of tombstoned evidence",
-	44121: "produced by errReportAssuranceAckRequired inside the export gate",
-	44122: "produced by errReportAssuranceNotReady inside the export gate",
 }
 
 // TestSwaggerDocumentsEveryReportCodeWithTheSameHTTPStatus is P-06's fifth corner: the API
