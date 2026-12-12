@@ -1,6 +1,6 @@
 # RAGFlow-X User Guide
 
-> Applies to: RAGFlow-X v0.5.3 (schema migration v166 and later) | Updated: 2026-11-13 | Screenshots: local development environment (sample data)
+> Applies to: RAGFlow-X v0.7.4 (schema migration v211 and later) | Updated: 2026-12-12 | Screenshots: local development environment (sample data)
 
 This guide covers administrator and business-user workflows in RAGFlow-X. The
 product closes the gap between enterprise production requirements and RAGFlow's
@@ -9,8 +9,8 @@ and a unified conversation experience.
 
 ## Install
 
-This release ships as **binary archives only — no container image is published
-yet**. Download `ragflow-x-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows);
+This release ships primarily as **binary archives** (the frontend is embedded).
+Download `ragflow-x-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows);
 the frontend is embedded, so no separate static server is needed. **Unpack into
 its own directory before starting it** — config and logs are resolved against the
 working directory, so running the binary in a crowded folder means it cannot find
@@ -61,9 +61,13 @@ cp config/config.example.yaml config/config.yaml
 
 Open `http://<host>:9191/`. If the configured database is not reachable yet, the
 server serves the first-run setup wizard instead of a blank page and swaps in the
-full router once it succeeds. Use `-config <path>` for another config file. To
-run a container, build the image from source (`cd docker && docker compose up -d
---build`); image publishing resumes once a registry is available again.
+full router once it succeeds. Use `-config <path>` for another config file. A
+container image can be built from source (`cd docker && docker compose up -d
+--build`), and the release workflow pushes a multi-arch image to
+`ghcr.io/<owner>/<repo>` by default once the artifacts are out — a refused push
+never blocks a release, and the release notes only advertise `docker pull` when
+the push actually succeeded. Set the repository variable `PUSH_IMAGE=false` to
+skip the push entirely.
 
 ### First run: read the reason the wizard gives you
 
@@ -183,6 +187,21 @@ The dashboard summarizes usage, tenant/workspace activity, service health, and
 job state. Use it as the first stop when checking DB, Redis, document engine,
 and RAGFlow health.
 
+### Appearance, language and mobile
+
+- **Themes:** six palettes plus "follow system" — Light, Light Blue, Light
+  Green, Dark, Dark Blue, Dark Green, System. The choice is stored in this
+  browser, so it does not follow you to another device.
+- **Language:** the `ZH` / `EN` button switches the interface immediately.
+- **Mobile:** below 768 px list pages become cards, the sidebar becomes a
+  drawer, and primary controls keep 44 px touch targets. The theme and language
+  buttons hide below 640 px (see Troubleshooting).
+- **Install to the home screen:** the UI ships a PWA manifest. Offline you get
+  the cached app shell only — `/api/` and `/v1/` are deliberately not in the
+  service worker, so an offline session shows the interface but no data.
+- **Knowledge update** (`/knowledge-freshness`) is its own resource: freshness
+  across three dimensions, plus the change-event backlog and reconcile findings.
+
 ## Datasets and documents
 
 ### Create and configure a dataset
@@ -205,9 +224,63 @@ and RAGFlow health.
 The document list shows parser quality status and gate actions. Open the
 quality dialog to review the final decision, scores, and fallback attempts.
 
+### Source connectors (six types)
+
+**Datasets → Source connectors** pull external content into a dataset
+incrementally instead of by hand:
+
+| Source | What you provide | Note |
+|---|---|---|
+| Local folder `local_folder` | A readable directory on the server | Only paths visible to the process |
+| S3 / MinIO `s3` | Endpoint, bucket, prefix, access key | The `prefix` is part of `source_key` |
+| WebDAV `webdav` | Root URL, credentials | The root may carry a path; the server decides whether it is a collection |
+| MySQL `mysql` | Host, database, account | One connector manages one database, all tables by default |
+| PostgreSQL `postgresql` | Host, database, schema, account | Same; at most 100 tables per dataset (`40344`) |
+| REST JSON `rest_json` | Endpoint, auth header | Expects a JSON array or an array of objects |
+
+- **Manual and scheduled sync never stack:** triggering while a run is active
+  answers `409/40336`; wait for it to finish instead of queueing a second run.
+- **Incremental state is a ledger:** the cursor and the change event commit in
+  one transaction, keyed by `source_key`
+  (`<provider>:connector:<connectorID>:<relative path>`), so an interrupted run
+  cannot silently skip a change.
+- **Repeated failures become dead letters:** five consecutive failures on one
+  object park it in the dead-letter queue, requeued by a person with a written
+  reason (`46002`). Stuck changes are visible in the knowledge-update backlog.
+- **Bulk deletion is guarded:** deleting more than 20 % of a source's objects
+  or more than 100 objects requires an explicit confirmation (`409/41173`); a
+  single object is capped at 25 MiB.
+
+### Freshness and the knowledge update centre
+
+**Knowledge update** (`/knowledge-freshness`) answers "can this knowledge still
+be used" with three dimensions that are never merged:
+
+| Dimension | The question it answers |
+|---|---|
+| Sync health | Did the connector's last sync succeed |
+| Publication freshness | How long since the last publication |
+| Content validity | Has the document's own validity window expired |
+
+- Each dimension reports its own state; there is **no combined score**, because
+  "the connector is dead" and "the document is stale" need opposite fixes.
+- Missing data answers `unknown`, never "fine"; when either end is unobserved
+  the latency shows empty rather than `0`.
+- The panel states when **no freshness policy is configured**: no SLA
+  comparison and no inferred expiry date.
+- The same page carries the change-event backlog and the reconcile findings.
+
 ## Workbench and conversation center
 
-1. Select a Chat, Search App, or Agent target.
+Four assistants share one surface at `/conversation-center`; `?kind=` selects
+which one opens (`chat`, `search`, `agent`, `report`). The left rail indexes
+every session, and the composer accepts the slash commands `/chat`, `/search`,
+`/agent`, `/report`, `/new` and `/help`. Switching assistants writes the choice
+into the URL, so a link can point at a specific assistant. The "conversation
+debug" and "run" panels inside a Search App or an Agent open this same surface
+with the same capabilities.
+
+1. Select a Chat, Search App, Agent, or Report target.
 2. Enter a question; streaming output starts automatically.
 3. Review inline citations, citations in the side panel, tool summaries, and
    execution status.
@@ -361,6 +434,29 @@ keys are tenant-scoped and support expiry, rate limits, and quotas. Credentials
 must be stored in environment variables or a secret store, not committed to
 source control.
 
+### Calling the gateway (`/v1`)
+
+Business systems do not need to understand RAGFlow's own API; they call three
+OpenAI-compatible routes:
+
+| Route | Purpose |
+|---|---|
+| `POST /v1/chat/completions` | Direct chat |
+| `POST /v1/search-apps/{id}/completions` | A published search app |
+| `POST /v1/agents/{id}/completions` | A published agent |
+
+- **Auth:** `Authorization: Bearer <API Key>`. The key's rate limit and monthly
+  token/request budget are the gate here.
+- **Rate limit:** 120 requests per minute by default (sliding window, per key);
+  excess answers `429`.
+- **Quota:** an exhausted quota answers `429/42930`; a single bucket's ceiling
+  answers `430/42931`.
+- **Idempotency:** send `Idempotency-Key` when a retry must not bill twice; the
+  same key returns the first result.
+- **Degradation:** a governed path that degrades says so in `X-RGX-Degraded`.
+- **Error codes:** the gateway contract carries 27 classified codes; each error
+  body has both `code` and a displayable `message`.
+
 ## Audit
 
 Users with `audit:read` can inspect immutable audit records and verify the hash
@@ -448,3 +544,11 @@ be enabled. Only one active run is allowed per source at a time.
 - **Slow retrieval:** separate gateway latency from engine latency with the
   `ragflow_provider_roundtrip` and `qa_ragflow_chat` baselines. Do not judge
   trial runs or release gates on a slow environment.
+- **No theme or language button on a phone:** both hide below 640 px in this
+  version — switch at tablet or desktop width. The document's `lang` attribute
+  is fixed at build time and does not follow the language switch, so a screen
+  reader may still announce Chinese text.
+- **The gateway answers 429:** `429` with no sub-code is the per-minute rate
+  limit (120/min — wait a minute); `429/42930` is exhausted quota (add budget or
+  wait for the monthly reset); `430/42931` is a single-bucket ceiling. The three
+  need different responses, so read the code instead of retrying blindly.
