@@ -5937,7 +5937,7 @@ func contractUploadAgentFileEnvelope() {}
 // contractAgentValidationEnvelope documents GET /api/v1/agents/{id}/validation.
 //
 // @Summary AgentValidation validates the DSL the engine currently stores for one agent
-// @Description AgentValidation validates the DSL the engine currently stores for one agent. The editor calls it on open, so canvases saved before the validator existed are flagged without being re-saved.。需要权限 read:agent（由 accessRules 强制）。成功返回 *service.AgentDslValidation。声明了 2 个业务错误码：40305(403)、50280(502)（括号内是 HTTP 状态）
+// @Description AgentValidation validates the DSL the engine currently stores for one agent. The editor calls it on open, so canvases saved before the validator existed are flagged without being re-saved.。需要权限 read:agent（由 accessRules 强制）。成功返回 *service.AgentDslValidation。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID agentValidation
 // @Security BearerAuth
@@ -5949,7 +5949,6 @@ func contractUploadAgentFileEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
-// @Failure 502 {object} docs.Envelope "错误码 50280"
 // @Router /api/v1/agents/{id}/validation [get]
 func contractAgentValidationEnvelope() {}
 

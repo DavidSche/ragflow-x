@@ -36223,10 +36223,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/{id}/validation": {
             "get": {
-                "description": "AgentValidation validates the DSL the engine currently stores for one agent. The editor calls it on open, so canvases saved before the validator existed are flagged without being re-saved.。需要权限 read:agent（由 accessRules 强制）。成功返回 *service.AgentDslValidation。声明了 2 个业务错误码：40305(403)、50280(502)（括号内是 HTTP 状态）",
+                "description": "AgentValidation validates the DSL the engine currently stores for one agent. The editor calls it on open, so canvases saved before the validator existed are flagged without being re-saved.。需要权限 read:agent（由 accessRules 强制）。成功返回 *service.AgentDslValidation。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "agentValidation",
                 "x-ragflow-permission": "read:agent",
-                "x-error-codes": ["40305", "50280"],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -36304,16 +36304,6 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
-                    },
-                    "502": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/docs.Envelope"
-                                }
-                            }
-                        },
-                        "description": "错误码 50280"
                     }
                 },
                 "security": [
@@ -46242,16 +46232,24 @@ const docTemplate = `{
         },
         "/api/v1/connectors/{id}": {
             "delete": {
-                "description": "需要权限 manage:connector（由 accessRules 强制）。成功返回 DeleteConnectorResponse。声明了 3 个业务错误码：40305(403)、40330(404)、40339(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:connector（由 accessRules 强制）。成功返回 DeleteConnectorResponse。声明了 4 个业务错误码：40305(403)、40330(404)、40339(409)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "deleteConnector",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40305", "40330", "40339"],
+                "x-error-codes": ["40305", "40330", "40339", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
                         "in": "path",
                         "name": "id",
                         "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "查询参数 withdraw_documents",
+                        "in": "query",
+                        "name": "withdraw_documents",
                         "schema": {
                             "type": "string"
                         }
@@ -46317,6 +46315,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40339"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     }
                 },
                 "security": [

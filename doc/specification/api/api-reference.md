@@ -572,9 +572,9 @@
 - 说明：AgentValidation validates the DSL the engine currently stores for one agent
 - 鉴权：BearerAuth
 - 所需权限：`read:agent`
-- 业务错误码：`40305`、`50280`
+- 业务错误码：`40305`
 - operationId：`agentValidation`
-- 描述：AgentValidation validates the DSL the engine currently stores for one agent. The editor calls it on open, so canvases saved before the validator existed are flagged without being re-saved.。需要权限 read:agent（由 accessRules 强制）。成功返回 *service.AgentDslValidation。声明了 2 个业务错误码：40305(403)、50280(502)（括号内是 HTTP 状态）
+- 描述：AgentValidation validates the DSL the engine currently stores for one agent. The editor calls it on open, so canvases saved before the validator existed are flagged without being re-saved.。需要权限 read:agent（由 accessRules 强制）。成功返回 *service.AgentDslValidation。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -589,7 +589,6 @@
 | 401 | 错误码 401 | application/json → `docs.Envelope` |
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
 | 404 | 错误码 404 | application/json → `docs.Envelope` |
-| 502 | 错误码 50280 | application/json → `docs.Envelope` |
 
 ### GET `/api/v1/agents/{id}/versions`
 
@@ -3307,13 +3306,14 @@
 - 说明：Delete Connector
 - 鉴权：BearerAuth
 - 所需权限：`manage:connector`
-- 业务错误码：`40305`、`40330`、`40339`
+- 业务错误码：`40305`、`40330`、`40339`、`50000`
 - operationId：`deleteConnector`
-- 描述：需要权限 manage:connector（由 accessRules 强制）。成功返回 DeleteConnectorResponse。声明了 3 个业务错误码：40305(403)、40330(404)、40339(409)（括号内是 HTTP 状态）
+- 描述：需要权限 manage:connector（由 accessRules 强制）。成功返回 DeleteConnectorResponse。声明了 4 个业务错误码：40305(403)、40330(404)、40339(409)、50000(500)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
 | `id` | path | string | 是 | 路径参数 id |
+| `withdraw_documents` | query | string | 否 | 查询参数 withdraw_documents |
 
 | 状态码 | 说明 | 响应 schema |
 | --- | --- | --- |
@@ -3323,6 +3323,7 @@
 | 403 | 错误码 40305 | application/json → `docs.Envelope` |
 | 404 | 错误码 40330 | application/json → `docs.Envelope` |
 | 409 | 错误码 40339 | application/json → `docs.Envelope` |
+| 500 | 错误码 50000 | application/json → `docs.Envelope` |
 
 ### GET `/api/v1/connectors/{id}/acl-policy`
 
