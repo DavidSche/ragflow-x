@@ -437,8 +437,20 @@ def selftest():
             return t if not m else t.replace(m.group(0), '"%s": "read:nothing"' % PERM, 1)
 
         def drop_one_code(t):
-            m = re.search(r'"%s": \["([1-5]\d{4})"' % CODES, t)
-            return t if not m else t[:m.start()] + '"%s": [' % CODES + t[m.end():]
+            # The mutation has to leave *valid* JSON behind: the first operation in the
+            # document used to be the only shape this case ever met, and it carried exactly
+            # one code, so "drop the code" also dropped the closing bracket. Now that the
+            # derivation documents whole reachable sets, drop the head of a list of two or
+            # more and keep the artifact readable — the row then proves the reader counts
+            # codes instead of trusting the sentence beside them.
+            m = re.search(r'("%s": \[)("(?:[1-5]\d{4})"(?:, "(?:[1-5]\d{4})")*)(\])' % CODES, t)
+            if not m:
+                return t
+            codes = [c.strip('"') for c in m.group(2).split(", ")]
+            if len(codes) < 2:
+                return t
+            keep = ", ".join('"%s"' % c for c in codes[1:])
+            return t[:m.start()] + m.group(1) + keep + m.group(3) + t[m.end():]
 
         def drop_codes_key(t):
             ls = [l for l in t.split("\n")]

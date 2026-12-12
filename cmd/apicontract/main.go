@@ -1160,6 +1160,34 @@ func (an *analyzer) scan(unit *funcUnit, depth int, visited map[*funcUnit]bool) 
 		res.errs = append(res.errs, failure{Status: st, Code: code})
 	}
 
+	// absorbCall / absorbInto merge what a callee contributes. The last hop — a frame four
+	// calls away from the route — may only add codes: its envelope, params and payload
+	// describe that frame, not the route, and letting them win is what once handed
+	// GET …/sessions/{sessionId}/messages the payload of the handler it shared a name with.
+	// Its codes still cross, because they are what the client ends up reading:
+	// `GET /agents/{id}/validation` answers 502/50280 through
+	// `GetAgentDetailForScope → agentDetailUpstreamError`, and stopping at the third frame
+	// documented the route as if the engine could not fail — s26.openapi-breaking caught
+	// that as a released 502 row disappearing while the code path emitting it stayed.
+	absorbCall := func(src scanResult, u *funcUnit) {
+		if depth+1 >= 3 {
+			for _, e := range src.errs {
+				addErr(e.Status, e.Code)
+			}
+			return
+		}
+		mergeCall(&res, src, u, addParam, addSuccess, addErr)
+	}
+	absorbInto := func(src scanResult) {
+		if depth+1 >= 3 {
+			for _, e := range src.errs {
+				addErr(e.Status, e.Code)
+			}
+			return
+		}
+		mergeInto(&res, src, addParam, addSuccess, addErr)
+	}
+
 	ast.Inspect(unit.body, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
 		if !ok {
@@ -1191,8 +1219,8 @@ func (an *analyzer) scan(unit *funcUnit, depth int, visited map[*funcUnit]bool) 
 		sel, ok := call.Fun.(*ast.SelectorExpr)
 		if !ok {
 			if id, ok := call.Fun.(*ast.Ident); ok {
-				if u := an.samePkgFunc(unit, id.Name); u != nil && depth < 2 {
-					mergeCall(&res, an.scan(u, depth+1, visited), u, addParam, addSuccess, addErr)
+				if u := an.samePkgFunc(unit, id.Name); u != nil && depth < 3 {
+					absorbCall(an.scan(u, depth+1, visited), u)
 				}
 			}
 			return true
@@ -1201,7 +1229,7 @@ func (an *analyzer) scan(unit *funcUnit, depth int, visited map[*funcUnit]bool) 
 			an.scanContext(unit, call, sel.Sel.Name, addParam, addSuccess, &res)
 			return true
 		}
-		if recv, ok := sel.X.(*ast.Ident); ok && isReceiverName(unit, recv.Name) && depth < 2 {
+		if recv, ok := sel.X.(*ast.Ident); ok && isReceiverName(unit, recv.Name) && depth < 3 {
 			// `h.decision(…)` and `s.validateRole(…)` are the same shape: a method on this
 			// function's own receiver. Looking only in an.methods missed every service->service
 			// call, which is where the role preconditions return 41161-41164 and 40021.
@@ -1218,18 +1246,18 @@ func (an *analyzer) scan(unit *funcUnit, depth int, visited map[*funcUnit]bool) 
 				u = an.methods[sel.Sel.Name]
 			}
 			if u != nil {
-				mergeCall(&res, an.scan(u, depth+1, visited), u, addParam, addSuccess, addErr)
+				absorbCall(an.scan(u, depth+1, visited), u)
 			}
 			return true
 		}
-		if depth < 2 && an.isServiceCall(sel) {
+		if depth < 3 && an.isServiceCall(sel) {
 			if u := an.svcFuncs[sel.Sel.Name]; u != nil {
-				mergeInto(&res, an.scan(u, depth+1, visited), addParam, addSuccess, addErr)
+				absorbInto(an.scan(u, depth+1, visited))
 			}
 			return true
 		}
-		if u := an.samePkgFunc(unit, sel.Sel.Name); u != nil && depth < 2 {
-			mergeCall(&res, an.scan(u, depth+1, visited), u, addParam, addSuccess, addErr)
+		if u := an.samePkgFunc(unit, sel.Sel.Name); u != nil && depth < 3 {
+			absorbCall(an.scan(u, depth+1, visited), u)
 		}
 		return true
 	})

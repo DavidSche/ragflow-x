@@ -34451,10 +34451,10 @@ const docTemplate = `{
         },
         "/api/v1/agents": {
             "get": {
-                "description": "ListAgents returns the caller's agents.。需要权限 read:agent（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.AgentShadow。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListAgents returns the caller's agents.。需要权限 read:agent（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.AgentShadow。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listAgents",
                 "x-ragflow-permission": "read:agent",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -34552,7 +34552,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -34566,10 +34566,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "CreateAgent creates an agent owned by the caller's tenant.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentCreatePayload。成功返回 *model.AgentShadow。声明了 9 个业务错误码：40000(400)、40088(400)、40099(400)、40305(403)、40911(409)、41167(400)、50000(500)、50281(502)、50283(502)（括号内是 HTTP 状态）",
+                "description": "CreateAgent creates an agent owned by the caller's tenant.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentCreatePayload。成功返回 *model.AgentShadow。声明了 12 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、42940(429)、50000(500)、50281(502)、50283(502)（括号内是 HTTP 状态）",
                 "operationId": "createAgent",
                 "x-ragflow-permission": "manage:agent",
-                "x-error-codes": ["40000", "40088", "40099", "40305", "40911", "41167", "50000", "50281", "50283"],
+                "x-error-codes": ["40000", "40087", "40088", "40099", "40304", "40305", "40911", "41167", "42940", "50000", "50281", "50283"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -34630,7 +34630,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40088 / 40099 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 40099 / 41167"
                     },
                     "401": {
                         "content": {
@@ -34650,7 +34650,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -34671,6 +34671,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40911"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -34706,10 +34716,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/authoring-options": {
             "get": {
-                "description": "AgentAuthoringOptions returns the picker lists the canvas inspector needs (chat/rerank models, governance-scoped datasets, memories) so node parameters that reference a system resource are dropdowns instead of free-text id inputs. Read permission on ` + "`" + `agent` + "`" + ` is enough: the payload is catalog metadata, not resource content.。需要权限 read:agent（由 accessRules 强制）。成功返回 *service.AgentAuthoringOptions。声明了 9 个业务错误码：40305(403)、50248(502)、50250(502)、50251(502)、50252(502)、50253(502)、50254(502)、50255(502)、50256(502)（括号内是 HTTP 状态）",
+                "description": "AgentAuthoringOptions returns the picker lists the canvas inspector needs (chat/rerank models, governance-scoped datasets, memories) so node parameters that reference a system resource are dropdowns instead of free-text id inputs. Read permission on ` + "`" + `agent` + "`" + ` is enough: the payload is catalog metadata, not resource content.。需要权限 read:agent（由 accessRules 强制）。成功返回 *service.AgentAuthoringOptions。声明了 10 个业务错误码：40304(403)、40305(403)、50248(502)、50250(502)、50251(502)、50252(502)、50253(502)、50254(502)、50255(502)、50256(502)（括号内是 HTTP 状态）",
                 "operationId": "agentAuthoringOptions",
                 "x-ragflow-permission": "read:agent",
-                "x-error-codes": ["40305", "50248", "50250", "50251", "50252", "50253", "50254", "50255", "50256"],
+                "x-error-codes": ["40304", "40305", "50248", "50250", "50251", "50252", "50253", "50254", "50255", "50256"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -34767,7 +34777,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "502": {
                         "content": {
@@ -34793,10 +34803,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/validate": {
             "post": {
-                "description": "ValidateAgentDSL checks a canvas without saving it, so the editor can show the blocking items before the author hits save (and before publishing turns them into a 40099). Read permission on ` + "`" + `agent` + "`" + ` is enough: nothing is persisted.。需要权限 read:agent（由 accessRules 强制）。请求体类型 agentValidatePayload。成功返回 *service.AgentDslValidation。声明了 2 个业务错误码：40000(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "ValidateAgentDSL checks a canvas without saving it, so the editor can show the blocking items before the author hits save (and before publishing turns them into a 40099). Read permission on ` + "`" + `agent` + "`" + ` is enough: nothing is persisted.。需要权限 read:agent（由 accessRules 强制）。请求体类型 agentValidatePayload。成功返回 *service.AgentDslValidation。声明了 11 个业务错误码：40000(400)、40304(403)、40305(403)、50248(502)、50250(502)、50251(502)、50252(502)、50253(502)、50254(502)、50255(502)、50256(502)（括号内是 HTTP 状态）",
                 "operationId": "validateAgentDSL",
                 "x-ragflow-permission": "read:agent",
-                "x-error-codes": ["40000", "40305"],
+                "x-error-codes": ["40000", "40304", "40305", "50248", "50250", "50251", "50252", "50253", "50254", "50255", "50256"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -34867,7 +34877,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50248 / 50250 / 50251 / 50252 / 50253 / 50254 / 50255 / 50256"
                     }
                 },
                 "security": [
@@ -34883,10 +34903,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/{id}": {
             "delete": {
-                "description": "DeleteAgent deletes an agent. The platform's ownership row is removed even when the engine answers that the canvas is no longer the caller's to delete (doc/develop/370 §5: the engine says ` + "`" + `code 103` + "`" + ` for both \"missing\" and \"not yours\"). A row whose canvas is gone is a dangling pointer that answers every later call with 50283 and that no endpoint could remove; the audit detail records the engine's sentence when that happens. A delete the engine never answered (transport, timeout, 5xx) still fails and keeps the row.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentResponse。声明了 4 个业务错误码：40000(400)、40305(403)、41167(400)、50283(502)（括号内是 HTTP 状态）",
+                "description": "DeleteAgent deletes an agent. The platform's ownership row is removed even when the engine answers that the canvas is no longer the caller's to delete (doc/develop/370 §5: the engine says ` + "`" + `code 103` + "`" + ` for both \"missing\" and \"not yours\"). A row whose canvas is gone is a dangling pointer that answers every later call with 50283 and that no endpoint could remove; the audit detail records the engine's sentence when that happens. A delete the engine never answered (transport, timeout, 5xx) still fails and keeps the row.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentResponse。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50283(502)（括号内是 HTTP 状态）",
                 "operationId": "deleteAgent",
                 "x-ragflow-permission": "manage:agent",
-                "x-error-codes": ["40000", "40305", "41167", "50283"],
+                "x-error-codes": ["40000", "40087", "40088", "40304", "40305", "41167", "42940", "50000", "50283"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -34943,7 +34963,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -34963,7 +34983,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -34974,6 +34994,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     },
                     "502": {
                         "content": {
@@ -34997,10 +35037,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "GetAgent returns an agent shadow.。需要权限 read:agent（由 accessRules 强制）。成功返回 *model.AgentShadow。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "GetAgent returns an agent shadow.。需要权限 read:agent（由 accessRules 强制）。成功返回 *model.AgentShadow。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getAgent",
                 "x-ragflow-permission": "read:agent",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -35067,7 +35107,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -35091,10 +35131,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "UpdateAgent edits an agent (title/dsl/release).。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentUpdatePayload。成功返回 *model.AgentShadow。声明了 7 个业务错误码：40000(400)、40099(400)、40305(403)、40911(409)、41167(400)、50000(500)、50282(502)（括号内是 HTTP 状态）",
+                "description": "UpdateAgent edits an agent (title/dsl/release).。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentUpdatePayload。成功返回 *model.AgentShadow。声明了 11 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、42940(429)、50000(500)、50282(502)（括号内是 HTTP 状态）",
                 "operationId": "updateAgent",
                 "x-ragflow-permission": "manage:agent",
-                "x-error-codes": ["40000", "40099", "40305", "40911", "41167", "50000", "50282"],
+                "x-error-codes": ["40000", "40087", "40088", "40099", "40304", "40305", "40911", "41167", "42940", "50000", "50282"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -35164,7 +35204,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40099 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 40099 / 41167"
                     },
                     "401": {
                         "content": {
@@ -35184,7 +35224,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -35205,6 +35245,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40911"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -35240,10 +35290,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/{id}/chat/completions": {
             "post": {
-                "description": "AgentChatCompletion runs an agent completion (non-streaming + metered).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回 *ragflow.CompletionResponse。声明了 8 个业务错误码：40000(400)、40075(400)、40159(400)、40162(400)、40305(403)、40960(409)、50278(502)、50289(502)（括号内是 HTTP 状态）",
+                "description": "AgentChatCompletion runs an agent completion (non-streaming + metered).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回 *ragflow.CompletionResponse。声明了 18 个业务错误码：40000(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、50000(500)、50278(502)、50289(502)（括号内是 HTTP 状态）",
                 "operationId": "agentChatCompletion",
                 "x-ragflow-permission": "execute:agent",
-                "x-error-codes": ["40000", "40075", "40159", "40162", "40305", "40960", "50278", "50289"],
+                "x-error-codes": ["40000", "40075", "40076", "40120", "40121", "40122", "40123", "40159", "40162", "40304", "40305", "40959", "40960", "40961", "40997", "50000", "50278", "50289"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -35287,7 +35337,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40075 / 40159 / 40162"
+                        "description": "错误码 40000 / 40075 / 40076 / 40120 / 40121 / 40122 / 40123 / 40159 / 40162"
                     },
                     "401": {
                         "content": {
@@ -35307,7 +35357,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -35327,7 +35377,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40960"
+                        "description": "错误码 40959 / 40960 / 40961 / 40997"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     },
                     "502": {
                         "content": {
@@ -35353,10 +35413,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/{id}/chat/completions/stream": {
             "post": {
-                "description": "StreamAgentChatCompletion proxies an agent completion (SSE).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回原始字节，媒体类型 text/event-stream。声明了 8 个业务错误码：40000(400)、40075(400)、40159(400)、40162(400)、40305(403)、40960(409)、50278(502)、50289(502)（括号内是 HTTP 状态）",
+                "description": "StreamAgentChatCompletion proxies an agent completion (SSE).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回原始字节，媒体类型 text/event-stream。声明了 18 个业务错误码：40000(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、50000(500)、50278(502)、50289(502)（括号内是 HTTP 状态）",
                 "operationId": "streamAgentChatCompletion",
                 "x-ragflow-permission": "execute:agent",
-                "x-error-codes": ["40000", "40075", "40159", "40162", "40305", "40960", "50278", "50289"],
+                "x-error-codes": ["40000", "40075", "40076", "40120", "40121", "40122", "40123", "40159", "40162", "40304", "40305", "40959", "40960", "40961", "40997", "50000", "50278", "50289"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -35400,7 +35460,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40075 / 40159 / 40162"
+                        "description": "错误码 40000 / 40075 / 40076 / 40120 / 40121 / 40122 / 40123 / 40159 / 40162"
                     },
                     "401": {
                         "content": {
@@ -35420,7 +35480,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -35440,7 +35500,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40960"
+                        "description": "错误码 40959 / 40960 / 40961 / 40997"
+                    },
+                    "500": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     },
                     "502": {
                         "content": {
@@ -35466,10 +35536,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/{id}/detail": {
             "get": {
-                "description": "GetAgentDetail returns the live RAGFlow-side agent canvas.。需要权限 read:agent（由 accessRules 强制）。成功返回 *ragflow.Agent。声明了 2 个业务错误码：40305(403)、50280(502)（括号内是 HTTP 状态）",
+                "description": "GetAgentDetail returns the live RAGFlow-side agent canvas.。需要权限 read:agent（由 accessRules 强制）。成功返回 *ragflow.Agent。声明了 3 个业务错误码：40304(403)、40305(403)、50280(502)（括号内是 HTTP 状态）",
                 "operationId": "getAgentDetail",
                 "x-ragflow-permission": "read:agent",
-                "x-error-codes": ["40305", "50280"],
+                "x-error-codes": ["40304", "40305", "50280"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -35536,7 +35606,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -35572,10 +35642,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/{id}/publish": {
             "post": {
-                "description": "PublishAgent toggles an agent's publish/unpublish state.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentPublishPayload。成功返回 *model.AgentShadow。声明了 7 个业务错误码：40000(400)、40099(400)、40305(403)、41167(400)、50280(502)、50282(502)、50290(502)（括号内是 HTTP 状态）",
+                "description": "PublishAgent toggles an agent's publish/unpublish state.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentPublishPayload。成功返回 *model.AgentShadow。声明了 13 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、42940(429)、50000(500)、50280(502)、50282(502)、50290(502)（括号内是 HTTP 状态）",
                 "operationId": "publishAgent",
                 "x-ragflow-permission": "manage:agent",
-                "x-error-codes": ["40000", "40099", "40305", "41167", "50280", "50282", "50290"],
+                "x-error-codes": ["40000", "40087", "40088", "40099", "40304", "40305", "40911", "41167", "42940", "50000", "50280", "50282", "50290"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -35645,7 +35715,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40099 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 40099 / 41167"
                     },
                     "401": {
                         "content": {
@@ -35665,7 +35735,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -35676,6 +35746,36 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40911"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     },
                     "502": {
                         "content": {
@@ -35701,10 +35801,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/{id}/sessions": {
             "get": {
-                "description": "ListAgentSessions lists an agent's sessions.。需要权限 read:agent（由 accessRules 强制）。成功返回分页载荷，items 元素类型 ragflow.AgentSession。声明了 2 个业务错误码：40305(403)、50285(502)（括号内是 HTTP 状态）",
+                "description": "ListAgentSessions lists an agent's sessions.。需要权限 read:agent（由 accessRules 强制）。成功返回分页载荷，items 元素类型 ragflow.AgentSession。声明了 3 个业务错误码：40304(403)、40305(403)、50285(502)（括号内是 HTTP 状态）",
                 "operationId": "listAgentSessions",
                 "x-ragflow-permission": "read:agent",
-                "x-error-codes": ["40305", "50285"],
+                "x-error-codes": ["40304", "40305", "50285"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -35769,7 +35869,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -35803,10 +35903,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "CreateAgentSession starts an agent session.。需要权限 session:create:agent（由 accessRules 强制）。请求体类型 agentSessionPayload。成功返回 *ragflow.AgentSession。声明了 2 个业务错误码：40305(403)、50286(502)（括号内是 HTTP 状态）",
+                "description": "CreateAgentSession starts an agent session.。需要权限 session:create:agent（由 accessRules 强制）。请求体类型 agentSessionPayload。成功返回 *ragflow.AgentSession。声明了 3 个业务错误码：40304(403)、40305(403)、50286(502)（括号内是 HTTP 状态）",
                 "operationId": "createAgentSession",
                 "x-ragflow-permission": "session:create:agent",
-                "x-error-codes": ["40305", "50286"],
+                "x-error-codes": ["40304", "40305", "50286"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -35860,7 +35960,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -35896,10 +35996,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/{id}/sessions/{sessionId}": {
             "delete": {
-                "description": "DeleteAgentSession deletes an agent session.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentSessionResponse。声明了 2 个业务错误码：40305(403)、50288(502)（括号内是 HTTP 状态）",
+                "description": "DeleteAgentSession deletes an agent session.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentSessionResponse。声明了 3 个业务错误码：40304(403)、40305(403)、50288(502)（括号内是 HTTP 状态）",
                 "operationId": "deleteAgentSession",
                 "x-ragflow-permission": "manage:agent",
-                "x-error-codes": ["40305", "50288"],
+                "x-error-codes": ["40304", "40305", "50288"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -35949,7 +36049,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -35983,10 +36083,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "GetAgentSession returns an agent session.。需要权限 read:agent（由 accessRules 强制）。成功返回 *ragflow.AgentSession。声明了 2 个业务错误码：40305(403)、50287(502)（括号内是 HTTP 状态）",
+                "description": "GetAgentSession returns an agent session.。需要权限 read:agent（由 accessRules 强制）。成功返回 *ragflow.AgentSession。声明了 3 个业务错误码：40304(403)、40305(403)、50287(502)（括号内是 HTTP 状态）",
                 "operationId": "getAgentSession",
                 "x-ragflow-permission": "read:agent",
-                "x-error-codes": ["40305", "50287"],
+                "x-error-codes": ["40304", "40305", "50287"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -36036,7 +36136,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -36072,10 +36172,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/{id}/sessions/{sessionId}/messages": {
             "get": {
-                "description": "ListAgentSessionMessages returns a bounded page of agent session messages.。需要权限 read:agent（由 accessRules 强制）。成功返回 ListAgentSessionMessagesResponse。声明了 3 个业务错误码：40305(403)、50287(502)、50291(502)（括号内是 HTTP 状态）",
+                "description": "ListAgentSessionMessages returns a bounded page of agent session messages.。需要权限 read:agent（由 accessRules 强制）。成功返回 ListAgentSessionMessagesResponse。声明了 4 个业务错误码：40304(403)、40305(403)、50287(502)、50291(502)（括号内是 HTTP 状态）",
                 "operationId": "listAgentSessionMessages",
                 "x-ragflow-permission": "read:agent",
-                "x-error-codes": ["40305", "50287", "50291"],
+                "x-error-codes": ["40304", "40305", "50287", "50291"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -36141,7 +36241,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -36177,10 +36277,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/{id}/upload": {
             "post": {
-                "description": "UploadAgentFile uploads a temporary attachment for an owned Agent.。需要权限 execute:agent（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *ragflow.UploadedFile。声明了 7 个业务错误码：40000(400)、40071(400)、40072(400)、40073(400)、40074(400)、40305(403)、50292(502)（括号内是 HTTP 状态）",
+                "description": "UploadAgentFile uploads a temporary attachment for an owned Agent.。需要权限 execute:agent（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *ragflow.UploadedFile。声明了 8 个业务错误码：40000(400)、40071(400)、40072(400)、40073(400)、40074(400)、40304(403)、40305(403)、50292(502)（括号内是 HTTP 状态）",
                 "operationId": "uploadAgentFile",
                 "x-ragflow-permission": "execute:agent",
-                "x-error-codes": ["40000", "40071", "40072", "40073", "40074", "40305", "50292"],
+                "x-error-codes": ["40000", "40071", "40072", "40073", "40074", "40304", "40305", "50292"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -36247,7 +36347,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -36283,10 +36383,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/{id}/validation": {
             "get": {
-                "description": "AgentValidation validates the DSL the engine currently stores for one agent. The editor calls it on open, so canvases saved before the validator existed are flagged without being re-saved.。需要权限 read:agent（由 accessRules 强制）。成功返回 *service.AgentDslValidation。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "AgentValidation validates the DSL the engine currently stores for one agent. The editor calls it on open, so canvases saved before the validator existed are flagged without being re-saved.。需要权限 read:agent（由 accessRules 强制）。成功返回 *service.AgentDslValidation。声明了 3 个业务错误码：40304(403)、40305(403)、50280(502)（括号内是 HTTP 状态）",
                 "operationId": "agentValidation",
                 "x-ragflow-permission": "read:agent",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305", "50280"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -36353,7 +36453,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -36364,6 +36464,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50280"
                     }
                 },
                 "security": [
@@ -36379,10 +36489,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/{id}/versions": {
             "get": {
-                "description": "ListAgentVersions lists an agent's versions.。需要权限 read:agent（由 accessRules 强制）。成功返回 []ragflow.AgentVersion。声明了 2 个业务错误码：40305(403)、50284(502)（括号内是 HTTP 状态）",
+                "description": "ListAgentVersions lists an agent's versions.。需要权限 read:agent（由 accessRules 强制）。成功返回 []ragflow.AgentVersion。声明了 3 个业务错误码：40304(403)、40305(403)、50284(502)（括号内是 HTTP 状态）",
                 "operationId": "listAgentVersions",
                 "x-ragflow-permission": "read:agent",
-                "x-error-codes": ["40305", "50284"],
+                "x-error-codes": ["40304", "40305", "50284"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -36423,7 +36533,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -36459,10 +36569,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/{id}/versions/{versionId}": {
             "get": {
-                "description": "GetAgentVersion returns a single version of an agent.。需要权限 read:agent（由 accessRules 强制）。成功返回 *ragflow.AgentVersion。声明了 2 个业务错误码：40305(403)、50284(502)（括号内是 HTTP 状态）",
+                "description": "GetAgentVersion returns a single version of an agent.。需要权限 read:agent（由 accessRules 强制）。成功返回 *ragflow.AgentVersion。声明了 3 个业务错误码：40304(403)、40305(403)、50284(502)（括号内是 HTTP 状态）",
                 "operationId": "getAgentVersion",
                 "x-ragflow-permission": "read:agent",
-                "x-error-codes": ["40305", "50284"],
+                "x-error-codes": ["40304", "40305", "50284"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -36512,7 +36622,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -36548,10 +36658,10 @@ const docTemplate = `{
         },
         "/api/v1/agents/{id}/versions/{versionId}/rollback": {
             "post": {
-                "description": "RollbackAgentVersion restores an agent's DSL from a saved version.。需要权限 manage:agent（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RollbackAgentVersionResponse。声明了 4 个业务错误码：40000(400)、40305(403)、41167(400)、50282(502)（括号内是 HTTP 状态）",
+                "description": "RollbackAgentVersion restores an agent's DSL from a saved version.。需要权限 manage:agent（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RollbackAgentVersionResponse。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50282(502)（括号内是 HTTP 状态）",
                 "operationId": "rollbackAgentVersion",
                 "x-ragflow-permission": "manage:agent",
-                "x-error-codes": ["40000", "40305", "41167", "50282"],
+                "x-error-codes": ["40000", "40087", "40088", "40304", "40305", "41167", "42940", "50000", "50282"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -36633,7 +36743,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -36653,7 +36763,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -36664,6 +36774,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     },
                     "502": {
                         "content": {
@@ -37977,10 +38107,10 @@ const docTemplate = `{
         },
         "/api/v1/alerts": {
             "get": {
-                "description": "ListAlerts returns the persisted operational alert worklist.。需要权限 read:alert（由 accessRules 强制）。成功返回分页载荷，items 元素类型 alertRow。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListAlerts returns the persisted operational alert worklist.。需要权限 read:alert（由 accessRules 强制）。成功返回分页载荷，items 元素类型 alertRow。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listAlerts",
                 "x-ragflow-permission": "read:alert",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -38068,7 +38198,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -38084,10 +38214,10 @@ const docTemplate = `{
         },
         "/api/v1/alerts/deliveries": {
             "get": {
-                "description": "ListAlertDeliveries returns the restartable outbound delivery lifecycle.。需要权限 read:alert（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.AlertDelivery。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListAlertDeliveries returns the restartable outbound delivery lifecycle.。需要权限 read:alert（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.AlertDelivery。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listAlertDeliveries",
                 "x-ragflow-permission": "read:alert",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -38159,7 +38289,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -38175,10 +38305,10 @@ const docTemplate = `{
         },
         "/api/v1/alerts/{id}/claim": {
             "post": {
-                "description": "ClaimAlert claims an alert for operations follow-up.。需要权限 manage:alert（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 ClaimAlertResponse。声明了 2 个业务错误码：40305(403)、42970(400)（括号内是 HTTP 状态）",
+                "description": "ClaimAlert claims an alert for operations follow-up.。需要权限 manage:alert（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 ClaimAlertResponse。声明了 3 个业务错误码：40304(403)、40305(403)、42970(400)（括号内是 HTTP 状态）",
                 "operationId": "claimAlert",
                 "x-ragflow-permission": "manage:alert",
-                "x-error-codes": ["40305", "42970"],
+                "x-error-codes": ["40304", "40305", "42970"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -38253,7 +38383,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -38279,10 +38409,10 @@ const docTemplate = `{
         },
         "/api/v1/alerts/{id}/deliveries/{channel}/retry": {
             "post": {
-                "description": "RetryAlertDelivery manually redelivers one pending/failed/abandoned channel.。需要权限 manage:alert（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RetryAlertDeliveryResponse。声明了 5 个业务错误码：40305(403)、42971(400)、42972(400)、42973(400)、42974(409)（括号内是 HTTP 状态）",
+                "description": "RetryAlertDelivery manually redelivers one pending/failed/abandoned channel.。需要权限 manage:alert（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RetryAlertDeliveryResponse。声明了 6 个业务错误码：40304(403)、40305(403)、42971(400)、42972(400)、42973(400)、42974(409)（括号内是 HTTP 状态）",
                 "operationId": "retryAlertDelivery",
                 "x-ragflow-permission": "manage:alert",
-                "x-error-codes": ["40305", "42971", "42972", "42973", "42974"],
+                "x-error-codes": ["40304", "40305", "42971", "42972", "42973", "42974"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -38366,7 +38496,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403 / 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -38402,10 +38532,10 @@ const docTemplate = `{
         },
         "/api/v1/alerts/{id}/read": {
             "post": {
-                "description": "MarkAlertRead marks an alert as read.。需要权限 manage:alert（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 MarkAlertReadResponse。声明了 2 个业务错误码：40305(403)、42970(400)（括号内是 HTTP 状态）",
+                "description": "MarkAlertRead marks an alert as read.。需要权限 manage:alert（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 MarkAlertReadResponse。声明了 3 个业务错误码：40304(403)、40305(403)、42970(400)（括号内是 HTTP 状态）",
                 "operationId": "markAlertRead",
                 "x-ragflow-permission": "manage:alert",
-                "x-error-codes": ["40305", "42970"],
+                "x-error-codes": ["40304", "40305", "42970"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -38480,7 +38610,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -38506,10 +38636,10 @@ const docTemplate = `{
         },
         "/api/v1/answer-snapshots/artifacts/{artifactId}/download": {
             "get": {
-                "description": "需要权限 read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型",
+                "description": "需要权限 read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "downloadAnswerExport",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "路径参数 artifactId",
@@ -38532,6 +38662,16 @@ const docTemplate = `{
                         },
                         "description": "原始字节；媒体类型即载荷："
                     },
+                    "401": {
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
                     "403": {
                         "content": {
                             "application/octet-stream": {
@@ -38540,7 +38680,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -38566,10 +38706,10 @@ const docTemplate = `{
         },
         "/api/v1/answer-snapshots/by-request/{requestId}": {
             "get": {
-                "description": "需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerSnapshotByRequestResponse。声明了 1 个业务错误码：40134(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerSnapshotByRequestResponse。声明了 2 个业务错误码：40134(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getAnswerSnapshotByRequest",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40134"],
+                "x-error-codes": ["40134", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 requestId",
@@ -38601,6 +38741,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40134"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -38616,10 +38776,10 @@ const docTemplate = `{
         },
         "/api/v1/answer-snapshots/export-jobs/{jobId}": {
             "get": {
-                "description": "需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerExportJobResponse",
+                "description": "需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerExportJobResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getAnswerExportJob",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "路径参数 jobId",
@@ -38642,6 +38802,16 @@ const docTemplate = `{
                         },
                         "description": "OK"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
                     "403": {
                         "content": {
                             "application/json": {
@@ -38650,7 +38820,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     }
                 },
                 "security": [
@@ -38666,10 +38836,10 @@ const docTemplate = `{
         },
         "/api/v1/answer-snapshots/export-jobs/{jobId}/retry": {
             "post": {
-                "description": "需要权限 read:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RetryAnswerExportJobResponse。声明了 2 个业务错误码：40134(400)、40933(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RetryAnswerExportJobResponse。声明了 5 个业务错误码：40131(400)、40132(400)、40134(400)、40305(403)、40933(409)（括号内是 HTTP 状态）",
                 "operationId": "retryAnswerExportJob",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40134", "40933"],
+                "x-error-codes": ["40131", "40132", "40134", "40305", "40933"],
                 "parameters": [
                     {
                         "description": "路径参数 jobId",
@@ -38716,7 +38886,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40134"
+                        "description": "错误码 40131 / 40132 / 40134"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
                     },
                     "403": {
                         "content": {
@@ -38726,7 +38906,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "409": {
                         "content": {
@@ -38752,10 +38932,10 @@ const docTemplate = `{
         },
         "/api/v1/answer-snapshots/{snapshotId}": {
             "get": {
-                "description": "需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerSnapshotResponse。声明了 1 个业务错误码：40134(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerSnapshotResponse。声明了 2 个业务错误码：40134(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getAnswerSnapshot",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40134"],
+                "x-error-codes": ["40134", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 snapshotId",
@@ -38787,6 +38967,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40134"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -38802,10 +39002,10 @@ const docTemplate = `{
         },
         "/api/v1/answer-snapshots/{snapshotId}/audit-export": {
             "get": {
-                "description": "GetAnswerSnapshotAuditExport serves the audit-grade forensic export (doc/100 §7.3 contract 2, doc/124 §4). The middleware gate is audit-export:read; the handler re-checks per doc/11 §6.1 item 3.。需要权限 read:audit-export（由 accessRules 强制）。成功返回 GetAnswerSnapshotAuditExportResponse。声明了 4 个业务错误码：40130(400)、40134(400)、40930(409)、50200(502)（括号内是 HTTP 状态）",
+                "description": "GetAnswerSnapshotAuditExport serves the audit-grade forensic export (doc/100 §7.3 contract 2, doc/124 §4). The middleware gate is audit-export:read; the handler re-checks per doc/11 §6.1 item 3.。需要权限 read:audit-export（由 accessRules 强制）。成功返回 GetAnswerSnapshotAuditExportResponse。声明了 5 个业务错误码：40130(400)、40134(400)、40305(403)、40930(409)、50200(502)（括号内是 HTTP 状态）",
                 "operationId": "getAnswerSnapshotAuditExport",
                 "x-ragflow-permission": "read:audit-export",
-                "x-error-codes": ["40130", "40134", "40930", "50200"],
+                "x-error-codes": ["40130", "40134", "40305", "40930", "50200"],
                 "parameters": [
                     {
                         "description": "路径参数 snapshotId",
@@ -38845,6 +39045,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40130 / 40134"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -38890,10 +39110,10 @@ const docTemplate = `{
         },
         "/api/v1/answer-snapshots/{snapshotId}/export": {
             "post": {
-                "description": "需要权限 read:chat（由 accessRules 强制）。请求体类型 CreateAnswerExportRequest。成功返回 CreateAnswerExportResponse。声明了 3 个业务错误码：40130(400)、40134(400)、40930(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:chat（由 accessRules 强制）。请求体类型 CreateAnswerExportRequest。成功返回 CreateAnswerExportResponse。声明了 4 个业务错误码：40130(400)、40134(400)、40305(403)、40930(409)（括号内是 HTTP 状态）",
                 "operationId": "createAnswerExport",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40130", "40134", "40930"],
+                "x-error-codes": ["40130", "40134", "40305", "40930"],
                 "parameters": [
                     {
                         "description": "路径参数 snapshotId",
@@ -38939,6 +39159,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 40130 / 40134"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
                     "403": {
                         "content": {
                             "application/json": {
@@ -38947,7 +39177,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "409": {
                         "content": {
@@ -38973,10 +39203,10 @@ const docTemplate = `{
         },
         "/api/v1/approval-delegations": {
             "get": {
-                "description": "需要权限 read:approval（由 accessRules 强制）。成功返回 []model.ApprovalDelegation",
+                "description": "需要权限 read:approval（由 accessRules 强制）。成功返回 []model.ApprovalDelegation。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listApprovalDelegations",
                 "x-ragflow-permission": "read:approval",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -38987,6 +39217,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -39000,10 +39250,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 read:approval（由 accessRules 强制）。请求体类型 approvalDelegationRequest。成功返回 *model.ApprovalDelegation。声明了 2 个业务错误码：40000(400)、40100(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:approval（由 accessRules 强制）。请求体类型 approvalDelegationRequest。成功返回 *model.ApprovalDelegation。声明了 3 个业务错误码：40000(400)、40100(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "createApprovalDelegation",
                 "x-ragflow-permission": "read:approval",
-                "x-error-codes": ["40000", "40100"],
+                "x-error-codes": ["40000", "40100", "40305"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -39037,6 +39287,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40000 / 40100"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -39052,10 +39322,10 @@ const docTemplate = `{
         },
         "/api/v1/approval-delegations/{id}": {
             "delete": {
-                "description": "需要权限 read:approval（由 accessRules 强制）。成功返回 DeleteApprovalDelegationResponse。声明了 1 个业务错误码：40400(404)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:approval（由 accessRules 强制）。成功返回 DeleteApprovalDelegationResponse。声明了 2 个业务错误码：40305(403)、40400(404)（括号内是 HTTP 状态）",
                 "operationId": "deleteApprovalDelegation",
                 "x-ragflow-permission": "read:approval",
-                "x-error-codes": ["40400"],
+                "x-error-codes": ["40305", "40400"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -39077,6 +39347,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -39485,10 +39775,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 execute:approval（由 accessRules 强制）。请求体类型 service.ApprovalSubmitRequest。成功返回 CreateApprovalResponse。声明了 20 个业务错误码：40000(400)、40060(400)、40072(400)、40087(400)、40088(400)、40089(400)、40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40097(400)、40152(400)、40305(403)、40976(409)、41167(400)、42940(429)、44104(409)、44105(400)、50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:approval（由 accessRules 强制）。请求体类型 service.ApprovalSubmitRequest。成功返回 CreateApprovalResponse。声明了 33 个业务错误码：40000(400)、40033(400)、40060(400)、40068(400)、40069(400)、40070(400)、40072(400)、40082(400)、40083(400)、40084(400)、40087(400)、40088(400)、40089(400)、40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40097(400)、40152(400)、40304(403)、40305(403)、40976(409)、41130(400)、41167(400)、42940(429)、44104(409)、44105(400)、44108(404)、44109(404)、50000(500)、50202(502)、50210(502)（括号内是 HTTP 状态）",
                 "operationId": "createApproval",
                 "x-ragflow-permission": "execute:approval",
-                "x-error-codes": ["40000", "40060", "40072", "40087", "40088", "40089", "40090", "40091", "40092", "40093", "40094", "40097", "40152", "40305", "40976", "41167", "42940", "44104", "44105", "50000"],
+                "x-error-codes": ["40000", "40033", "40060", "40068", "40069", "40070", "40072", "40082", "40083", "40084", "40087", "40088", "40089", "40090", "40091", "40092", "40093", "40094", "40097", "40152", "40304", "40305", "40976", "41130", "41167", "42940", "44104", "44105", "44108", "44109", "50000", "50202", "50210"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -39531,7 +39821,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40060 / 40072 / 40087 / 40088 / 40089 / 40090 / 40091 / 40092 / 40093 / 40094 / 40097 / 40152 / 41167 / 44105"
+                        "description": "错误码 40000 / 40033 / 40060 / 40068 / 40069 / 40070 / 40072 / 40082 / 40083 / 40084 / 40087 / 40088 / 40089 / 40090 / 40091 / 40092 / 40093 / 40094 / 40097 / 40152 / 41130 / 41167 / 44105"
                     },
                     "401": {
                         "content": {
@@ -39551,7 +39841,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -39561,7 +39851,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 404"
+                        "description": "错误码 404 / 44108 / 44109"
                     },
                     "409": {
                         "content": {
@@ -39592,6 +39882,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 50000"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50202 / 50210"
                     }
                 },
                 "security": [
@@ -39607,10 +39907,10 @@ const docTemplate = `{
         },
         "/api/v1/approvals/batch-approve": {
             "post": {
-                "description": "需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 4 个业务错误码：40000(400)、40097(400)、40098(400)、41131(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 12 个业务错误码：40000(400)、40096(400)、40097(400)、40098(400)、40902(409)、40903(409)、40904(409)、40905(409)、40909(409)、41131(400)、42941(429)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "batchApproveApprovals",
                 "x-ragflow-permission": "manage:approval",
-                "x-error-codes": ["40000", "40097", "40098", "41131"],
+                "x-error-codes": ["40000", "40096", "40097", "40098", "40902", "40903", "40904", "40905", "40909", "41131", "42941", "50000"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -39643,7 +39943,47 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40097 / 40098 / 41131"
+                        "description": "错误码 40000 / 40096 / 40097 / 40098 / 41131"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 403"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40902 / 40903 / 40904 / 40905 / 40909"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42941"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     }
                 },
                 "security": [
@@ -39659,10 +39999,10 @@ const docTemplate = `{
         },
         "/api/v1/approvals/batch-reject": {
             "post": {
-                "description": "需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 4 个业务错误码：40000(400)、40097(400)、40098(400)、41131(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalBatchDecisionRequest。成功返回 []service.ApprovalBatchDecisionResult。声明了 12 个业务错误码：40000(400)、40096(400)、40097(400)、40098(400)、40902(409)、40903(409)、40904(409)、40905(409)、40909(409)、41131(400)、42941(429)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "batchRejectApprovals",
                 "x-ragflow-permission": "manage:approval",
-                "x-error-codes": ["40000", "40097", "40098", "41131"],
+                "x-error-codes": ["40000", "40096", "40097", "40098", "40902", "40903", "40904", "40905", "40909", "41131", "42941", "50000"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -39695,7 +40035,47 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40097 / 40098 / 41131"
+                        "description": "错误码 40000 / 40096 / 40097 / 40098 / 41131"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 403"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40902 / 40903 / 40904 / 40905 / 40909"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42941"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     }
                 },
                 "security": [
@@ -39848,10 +40228,10 @@ const docTemplate = `{
         },
         "/api/v1/approvals/{id}": {
             "get": {
-                "description": "需要权限 read:approval（由 accessRules 强制）。成功返回 *service.ApprovalDetail。声明了 1 个业务错误码：50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:approval（由 accessRules 强制）。成功返回 *service.ApprovalDetail。声明了 2 个业务错误码：40305(403)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "getApproval",
                 "x-ragflow-permission": "read:approval",
-                "x-error-codes": ["50000"],
+                "x-error-codes": ["40305", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -39874,6 +40254,16 @@ const docTemplate = `{
                         },
                         "description": "OK"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
                     "403": {
                         "content": {
                             "application/json": {
@@ -39882,7 +40272,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -39977,6 +40367,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 403"
                     },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
+                    },
                     "409": {
                         "content": {
                             "application/json": {
@@ -40021,10 +40421,10 @@ const docTemplate = `{
         },
         "/api/v1/approvals/{id}/cancel": {
             "post": {
-                "description": "需要权限 execute:approval（由 accessRules 强制）。请求体类型 approvalActionRequest。成功返回 *model.Approval。声明了 3 个业务错误码：40000(400)、40099(400)、40909(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:approval（由 accessRules 强制）。请求体类型 approvalActionRequest。成功返回 *model.Approval。声明了 6 个业务错误码：40000(400)、40097(400)、40099(400)、40305(403)、40909(409)、41192(409)（括号内是 HTTP 状态）",
                 "operationId": "cancelApproval",
                 "x-ragflow-permission": "execute:approval",
-                "x-error-codes": ["40000", "40099", "40909"],
+                "x-error-codes": ["40000", "40097", "40099", "40305", "40909", "41192"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -40068,7 +40468,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40099"
+                        "description": "错误码 40000 / 40097 / 40099"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
                     },
                     "403": {
                         "content": {
@@ -40078,7 +40488,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -40098,7 +40508,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40909"
+                        "description": "错误码 40909 / 41192"
                     }
                 },
                 "security": [
@@ -40173,6 +40583,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 403"
                     },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
+                    },
                     "409": {
                         "content": {
                             "application/json": {
@@ -40217,10 +40637,10 @@ const docTemplate = `{
         },
         "/api/v1/approvals/{id}/retry": {
             "post": {
-                "description": "需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalActionRequest。成功返回 *model.Approval。声明了 3 个业务错误码：40000(400)、40099(400)、40909(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalActionRequest。成功返回 *model.Approval。声明了 6 个业务错误码：40000(400)、40072(400)、40099(400)、40305(403)、40909(409)、40972(409)（括号内是 HTTP 状态）",
                 "operationId": "retryApproval",
                 "x-ragflow-permission": "manage:approval",
-                "x-error-codes": ["40000", "40099", "40909"],
+                "x-error-codes": ["40000", "40072", "40099", "40305", "40909", "40972"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -40264,7 +40684,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40099"
+                        "description": "错误码 40000 / 40072 / 40099"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
                     },
                     "403": {
                         "content": {
@@ -40274,7 +40704,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -40294,7 +40724,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40909"
+                        "description": "错误码 40909 / 40972"
                     }
                 },
                 "security": [
@@ -40632,10 +41062,10 @@ const docTemplate = `{
         },
         "/api/v1/assistant-releases/{id}/apply": {
             "post": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.AssistantRelease。声明了 7 个业务错误码：40930(409)、42200(422)、42230(422)、42231(422)、50200(502)、50230(502)、50241(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.AssistantRelease。声明了 8 个业务错误码：40930(409)、42200(422)、42230(422)、42231(422)、50200(502)、50230(502)、50241(502)、50282(502)（括号内是 HTTP 状态）",
                 "operationId": "applyAssistantRelease",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["40930", "42200", "42230", "42231", "50200", "50230", "50241"],
+                "x-error-codes": ["40930", "42200", "42230", "42231", "50200", "50230", "50241", "50282"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -40712,7 +41142,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50200 / 50230 / 50241"
+                        "description": "错误码 50200 / 50230 / 50241 / 50282"
                     }
                 },
                 "security": [
@@ -40896,10 +41326,10 @@ const docTemplate = `{
         },
         "/api/v1/assistant-releases/{id}/compensate": {
             "post": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.AssistantRelease。声明了 7 个业务错误码：40930(409)、42200(422)、42230(422)、42231(422)、50200(502)、50230(502)、50241(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.AssistantRelease。声明了 8 个业务错误码：40930(409)、42200(422)、42230(422)、42231(422)、50200(502)、50230(502)、50241(502)、50282(502)（括号内是 HTTP 状态）",
                 "operationId": "compensateAssistantRelease",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["40930", "42200", "42230", "42231", "50200", "50230", "50241"],
+                "x-error-codes": ["40930", "42200", "42230", "42231", "50200", "50230", "50241", "50282"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -40976,7 +41406,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50200 / 50230 / 50241"
+                        "description": "错误码 50200 / 50230 / 50241 / 50282"
                     }
                 },
                 "security": [
@@ -41655,10 +42085,10 @@ const docTemplate = `{
         },
         "/api/v1/assistant-releases/{id}/rollback/{targetId}": {
             "post": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ReleaseOperation。声明了 7 个业务错误码：40930(409)、42200(422)、42230(422)、42231(422)、50200(502)、50230(502)、50241(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ReleaseOperation。声明了 8 个业务错误码：40930(409)、42200(422)、42230(422)、42231(422)、50200(502)、50230(502)、50241(502)、50282(502)（括号内是 HTTP 状态）",
                 "operationId": "rollbackAssistantRelease",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["40930", "42200", "42230", "42231", "50200", "50230", "50241"],
+                "x-error-codes": ["40930", "42200", "42230", "42231", "50200", "50230", "50241", "50282"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -41744,7 +42174,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50200 / 50230 / 50241"
+                        "description": "错误码 50200 / 50230 / 50241 / 50282"
                     }
                 },
                 "security": [
@@ -41760,10 +42190,10 @@ const docTemplate = `{
         },
         "/api/v1/assistant-releases/{id}/transition": {
             "post": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.AssistantRelease。声明了 5 个业务错误码：40930(409)、42200(422)、42230(422)、42231(422)、50200(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.AssistantRelease。声明了 6 个业务错误码：40075(400)、40930(409)、42200(422)、42230(422)、42231(422)、50200(502)（括号内是 HTTP 状态）",
                 "operationId": "transitionAssistantRelease",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["40930", "42200", "42230", "42231", "50200"],
+                "x-error-codes": ["40075", "40930", "42200", "42230", "42231", "50200"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -41801,6 +42231,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40075"
                     },
                     "404": {
                         "content": {
@@ -41929,10 +42369,10 @@ const docTemplate = `{
         },
         "/api/v1/assistants/{id}/rollout-policies": {
             "get": {
-                "description": "需要权限 read:release-governance（由 accessRules 强制）。成功返回 GetAssistantRolloutPoliciesResponse。声明了 2 个业务错误码：42200(422)、50200(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:release-governance（由 accessRules 强制）。成功返回 GetAssistantRolloutPoliciesResponse。声明了 3 个业务错误码：40305(403)、42200(422)、50200(502)（括号内是 HTTP 状态）",
                 "operationId": "getAssistantRolloutPolicies",
                 "x-ragflow-permission": "read:release-governance",
-                "x-error-codes": ["42200", "50200"],
+                "x-error-codes": ["40305", "42200", "50200"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -41970,6 +42410,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -42013,10 +42473,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.RolloutPolicy。声明了 5 个业务错误码：40930(409)、42200(422)、42230(422)、42231(422)、50200(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.RolloutPolicy。声明了 6 个业务错误码：40305(403)、40930(409)、42200(422)、42230(422)、42231(422)、50200(502)（括号内是 HTTP 状态）",
                 "operationId": "createAssistantRolloutPolicy",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["40930", "42200", "42230", "42231", "50200"],
+                "x-error-codes": ["40305", "40930", "42200", "42230", "42231", "50200"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -42054,6 +42514,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -42109,10 +42589,10 @@ const docTemplate = `{
         },
         "/api/v1/assistants/{id}/rollout-policies/{policyId}": {
             "put": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.RolloutPolicy。声明了 5 个业务错误码：40930(409)、42200(422)、42230(422)、42231(422)、50200(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.RolloutPolicy。声明了 6 个业务错误码：40305(403)、40930(409)、42200(422)、42230(422)、42231(422)、50200(502)（括号内是 HTTP 状态）",
                 "operationId": "updateAssistantRolloutPolicy",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["40930", "42200", "42230", "42231", "50200"],
+                "x-error-codes": ["40305", "40930", "42200", "42230", "42231", "50200"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -42159,6 +42639,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -42214,10 +42714,10 @@ const docTemplate = `{
         },
         "/api/v1/audit": {
             "get": {
-                "description": "ListAudits returns a page of the tenant's audit logs.。需要权限 read:audit（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.AuditLog。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListAudits returns a page of the tenant's audit logs.。需要权限 read:audit（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.AuditLog。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listAudits",
                 "x-ragflow-permission": "read:audit",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -42363,7 +42863,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -42379,10 +42879,10 @@ const docTemplate = `{
         },
         "/api/v1/audit/anchors": {
             "get": {
-                "description": "ListAuditAnchors returns immutable audit-chain tail snapshots.。需要权限 read:audit-anchor（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.AuditAnchor。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListAuditAnchors returns immutable audit-chain tail snapshots.。需要权限 read:audit-anchor（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.AuditAnchor。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listAuditAnchors",
                 "x-ragflow-permission": "read:audit-anchor",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -42430,7 +42930,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -42446,10 +42946,10 @@ const docTemplate = `{
         },
         "/api/v1/audit/export": {
             "get": {
-                "description": "ExportAudits streams the audit log as CSV.。需要权限 read:audit（由 accessRules 强制）。成功返回原始字节，媒体类型 text/csv。声明了 2 个业务错误码：40096(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "ExportAudits streams the audit log as CSV.。需要权限 read:audit（由 accessRules 强制）。成功返回原始字节，媒体类型 text/csv。声明了 3 个业务错误码：40096(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "exportAudits",
                 "x-ragflow-permission": "read:audit",
-                "x-error-codes": ["40096", "40305"],
+                "x-error-codes": ["40096", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -42507,7 +43007,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -42523,10 +43023,10 @@ const docTemplate = `{
         },
         "/api/v1/audit/repair": {
             "post": {
-                "description": "需要权限 manage:audit（由 accessRules 强制）。请求体类型 RepairAuditChainRequest。成功返回 RepairAuditChainResponse。声明了 2 个业务错误码：40000(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:audit（由 accessRules 强制）。请求体类型 RepairAuditChainRequest。成功返回 RepairAuditChainResponse。声明了 3 个业务错误码：40000(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "repairAuditChain",
                 "x-ragflow-permission": "manage:audit",
-                "x-error-codes": ["40000", "40305"],
+                "x-error-codes": ["40000", "40304", "40305"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -42579,7 +43079,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -42595,10 +43095,10 @@ const docTemplate = `{
         },
         "/api/v1/audit/verify": {
             "get": {
-                "description": "VerifyAuditChain checks the audit hash chain integrity.。需要权限 read:audit（由 accessRules 强制）。成功返回 VerifyAuditChainResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "VerifyAuditChain checks the audit hash chain integrity.。需要权限 read:audit（由 accessRules 强制）。成功返回 VerifyAuditChainResponse。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "verifyAuditChain",
                 "x-ragflow-permission": "read:audit",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -42628,7 +43128,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -42985,10 +43485,10 @@ const docTemplate = `{
         },
         "/api/v1/branding": {
             "get": {
-                "description": "GetBranding returns the caller's effective tenant branding.。需要权限 read:branding（由 accessRules 强制）。成功返回 service.Branding。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "GetBranding returns the caller's effective tenant branding.。需要权限 read:branding（由 accessRules 强制）。成功返回 service.Branding。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getBranding",
                 "x-ragflow-permission": "read:branding",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -43018,7 +43518,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -43032,10 +43532,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "SetBranding updates the caller tenant's branding.。需要权限 manage:branding（由 accessRules 强制）。请求体类型 SetBrandingRequest。成功返回 service.Branding。声明了 4 个业务错误码：40000(400)、40025(400)、40147(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "SetBranding updates the caller tenant's branding.。需要权限 manage:branding（由 accessRules 强制）。请求体类型 SetBrandingRequest。成功返回 service.Branding。声明了 6 个业务错误码：40000(400)、40025(400)、40147(400)、40304(403)、40305(403)、40911(409)（括号内是 HTTP 状态）",
                 "operationId": "setBranding",
                 "x-ragflow-permission": "manage:branding",
-                "x-error-codes": ["40000", "40025", "40147", "40305"],
+                "x-error-codes": ["40000", "40025", "40147", "40304", "40305", "40911"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -43088,7 +43588,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -43099,6 +43599,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40911"
                     }
                 },
                 "security": [
@@ -43114,10 +43624,10 @@ const docTemplate = `{
         },
         "/api/v1/branding/logo": {
             "post": {
-                "description": "UploadBrandingLogo accepts an image upload, stores it under the data dir, and returns the served URL which is then persisted as the tenant logo.。需要权限 manage:branding（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 UploadBrandingLogoResponse。声明了 2 个业务错误码：40000(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "UploadBrandingLogo accepts an image upload, stores it under the data dir, and returns the served URL which is then persisted as the tenant logo.。需要权限 manage:branding（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 UploadBrandingLogoResponse。声明了 3 个业务错误码：40000(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "uploadBrandingLogo",
                 "x-ragflow-permission": "manage:branding",
-                "x-error-codes": ["40000", "40305"],
+                "x-error-codes": ["40000", "40304", "40305"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -43173,7 +43683,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -43346,10 +43856,10 @@ const docTemplate = `{
         },
         "/api/v1/chat/completions": {
             "post": {
-                "description": "UserChatCompletion is the JWT-authenticated chat endpoint used by the workbench. Unlike the gateway (/v1/chat/completions), it authenticates with the logged-in user's session and resolves a chat scoped to their tenant, so end users never need to paste an API key.。需要权限 execute:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 12 个业务错误码：40000(400)、40060(400)、40159(400)、40305(403)、40960(409)、50220(502)、50221(502)、50222(502)、50230(502)、50231(502)、50232(502)、50278(502)（括号内是 HTTP 状态）",
+                "description": "UserChatCompletion is the JWT-authenticated chat endpoint used by the workbench. Unlike the gateway (/v1/chat/completions), it authenticates with the logged-in user's session and resolves a chat scoped to their tenant, so end users never need to paste an API key.。需要权限 execute:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40060(400)、40061(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、44108(404)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50244(502)、50278(502)（括号内是 HTTP 状态）",
                 "operationId": "userChatCompletion",
                 "x-ragflow-permission": "execute:chat",
-                "x-error-codes": ["40000", "40060", "40159", "40305", "40960", "50220", "50221", "50222", "50230", "50231", "50232", "50278"],
+                "x-error-codes": ["40000", "40060", "40061", "40120", "40121", "40122", "40123", "40159", "40304", "40305", "40959", "40960", "40961", "40997", "44108", "50000", "50220", "50221", "50222", "50223", "50230", "50231", "50232", "50244", "50278"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -43385,7 +43895,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40060 / 40159"
+                        "description": "错误码 40000 / 40060 / 40061 / 40120 / 40121 / 40122 / 40123 / 40159"
                     },
                     "401": {
                         "content": {
@@ -43405,7 +43915,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -43415,7 +43925,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 404"
+                        "description": "错误码 404 / 44108"
                     },
                     "409": {
                         "content": {
@@ -43425,7 +43935,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40960"
+                        "description": "错误码 40959 / 40960 / 40961 / 40997"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     },
                     "502": {
                         "content": {
@@ -43435,7 +43955,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50220 / 50221 / 50222 / 50230 / 50231 / 50232 / 50278"
+                        "description": "错误码 50220 / 50221 / 50222 / 50223 / 50230 / 50231 / 50232 / 50244 / 50278"
                     }
                 },
                 "security": [
@@ -43451,10 +43971,10 @@ const docTemplate = `{
         },
         "/api/v1/chat/document/chunks": {
             "get": {
-                "description": "ChatDocChunks lists a chat-referenced document's chunks for the full-document viewer.。需要权限 read:chat（由 accessRules 强制）。成功返回分页载荷，items 元素类型 ragflow.Chunk。声明了 4 个业务错误码：40094(400)、40305(403)、50210(502)、50253(502)（括号内是 HTTP 状态）",
+                "description": "ChatDocChunks lists a chat-referenced document's chunks for the full-document viewer.。需要权限 read:chat（由 accessRules 强制）。成功返回分页载荷，items 元素类型 ragflow.Chunk。声明了 6 个业务错误码：40094(400)、40304(403)、40305(403)、50202(502)、50210(502)、50253(502)（括号内是 HTTP 状态）",
                 "operationId": "chatDocChunks",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40094", "40305", "50210", "50253"],
+                "x-error-codes": ["40094", "40304", "40305", "50202", "50210", "50253"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -43528,7 +44048,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -43548,7 +44068,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50210 / 50253"
+                        "description": "错误码 50202 / 50210 / 50253"
                     }
                 },
                 "security": [
@@ -43564,10 +44084,10 @@ const docTemplate = `{
         },
         "/api/v1/chat/document/preview": {
             "get": {
-                "description": "ChatDocPreview streams the original file of a chat-referenced document.。需要权限 read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 4 个业务错误码：40095(400)、40305(403)、50253(502)、50254(502)（括号内是 HTTP 状态）",
+                "description": "ChatDocPreview streams the original file of a chat-referenced document.。需要权限 read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 6 个业务错误码：40095(400)、40304(403)、40305(403)、50202(502)、50253(502)、50254(502)（括号内是 HTTP 状态）",
                 "operationId": "chatDocPreview",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40095", "40305", "50253", "50254"],
+                "x-error-codes": ["40095", "40304", "40305", "50202", "50253", "50254"],
                 "parameters": [
                     {
                         "description": "查询参数 dataset",
@@ -43625,7 +44145,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -43645,7 +44165,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50253 / 50254"
+                        "description": "错误码 50202 / 50253 / 50254"
                     }
                 },
                 "security": [
@@ -43661,10 +44181,10 @@ const docTemplate = `{
         },
         "/api/v1/chat/feedback": {
             "post": {
-                "description": "ChatFeedback records a user's like/dislike on a chat turn.。需要权限 execute:chat（由 accessRules 强制）。请求体类型 ChatFeedbackRequest。成功返回 *model.MessageFeedback。声明了 5 个业务错误码：40000(400)、40090(400)、40091(400)、40096(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "ChatFeedback records a user's like/dislike on a chat turn.。需要权限 execute:chat（由 accessRules 强制）。请求体类型 ChatFeedbackRequest。成功返回 *model.MessageFeedback。声明了 6 个业务错误码：40000(400)、40090(400)、40091(400)、40096(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "chatFeedback",
                 "x-ragflow-permission": "execute:chat",
-                "x-error-codes": ["40000", "40090", "40091", "40096", "40305"],
+                "x-error-codes": ["40000", "40090", "40091", "40096", "40304", "40305"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -43717,7 +44237,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -43743,10 +44263,10 @@ const docTemplate = `{
         },
         "/api/v1/chat/image": {
             "get": {
-                "description": "ChatImage streams a referenced chunk image.。需要权限 read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 5 个业务错误码：40096(400)、40305(403)、50249(502)、50253(502)、50255(502)（括号内是 HTTP 状态）",
+                "description": "ChatImage streams a referenced chunk image.。需要权限 read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 7 个业务错误码：40096(400)、40304(403)、40305(403)、50202(502)、50249(502)、50253(502)、50255(502)（括号内是 HTTP 状态）",
                 "operationId": "chatImage",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40096", "40305", "50249", "50253", "50255"],
+                "x-error-codes": ["40096", "40304", "40305", "50202", "50249", "50253", "50255"],
                 "parameters": [
                     {
                         "description": "查询参数 dataset",
@@ -43820,7 +44340,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403 / 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -43840,7 +44360,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50249 / 50253 / 50255"
+                        "description": "错误码 50202 / 50249 / 50253 / 50255"
                     }
                 },
                 "security": [
@@ -43856,10 +44376,10 @@ const docTemplate = `{
         },
         "/api/v1/chat/reference": {
             "get": {
-                "description": "ChatChunk deep-links to a source chunk referenced by a chat answer. It uses RAGFlow dataset/doc/chunk ids and enforces tenant ownership of the dataset.。需要权限 read:chat（由 accessRules 强制）。成功返回 *ragflow.Chunk。声明了 3 个业务错误码：40093(400)、40305(403)、50249(502)（括号内是 HTTP 状态）",
+                "description": "ChatChunk deep-links to a source chunk referenced by a chat answer. It uses RAGFlow dataset/doc/chunk ids and enforces tenant ownership of the dataset.。需要权限 read:chat（由 accessRules 强制）。成功返回 *ragflow.Chunk。声明了 4 个业务错误码：40093(400)、40304(403)、40305(403)、50249(502)（括号内是 HTTP 状态）",
                 "operationId": "chatChunk",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40093", "40305", "50249"],
+                "x-error-codes": ["40093", "40304", "40305", "50249"],
                 "parameters": [
                     {
                         "description": "查询参数 dataset",
@@ -43925,7 +44445,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -43961,10 +44481,10 @@ const docTemplate = `{
         },
         "/api/v1/chat/upload": {
             "post": {
-                "description": "UploadChatFile accepts a multipart chat attachment and uploads it to the engine as a temporary blob, returning its metadata for attaching to messages.。需要权限 execute:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *ragflow.UploadedFile。声明了 7 个业务错误码：40000(400)、40061(400)、40062(400)、40063(400)、40064(400)、40305(403)、50232(502)（括号内是 HTTP 状态）",
+                "description": "UploadChatFile accepts a multipart chat attachment and uploads it to the engine as a temporary blob, returning its metadata for attaching to messages.。需要权限 execute:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *ragflow.UploadedFile。声明了 8 个业务错误码：40000(400)、40061(400)、40062(400)、40063(400)、40064(400)、40304(403)、40305(403)、50232(502)（括号内是 HTTP 状态）",
                 "operationId": "uploadChatFile",
                 "x-ragflow-permission": "execute:chat",
-                "x-error-codes": ["40000", "40061", "40062", "40063", "40064", "40305", "50232"],
+                "x-error-codes": ["40000", "40061", "40062", "40063", "40064", "40304", "40305", "50232"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -44020,7 +44540,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "502": {
                         "content": {
@@ -44046,10 +44566,10 @@ const docTemplate = `{
         },
         "/api/v1/chat/{id}/references": {
             "get": {
-                "description": "ChatReferences returns the citation evidence (with in-document locator positions) for a chat turn so the forward UI can render the citation drawer and highlight the cited span (P2 citation experience, report §13.5.1). The chat is resolved through the tenant-owned scope; a cross-tenant chat reference leaks nothing because execution is authorized per tenant.。需要权限 execute:chat（由 accessRules 强制）。成功返回 []model.CitationReference。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ChatReferences returns the citation evidence (with in-document locator positions) for a chat turn so the forward UI can render the citation drawer and highlight the cited span (P2 citation experience, report §13.5.1). The chat is resolved through the tenant-owned scope; a cross-tenant chat reference leaks nothing because execution is authorized per tenant.。需要权限 execute:chat（由 accessRules 强制）。成功返回 []model.CitationReference。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "chatReferences",
                 "x-ragflow-permission": "execute:chat",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -44098,7 +44618,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -44124,10 +44644,10 @@ const docTemplate = `{
         },
         "/api/v1/chats": {
             "delete": {
-                "description": "BatchDeleteChats deletes multiple chats.。需要权限 manage:chat（由 accessRules 强制）。请求体类型 deleteSessionPayload。成功返回 BatchDeleteChatsResponse。声明了 3 个业务错误码：40000(400)、40305(403)、50242(502)（括号内是 HTTP 状态）",
+                "description": "BatchDeleteChats deletes multiple chats.。需要权限 manage:chat（由 accessRules 强制）。请求体类型 deleteSessionPayload。成功返回 BatchDeleteChatsResponse。声明了 4 个业务错误码：40000(400)、40304(403)、40305(403)、50242(502)（括号内是 HTTP 状态）",
                 "operationId": "batchDeleteChats",
                 "x-ragflow-permission": "manage:chat",
-                "x-error-codes": ["40000", "40305", "50242"],
+                "x-error-codes": ["40000", "40304", "40305", "50242"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -44180,7 +44700,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -44214,10 +44734,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "ListChats returns the caller's chat assistants (platform scope=all to list all).。需要权限 read:chat（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ChatShadow。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListChats returns the caller's chat assistants (platform scope=all to list all).。需要权限 read:chat（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ChatShadow。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listChats",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -44323,7 +44843,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -44337,10 +44857,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "CreateChat creates a chat assistant owned by the caller's tenant.。需要权限 manage:chat（由 accessRules 强制）。请求体类型 chatPayload。成功返回 *model.ChatShadow。声明了 8 个业务错误码：40000(400)、40090(400)、40092(400)、40305(403)、41167(400)、50000(500)、50242(502)、50248(502)（括号内是 HTTP 状态）",
+                "description": "CreateChat creates a chat assistant owned by the caller's tenant.。需要权限 manage:chat（由 accessRules 强制）。请求体类型 chatPayload。成功返回 *model.ChatShadow。声明了 12 个业务错误码：40000(400)、40087(400)、40088(400)、40090(400)、40092(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50242(502)、50248(502)（括号内是 HTTP 状态）",
                 "operationId": "createChat",
                 "x-ragflow-permission": "manage:chat",
-                "x-error-codes": ["40000", "40090", "40092", "40305", "41167", "50000", "50242", "50248"],
+                "x-error-codes": ["40000", "40087", "40088", "40090", "40092", "40304", "40305", "41167", "42940", "50000", "50242", "50248"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -44401,7 +44921,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40090 / 40092 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 40090 / 40092 / 41167"
                     },
                     "401": {
                         "content": {
@@ -44421,7 +44941,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -44432,6 +44952,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -44467,10 +44997,10 @@ const docTemplate = `{
         },
         "/api/v1/chats/batch-status": {
             "post": {
-                "description": "BatchUpdateChatStatus enables/disables multiple chats.。需要权限 manage:chat（由 accessRules 强制）。请求体类型 batchChatStatusPayload。成功返回 BatchUpdateChatStatusResponse。声明了 3 个业务错误码：40000(400)、40025(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "BatchUpdateChatStatus enables/disables multiple chats.。需要权限 manage:chat（由 accessRules 强制）。请求体类型 batchChatStatusPayload。成功返回 BatchUpdateChatStatusResponse。声明了 4 个业务错误码：40000(400)、40025(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "batchUpdateChatStatus",
                 "x-ragflow-permission": "manage:chat",
-                "x-error-codes": ["40000", "40025", "40305"],
+                "x-error-codes": ["40000", "40025", "40304", "40305"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -44523,7 +45053,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -44539,10 +45069,10 @@ const docTemplate = `{
         },
         "/api/v1/chats/model-options": {
             "get": {
-                "description": "GetChatModelOptions returns RAGFlow's concrete model catalog and defaults so the Chat config editor lists real model names for LLM / rerank pickers.。需要权限 read:chat（由 accessRules 强制）。成功返回 *service.ModelOptions。声明了 5 个业务错误码：40305(403)、50250(502)、50251(502)、50252(502)、50253(502)（括号内是 HTTP 状态）",
+                "description": "GetChatModelOptions returns RAGFlow's concrete model catalog and defaults so the Chat config editor lists real model names for LLM / rerank pickers.。需要权限 read:chat（由 accessRules 强制）。成功返回 *service.ModelOptions。声明了 6 个业务错误码：40304(403)、40305(403)、50250(502)、50251(502)、50252(502)、50253(502)（括号内是 HTTP 状态）",
                 "operationId": "getChatModelOptions",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40305", "50250", "50251", "50252", "50253"],
+                "x-error-codes": ["40304", "40305", "50250", "50251", "50252", "50253"],
                 "responses": {
                     "200": {
                         "content": {
@@ -44572,7 +45102,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "502": {
                         "content": {
@@ -44598,10 +45128,10 @@ const docTemplate = `{
         },
         "/api/v1/chats/{id}": {
             "delete": {
-                "description": "DeleteChat deletes a chat assistant.。需要权限 manage:chat（由 accessRules 强制）。成功返回 DeleteChatResponse。声明了 4 个业务错误码：40000(400)、40305(403)、41167(400)、50242(502)（括号内是 HTTP 状态）",
+                "description": "DeleteChat deletes a chat assistant.。需要权限 manage:chat（由 accessRules 强制）。成功返回 DeleteChatResponse。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50242(502)（括号内是 HTTP 状态）",
                 "operationId": "deleteChat",
                 "x-ragflow-permission": "manage:chat",
-                "x-error-codes": ["40000", "40305", "41167", "50242"],
+                "x-error-codes": ["40000", "40087", "40088", "40304", "40305", "41167", "42940", "50000", "50242"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -44658,7 +45188,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -44678,7 +45208,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -44689,6 +45219,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     },
                     "502": {
                         "content": {
@@ -44712,10 +45262,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "GetChat returns a chat assistant.。需要权限 read:chat（由 accessRules 强制）。成功返回 *model.ChatShadow。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "GetChat returns a chat assistant.。需要权限 read:chat（由 accessRules 强制）。成功返回 *model.ChatShadow。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getChat",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -44782,7 +45332,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -44806,10 +45356,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "UpdateChat updates a chat assistant (name, scope and authoring config).。需要权限 manage:chat（由 accessRules 强制）。请求体类型 chatPayload。成功返回 *model.ChatShadow。声明了 5 个业务错误码：40000(400)、40305(403)、41167(400)、50000(500)、50241(502)（括号内是 HTTP 状态）",
+                "description": "UpdateChat updates a chat assistant (name, scope and authoring config).。需要权限 manage:chat（由 accessRules 强制）。请求体类型 chatPayload。成功返回 *model.ChatShadow。声明了 11 个业务错误码：40000(400)、40087(400)、40088(400)、40092(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50241(502)、50248(502)（括号内是 HTTP 状态）",
                 "operationId": "updateChat",
                 "x-ragflow-permission": "manage:chat",
-                "x-error-codes": ["40000", "40305", "41167", "50000", "50241"],
+                "x-error-codes": ["40000", "40087", "40088", "40092", "40304", "40305", "41167", "42940", "50000", "50241", "50248"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -44879,7 +45429,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 40092 / 41167"
                     },
                     "401": {
                         "content": {
@@ -44899,7 +45449,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -44910,6 +45460,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -44929,7 +45489,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50241"
+                        "description": "错误码 50241 / 50248"
                     }
                 },
                 "security": [
@@ -44945,10 +45505,10 @@ const docTemplate = `{
         },
         "/api/v1/chats/{id}/config": {
             "get": {
-                "description": "GetChatConfig returns the RAGFlow-side editable config for prefill.。需要权限 read:chat（由 accessRules 强制）。成功返回 *service.ChatConfig。声明了 2 个业务错误码：40305(403)、50249(502)（括号内是 HTTP 状态）",
+                "description": "GetChatConfig returns the RAGFlow-side editable config for prefill.。需要权限 read:chat（由 accessRules 强制）。成功返回 *service.ChatConfig。声明了 3 个业务错误码：40304(403)、40305(403)、50249(502)（括号内是 HTTP 状态）",
                 "operationId": "getChatConfig",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40305", "50249"],
+                "x-error-codes": ["40304", "40305", "50249"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -45015,7 +45575,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -45051,10 +45611,10 @@ const docTemplate = `{
         },
         "/api/v1/chats/{id}/sessions": {
             "delete": {
-                "description": "DeleteChatSessions deletes sessions of a chat assistant (batch).。需要权限 manage:chat（由 accessRules 强制）。请求体类型 deleteSessionPayload。成功返回 DeleteChatSessionsResponse。声明了 3 个业务错误码：40000(400)、40305(403)、50246(502)（括号内是 HTTP 状态）",
+                "description": "DeleteChatSessions deletes sessions of a chat assistant (batch).。需要权限 manage:chat（由 accessRules 强制）。请求体类型 deleteSessionPayload。成功返回 DeleteChatSessionsResponse。声明了 4 个业务错误码：40000(400)、40304(403)、40305(403)、50246(502)（括号内是 HTTP 状态）",
                 "operationId": "deleteChatSessions",
                 "x-ragflow-permission": "manage:chat",
-                "x-error-codes": ["40000", "40305", "50246"],
+                "x-error-codes": ["40000", "40304", "40305", "50246"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -45118,7 +45678,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -45152,10 +45712,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "ListChatSessions lists the sessions of a chat assistant.。需要权限 read:chat（由 accessRules 强制）。成功返回分页载荷，items 元素类型 ragflow.Session。声明了 2 个业务错误码：40305(403)、50243(502)（括号内是 HTTP 状态）",
+                "description": "ListChatSessions lists the sessions of a chat assistant.。需要权限 read:chat（由 accessRules 强制）。成功返回分页载荷，items 元素类型 ragflow.Session。声明了 3 个业务错误码：40304(403)、40305(403)、50243(502)（括号内是 HTTP 状态）",
                 "operationId": "listChatSessions",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40305", "50243"],
+                "x-error-codes": ["40304", "40305", "50243"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -45220,7 +45780,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -45254,10 +45814,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "CreateChatSession creates a session on a chat assistant.。需要权限 session:create:chat（由 accessRules 强制）。请求体类型 createSessionPayload。成功返回 *ragflow.Session。声明了 2 个业务错误码：40305(403)、50245(502)（括号内是 HTTP 状态）",
+                "description": "CreateChatSession creates a session on a chat assistant.。需要权限 session:create:chat（由 accessRules 强制）。请求体类型 createSessionPayload。成功返回 *ragflow.Session。声明了 3 个业务错误码：40304(403)、40305(403)、50245(502)（括号内是 HTTP 状态）",
                 "operationId": "createChatSession",
                 "x-ragflow-permission": "session:create:chat",
-                "x-error-codes": ["40305", "50245"],
+                "x-error-codes": ["40304", "40305", "50245"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -45311,7 +45871,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -45347,10 +45907,10 @@ const docTemplate = `{
         },
         "/api/v1/chats/{id}/sessions/{sessionId}": {
             "delete": {
-                "description": "DeleteChatSession deletes a single session.。需要权限 manage:chat（由 accessRules 强制）。成功返回 DeleteChatSessionResponse。声明了 2 个业务错误码：40305(403)、50246(502)（括号内是 HTTP 状态）",
+                "description": "DeleteChatSession deletes a single session.。需要权限 manage:chat（由 accessRules 强制）。成功返回 DeleteChatSessionResponse。声明了 3 个业务错误码：40304(403)、40305(403)、50246(502)（括号内是 HTTP 状态）",
                 "operationId": "deleteChatSession",
                 "x-ragflow-permission": "manage:chat",
-                "x-error-codes": ["40305", "50246"],
+                "x-error-codes": ["40304", "40305", "50246"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -45400,7 +45960,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -45434,10 +45994,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "GetChatSession returns a session with its messages.。需要权限 read:chat（由 accessRules 强制）。成功返回 *ragflow.Session。声明了 2 个业务错误码：40305(403)、50244(502)（括号内是 HTTP 状态）",
+                "description": "GetChatSession returns a session with its messages.。需要权限 read:chat（由 accessRules 强制）。成功返回 *ragflow.Session。声明了 3 个业务错误码：40304(403)、40305(403)、50244(502)（括号内是 HTTP 状态）",
                 "operationId": "getChatSession",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40305", "50244"],
+                "x-error-codes": ["40304", "40305", "50244"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -45487,7 +46047,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -45521,10 +46081,10 @@ const docTemplate = `{
                 ]
             },
             "patch": {
-                "description": "UpdateChatSession renames a session.。需要权限 manage:chat（由 accessRules 强制）。请求体类型 createSessionPayload。成功返回 *ragflow.Session。声明了 3 个业务错误码：40000(400)、40305(403)、50247(502)（括号内是 HTTP 状态）",
+                "description": "UpdateChatSession renames a session.。需要权限 manage:chat（由 accessRules 强制）。请求体类型 createSessionPayload。成功返回 *ragflow.Session。声明了 4 个业务错误码：40000(400)、40304(403)、40305(403)、50247(502)（括号内是 HTTP 状态）",
                 "operationId": "updateChatSession",
                 "x-ragflow-permission": "manage:chat",
-                "x-error-codes": ["40000", "40305", "50247"],
+                "x-error-codes": ["40000", "40304", "40305", "50247"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -45597,7 +46157,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -45633,10 +46193,10 @@ const docTemplate = `{
         },
         "/api/v1/chats/{id}/sessions/{sessionId}/messages": {
             "get": {
-                "description": "ListChatSessionMessages returns a bounded page of session messages.。需要权限 read:chat（由 accessRules 强制）。成功返回 ListChatSessionMessagesResponse。声明了 3 个业务错误码：40305(403)、50244(502)、50245(502)（括号内是 HTTP 状态）",
+                "description": "ListChatSessionMessages returns a bounded page of session messages.。需要权限 read:chat（由 accessRules 强制）。成功返回 ListChatSessionMessagesResponse。声明了 4 个业务错误码：40304(403)、40305(403)、50244(502)、50245(502)（括号内是 HTTP 状态）",
                 "operationId": "listChatSessionMessages",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40305", "50244", "50245"],
+                "x-error-codes": ["40304", "40305", "50244", "50245"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -45702,7 +46262,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -45738,10 +46298,10 @@ const docTemplate = `{
         },
         "/api/v1/chats/{id}/usage": {
             "get": {
-                "description": "ChatUsage returns the metered usage/cost of a chat.。需要权限 read:chat（由 accessRules 强制）。成功返回 *repository.ChatUsageAgg。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ChatUsage returns the metered usage/cost of a chat.。需要权限 read:chat（由 accessRules 强制）。成功返回 *repository.ChatUsageAgg。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "chatUsage",
                 "x-ragflow-permission": "read:chat",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -45782,7 +46342,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -45808,10 +46368,10 @@ const docTemplate = `{
         },
         "/api/v1/connectors": {
             "get": {
-                "description": "需要权限 read:connector（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.Connector。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:connector（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.Connector。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listConnectors",
                 "x-ragflow-permission": "read:connector",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -45901,7 +46461,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -45915,10 +46475,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 10 个业务错误码：40000(400)、40060(400)、40305(403)、40332(502)、40333(400)、40335(400)、40338(400)、40346(409)、41191(409)、50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 12 个业务错误码：40000(400)、40060(400)、40304(403)、40305(403)、40332(502)、40333(400)、40335(400)、40338(400)、40346(409)、40348(400)、41191(409)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "createConnector",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40000", "40060", "40305", "40332", "40333", "40335", "40338", "40346", "41191", "50000"],
+                "x-error-codes": ["40000", "40060", "40304", "40305", "40332", "40333", "40335", "40338", "40346", "40348", "41191", "50000"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -45961,7 +46521,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40060 / 40333 / 40335 / 40338"
+                        "description": "错误码 40000 / 40060 / 40333 / 40335 / 40338 / 40348"
                     },
                     "401": {
                         "content": {
@@ -45981,7 +46541,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "409": {
                         "content": {
@@ -46027,10 +46587,10 @@ const docTemplate = `{
         },
         "/api/v1/connectors/providers/meta": {
             "get": {
-                "description": "ListConnectorProvidersMeta is a platform-wide capability read; no tenant scope applies.。需要权限 read:connector（由 accessRules 强制）。成功返回 []connector.Meta。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListConnectorProvidersMeta is a platform-wide capability read; no tenant scope applies.。需要权限 read:connector（由 accessRules 强制）。成功返回 []connector.Meta。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listConnectorProvidersMeta",
                 "x-ragflow-permission": "read:connector",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -46060,7 +46620,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -46240,10 +46800,10 @@ const docTemplate = `{
         },
         "/api/v1/connectors/test": {
             "post": {
-                "description": "TestConnector probes an unsaved provider/spec/credential triple (wizard validation); the persisted probe lives at POST /connectors/:id/test.。需要权限 manage:connector（由 accessRules 强制）。请求体类型 TestConnectorRequest。成功返回 TestConnectorResponse。声明了 4 个业务错误码：40060(400)、40305(403)、40332(502)、40333(400)（括号内是 HTTP 状态）",
+                "description": "TestConnector probes an unsaved provider/spec/credential triple (wizard validation); the persisted probe lives at POST /connectors/:id/test.。需要权限 manage:connector（由 accessRules 强制）。请求体类型 TestConnectorRequest。成功返回 TestConnectorResponse。声明了 6 个业务错误码：40060(400)、40304(403)、40305(403)、40332(502)、40333(400)、40348(400)（括号内是 HTTP 状态）",
                 "operationId": "testConnector",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40060", "40305", "40332", "40333"],
+                "x-error-codes": ["40060", "40304", "40305", "40332", "40333", "40348"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -46276,7 +46836,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40060 / 40333"
+                        "description": "错误码 40060 / 40333 / 40348"
                     },
                     "401": {
                         "content": {
@@ -46296,7 +46856,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "502": {
                         "content": {
@@ -46322,10 +46882,10 @@ const docTemplate = `{
         },
         "/api/v1/connectors/{id}": {
             "delete": {
-                "description": "需要权限 manage:connector（由 accessRules 强制）。成功返回 DeleteConnectorResponse。声明了 4 个业务错误码：40305(403)、40330(404)、40339(409)、50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:connector（由 accessRules 强制）。成功返回 DeleteConnectorResponse。声明了 5 个业务错误码：40304(403)、40305(403)、40330(404)、40339(409)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "deleteConnector",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40305", "40330", "40339", "50000"],
+                "x-error-codes": ["40304", "40305", "40330", "40339", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -46384,7 +46944,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -46428,10 +46988,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "需要权限 read:connector（由 accessRules 强制）。成功返回 *model.Connector。声明了 2 个业务错误码：40305(403)、40330(404)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:connector（由 accessRules 强制）。成功返回 *model.Connector。声明了 3 个业务错误码：40304(403)、40305(403)、40330(404)（括号内是 HTTP 状态）",
                 "operationId": "getConnector",
                 "x-ragflow-permission": "read:connector",
-                "x-error-codes": ["40305", "40330"],
+                "x-error-codes": ["40304", "40305", "40330"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -46498,7 +47058,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -46522,10 +47082,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 15 个业务错误码：40000(400)、40060(400)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、40346(409)、40348(400)、40349(409)、41191(409)、50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 18 个业务错误码：40000(400)、40060(400)、40304(403)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、40341(400)、40344(400)、40346(409)、40348(400)、40349(409)、41191(409)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "updateConnector",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40000", "40060", "40305", "40330", "40331", "40332", "40333", "40335", "40338", "40340", "40346", "40348", "40349", "41191", "50000"],
+                "x-error-codes": ["40000", "40060", "40304", "40305", "40330", "40331", "40332", "40333", "40335", "40338", "40340", "40341", "40344", "40346", "40348", "40349", "41191", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -46579,7 +47139,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40060 / 40331 / 40333 / 40335 / 40338 / 40348"
+                        "description": "错误码 40000 / 40060 / 40331 / 40333 / 40335 / 40338 / 40341 / 40344 / 40348"
                     },
                     "401": {
                         "content": {
@@ -46599,7 +47159,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -46776,10 +47336,10 @@ const docTemplate = `{
         },
         "/api/v1/connectors/{id}/disable": {
             "post": {
-                "description": "SetConnectorEnabled handles both POST /enable and POST /disable; the router registers the shared handler under both paths.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SetConnectorEnabledResponse。声明了 3 个业务错误码：40305(403)、40330(404)、50000(500)（括号内是 HTTP 状态）",
+                "description": "SetConnectorEnabled handles both POST /enable and POST /disable; the router registers the shared handler under both paths.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SetConnectorEnabledResponse。声明了 5 个业务错误码：40304(403)、40305(403)、40330(404)、40333(400)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "setConnectorEnabled",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40305", "40330", "50000"],
+                "x-error-codes": ["40304", "40305", "40330", "40333", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -46828,6 +47388,16 @@ const docTemplate = `{
                         },
                         "description": "Accepted"
                     },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40333"
+                    },
                     "401": {
                         "content": {
                             "application/json": {
@@ -46846,7 +47416,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -46882,10 +47452,10 @@ const docTemplate = `{
         },
         "/api/v1/connectors/{id}/enable": {
             "post": {
-                "description": "SetConnectorEnabled handles both POST /enable and POST /disable; the router registers the shared handler under both paths.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SetConnectorEnabledResponse。声明了 3 个业务错误码：40305(403)、40330(404)、50000(500)（括号内是 HTTP 状态）",
+                "description": "SetConnectorEnabled handles both POST /enable and POST /disable; the router registers the shared handler under both paths.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SetConnectorEnabledResponse。声明了 5 个业务错误码：40304(403)、40305(403)、40330(404)、40333(400)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "setConnectorEnabledPost",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40305", "40330", "50000"],
+                "x-error-codes": ["40304", "40305", "40330", "40333", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -46934,6 +47504,16 @@ const docTemplate = `{
                         },
                         "description": "Accepted"
                     },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40333"
+                    },
                     "401": {
                         "content": {
                             "application/json": {
@@ -46952,7 +47532,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -47109,10 +47689,10 @@ const docTemplate = `{
         },
         "/api/v1/connectors/{id}/preview": {
             "post": {
-                "description": "PreviewConnector dry-runs one scan page and reports the diff (read-only).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 7 个业务错误码：40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40348(400)（括号内是 HTTP 状态）",
+                "description": "PreviewConnector dry-runs one scan page and reports the diff (read-only).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 10 个业务错误码：40304(403)、40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40341(400)、40344(400)、40348(400)（括号内是 HTTP 状态）",
                 "operationId": "previewConnector",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40305", "40330", "40332", "40333", "40337", "40340", "40348"],
+                "x-error-codes": ["40304", "40305", "40330", "40332", "40333", "40337", "40340", "40341", "40344", "40348"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -47172,7 +47752,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 400 / 40333 / 40337 / 40348"
+                        "description": "错误码 400 / 40333 / 40337 / 40341 / 40344 / 40348"
                     },
                     "401": {
                         "content": {
@@ -47192,7 +47772,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -47399,10 +47979,10 @@ const docTemplate = `{
         },
         "/api/v1/connectors/{id}/runs": {
             "get": {
-                "description": "需要权限 read:connector（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ConnectorRun。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:connector（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ConnectorRun。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listConnectorRuns",
                 "x-ragflow-permission": "read:connector",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -47485,7 +48065,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -47501,10 +48081,10 @@ const docTemplate = `{
         },
         "/api/v1/connectors/{id}/runs/{runID}": {
             "get": {
-                "description": "GetConnectorRun returns one run row (doc/225 §7.2 run detail).。需要权限 read:connector（由 accessRules 强制）。成功返回 struct{*model.ConnectorRun; Detail map[string]any \"json:\\\"detail\\\"\"}。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "GetConnectorRun returns one run row (doc/225 §7.2 run detail).。需要权限 read:connector（由 accessRules 强制）。成功返回 struct{*model.ConnectorRun; Detail map[string]any \"json:\\\"detail\\\"\"}。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getConnectorRun",
                 "x-ragflow-permission": "read:connector",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -47580,7 +48160,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -47718,10 +48298,10 @@ const docTemplate = `{
         },
         "/api/v1/connectors/{id}/schedule": {
             "put": {
-                "description": "SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 10 个业务错误码：40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40346(409)、40349(409)、41191(409)、50000(500)（括号内是 HTTP 状态）",
+                "description": "SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 15 个业务错误码：40000(400)、40304(403)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、40346(409)、40348(400)、40349(409)、41191(409)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "setConnectorSchedule",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40305", "40330", "40331", "40332", "40333", "40335", "40346", "40349", "41191", "50000"],
+                "x-error-codes": ["40000", "40304", "40305", "40330", "40331", "40332", "40333", "40335", "40338", "40340", "40346", "40348", "40349", "41191", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -47775,7 +48355,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40331 / 40333 / 40335"
+                        "description": "错误码 40000 / 40331 / 40333 / 40335 / 40338 / 40348"
                     },
                     "401": {
                         "content": {
@@ -47795,7 +48375,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -47825,7 +48405,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50000"
+                        "description": "错误码 40340 / 50000"
                     },
                     "502": {
                         "content": {
@@ -47851,10 +48431,10 @@ const docTemplate = `{
         },
         "/api/v1/connectors/{id}/sync": {
             "post": {
-                "description": "SyncConnectorNow enqueues a durable manual sync job.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SyncConnectorNowResponse。声明了 7 个业务错误码：40305(403)、40330(404)、40333(400)、40334(400)、40336(409)、40347(409)、50000(500)（括号内是 HTTP 状态）",
+                "description": "SyncConnectorNow enqueues a durable manual sync job.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SyncConnectorNowResponse。声明了 9 个业务错误码：40304(403)、40305(403)、40330(404)、40333(400)、40334(400)、40336(409)、40347(409)、40348(400)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "syncConnectorNow",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40305", "40330", "40333", "40334", "40336", "40347", "50000"],
+                "x-error-codes": ["40304", "40305", "40330", "40333", "40334", "40336", "40347", "40348", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -47901,7 +48481,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40333 / 40334"
+                        "description": "错误码 40333 / 40334 / 40348"
                     },
                     "401": {
                         "content": {
@@ -47921,7 +48501,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -48439,10 +49019,10 @@ const docTemplate = `{
         },
         "/api/v1/connectors/{id}/test": {
             "post": {
-                "description": "TestConnectorByID probes a persisted connector (read-only; doc/225 §7.2).。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ConnectorHealth。声明了 5 个业务错误码：40305(403)、40330(404)、40332(502)、40333(400)、40340(500)（括号内是 HTTP 状态）",
+                "description": "TestConnectorByID probes a persisted connector (read-only; doc/225 §7.2).。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ConnectorHealth。声明了 7 个业务错误码：40304(403)、40305(403)、40330(404)、40332(502)、40333(400)、40340(500)、40348(400)（括号内是 HTTP 状态）",
                 "operationId": "testConnectorByID",
                 "x-ragflow-permission": "manage:connector",
-                "x-error-codes": ["40305", "40330", "40332", "40333", "40340"],
+                "x-error-codes": ["40304", "40305", "40330", "40332", "40333", "40340", "40348"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -48505,7 +49085,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 400 / 40333"
+                        "description": "错误码 400 / 40333 / 40348"
                     },
                     "401": {
                         "content": {
@@ -48525,7 +49105,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -48813,10 +49393,10 @@ const docTemplate = `{
         },
         "/api/v1/conversation/assistants": {
             "get": {
-                "description": "ListConversationAssistants returns executable Chat/Agent assistants.。需要权限 read:assistant（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ConversationAssistant。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListConversationAssistants returns executable Chat/Agent assistants.。需要权限 read:assistant（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ConversationAssistant。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listConversationAssistants",
                 "x-ragflow-permission": "read:assistant",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 kind",
@@ -48880,7 +49460,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -48896,10 +49476,10 @@ const docTemplate = `{
         },
         "/api/v1/conversation/assistants/{kind}/{targetId}": {
             "put": {
-                "description": "UpdateConversationAssistant maintains route metadata and tenant auto-route opt-in.。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.UpdateConversationAssistantRequest。成功返回 *service.ConversationAssistant。声明了 4 个业务错误码：40110(400)、40111(400)、40112(400)、40113(400)（括号内是 HTTP 状态）",
+                "description": "UpdateConversationAssistant maintains route metadata and tenant auto-route opt-in.。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.UpdateConversationAssistantRequest。成功返回 *service.ConversationAssistant。声明了 8 个业务错误码：40110(400)、40111(400)、40112(400)、40113(400)、40305(403)、41170(400)、41171(400)、41172(400)（括号内是 HTTP 状态）",
                 "operationId": "updateConversationAssistant",
                 "x-ragflow-permission": "manage:assistant",
-                "x-error-codes": ["40110", "40111", "40112", "40113"],
+                "x-error-codes": ["40110", "40111", "40112", "40113", "40305", "41170", "41171", "41172"],
                 "parameters": [
                     {
                         "description": "路径参数 kind",
@@ -48952,7 +49532,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40110 / 40111 / 40112 / 40113"
+                        "description": "错误码 40110 / 40111 / 40112 / 40113 / 41170 / 41171 / 41172"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -48978,10 +49578,10 @@ const docTemplate = `{
         },
         "/api/v1/conversation/assistants/{kind}/{targetId}/governance": {
             "put": {
-                "description": "UpdateConversationAssistantGovernance manages governance-only fields (governance_status, discoverable, routing_weight, owner, risk).。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.UpdateConversationAssistantGovernanceRequest。成功返回 *service.ConversationAssistant。声明了 3 个业务错误码：40110(400)、40111(400)、40112(400)（括号内是 HTTP 状态）",
+                "description": "UpdateConversationAssistantGovernance manages governance-only fields (governance_status, discoverable, routing_weight, owner, risk).。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.UpdateConversationAssistantGovernanceRequest。成功返回 *service.ConversationAssistant。声明了 7 个业务错误码：40110(400)、40111(400)、40112(400)、40305(403)、41170(400)、41171(400)、41172(400)（括号内是 HTTP 状态）",
                 "operationId": "updateConversationAssistantGovernance",
                 "x-ragflow-permission": "manage:assistant",
-                "x-error-codes": ["40110", "40111", "40112"],
+                "x-error-codes": ["40110", "40111", "40112", "40305", "41170", "41171", "41172"],
                 "parameters": [
                     {
                         "description": "路径参数 kind",
@@ -49034,7 +49634,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40110 / 40111 / 40112"
+                        "description": "错误码 40110 / 40111 / 40112 / 41170 / 41171 / 41172"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -49122,10 +49742,10 @@ const docTemplate = `{
         },
         "/api/v1/conversation/route-selections/{routeSelectionId}/bootstrap": {
             "post": {
-                "description": "BootstrapRouteSelection creates the target session after real-time checks.。需要权限 execute:assistant（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ConversationBootstrapResponse。声明了 9 个业务错误码：40097(400)、40098(400)、40099(400)、40992(409)、40993(409)、40994(409)、41092(410)、41093(410)、50000(500)（括号内是 HTTP 状态）",
+                "description": "BootstrapRouteSelection creates the target session after real-time checks.。需要权限 execute:assistant（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ConversationBootstrapResponse。声明了 11 个业务错误码：40097(400)、40098(400)、40099(400)、40992(409)、40993(409)、40994(409)、41092(410)、41093(410)、50000(500)、50245(502)、50286(502)（括号内是 HTTP 状态）",
                 "operationId": "bootstrapRouteSelection",
                 "x-ragflow-permission": "execute:assistant",
-                "x-error-codes": ["40097", "40098", "40099", "40992", "40993", "40994", "41092", "41093", "50000"],
+                "x-error-codes": ["40097", "40098", "40099", "40992", "40993", "40994", "41092", "41093", "50000", "50245", "50286"],
                 "parameters": [
                     {
                         "description": "路径参数 routeSelectionId",
@@ -49213,6 +49833,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 50000"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50245 / 50286"
                     }
                 },
                 "security": [
@@ -49376,10 +50006,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "RunRouteEvaluation executes the M2.5 offline discovery gate.。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.RouteEvaluationRequest。成功返回 *service.RouteEvaluationReport。声明了 3 个业务错误码：41170(400)、41171(400)、41172(400)（括号内是 HTTP 状态）",
+                "description": "RunRouteEvaluation executes the M2.5 offline discovery gate.。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.RouteEvaluationRequest。成功返回 *service.RouteEvaluationReport。声明了 4 个业务错误码：40305(403)、41170(400)、41171(400)、41172(400)（括号内是 HTTP 状态）",
                 "operationId": "runRouteEvaluation",
                 "x-ragflow-permission": "manage:assistant",
-                "x-error-codes": ["41170", "41171", "41172"],
+                "x-error-codes": ["40305", "41170", "41171", "41172"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -49413,6 +50043,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 41170 / 41171 / 41172"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -49478,10 +50128,10 @@ const docTemplate = `{
         },
         "/api/v1/conversation/routing/policy": {
             "get": {
-                "description": "GetTenantRoutePolicy returns the tenant rollout mode.。需要权限 manage:assistant（由 accessRules 强制）。成功返回 *service.RoutePolicyResponse",
+                "description": "GetTenantRoutePolicy returns the tenant rollout mode.。需要权限 manage:assistant（由 accessRules 强制）。成功返回 *service.RoutePolicyResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getTenantRoutePolicy",
                 "x-ragflow-permission": "manage:assistant",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -49492,6 +50142,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -49515,10 +50185,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "SetTenantRoutePolicy updates the tenant rollout mode.。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.UpdateRoutePolicyRequest。成功返回 *service.RoutePolicyResponse。声明了 2 个业务错误码：40025(400)、40147(400)（括号内是 HTTP 状态）",
+                "description": "SetTenantRoutePolicy updates the tenant rollout mode.。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.UpdateRoutePolicyRequest。成功返回 *service.RoutePolicyResponse。声明了 7 个业务错误码：40025(400)、40147(400)、40305(403)、40911(409)、41170(400)、41171(400)、41172(400)（括号内是 HTTP 状态）",
                 "operationId": "setTenantRoutePolicy",
                 "x-ragflow-permission": "manage:assistant",
-                "x-error-codes": ["40025", "40147"],
+                "x-error-codes": ["40025", "40147", "40305", "40911", "41170", "41171", "41172"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -49551,7 +50221,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40025 / 40147"
+                        "description": "错误码 40025 / 40147 / 41170 / 41171 / 41172"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -49562,6 +50252,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40911"
                     }
                 },
                 "security": [
@@ -49577,10 +50277,10 @@ const docTemplate = `{
         },
         "/api/v1/dashboard": {
             "get": {
-                "description": "Dashboard returns the role-scoped operational summary.。需要权限 read:dashboard（由 accessRules 强制）。成功返回 *service.DashboardSummary。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "Dashboard returns the role-scoped operational summary.。需要权限 read:dashboard（由 accessRules 强制）。成功返回 *service.DashboardSummary。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "dashboard",
                 "x-ragflow-permission": "read:dashboard",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -49610,7 +50310,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -49680,7 +50380,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40011"
+                        "description": "错误码 400 / 40000 / 40011"
                     },
                     "401": {
                         "content": {
@@ -49701,6 +50401,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40305"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
                     },
                     "500": {
                         "content": {
@@ -49734,10 +50444,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "ListAllDatasets lists datasets across tenants for platform admins.。需要权限 read:dataset（由 accessRules 强制）。成功返回 []service.DatasetSummary。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListAllDatasets lists datasets across tenants for platform admins.。需要权限 read:dataset（由 accessRules 强制）。成功返回 []service.DatasetSummary。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listAllDatasets",
                 "x-ragflow-permission": "read:dataset",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 name",
@@ -49819,7 +50529,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -49833,10 +50543,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "CreateDataset creates a dataset for the authenticated tenant.。需要权限 manage:dataset（由 accessRules 强制）。请求体类型 createDatasetRequest。成功返回 *service.DatasetSummary。声明了 7 个业务错误码：40000(400)、40911(409)、41121(400)、41140(400)、41167(400)、50000(500)、50207(502)（括号内是 HTTP 状态）",
+                "description": "CreateDataset creates a dataset for the authenticated tenant.。需要权限 manage:dataset（由 accessRules 强制）。请求体类型 createDatasetRequest。成功返回 *service.DatasetSummary。声明了 10 个业务错误码：40000(400)、40087(400)、40088(400)、40911(409)、41121(400)、41140(400)、41167(400)、42940(429)、50000(500)、50207(502)（括号内是 HTTP 状态）",
                 "operationId": "createDataset",
                 "x-ragflow-permission": "manage:dataset",
-                "x-error-codes": ["40000", "40911", "41121", "41140", "41167", "50000", "50207"],
+                "x-error-codes": ["40000", "40087", "40088", "40911", "41121", "41140", "41167", "42940", "50000", "50207"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -49897,7 +50607,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41121 / 41140 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41121 / 41140 / 41167"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
                     },
                     "409": {
                         "content": {
@@ -49908,6 +50628,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40911"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -49943,10 +50673,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/export": {
             "get": {
-                "description": "ExportDatasets streams the dataset list as CSV.。需要权限 read:dataset-export（由 accessRules 强制）。成功返回原始字节，媒体类型 text/csv。声明了 2 个业务错误码：40104(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "ExportDatasets streams the dataset list as CSV.。需要权限 read:dataset-export（由 accessRules 强制）。成功返回原始字节，媒体类型 text/csv。声明了 3 个业务错误码：40104(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "exportDatasets",
                 "x-ragflow-permission": "read:dataset-export",
-                "x-error-codes": ["40104", "40305"],
+                "x-error-codes": ["40104", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -50004,7 +50734,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -50020,10 +50750,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/model-options": {
             "get": {
-                "description": "GetDatasetModelOptions returns the tenant's chat/rerank/embedding models and defaults for the dataset config editor (embedding picker).。需要权限 read:dataset（由 accessRules 强制）。成功返回 *service.ModelOptions。声明了 5 个业务错误码：40305(403)、50250(502)、50251(502)、50252(502)、50253(502)（括号内是 HTTP 状态）",
+                "description": "GetDatasetModelOptions returns the tenant's chat/rerank/embedding models and defaults for the dataset config editor (embedding picker).。需要权限 read:dataset（由 accessRules 强制）。成功返回 *service.ModelOptions。声明了 6 个业务错误码：40304(403)、40305(403)、50250(502)、50251(502)、50252(502)、50253(502)（括号内是 HTTP 状态）",
                 "operationId": "getDatasetModelOptions",
                 "x-ragflow-permission": "read:dataset",
-                "x-error-codes": ["40305", "50250", "50251", "50252", "50253"],
+                "x-error-codes": ["40304", "40305", "50250", "50251", "50252", "50253"],
                 "responses": {
                     "200": {
                         "content": {
@@ -50053,7 +50783,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "502": {
                         "content": {
@@ -50079,10 +50809,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}": {
             "delete": {
-                "description": "DeleteDataset deletes a dataset and its RAGFlow backing knowledge base.。需要权限 manage:dataset（由 accessRules 强制）。成功返回 DeleteDatasetResponse。声明了 5 个业务错误码：40000(400)、40305(403)、41167(400)、50000(500)、50207(502)（括号内是 HTTP 状态）",
+                "description": "DeleteDataset deletes a dataset and its RAGFlow backing knowledge base.。需要权限 manage:dataset（由 accessRules 强制）。成功返回 DeleteDatasetResponse。声明了 8 个业务错误码：40000(400)、40087(400)、40088(400)、40305(403)、41167(400)、42940(429)、50000(500)、50207(502)（括号内是 HTTP 状态）",
                 "operationId": "deleteDataset",
                 "x-ragflow-permission": "manage:dataset",
-                "x-error-codes": ["40000", "40305", "41167", "50000", "50207"],
+                "x-error-codes": ["40000", "40087", "40088", "40305", "41167", "42940", "50000", "50207"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -50139,7 +50869,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -50170,6 +50900,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -50203,10 +50943,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "GetDataset returns a single dataset bound to the authenticated tenant.。需要权限 read:dataset（由 accessRules 强制）。成功返回 *service.DatasetSummary。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "GetDataset returns a single dataset bound to the authenticated tenant.。需要权限 read:dataset（由 accessRules 强制）。成功返回 *service.DatasetSummary。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getDataset",
                 "x-ragflow-permission": "read:dataset",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -50273,7 +51013,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -50297,10 +51037,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "需要权限 manage:dataset（由 accessRules 强制）。请求体类型 updateDatasetRequest。成功返回 *service.DatasetSummary。声明了 7 个业务错误码：40000(400)、40147(400)、40305(403)、40911(409)、40917(409)、41122(400)、41167(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:dataset（由 accessRules 强制）。请求体类型 updateDatasetRequest。成功返回 *service.DatasetSummary。声明了 12 个业务错误码：40000(400)、40087(400)、40088(400)、40147(400)、40304(403)、40305(403)、40911(409)、40917(409)、41122(400)、41167(400)、42940(429)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "updateDataset",
                 "x-ragflow-permission": "manage:dataset",
-                "x-error-codes": ["40000", "40147", "40305", "40911", "40917", "41122", "41167"],
+                "x-error-codes": ["40000", "40087", "40088", "40147", "40304", "40305", "40911", "40917", "41122", "41167", "42940", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -50370,7 +51110,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40147 / 41122 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 40147 / 41122 / 41167"
                     },
                     "401": {
                         "content": {
@@ -50390,7 +51130,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -50411,6 +51151,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40911 / 40917"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     }
                 },
                 "security": [
@@ -50901,10 +51661,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/compilation/reconcile": {
             "post": {
-                "description": "需要权限 execute:compilation（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 []model.CompilationRun",
+                "description": "需要权限 execute:compilation（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 []model.CompilationRun。声明了 1 个业务错误码：50000(500)（括号内是 HTTP 状态）",
                 "operationId": "reconcileCompilationRuns",
                 "x-ragflow-permission": "execute:compilation",
-                "x-error-codes": [],
+                "x-error-codes": ["50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -50952,6 +51712,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     }
                 },
                 "security": [
@@ -51047,10 +51817,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:compilation（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.CompilationRun。声明了 9 个业务错误码：40120(400)、40146(400)、40973(409)、40976(409)、40978(409)、42261(422)、42930(429)、50000(500)、50202(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:compilation（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.CompilationRun。声明了 10 个业务错误码：40120(400)、40146(400)、40147(400)、40973(409)、40976(409)、40978(409)、42261(422)、42930(429)、50000(500)、50202(502)（括号内是 HTTP 状态）",
                 "operationId": "triggerCompilationRun",
                 "x-ragflow-permission": "manage:compilation",
-                "x-error-codes": ["40120", "40146", "40973", "40976", "40978", "42261", "42930", "50000", "50202"],
+                "x-error-codes": ["40120", "40146", "40147", "40973", "40976", "40978", "42261", "42930", "50000", "50202"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -51097,7 +51867,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120 / 40146"
+                        "description": "错误码 40120 / 40146 / 40147"
                     },
                     "404": {
                         "content": {
@@ -51265,10 +52035,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/config": {
             "get": {
-                "description": "GetDatasetConfig returns a dataset's parsing/embedding/permission config.。需要权限 read:dataset（由 accessRules 强制）。成功返回 *ragflow.DatasetConfig。声明了 2 个业务错误码：40305(403)、50294(502)（括号内是 HTTP 状态）",
+                "description": "GetDatasetConfig returns a dataset's parsing/embedding/permission config.。需要权限 read:dataset（由 accessRules 强制）。成功返回 *ragflow.DatasetConfig。声明了 3 个业务错误码：40304(403)、40305(403)、50294(502)（括号内是 HTTP 状态）",
                 "operationId": "getDatasetConfig",
                 "x-ragflow-permission": "read:dataset",
-                "x-error-codes": ["40305", "50294"],
+                "x-error-codes": ["40304", "40305", "50294"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -51335,7 +52105,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -51369,10 +52139,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "UpdateDatasetConfig updates a dataset's config (parser, embedding, permission).。需要权限 manage:dataset（由 accessRules 强制）。请求体类型 ragflow.DatasetConfigUpdate。成功返回 UpdateDatasetConfigResponse。声明了 7 个业务错误码：40000(400)、40299(409)、40305(403)、41167(400)、50000(500)、50295(502)、50297(502)（括号内是 HTTP 状态）",
+                "description": "UpdateDatasetConfig updates a dataset's config (parser, embedding, permission).。需要权限 manage:dataset（由 accessRules 强制）。请求体类型 ragflow.DatasetConfigUpdate。成功返回 UpdateDatasetConfigResponse。声明了 11 个业务错误码：40000(400)、40087(400)、40088(400)、40299(409)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50295(502)、50297(502)（括号内是 HTTP 状态）",
                 "operationId": "updateDatasetConfig",
                 "x-ragflow-permission": "manage:dataset",
-                "x-error-codes": ["40000", "40299", "40305", "41167", "50000", "50295", "50297"],
+                "x-error-codes": ["40000", "40087", "40088", "40299", "40304", "40305", "41167", "42940", "50000", "50295", "50297"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -51442,7 +52212,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -51462,7 +52232,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -51483,6 +52253,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40299"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -51518,10 +52298,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/documents": {
             "delete": {
-                "description": "DeleteDocuments removes documents from a dataset.。需要权限 delete:own:document（由 accessRules 强制）。请求体类型 parseRequest。成功返回 DeleteDocumentsResponse。声明了 8 个业务错误码：40000(400)、40012(400)、40294(409)、40300(403)、40305(403)、41167(400)、50000(500)、50206(502)（括号内是 HTTP 状态）",
+                "description": "DeleteDocuments removes documents from a dataset.。需要权限 delete:own:document（由 accessRules 强制）。请求体类型 parseRequest。成功返回 DeleteDocumentsResponse。声明了 14 个业务错误码：40000(400)、40012(400)、40087(400)、40088(400)、40089(400)、40294(409)、40300(403)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50202(502)、50206(502)（括号内是 HTTP 状态）",
                 "operationId": "deleteDocuments",
                 "x-ragflow-permission": "delete:own:document",
-                "x-error-codes": ["40000", "40012", "40294", "40300", "40305", "41167", "50000", "50206"],
+                "x-error-codes": ["40000", "40012", "40087", "40088", "40089", "40294", "40300", "40304", "40305", "41167", "42940", "50000", "50202", "50206"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -51591,7 +52371,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40012 / 41167"
+                        "description": "错误码 400 / 40000 / 40012 / 40087 / 40088 / 40089 / 41167"
                     },
                     "401": {
                         "content": {
@@ -51611,7 +52391,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403 / 40300 / 40305"
+                        "description": "错误码 403 / 40300 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -51633,6 +52413,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 40294"
                     },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
+                    },
                     "500": {
                         "content": {
                             "application/json": {
@@ -51651,7 +52441,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50206"
+                        "description": "错误码 50202 / 50206"
                     }
                 },
                 "security": [
@@ -51665,10 +52455,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "ListDocuments lists documents of a dataset.。需要权限 read:document（由 accessRules 强制）。成功返回 []service.DocumentSummary。声明了 3 个业务错误码：40305(403)、50000(500)、50202(502)（括号内是 HTTP 状态）",
+                "description": "ListDocuments lists documents of a dataset.。需要权限 read:document（由 accessRules 强制）。成功返回 []service.DocumentSummary。声明了 4 个业务错误码：40304(403)、40305(403)、50000(500)、50202(502)（括号内是 HTTP 状态）",
                 "operationId": "listDocuments",
                 "x-ragflow-permission": "read:document",
-                "x-error-codes": ["40305", "50000", "50202"],
+                "x-error-codes": ["40304", "40305", "50000", "50202"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -51735,7 +52525,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -51779,10 +52569,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "UploadDocument uploads a document into a dataset via multipart form. Two field failures are fixed here (doc/350 §3). The file is spooled to disk instead of being read into the heap, so the ceiling can be 100 MiB rather than \"whatever fits in a JSON body\". And a body the server refused to read is reported as 413/41300 — it used to surface as 400/40000 \"file is required\", which told the caller to attach a file it had already attached.。需要权限 append:document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.DocumentSummary。声明了 13 个业务错误码：40000(400)、40298(409)、40299(409)、40305(403)、41300(413)、50000(500)、50201(502)、50202(502)、50211(502)、50212(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）",
+                "description": "UploadDocument uploads a document into a dataset via multipart form. Two field failures are fixed here (doc/350 §3). The file is spooled to disk instead of being read into the heap, so the ceiling can be 100 MiB rather than \"whatever fits in a JSON body\". And a body the server refused to read is reported as 413/41300 — it used to surface as 400/40000 \"file is required\", which told the caller to attach a file it had already attached.。需要权限 append:document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.DocumentSummary。声明了 17 个业务错误码：40000(400)、40296(400)、40298(409)、40299(409)、40304(403)、40305(403)、41300(413)、50000(500)、50201(502)、50202(502)、50203(502)、50211(502)、50212(502)、50295(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）",
                 "operationId": "uploadDocument",
                 "x-ragflow-permission": "append:document",
-                "x-error-codes": ["40000", "40298", "40299", "40305", "41300", "50000", "50201", "50202", "50211", "50212", "50296", "50297", "50298"],
+                "x-error-codes": ["40000", "40296", "40298", "40299", "40304", "40305", "41300", "50000", "50201", "50202", "50203", "50211", "50212", "50295", "50296", "50297", "50298"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -51845,7 +52635,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000"
+                        "description": "错误码 400 / 40000 / 40296"
                     },
                     "401": {
                         "content": {
@@ -51865,7 +52655,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -51915,7 +52705,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50201 / 50202 / 50211 / 50212 / 50296 / 50297 / 50298"
+                        "description": "错误码 50201 / 50202 / 50203 / 50211 / 50212 / 50295 / 50296 / 50297 / 50298"
                     }
                 },
                 "security": [
@@ -51931,10 +52721,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/documents/status": {
             "post": {
-                "description": "UpdateDataset renames a dataset. SetDocumentsStatus enables or disables the selected documents of a dataset.。需要权限 execute:document（由 accessRules 强制）。请求体类型 SetDocumentsStatusRequest。成功返回 SetDocumentsStatusResponse。声明了 5 个业务错误码：40000(400)、40305(403)、41167(400)、50000(500)、50208(502)（括号内是 HTTP 状态）",
+                "description": "UpdateDataset renames a dataset. SetDocumentsStatus enables or disables the selected documents of a dataset.。需要权限 execute:document（由 accessRules 强制）。请求体类型 SetDocumentsStatusRequest。成功返回 SetDocumentsStatusResponse。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50208(502)（括号内是 HTTP 状态）",
                 "operationId": "setDocumentsStatus",
                 "x-ragflow-permission": "execute:document",
-                "x-error-codes": ["40000", "40305", "41167", "50000", "50208"],
+                "x-error-codes": ["40000", "40087", "40088", "40304", "40305", "41167", "42940", "50000", "50208"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -52004,7 +52794,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -52024,7 +52814,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -52035,6 +52825,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -52070,10 +52870,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/documents/stop": {
             "post": {
-                "description": "StopDocuments stops parsing for documents of a dataset.。需要权限 execute:document（由 accessRules 强制）。请求体类型 parseRequest。成功返回 StopDocumentsResponse。声明了 5 个业务错误码：40000(400)、40305(403)、41167(400)、50000(500)、50205(502)（括号内是 HTTP 状态）",
+                "description": "StopDocuments stops parsing for documents of a dataset.。需要权限 execute:document（由 accessRules 强制）。请求体类型 parseRequest。成功返回 StopDocumentsResponse。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50205(502)（括号内是 HTTP 状态）",
                 "operationId": "stopDocuments",
                 "x-ragflow-permission": "execute:document",
-                "x-error-codes": ["40000", "40305", "41167", "50000", "50205"],
+                "x-error-codes": ["40000", "40087", "40088", "40304", "40305", "41167", "42940", "50000", "50205"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -52143,7 +52943,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -52163,7 +52963,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -52174,6 +52974,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -52209,10 +53019,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/documents/{docId}/chunks": {
             "delete": {
-                "description": "DeleteDocumentChunks deletes the selected chunks of a document.。需要权限 execute:document（由 accessRules 强制）。请求体类型 DeleteDocumentChunksRequest。成功返回 DeleteDocumentChunksResponse。声明了 4 个业务错误码：40000(400)、40305(403)、41167(400)、50000(500)（括号内是 HTTP 状态）",
+                "description": "DeleteDocumentChunks deletes the selected chunks of a document.。需要权限 execute:document（由 accessRules 强制）。请求体类型 DeleteDocumentChunksRequest。成功返回 DeleteDocumentChunksResponse。声明了 8 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "deleteDocumentChunks",
                 "x-ragflow-permission": "execute:document",
-                "x-error-codes": ["40000", "40305", "41167", "50000"],
+                "x-error-codes": ["40000", "40087", "40088", "40304", "40305", "41167", "42940", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -52291,7 +53101,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -52311,7 +53121,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -52322,6 +53132,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -52345,10 +53165,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "ListDocumentChunks returns a document's parsed chunks for verification.。需要权限 read:document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ChunkSummary。声明了 2 个业务错误码：40305(403)、50210(502)（括号内是 HTTP 状态）",
+                "description": "ListDocumentChunks returns a document's parsed chunks for verification.。需要权限 read:document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ChunkSummary。声明了 3 个业务错误码：40304(403)、40305(403)、50210(502)（括号内是 HTTP 状态）",
                 "operationId": "listDocumentChunks",
                 "x-ragflow-permission": "read:document",
-                "x-error-codes": ["40305", "50210"],
+                "x-error-codes": ["40304", "40305", "50210"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -52440,7 +53260,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -52474,10 +53294,10 @@ const docTemplate = `{
                 ]
             },
             "patch": {
-                "description": "SetDocumentChunksAvailable enables or disables the selected chunks.。需要权限 execute:document（由 accessRules 强制）。请求体类型 SetDocumentChunksAvailableRequest。成功返回 SetDocumentChunksAvailableResponse。声明了 4 个业务错误码：40000(400)、40305(403)、41167(400)、50000(500)（括号内是 HTTP 状态）",
+                "description": "SetDocumentChunksAvailable enables or disables the selected chunks.。需要权限 execute:document（由 accessRules 强制）。请求体类型 SetDocumentChunksAvailableRequest。成功返回 SetDocumentChunksAvailableResponse。声明了 8 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "setDocumentChunksAvailable",
                 "x-ragflow-permission": "execute:document",
-                "x-error-codes": ["40000", "40305", "41167", "50000"],
+                "x-error-codes": ["40000", "40087", "40088", "40304", "40305", "41167", "42940", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -52556,7 +53376,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -52576,7 +53396,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -52587,6 +53407,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -52610,10 +53440,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "AddDocumentChunk appends a manually authored chunk to a parsed document.。需要权限 execute:document（由 accessRules 强制）。请求体类型 AddDocumentChunkRequest。成功返回 AddDocumentChunkResponse。声明了 4 个业务错误码：40000(400)、40305(403)、41167(400)、50000(500)（括号内是 HTTP 状态）",
+                "description": "AddDocumentChunk appends a manually authored chunk to a parsed document.。需要权限 execute:document（由 accessRules 强制）。请求体类型 AddDocumentChunkRequest。成功返回 AddDocumentChunkResponse。声明了 8 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "addDocumentChunk",
                 "x-ragflow-permission": "execute:document",
-                "x-error-codes": ["40000", "40305", "41167", "50000"],
+                "x-error-codes": ["40000", "40087", "40088", "40304", "40305", "41167", "42940", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -52692,7 +53522,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -52712,7 +53542,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -52723,6 +53553,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -52748,10 +53588,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/documents/{docId}/chunks/{chunkId}": {
             "put": {
-                "description": "UpdateDocumentChunk rewrites an existing chunk's editable fields.。需要权限 execute:document（由 accessRules 强制）。请求体类型 UpdateDocumentChunkRequest。成功返回 UpdateDocumentChunkResponse。声明了 4 个业务错误码：40000(400)、40305(403)、41167(400)、50000(500)（括号内是 HTTP 状态）",
+                "description": "UpdateDocumentChunk rewrites an existing chunk's editable fields.。需要权限 execute:document（由 accessRules 强制）。请求体类型 UpdateDocumentChunkRequest。成功返回 UpdateDocumentChunkResponse。声明了 8 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "updateDocumentChunk",
                 "x-ragflow-permission": "execute:document",
-                "x-error-codes": ["40000", "40305", "41167", "50000"],
+                "x-error-codes": ["40000", "40087", "40088", "40304", "40305", "41167", "42940", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -52839,7 +53679,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -52859,7 +53699,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -52870,6 +53710,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -53195,10 +54045,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/documents/{docId}/metadata": {
             "put": {
-                "description": "UpdateDocumentMetadata replaces a document's metadata configuration.。需要权限 execute:document（由 accessRules 强制）。请求体类型 UpdateDocumentMetadataRequest。成功返回 UpdateDocumentMetadataResponse。声明了 5 个业务错误码：40000(400)、40305(403)、41167(400)、50000(500)、50209(502)（括号内是 HTTP 状态）",
+                "description": "UpdateDocumentMetadata replaces a document's metadata configuration.。需要权限 execute:document（由 accessRules 强制）。请求体类型 UpdateDocumentMetadataRequest。成功返回 UpdateDocumentMetadataResponse。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50209(502)（括号内是 HTTP 状态）",
                 "operationId": "updateDocumentMetadata",
                 "x-ragflow-permission": "execute:document",
-                "x-error-codes": ["40000", "40305", "41167", "50000", "50209"],
+                "x-error-codes": ["40000", "40087", "40088", "40304", "40305", "41167", "42940", "50000", "50209"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -53277,7 +54127,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -53297,7 +54147,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -53308,6 +54158,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -53582,10 +54442,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/documents/{docId}/preview": {
             "get": {
-                "description": "PreviewDocument streams a document's raw file so the original can be shown alongside its parsed chunks.。需要权限 read:document（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "PreviewDocument streams a document's raw file so the original can be shown alongside its parsed chunks.。需要权限 read:document（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "previewDocument",
                 "x-ragflow-permission": "read:document",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -53661,7 +54521,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -53847,10 +54707,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/governance/auto-project": {
             "post": {
-                "description": "AutoProjectGovernance handles POST /api/v1/datasets/:id/governance/auto-project. governor only (execute:document-governance).。需要权限 execute:document-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.GovernanceAutoProjectionResult。声明了 6 个业务错误码：40121(400)、40122(400)、40123(400)、40124(400)、40125(400)、50202(502)（括号内是 HTTP 状态）",
+                "description": "AutoProjectGovernance handles POST /api/v1/datasets/:id/governance/auto-project. governor only (execute:document-governance).。需要权限 execute:document-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.GovernanceAutoProjectionResult。声明了 7 个业务错误码：40121(400)、40122(400)、40123(400)、40124(400)、40125(400)、50202(502)、50209(502)（括号内是 HTTP 状态）",
                 "operationId": "autoProjectGovernance",
                 "x-ragflow-permission": "execute:document-governance",
-                "x-error-codes": ["40121", "40122", "40123", "40124", "40125", "50202"],
+                "x-error-codes": ["40121", "40122", "40123", "40124", "40125", "50202", "50209"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -53917,7 +54777,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50202"
+                        "description": "错误码 50202 / 50209"
                     }
                 },
                 "security": [
@@ -53933,10 +54793,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/graph": {
             "get": {
-                "description": "GetDatasetGraph returns the read-only knowledge graph for one dataset (C6).。需要权限 read:dataset（由 accessRules 强制）。成功返回 *ragflow.DatasetKnowledgeGraph。声明了 2 个业务错误码：40305(403)、50295(502)（括号内是 HTTP 状态）",
+                "description": "GetDatasetGraph returns the read-only knowledge graph for one dataset (C6).。需要权限 read:dataset（由 accessRules 强制）。成功返回 *ragflow.DatasetKnowledgeGraph。声明了 3 个业务错误码：40304(403)、40305(403)、50295(502)（括号内是 HTTP 状态）",
                 "operationId": "getDatasetGraph",
                 "x-ragflow-permission": "read:dataset",
-                "x-error-codes": ["40305", "50295"],
+                "x-error-codes": ["40304", "40305", "50295"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -54003,7 +54863,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -54039,10 +54899,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/incremental": {
             "get": {
-                "description": "ListIncrementalLedger exposes the tenant's logical revision projection.。需要权限 read:document（由 accessRules 强制）。成功返回 []model.IncrementalLedger。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListIncrementalLedger exposes the tenant's logical revision projection.。需要权限 read:document（由 accessRules 强制）。成功返回 []model.IncrementalLedger。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listIncrementalLedger",
                 "x-ragflow-permission": "read:document",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -54109,7 +54969,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -54288,10 +55148,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/incremental/scan": {
             "post": {
-                "description": "ApplyIncrementalSourceBatch accepts a bounded connector snapshot. The batch can add/change documents and tombstone sources absent from the snapshot.。需要权限 execute:document（由 accessRules 强制）。请求体类型 incrementalScanRequest。成功返回 *service.IncrementalSourceBatch。声明了 15 个业务错误码：40000(400)、40090(400)、40295(400)、40297(400)、40298(409)、40299(409)、40305(403)、50201(502)、50202(502)、50206(502)、50211(502)、50212(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）",
+                "description": "ApplyIncrementalSourceBatch accepts a bounded connector snapshot. The batch can add/change documents and tombstone sources absent from the snapshot.。需要权限 execute:document（由 accessRules 强制）。请求体类型 incrementalScanRequest。成功返回 *service.IncrementalSourceBatch。声明了 23 个业务错误码：40000(400)、40090(400)、40295(400)、40296(400)、40297(400)、40298(409)、40299(409)、40304(403)、40305(403)、41173(409)、41300(413)、50000(500)、50201(502)、50202(502)、50203(502)、50206(502)、50208(502)、50211(502)、50212(502)、50295(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）",
                 "operationId": "applyIncrementalSourceBatch",
                 "x-ragflow-permission": "execute:document",
-                "x-error-codes": ["40000", "40090", "40295", "40297", "40298", "40299", "40305", "50201", "50202", "50206", "50211", "50212", "50296", "50297", "50298"],
+                "x-error-codes": ["40000", "40090", "40295", "40296", "40297", "40298", "40299", "40304", "40305", "41173", "41300", "50000", "50201", "50202", "50203", "50206", "50208", "50211", "50212", "50295", "50296", "50297", "50298"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -54351,7 +55211,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40090 / 40295 / 40297"
+                        "description": "错误码 400 / 40000 / 40090 / 40295 / 40296 / 40297"
                     },
                     "401": {
                         "content": {
@@ -54371,7 +55231,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -54391,7 +55251,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40298 / 40299"
+                        "description": "错误码 40298 / 40299 / 41173"
+                    },
+                    "413": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 41300"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     },
                     "502": {
                         "content": {
@@ -54401,7 +55281,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50201 / 50202 / 50206 / 50211 / 50212 / 50296 / 50297 / 50298"
+                        "description": "错误码 50201 / 50202 / 50203 / 50206 / 50208 / 50211 / 50212 / 50295 / 50296 / 50297 / 50298"
                     }
                 },
                 "security": [
@@ -54417,10 +55297,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/lifecycle": {
             "put": {
-                "description": "需要权限 manage:knowledge-lifecycle（由 accessRules 强制）。请求体类型 service.DatasetLifecycleInput。成功返回 *service.DatasetLifecycleView。声明了 4 个业务错误码：40053(400)、40054(400)、40055(400)、40066(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:knowledge-lifecycle（由 accessRules 强制）。请求体类型 service.DatasetLifecycleInput。成功返回 *service.DatasetLifecycleView。声明了 5 个业务错误码：40053(400)、40054(400)、40055(400)、40066(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "updateDatasetLifecycle",
                 "x-ragflow-permission": "manage:knowledge-lifecycle",
-                "x-error-codes": ["40053", "40054", "40055", "40066"],
+                "x-error-codes": ["40053", "40054", "40055", "40066", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -54466,6 +55346,26 @@ const docTemplate = `{
                         },
                         "description": "错误码 40053 / 40054 / 40055 / 40066"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -54490,10 +55390,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/parse": {
             "post": {
-                "description": "ParseDocuments triggers parsing for documents of a dataset.。需要权限 execute:document（由 accessRules 强制）。请求体类型 parseRequest。成功返回 ParseDocumentsResponse。声明了 9 个业务错误码：40000(400)、40299(409)、40305(403)、41167(400)、50000(500)、50203(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）",
+                "description": "ParseDocuments triggers parsing for documents of a dataset.。需要权限 execute:document（由 accessRules 强制）。请求体类型 parseRequest。成功返回 ParseDocumentsResponse。声明了 14 个业务错误码：40000(400)、40087(400)、40088(400)、40299(409)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50203(502)、50295(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）",
                 "operationId": "parseDocuments",
                 "x-ragflow-permission": "execute:document",
-                "x-error-codes": ["40000", "40299", "40305", "41167", "50000", "50203", "50296", "50297", "50298"],
+                "x-error-codes": ["40000", "40087", "40088", "40299", "40304", "40305", "41167", "42940", "50000", "50203", "50295", "50296", "50297", "50298"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -54563,7 +55463,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -54583,7 +55483,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -54605,6 +55505,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 40299"
                     },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
+                    },
                     "500": {
                         "content": {
                             "application/json": {
@@ -54623,7 +55533,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50203 / 50296 / 50297 / 50298"
+                        "description": "错误码 50203 / 50295 / 50296 / 50297 / 50298"
                     }
                 },
                 "security": [
@@ -54639,10 +55549,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/parse-profile": {
             "get": {
-                "description": "GetDatasetParseProfile returns the dataset's current parse profile plus the write-impact pre-check the repair UI needs (doc/276 §7.4).。需要权限 read:dataset（由 accessRules 强制）。成功返回 *service.ParseProfileView。声明了 3 个业务错误码：40305(403)、50202(502)、50294(502)（括号内是 HTTP 状态）",
+                "description": "GetDatasetParseProfile returns the dataset's current parse profile plus the write-impact pre-check the repair UI needs (doc/276 §7.4).。需要权限 read:dataset（由 accessRules 强制）。成功返回 *service.ParseProfileView。声明了 4 个业务错误码：40304(403)、40305(403)、50202(502)、50294(502)（括号内是 HTTP 状态）",
                 "operationId": "getDatasetParseProfile",
                 "x-ragflow-permission": "read:dataset",
-                "x-error-codes": ["40305", "50202", "50294"],
+                "x-error-codes": ["40304", "40305", "50202", "50294"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -54709,7 +55619,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -54743,10 +55653,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "ApplyDatasetParseProfile is the single protected channel for the ` + "`" + `apply_parse_profile` + "`" + ` repair action (doc/276 §7.4 / R4). It refuses to rewrite already-parsed content and refuses to touch a shared dataset without an explicit acknowledgement.。需要权限 manage:dataset（由 accessRules 强制）。请求体类型 service.ParseProfileInput。成功返回 *service.ParseProfileView。声明了 10 个业务错误码：40000(400)、40106(400)、40305(403)、40915(409)、40917(409)、41167(400)、50202(502)、50203(502)、50294(502)、50295(502)（括号内是 HTTP 状态）",
+                "description": "ApplyDatasetParseProfile is the single protected channel for the ` + "`" + `apply_parse_profile` + "`" + ` repair action (doc/276 §7.4 / R4). It refuses to rewrite already-parsed content and refuses to touch a shared dataset without an explicit acknowledgement.。需要权限 manage:dataset（由 accessRules 强制）。请求体类型 service.ParseProfileInput。成功返回 *service.ParseProfileView。声明了 19 个业务错误码：40000(400)、40087(400)、40088(400)、40106(400)、40299(409)、40304(403)、40305(403)、40915(409)、40917(409)、41167(400)、42940(429)、50000(500)、50202(502)、50203(502)、50294(502)、50295(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）",
                 "operationId": "applyDatasetParseProfile",
                 "x-ragflow-permission": "manage:dataset",
-                "x-error-codes": ["40000", "40106", "40305", "40915", "40917", "41167", "50202", "50203", "50294", "50295"],
+                "x-error-codes": ["40000", "40087", "40088", "40106", "40299", "40304", "40305", "40915", "40917", "41167", "42940", "50000", "50202", "50203", "50294", "50295", "50296", "50297", "50298"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -54816,7 +55726,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40106 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 40106 / 41167"
                     },
                     "401": {
                         "content": {
@@ -54836,7 +55746,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -54856,7 +55766,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40915 / 40917"
+                        "description": "错误码 40299 / 40915 / 40917"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     },
                     "502": {
                         "content": {
@@ -54866,7 +55796,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50202 / 50203 / 50294 / 50295"
+                        "description": "错误码 50202 / 50203 / 50294 / 50295 / 50296 / 50297 / 50298"
                     }
                 },
                 "security": [
@@ -54958,10 +55888,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/project": {
             "put": {
-                "description": "BindDatasetProject assigns a dataset to a tenant project.。需要权限 manage:dataset（由 accessRules 强制）。请求体类型 BindDatasetProjectRequest。成功返回 BindDatasetProjectResponse。声明了 3 个业务错误码：40000(400)、40305(403)、41167(400)（括号内是 HTTP 状态）",
+                "description": "BindDatasetProject assigns a dataset to a tenant project.。需要权限 manage:dataset（由 accessRules 强制）。请求体类型 BindDatasetProjectRequest。成功返回 BindDatasetProjectResponse。声明了 8 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "bindDatasetProject",
                 "x-ragflow-permission": "manage:dataset",
-                "x-error-codes": ["40000", "40305", "41167"],
+                "x-error-codes": ["40000", "40087", "40088", "40304", "40305", "41167", "42940", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -55031,7 +55961,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 400 / 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -55051,7 +55981,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -55062,6 +55992,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     }
                 },
                 "security": [
@@ -55285,10 +56235,10 @@ const docTemplate = `{
         },
         "/api/v1/datasets/{id}/retrieval-test": {
             "post": {
-                "description": "TestDatasetRetrieval runs a one-shot interactive retrieval against one dataset (C2 retrieval-test panel, 221 §5.4). Read-path: read dataset + resolved tenant scope; every execution is recorded as a knowledge-ops event inside the service layer.。需要权限 read:dataset（由 accessRules 强制）。请求体类型 service.DatasetRetrievalTestInput。成功返回 *service.DatasetRetrievalTestResult。声明了 2 个业务错误码：40120(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "TestDatasetRetrieval runs a one-shot interactive retrieval against one dataset (C2 retrieval-test panel, 221 §5.4). Read-path: read dataset + resolved tenant scope; every execution is recorded as a knowledge-ops event inside the service layer.。需要权限 read:dataset（由 accessRules 强制）。请求体类型 service.DatasetRetrievalTestInput。成功返回 *service.DatasetRetrievalTestResult。声明了 3 个业务错误码：40120(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "testDatasetRetrieval",
                 "x-ragflow-permission": "read:dataset",
-                "x-error-codes": ["40120", "40305"],
+                "x-error-codes": ["40120", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -55368,7 +56318,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -55932,10 +56882,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:db-connection（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.DBConnection。声明了 6 个业务错误码：40170(400)、40171(400)、40172(400)、40173(400)、40174(400)、40175(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:db-connection（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.DBConnection。声明了 7 个业务错误码：40170(400)、40171(400)、40172(400)、40173(400)、40174(400)、40175(400)、40194(400)（括号内是 HTTP 状态）",
                 "operationId": "createDBConnection",
                 "x-ragflow-permission": "manage:db-connection",
-                "x-error-codes": ["40170", "40171", "40172", "40173", "40174", "40175"],
+                "x-error-codes": ["40170", "40171", "40172", "40173", "40174", "40175", "40194"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -55971,7 +56921,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40170 / 40171 / 40172 / 40173 / 40174 / 40175"
+                        "description": "错误码 40170 / 40171 / 40172 / 40173 / 40174 / 40175 / 40194"
                     }
                 },
                 "security": [
@@ -56012,6 +56962,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
                     }
                 },
                 "security": [
@@ -56073,10 +57033,10 @@ const docTemplate = `{
                 ]
             },
             "patch": {
-                "description": "需要权限 manage:db-connection（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.DBConnection。声明了 6 个业务错误码：40170(400)、40171(400)、40172(400)、40173(400)、40174(400)、40175(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:db-connection（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.DBConnection。声明了 7 个业务错误码：40170(400)、40171(400)、40172(400)、40173(400)、40174(400)、40175(400)、40194(400)（括号内是 HTTP 状态）",
                 "operationId": "updateDBConnection",
                 "x-ragflow-permission": "manage:db-connection",
-                "x-error-codes": ["40170", "40171", "40172", "40173", "40174", "40175"],
+                "x-error-codes": ["40170", "40171", "40172", "40173", "40174", "40175", "40194"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -56123,7 +57083,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40170 / 40171 / 40172 / 40173 / 40174 / 40175"
+                        "description": "错误码 40170 / 40171 / 40172 / 40173 / 40174 / 40175 / 40194"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
                     }
                 },
                 "security": [
@@ -56137,10 +57107,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "需要权限 manage:db-connection（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.DBConnection。声明了 6 个业务错误码：40170(400)、40171(400)、40172(400)、40173(400)、40174(400)、40175(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:db-connection（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.DBConnection。声明了 7 个业务错误码：40170(400)、40171(400)、40172(400)、40173(400)、40174(400)、40175(400)、40194(400)（括号内是 HTTP 状态）",
                 "operationId": "updateDBConnectionPut",
                 "x-ragflow-permission": "manage:db-connection",
-                "x-error-codes": ["40170", "40171", "40172", "40173", "40174", "40175"],
+                "x-error-codes": ["40170", "40171", "40172", "40173", "40174", "40175", "40194"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -56187,7 +57157,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40170 / 40171 / 40172 / 40173 / 40174 / 40175"
+                        "description": "错误码 40170 / 40171 / 40172 / 40173 / 40174 / 40175 / 40194"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
                     }
                 },
                 "security": [
@@ -56254,6 +57234,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40171"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
                     },
                     "502": {
                         "content": {
@@ -56384,10 +57374,10 @@ const docTemplate = `{
         },
         "/api/v1/enterprise-connections": {
             "get": {
-                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回 *service.EnterpriseConnectionList。声明了 2 个业务错误码：40060(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回 *service.EnterpriseConnectionList。声明了 3 个业务错误码：40060(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listEnterpriseConnections",
                 "x-ragflow-permission": "read:enterprise-connection",
-                "x-error-codes": ["40060", "40305"],
+                "x-error-codes": ["40060", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -56485,7 +57475,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -56509,10 +57499,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。请求体类型 service.CreateEnterpriseConnectionRequest。成功返回 *service.EnterpriseConnectionView。声明了 5 个业务错误码：40033(400)、40060(400)、40061(400)、40305(403)、50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。请求体类型 service.CreateEnterpriseConnectionRequest。成功返回 *service.EnterpriseConnectionView。声明了 7 个业务错误码：40033(400)、40034(400)、40060(400)、40061(400)、40304(403)、40305(403)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "createEnterpriseConnection",
                 "x-ragflow-permission": "manage:enterprise-connection",
-                "x-error-codes": ["40033", "40060", "40061", "40305", "50000"],
+                "x-error-codes": ["40033", "40034", "40060", "40061", "40304", "40305", "50000"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -56545,7 +57535,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40033 / 40060 / 40061"
+                        "description": "错误码 40033 / 40034 / 40060 / 40061"
                     },
                     "401": {
                         "content": {
@@ -56565,7 +57555,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403 / 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -56601,10 +57591,10 @@ const docTemplate = `{
         },
         "/api/v1/enterprise-connections/{id}": {
             "get": {
-                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回 *service.EnterpriseConnectionView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回 *service.EnterpriseConnectionView。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getEnterpriseConnection",
                 "x-ragflow-permission": "read:enterprise-connection",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -56671,7 +57661,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -56695,10 +57685,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。请求体类型 service.UpdateEnterpriseConnectionRequest。成功返回 *service.EnterpriseConnectionView。声明了 5 个业务错误码：40033(400)、40060(400)、40063(400)、40305(403)、50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。请求体类型 service.UpdateEnterpriseConnectionRequest。成功返回 *service.EnterpriseConnectionView。声明了 8 个业务错误码：40033(400)、40034(400)、40060(400)、40061(400)、40063(400)、40304(403)、40305(403)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "updateEnterpriseConnection",
                 "x-ragflow-permission": "manage:enterprise-connection",
-                "x-error-codes": ["40033", "40060", "40063", "40305", "50000"],
+                "x-error-codes": ["40033", "40034", "40060", "40061", "40063", "40304", "40305", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -56742,7 +57732,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40033 / 40060 / 40063"
+                        "description": "错误码 40033 / 40034 / 40060 / 40061 / 40063"
                     },
                     "401": {
                         "content": {
@@ -56762,7 +57752,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -56798,10 +57788,10 @@ const docTemplate = `{
         },
         "/api/v1/enterprise-connections/{id}/availability": {
             "get": {
-                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回 *service.EnterpriseAvailabilityView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回 *service.EnterpriseAvailabilityView。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getEnterpriseConnectionAvailability",
                 "x-ragflow-permission": "read:enterprise-connection",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -56868,7 +57858,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -56894,10 +57884,10 @@ const docTemplate = `{
         },
         "/api/v1/enterprise-connections/{id}/bindings": {
             "get": {
-                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.EnterpriseBindingView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.EnterpriseBindingView。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listEnterpriseBindings",
                 "x-ragflow-permission": "read:enterprise-connection",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -56988,7 +57978,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -57012,10 +58002,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。请求体类型 service.CreateEnterpriseBindingRequest。成功返回 *service.EnterpriseBindingView。声明了 4 个业务错误码：40062(400)、40064(400)、40305(403)、50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。请求体类型 service.CreateEnterpriseBindingRequest。成功返回 *service.EnterpriseBindingView。声明了 5 个业务错误码：40062(400)、40064(400)、40304(403)、40305(403)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "createEnterpriseBinding",
                 "x-ragflow-permission": "manage:enterprise-connection",
-                "x-error-codes": ["40062", "40064", "40305", "50000"],
+                "x-error-codes": ["40062", "40064", "40304", "40305", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -57079,7 +58069,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -57115,10 +58105,10 @@ const docTemplate = `{
         },
         "/api/v1/enterprise-connections/{id}/bindings/{bindingId}": {
             "get": {
-                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回 *service.EnterpriseBindingView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回 *service.EnterpriseBindingView。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getEnterpriseBinding",
                 "x-ragflow-permission": "read:enterprise-connection",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -57194,7 +58184,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -57218,10 +58208,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。请求体类型 service.UpdateEnterpriseBindingRequest。成功返回 *service.EnterpriseBindingView。声明了 5 个业务错误码：40062(400)、40064(400)、40065(400)、40305(403)、50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。请求体类型 service.UpdateEnterpriseBindingRequest。成功返回 *service.EnterpriseBindingView。声明了 6 个业务错误码：40062(400)、40064(400)、40065(400)、40304(403)、40305(403)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "updateEnterpriseBinding",
                 "x-ragflow-permission": "manage:enterprise-connection",
-                "x-error-codes": ["40062", "40064", "40065", "40305", "50000"],
+                "x-error-codes": ["40062", "40064", "40065", "40304", "40305", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -57294,7 +58284,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -57330,10 +58320,10 @@ const docTemplate = `{
         },
         "/api/v1/enterprise-connections/{id}/bindings/{bindingId}/revoke": {
             "post": {
-                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.EnterpriseBindingView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.EnterpriseBindingView。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "revokeEnterpriseBinding",
                 "x-ragflow-permission": "manage:enterprise-connection",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -57399,7 +58389,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -57425,10 +58415,10 @@ const docTemplate = `{
         },
         "/api/v1/enterprise-connections/{id}/bindings/{bindingId}/versions": {
             "get": {
-                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回 []service.EnterpriseBindingView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回 []service.EnterpriseBindingView。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listEnterpriseBindingVersions",
                 "x-ragflow-permission": "read:enterprise-connection",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -57504,7 +58494,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -57530,10 +58520,10 @@ const docTemplate = `{
         },
         "/api/v1/enterprise-connections/{id}/deprecate": {
             "post": {
-                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.EnterpriseConnectionView。声明了 3 个业务错误码：40069(400)、40305(403)、40969(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.EnterpriseConnectionView。声明了 4 个业务错误码：40069(400)、40304(403)、40305(403)、40969(409)（括号内是 HTTP 状态）",
                 "operationId": "deprecateEnterpriseConnection",
                 "x-ragflow-permission": "manage:enterprise-connection",
-                "x-error-codes": ["40069", "40305", "40969"],
+                "x-error-codes": ["40069", "40304", "40305", "40969"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -57600,7 +58590,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -57636,10 +58626,10 @@ const docTemplate = `{
         },
         "/api/v1/enterprise-connections/{id}/health": {
             "get": {
-                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回 *service.EnterpriseConnectionHealthView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回 *service.EnterpriseConnectionHealthView。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getEnterpriseConnectionHealth",
                 "x-ragflow-permission": "read:enterprise-connection",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -57706,7 +58696,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -57732,10 +58722,10 @@ const docTemplate = `{
         },
         "/api/v1/enterprise-connections/{id}/retire": {
             "post": {
-                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.EnterpriseConnectionView。声明了 3 个业务错误码：40069(400)、40305(403)、40969(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.EnterpriseConnectionView。声明了 4 个业务错误码：40069(400)、40304(403)、40305(403)、40969(409)（括号内是 HTTP 状态）",
                 "operationId": "retireEnterpriseConnection",
                 "x-ragflow-permission": "manage:enterprise-connection",
-                "x-error-codes": ["40069", "40305", "40969"],
+                "x-error-codes": ["40069", "40304", "40305", "40969"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -57802,7 +58792,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -57838,10 +58828,10 @@ const docTemplate = `{
         },
         "/api/v1/enterprise-connections/{id}/rotate-credential": {
             "post": {
-                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。请求体类型 service.RotateEnterpriseConnectionCredentialRequest。成功返回 *service.EnterpriseConnectionView。声明了 6 个业务错误码：40033(400)、40067(400)、40069(400)、40305(403)、50000(500)、50269(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:enterprise-connection（由 accessRules 强制）。请求体类型 service.RotateEnterpriseConnectionCredentialRequest。成功返回 *service.EnterpriseConnectionView。声明了 8 个业务错误码：40033(400)、40034(400)、40067(400)、40069(400)、40304(403)、40305(403)、50000(500)、50269(502)（括号内是 HTTP 状态）",
                 "operationId": "rotateEnterpriseConnectionCredential",
                 "x-ragflow-permission": "manage:enterprise-connection",
-                "x-error-codes": ["40033", "40067", "40069", "40305", "50000", "50269"],
+                "x-error-codes": ["40033", "40034", "40067", "40069", "40304", "40305", "50000", "50269"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -57885,7 +58875,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40033 / 40067 / 40069"
+                        "description": "错误码 40033 / 40034 / 40067 / 40069"
                     },
                     "401": {
                         "content": {
@@ -57905,7 +58895,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -57951,10 +58941,10 @@ const docTemplate = `{
         },
         "/api/v1/enterprise-connections/{id}/test": {
             "post": {
-                "description": "需要权限 test:enterprise-connection（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.EnterpriseConnectionHealthView。声明了 3 个业务错误码：40033(400)、40067(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 test:enterprise-connection（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.EnterpriseConnectionHealthView。声明了 5 个业务错误码：40033(400)、40034(400)、40067(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "testEnterpriseConnection",
                 "x-ragflow-permission": "test:enterprise-connection",
-                "x-error-codes": ["40033", "40067", "40305"],
+                "x-error-codes": ["40033", "40034", "40067", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -58017,7 +59007,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 400 / 40033 / 40067"
+                        "description": "错误码 400 / 40033 / 40034 / 40067"
                     },
                     "401": {
                         "content": {
@@ -58037,7 +59027,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -58063,10 +59053,10 @@ const docTemplate = `{
         },
         "/api/v1/enterprise-connections/{id}/versions": {
             "get": {
-                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回 []model.EnterpriseConnectionVersion。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:enterprise-connection（由 accessRules 强制）。成功返回 []model.EnterpriseConnectionVersion。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listEnterpriseConnectionVersions",
                 "x-ragflow-permission": "read:enterprise-connection",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -58133,7 +59123,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -58376,10 +59366,10 @@ const docTemplate = `{
         },
         "/api/v1/eval-sets": {
             "get": {
-                "description": "需要权限 read:eval-set（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.EvalSet",
+                "description": "需要权限 read:eval-set（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.EvalSet。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listEvalSets",
                 "x-ragflow-permission": "read:eval-set",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -58432,6 +59422,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -58445,10 +59455,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:eval-set（由 accessRules 强制）。请求体类型 service.EvalSetInput。成功返回 *model.EvalSet。声明了 5 个业务错误码：40042(400)、40056(400)、40057(400)、40058(400)、40067(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:eval-set（由 accessRules 强制）。请求体类型 service.EvalSetInput。成功返回 *model.EvalSet。声明了 6 个业务错误码：40042(400)、40056(400)、40057(400)、40058(400)、40067(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "createEvalSet",
                 "x-ragflow-permission": "manage:eval-set",
-                "x-error-codes": ["40042", "40056", "40057", "40058", "40067"],
+                "x-error-codes": ["40042", "40056", "40057", "40058", "40067", "40305"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -58482,6 +59492,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40042 / 40056 / 40057 / 40058 / 40067"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -58497,10 +59527,10 @@ const docTemplate = `{
         },
         "/api/v1/eval-sets/generate-from-templates": {
             "post": {
-                "description": "需要权限 manage:eval-set（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 GenerateMissingTemplateEvalSetsResponse。声明了 2 个业务错误码：40044(400)、40049(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:eval-set（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 GenerateMissingTemplateEvalSetsResponse。声明了 5 个业务错误码：40044(400)、40049(400)、40057(400)、40058(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "generateMissingTemplateEvalSets",
                 "x-ragflow-permission": "manage:eval-set",
-                "x-error-codes": ["40044", "40049"],
+                "x-error-codes": ["40044", "40049", "40057", "40058", "40305"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -58536,7 +59566,37 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40044 / 40049"
+                        "description": "错误码 40044 / 40049 / 40057 / 40058"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
                     }
                 },
                 "security": [
@@ -58552,10 +59612,10 @@ const docTemplate = `{
         },
         "/api/v1/eval-sets/{id}": {
             "delete": {
-                "description": "需要权限 manage:eval-set（由 accessRules 强制）。成功返回 DeleteEvalSetResponse",
+                "description": "需要权限 manage:eval-set（由 accessRules 强制）。成功返回 DeleteEvalSetResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "deleteEvalSet",
                 "x-ragflow-permission": "manage:eval-set",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -58577,6 +59637,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -58600,10 +59680,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "需要权限 read:eval-set（由 accessRules 强制）。成功返回 GetEvalSetResponse",
+                "description": "需要权限 read:eval-set（由 accessRules 强制）。成功返回 GetEvalSetResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getEvalSet",
                 "x-ragflow-permission": "read:eval-set",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -58625,6 +59705,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -58648,10 +59748,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "需要权限 manage:eval-set（由 accessRules 强制）。请求体类型 service.EvalSetInput。成功返回 *model.EvalSet。声明了 4 个业务错误码：40042(400)、40056(400)、40059(400)、40068(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:eval-set（由 accessRules 强制）。请求体类型 service.EvalSetInput。成功返回 *model.EvalSet。声明了 5 个业务错误码：40042(400)、40056(400)、40059(400)、40068(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "updateEvalSet",
                 "x-ragflow-permission": "manage:eval-set",
-                "x-error-codes": ["40042", "40056", "40059", "40068"],
+                "x-error-codes": ["40042", "40056", "40059", "40068", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -58696,6 +59796,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40042 / 40056 / 40059 / 40068"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -59346,10 +60466,10 @@ const docTemplate = `{
         },
         "/api/v1/evaluation-runs/{id}/execute": {
             "post": {
-                "description": "需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.EvaluationRun。声明了 7 个业务错误码：40072(400)、40073(400)、40077(400)、40985(409)、40989(409)、50280(502)、50282(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.EvaluationRun。声明了 13 个业务错误码：40072(400)、40073(400)、40077(400)、40120(400)、40147(400)、40148(400)、40985(409)、40989(409)、50000(500)、50278(502)、50280(502)、50281(502)、50282(502)（括号内是 HTTP 状态）",
                 "operationId": "executeScopedEvaluationRun",
                 "x-ragflow-permission": "execute:release-governance",
-                "x-error-codes": ["40072", "40073", "40077", "40985", "40989", "50280", "50282"],
+                "x-error-codes": ["40072", "40073", "40077", "40120", "40147", "40148", "40985", "40989", "50000", "50278", "50280", "50281", "50282"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -59396,7 +60516,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40072 / 40073 / 40077"
+                        "description": "错误码 40072 / 40073 / 40077 / 40120 / 40147 / 40148"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 403"
                     },
                     "404": {
                         "content": {
@@ -59418,6 +60548,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 40985 / 40989"
                     },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
+                    },
                     "502": {
                         "content": {
                             "application/json": {
@@ -59426,7 +60566,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50280 / 50282"
+                        "description": "错误码 50278 / 50280 / 50281 / 50282"
                     }
                 },
                 "security": [
@@ -60178,10 +61318,10 @@ const docTemplate = `{
         },
         "/api/v1/governance/overview": {
             "get": {
-                "description": "需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *service.GovernanceSummary",
+                "description": "需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *service.GovernanceSummary。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "governanceOverview",
                 "x-ragflow-permission": "read:knowledge-ops",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -60192,6 +61332,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -60511,9 +61671,9 @@ const docTemplate = `{
         },
         "/api/v1/im/dingtalk/callback": {
             "post": {
-                "description": "DingTalkCallback verifies the enterprise robot signature and answers text messages on the caller's sessionWebhook. Ack + background execution keeps the handler inside the platform callback timeout (doc/125 §2.4).。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.CallbackAck。声明了 8 个业务错误码：40060(400)、40090(400)、40320(400)、40324(400)、40924(409)、50222(502)、50230(502)、50324(503)（括号内是 HTTP 状态）",
+                "description": "DingTalkCallback verifies the enterprise robot signature and answers text messages on the caller's sessionWebhook. Ack + background execution keeps the handler inside the platform callback timeout (doc/125 §2.4).。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.CallbackAck。声明了 10 个业务错误码：40060(400)、40090(400)、40320(400)、40324(400)、40924(409)、50222(502)、50230(502)、50232(502)、50244(502)、50324(503)（括号内是 HTTP 状态）",
                 "operationId": "dingTalkCallback",
-                "x-error-codes": ["40060", "40090", "40320", "40324", "40924", "50222", "50230", "50324"],
+                "x-error-codes": ["40060", "40090", "40320", "40324", "40924", "50222", "50230", "50232", "50244", "50324"],
                 "parameters": [
                     {
                         "description": "查询参数 timestamp",
@@ -60579,6 +61739,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 401"
                     },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 403"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -60607,7 +61777,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50222 / 50230"
+                        "description": "错误码 50222 / 50230 / 50232 / 50244"
                     },
                     "503": {
                         "content": {
@@ -60628,9 +61798,9 @@ const docTemplate = `{
         },
         "/api/v1/im/feishu/callback": {
             "post": {
-                "description": "FeishuCallback answers the url_verification handshake synchronously and acknowledges message events with 200 before executing the question in the background (the LLM completion can exceed the platform callback timeout). The security contract mirrors the WeCom adapter: signature/token checks, replay window, dedupe and fail-closed identity mapping (doc/125 §2.4).。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.CallbackAck。声明了 10 个业务错误码：40060(400)、40090(400)、40320(400)、40322(400)、40323(400)、40922(409)、50222(502)、50230(502)、50242(502)、50322(503)（括号内是 HTTP 状态）",
+                "description": "FeishuCallback answers the url_verification handshake synchronously and acknowledges message events with 200 before executing the question in the background (the LLM completion can exceed the platform callback timeout). The security contract mirrors the WeCom adapter: signature/token checks, replay window, dedupe and fail-closed identity mapping (doc/125 §2.4).。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.CallbackAck。声明了 11 个业务错误码：40060(400)、40090(400)、40320(400)、40322(400)、40323(400)、40922(409)、50222(502)、50230(502)、50232(502)、50242(502)、50322(503)（括号内是 HTTP 状态）",
                 "operationId": "feishuCallback",
-                "x-error-codes": ["40060", "40090", "40320", "40322", "40323", "40922", "50222", "50230", "50242", "50322"],
+                "x-error-codes": ["40060", "40090", "40320", "40322", "40323", "40922", "50222", "50230", "50232", "50242", "50322"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -60678,6 +61848,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 401"
                     },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 403"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -60706,7 +61886,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50222 / 50230 / 50242"
+                        "description": "错误码 50222 / 50230 / 50232 / 50242"
                     },
                     "503": {
                         "content": {
@@ -60727,9 +61907,9 @@ const docTemplate = `{
         },
         "/api/v1/im/wecom/callback": {
             "get": {
-                "description": "WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。成功返回原始字节，媒体类型 text/plain。声明了 9 个业务错误码：40060(400)、40090(400)、40320(400)、40920(409)、50222(502)、50230(502)、50232(502)、50240(502)、50320(503)（括号内是 HTTP 状态）",
+                "description": "WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。成功返回原始字节，媒体类型 text/plain。声明了 19 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是 HTTP 状态）",
                 "operationId": "weComCallback",
-                "x-error-codes": ["40060", "40090", "40320", "40920", "50222", "50230", "50232", "50240", "50320"],
+                "x-error-codes": ["40060", "40090", "40091", "40096", "40159", "40305", "40320", "40920", "40960", "50220", "50221", "50222", "50230", "50232", "50240", "50241", "50244", "50278", "50320"],
                 "parameters": [
                     {
                         "description": "查询参数 msg_signature",
@@ -60783,7 +61963,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40060 / 40090 / 40320"
+                        "description": "错误码 40060 / 40090 / 40091 / 40096 / 40159 / 40320"
                     },
                     "401": {
                         "content": {
@@ -60794,6 +61974,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -60813,7 +62003,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40920"
+                        "description": "错误码 40920 / 40960"
                     },
                     "502": {
                         "content": {
@@ -60823,7 +62013,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50222 / 50230 / 50232 / 50240"
+                        "description": "错误码 50220 / 50221 / 50222 / 50230 / 50232 / 50240 / 50241 / 50244 / 50278"
                     },
                     "503": {
                         "content": {
@@ -60842,9 +62032,9 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回原始字节，媒体类型 text/plain。声明了 9 个业务错误码：40060(400)、40090(400)、40320(400)、40920(409)、50222(502)、50230(502)、50232(502)、50240(502)、50320(503)（括号内是 HTTP 状态）",
+                "description": "WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回原始字节，媒体类型 text/plain。声明了 19 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是 HTTP 状态）",
                 "operationId": "weComCallbackPost",
-                "x-error-codes": ["40060", "40090", "40320", "40920", "50222", "50230", "50232", "50240", "50320"],
+                "x-error-codes": ["40060", "40090", "40091", "40096", "40159", "40305", "40320", "40920", "40960", "50220", "50221", "50222", "50230", "50232", "50240", "50241", "50244", "50278", "50320"],
                 "parameters": [
                     {
                         "description": "查询参数 msg_signature",
@@ -60914,7 +62104,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40060 / 40090 / 40320"
+                        "description": "错误码 40060 / 40090 / 40091 / 40096 / 40159 / 40320"
                     },
                     "401": {
                         "content": {
@@ -60925,6 +62115,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -60944,7 +62144,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40920"
+                        "description": "错误码 40920 / 40960"
                     },
                     "502": {
                         "content": {
@@ -60954,7 +62154,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50222 / 50230 / 50232 / 50240"
+                        "description": "错误码 50220 / 50221 / 50222 / 50230 / 50232 / 50240 / 50241 / 50244 / 50278"
                     },
                     "503": {
                         "content": {
@@ -60975,10 +62175,10 @@ const docTemplate = `{
         },
         "/api/v1/keys": {
             "get": {
-                "description": "ListAPIKeys lists the tenant's gateway keys.。需要权限 read:api-key（由 accessRules 强制）。成功返回 []model.APIKey。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListAPIKeys lists the tenant's gateway keys.。需要权限 read:api-key（由 accessRules 强制）。成功返回 []model.APIKey。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listAPIKeys",
                 "x-ragflow-permission": "read:api-key",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -61008,7 +62208,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -61022,10 +62222,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "CreateAPIKey creates a gateway key and returns the raw secret once.。需要权限 manage:api-key（由 accessRules 强制）。请求体类型 createAPIKeyRequest。成功返回 CreateAPIKeyResponse。声明了 6 个业务错误码：40000(400)、40040(400)、40041(400)、40042(400)、40043(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "CreateAPIKey creates a gateway key and returns the raw secret once.。需要权限 manage:api-key（由 accessRules 强制）。请求体类型 createAPIKeyRequest。成功返回 CreateAPIKeyResponse。声明了 7 个业务错误码：40000(400)、40040(400)、40041(400)、40042(400)、40043(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "createAPIKey",
                 "x-ragflow-permission": "manage:api-key",
-                "x-error-codes": ["40000", "40040", "40041", "40042", "40043", "40305"],
+                "x-error-codes": ["40000", "40040", "40041", "40042", "40043", "40304", "40305"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -61078,7 +62278,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -61094,10 +62294,10 @@ const docTemplate = `{
         },
         "/api/v1/keys/{id}/revoke": {
             "post": {
-                "description": "RevokeAPIKey disables a tenant's gateway key.。需要权限 manage:api-key（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RevokeAPIKeyResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "RevokeAPIKey disables a tenant's gateway key.。需要权限 manage:api-key（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RevokeAPIKeyResponse。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "revokeAPIKey",
                 "x-ragflow-permission": "manage:api-key",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -61154,7 +62354,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -61170,10 +62370,10 @@ const docTemplate = `{
         },
         "/api/v1/keys/{id}/rotate": {
             "post": {
-                "description": "RotateAPIKey issues a successor key and retires the old one after a grace window (doc/301 GW-4). The raw secret is returned exactly once, like create.。需要权限 manage:api-key（由 accessRules 强制）。请求体类型 rotateAPIKeyRequest。成功返回 RotateAPIKeyResponse。声明了 7 个业务错误码：40000(400)、40040(400)、40041(400)、40042(400)、40043(400)、40305(403)、41150(409)（括号内是 HTTP 状态）",
+                "description": "RotateAPIKey issues a successor key and retires the old one after a grace window (doc/301 GW-4). The raw secret is returned exactly once, like create.。需要权限 manage:api-key（由 accessRules 强制）。请求体类型 rotateAPIKeyRequest。成功返回 RotateAPIKeyResponse。声明了 8 个业务错误码：40000(400)、40040(400)、40041(400)、40042(400)、40043(400)、40304(403)、40305(403)、41150(409)（括号内是 HTTP 状态）",
                 "operationId": "rotateAPIKey",
                 "x-ragflow-permission": "manage:api-key",
-                "x-error-codes": ["40000", "40040", "40041", "40042", "40043", "40305", "41150"],
+                "x-error-codes": ["40000", "40040", "40041", "40042", "40043", "40304", "40305", "41150"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -61237,7 +62437,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -61273,10 +62473,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-duplicate-candidates": {
             "get": {
-                "description": "需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.DuplicateCandidate",
+                "description": "需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.DuplicateCandidate。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listDuplicateCandidates",
                 "x-ragflow-permission": "read:knowledge-ops",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -61353,6 +62553,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -61366,10 +62586,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.DuplicateCandidateInput。成功返回 *model.DuplicateCandidate。声明了 1 个业务错误码：40141(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.DuplicateCandidateInput。成功返回 *model.DuplicateCandidate。声明了 2 个业务错误码：40141(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "createDuplicateCandidate",
                 "x-ragflow-permission": "manage:knowledge-ops",
-                "x-error-codes": ["40141"],
+                "x-error-codes": ["40141", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 project_id",
@@ -61413,6 +62633,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40141"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -61428,10 +62668,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-duplicate-candidates/{id}/decision": {
             "post": {
-                "description": "需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.DuplicateCandidateDecision。成功返回 *model.DuplicateCandidate。声明了 2 个业务错误码：40142(400)、40143(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.DuplicateCandidateDecision。成功返回 *model.DuplicateCandidate。声明了 7 个业务错误码：40053(400)、40054(400)、40055(400)、40142(400)、40143(400)、40305(403)、50208(502)（括号内是 HTTP 状态）",
                 "operationId": "decideDuplicateCandidate",
                 "x-ragflow-permission": "manage:knowledge-ops",
-                "x-error-codes": ["40142", "40143"],
+                "x-error-codes": ["40053", "40054", "40055", "40142", "40143", "40305", "50208"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -61475,7 +62715,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40142 / 40143"
+                        "description": "错误码 40053 / 40054 / 40055 / 40142 / 40143"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -61486,6 +62746,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50208"
                     }
                 },
                 "security": [
@@ -61540,10 +62810,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-impact-reports": {
             "get": {
-                "description": "需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ImpactReport",
+                "description": "需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ImpactReport。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listKnowledgeImpactReports",
                 "x-ragflow-permission": "read:knowledge-ops",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -61588,6 +62858,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -61601,10 +62891,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 CreateKnowledgeImpactReportRequest。成功返回 *model.ImpactReport。声明了 1 个业务错误码：40140(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 CreateKnowledgeImpactReportRequest。成功返回 *model.ImpactReport。声明了 2 个业务错误码：40140(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "createKnowledgeImpactReport",
                 "x-ragflow-permission": "manage:knowledge-ops",
-                "x-error-codes": ["40140"],
+                "x-error-codes": ["40140", "40305"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -61638,6 +62928,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40140"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -61653,10 +62963,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-lifecycle": {
             "get": {
-                "description": "需要权限 read:knowledge-lifecycle（由 accessRules 强制）。成功返回 []service.DatasetLifecycleView",
+                "description": "需要权限 read:knowledge-lifecycle（由 accessRules 强制）。成功返回 []service.DatasetLifecycleView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listKnowledgeLifecycle",
                 "x-ragflow-permission": "read:knowledge-lifecycle",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "查询参数 owner_id",
@@ -61701,6 +63011,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -61716,10 +63046,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-lifecycle/asset-map": {
             "get": {
-                "description": "需要权限 read:knowledge-lifecycle（由 accessRules 强制）。成功返回 []repository.KnowledgeAssetView",
+                "description": "需要权限 read:knowledge-lifecycle（由 accessRules 强制）。成功返回 []repository.KnowledgeAssetView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listKnowledgeAssetMap",
                 "x-ragflow-permission": "read:knowledge-lifecycle",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "查询参数 owner_id",
@@ -61764,6 +63094,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -61779,10 +63129,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-lifecycle/health": {
             "get": {
-                "description": "需要权限 read:knowledge-lifecycle（由 accessRules 强制）。成功返回 *service.KnowledgeHealthSummary",
+                "description": "需要权限 read:knowledge-lifecycle（由 accessRules 强制）。成功返回 *service.KnowledgeHealthSummary。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "knowledgeHealth",
                 "x-ragflow-permission": "read:knowledge-lifecycle",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -61793,6 +63143,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -61808,10 +63178,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops": {
             "get": {
-                "description": "KnowledgeOpsSummary returns aggregate KPIs for a date range.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.KnowledgeOpsSummary。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "KnowledgeOpsSummary returns aggregate KPIs for a date range.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.KnowledgeOpsSummary。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "knowledgeOpsSummary",
                 "x-ragflow-permission": "read:knowledge-ops",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 date_from",
@@ -61867,7 +63237,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -61883,10 +63253,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/answer-quality": {
             "get": {
-                "description": "KnowledgeOpsAnswerQuality returns the Q\u0026A proxy metrics (doc/301 §5.9 QA-3 / T20). It is a *proxy* board and the shape says so: every rate travels with the counts it was derived from, ` + "`" + `null` + "`" + ` means \"no denominator\", and the ` + "`" + `bias` + "`" + ` block carries feedback coverage so the page can print the caveat next to the number instead of in a footnote.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *service.AnswerQualityProxyView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "KnowledgeOpsAnswerQuality returns the Q\u0026A proxy metrics (doc/301 §5.9 QA-3 / T20). It is a *proxy* board and the shape says so: every rate travels with the counts it was derived from, ` + "`" + `null` + "`" + ` means \"no denominator\", and the ` + "`" + `bias` + "`" + ` block carries feedback coverage so the page can print the caveat next to the number instead of in a footnote.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *service.AnswerQualityProxyView。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "knowledgeOpsAnswerQuality",
                 "x-ragflow-permission": "read:knowledge-ops",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 weeks（默认 0）",
@@ -61942,7 +63312,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -61958,10 +63328,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/citation-audit": {
             "post": {
-                "description": "TriggerChatCitationAudit runs QA-2's weekly chat citation sample for the caller's tenant (doc/301 §5.10 / T19). The handler is thin on purpose: it authorizes, resolves the tenant and hands over. Everything else — the week boundary, the sample size, the judgement, the idempotency — belongs to the service, because a second copy of \"which week is it\" in a handler is a second answer waiting to disagree with the first.。需要权限 manage:knowledge-ops（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 TriggerChatCitationAuditResponse。声明了 3 个业务错误码：40000(400)、40305(403)、50000(500)（括号内是 HTTP 状态）",
+                "description": "TriggerChatCitationAudit runs QA-2's weekly chat citation sample for the caller's tenant (doc/301 §5.10 / T19). The handler is thin on purpose: it authorizes, resolves the tenant and hands over. Everything else — the week boundary, the sample size, the judgement, the idempotency — belongs to the service, because a second copy of \"which week is it\" in a handler is a second answer waiting to disagree with the first.。需要权限 manage:knowledge-ops（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 TriggerChatCitationAuditResponse。声明了 4 个业务错误码：40000(400)、40304(403)、40305(403)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "triggerChatCitationAudit",
                 "x-ragflow-permission": "manage:knowledge-ops",
-                "x-error-codes": ["40000", "40305", "50000"],
+                "x-error-codes": ["40000", "40304", "40305", "50000"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -62017,7 +63387,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "500": {
                         "content": {
@@ -62043,10 +63413,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/citation-audit/runs": {
             "get": {
-                "description": "ChatCitationAuditRuns lists the recent weekly runs of the caller's tenant.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 ChatCitationAuditRunsResponse。声明了 2 个业务错误码：40000(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "ChatCitationAuditRuns lists the recent weekly runs of the caller's tenant.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 ChatCitationAuditRunsResponse。声明了 3 个业务错误码：40000(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "chatCitationAuditRuns",
                 "x-ragflow-permission": "read:knowledge-ops",
-                "x-error-codes": ["40000", "40305"],
+                "x-error-codes": ["40000", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 limit（默认 12）",
@@ -62096,7 +63466,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -62112,10 +63482,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/citation-audit/runs/{runId}/findings": {
             "get": {
-                "description": "ChatCitationAuditFindings pages one run's per-citation verdicts.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 ChatCitationAuditFindingsResponse。声明了 2 个业务错误码：40000(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "ChatCitationAuditFindings pages one run's per-citation verdicts.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 ChatCitationAuditFindingsResponse。声明了 3 个业务错误码：40000(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "chatCitationAuditFindings",
                 "x-ragflow-permission": "read:knowledge-ops",
-                "x-error-codes": ["40000", "40305"],
+                "x-error-codes": ["40000", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 runId",
@@ -62182,7 +63552,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -62198,10 +63568,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/compilation/recovery": {
             "get": {
-                "description": "ListCompilationRecovery exposes the unknown-run governance queue.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.CompilationRecoveryQueueItem。声明了 2 个业务错误码：40305(403)、50000(500)（括号内是 HTTP 状态）",
+                "description": "ListCompilationRecovery exposes the unknown-run governance queue.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.CompilationRecoveryQueueItem。声明了 3 个业务错误码：40304(403)、40305(403)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "listCompilationRecovery",
                 "x-ragflow-permission": "read:knowledge-ops",
-                "x-error-codes": ["40305", "50000"],
+                "x-error-codes": ["40304", "40305", "50000"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -62257,7 +63627,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -62293,10 +63663,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/compilation/runs/{runId}/recovery-approval": {
             "post": {
-                "description": "RequestCompilationRecoveryApproval submits the governed recovery action.。需要权限 execute:compilation（由 accessRules 强制）。请求体类型 service.CompilationRecoveryApprovalRequest。成功返回 *model.Approval。声明了 8 个业务错误码：40000(400)、40087(400)、40088(400)、40152(400)、40976(409)、41167(400)、42940(429)、50000(500)（括号内是 HTTP 状态）",
+                "description": "RequestCompilationRecoveryApproval submits the governed recovery action.。需要权限 execute:compilation（由 accessRules 强制）。请求体类型 service.CompilationRecoveryApprovalRequest。成功返回 *model.Approval。声明了 20 个业务错误码：40000(400)、40060(400)、40072(400)、40087(400)、40088(400)、40089(400)、40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40097(400)、40152(400)、40305(403)、40976(409)、41167(400)、42940(429)、44104(409)、44105(400)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "requestCompilationRecoveryApproval",
                 "x-ragflow-permission": "execute:compilation",
-                "x-error-codes": ["40000", "40087", "40088", "40152", "40976", "41167", "42940", "50000"],
+                "x-error-codes": ["40000", "40060", "40072", "40087", "40088", "40089", "40090", "40091", "40092", "40093", "40094", "40097", "40152", "40305", "40976", "41167", "42940", "44104", "44105", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 runId",
@@ -62340,7 +63710,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40087 / 40088 / 40152 / 41167"
+                        "description": "错误码 40000 / 40060 / 40072 / 40087 / 40088 / 40089 / 40090 / 40091 / 40092 / 40093 / 40094 / 40097 / 40152 / 41167 / 44105"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -62360,7 +63750,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40976"
+                        "description": "错误码 40976 / 44104"
                     },
                     "429": {
                         "content": {
@@ -62396,10 +63786,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/compilation/runs/{runId}/recovery-probe": {
             "post": {
-                "description": "ProbeCompilationRecoveryRun performs one read-only downstream probe.。需要权限 execute:compilation（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.CompilationRun",
+                "description": "ProbeCompilationRecoveryRun performs one read-only downstream probe.。需要权限 execute:compilation（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.CompilationRun。声明了 2 个业务错误码：40305(403)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "probeCompilationRecoveryRun",
                 "x-ragflow-permission": "execute:compilation",
-                "x-error-codes": [],
+                "x-error-codes": ["40305", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 runId",
@@ -62438,6 +63828,26 @@ const docTemplate = `{
                         },
                         "description": "OK"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -62447,6 +63857,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     }
                 },
                 "security": [
@@ -62462,10 +63882,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/events": {
             "get": {
-                "description": "KnowledgeOpsEvents returns badcase candidates with review state.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.KnowledgeOpsEventView。声明了 2 个业务错误码：40096(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "KnowledgeOpsEvents returns badcase candidates with review state.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.KnowledgeOpsEventView。声明了 3 个业务错误码：40096(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "knowledgeOpsEvents",
                 "x-ragflow-permission": "read:knowledge-ops",
-                "x-error-codes": ["40096", "40305"],
+                "x-error-codes": ["40096", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -62595,7 +64015,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -62611,10 +64031,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/events/{id}/review": {
             "patch": {
-                "description": "ReviewKnowledgeOpsEvent closes a badcase candidate.。需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 knowledgeOpsReviewPayload。成功返回 ReviewKnowledgeOpsEventResponse。声明了 3 个业务错误码：40000(400)、40095(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "ReviewKnowledgeOpsEvent closes a badcase candidate.。需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 knowledgeOpsReviewPayload。成功返回 ReviewKnowledgeOpsEventResponse。声明了 4 个业务错误码：40000(400)、40095(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "reviewKnowledgeOpsEvent",
                 "x-ragflow-permission": "manage:knowledge-ops",
-                "x-error-codes": ["40000", "40095", "40305"],
+                "x-error-codes": ["40000", "40095", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -62678,7 +64098,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -62704,10 +64124,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/events/{id}/to-eval-case": {
             "post": {
-                "description": "需要权限 manage:eval-set（由 accessRules 强制）。请求体类型 ConvertBadcaseToEvalCaseRequest。成功返回 *model.EvalCase。声明了 1 个业务错误码：40069(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:eval-set（由 accessRules 强制）。请求体类型 ConvertBadcaseToEvalCaseRequest。成功返回 *model.EvalCase。声明了 2 个业务错误码：40069(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "convertBadcaseToEvalCase",
                 "x-ragflow-permission": "manage:eval-set",
-                "x-error-codes": ["40069"],
+                "x-error-codes": ["40069", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -62753,6 +64173,26 @@ const docTemplate = `{
                         },
                         "description": "错误码 40069"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -62777,10 +64217,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/metrics-contract": {
             "get": {
-                "description": "MetricsContract returns the frozen metric contract board (doc/107 §3.3.2): the latest route evaluation gate plus the 30-day answer/operations KPIs.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *service.MetricsContractBoard。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "MetricsContract returns the frozen metric contract board (doc/107 §3.3.2): the latest route evaluation gate plus the 30-day answer/operations KPIs.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *service.MetricsContractBoard。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "metricsContract",
                 "x-ragflow-permission": "read:knowledge-ops",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -62810,7 +64250,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -62826,10 +64266,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/top-queries": {
             "get": {
-                "description": "KnowledgeOpsTopQueries returns the highest-volume questions in a date range.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 []model.KnowledgeOpsQueryRow。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "KnowledgeOpsTopQueries returns the highest-volume questions in a date range.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 []model.KnowledgeOpsQueryRow。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "knowledgeOpsTopQueries",
                 "x-ragflow-permission": "read:knowledge-ops",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 date_from",
@@ -62885,7 +64325,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -62994,10 +64434,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.TraceRunInput。成功返回 *model.TraceRun。声明了 2 个业务错误码：40000(400)、40099(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.TraceRunInput。成功返回 *model.TraceRun。声明了 3 个业务错误码：40000(400)、40099(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "createTraceRun",
                 "x-ragflow-permission": "manage:knowledge-ops",
-                "x-error-codes": ["40000", "40099"],
+                "x-error-codes": ["40000", "40099", "40305"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -63031,6 +64471,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40000 / 40099"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -63046,10 +64506,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/trace-runs/{id}": {
             "get": {
-                "description": "需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.TraceRun。声明了 1 个业务错误码：40099(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.TraceRun。声明了 2 个业务错误码：40099(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getTraceRun",
                 "x-ragflow-permission": "read:knowledge-ops",
-                "x-error-codes": ["40099"],
+                "x-error-codes": ["40099", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -63081,6 +64541,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40099"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -63175,10 +64655,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:knowledge-profile（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeProfile。声明了 1 个业务错误码：40120(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:knowledge-profile（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeProfile。声明了 2 个业务错误码：40120(400)、40147(400)（括号内是 HTTP 状态）",
                 "operationId": "createKnowledgeProfile",
                 "x-ragflow-permission": "manage:knowledge-profile",
-                "x-error-codes": ["40120"],
+                "x-error-codes": ["40120", "40147"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -63214,7 +64694,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120"
+                        "description": "错误码 40120 / 40147"
                     }
                 },
                 "security": [
@@ -63326,10 +64806,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "需要权限 manage:knowledge-profile（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeProfile。声明了 1 个业务错误码：40120(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:knowledge-profile（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeProfile。声明了 2 个业务错误码：40120(400)、40147(400)（括号内是 HTTP 状态）",
                 "operationId": "updateKnowledgeProfile",
                 "x-ragflow-permission": "manage:knowledge-profile",
-                "x-error-codes": ["40120"],
+                "x-error-codes": ["40120", "40147"],
                 "parameters": [
                     {
                         "description": "路径参数 profileId",
@@ -63376,7 +64856,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120"
+                        "description": "错误码 40120 / 40147"
                     },
                     "404": {
                         "content": {
@@ -63489,10 +64969,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeStrategy。声明了 3 个业务错误码：40120(400)、40136(400)、50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeStrategy。声明了 4 个业务错误码：40120(400)、40136(400)、40194(400)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "createKnowledgeStrategy",
                 "x-ragflow-permission": "manage:knowledge-strategy",
-                "x-error-codes": ["40120", "40136", "50000"],
+                "x-error-codes": ["40120", "40136", "40194", "50000"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -63528,7 +65008,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120 / 40136"
+                        "description": "错误码 40120 / 40136 / 40194"
                     },
                     "500": {
                         "content": {
@@ -63650,10 +65130,10 @@ const docTemplate = `{
                 ]
             },
             "patch": {
-                "description": "需要权限 manage:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeStrategy。声明了 3 个业务错误码：40120(400)、40136(400)、50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeStrategy。声明了 4 个业务错误码：40120(400)、40136(400)、40194(400)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "updateKnowledgeStrategy",
                 "x-ragflow-permission": "manage:knowledge-strategy",
-                "x-error-codes": ["40120", "40136", "50000"],
+                "x-error-codes": ["40120", "40136", "40194", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -63700,7 +65180,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120 / 40136"
+                        "description": "错误码 40120 / 40136 / 40194"
                     },
                     "404": {
                         "content": {
@@ -63734,10 +65214,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "需要权限 manage:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeStrategy。声明了 3 个业务错误码：40120(400)、40136(400)、50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeStrategy。声明了 4 个业务错误码：40120(400)、40136(400)、40194(400)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "updateKnowledgeStrategyPut",
                 "x-ragflow-permission": "manage:knowledge-strategy",
-                "x-error-codes": ["40120", "40136", "50000"],
+                "x-error-codes": ["40120", "40136", "40194", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -63784,7 +65264,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120 / 40136"
+                        "description": "错误码 40120 / 40136 / 40194"
                     },
                     "404": {
                         "content": {
@@ -63820,10 +65300,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-strategies/{id}/probe": {
             "post": {
-                "description": "需要权限 execute:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeCapabilityProbe。声明了 1 个业务错误码：40120(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeCapabilityProbe。声明了 3 个业务错误码：40120(400)、40136(400)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "probeKnowledgeStrategy",
                 "x-ragflow-permission": "execute:knowledge-strategy",
-                "x-error-codes": ["40120"],
+                "x-error-codes": ["40120", "40136", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -63870,7 +65350,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120"
+                        "description": "错误码 40120 / 40136"
                     },
                     "404": {
                         "content": {
@@ -63881,6 +65361,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     }
                 },
                 "security": [
@@ -64153,10 +65643,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.KnowledgeTaskInput。成功返回 *model.KnowledgeTask。声明了 2 个业务错误码：40000(400)、40097(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.KnowledgeTaskInput。成功返回 *model.KnowledgeTask。声明了 3 个业务错误码：40000(400)、40097(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "createKnowledgeTask",
                 "x-ragflow-permission": "manage:knowledge-ops",
-                "x-error-codes": ["40000", "40097"],
+                "x-error-codes": ["40000", "40097", "40305"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -64190,6 +65680,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40000 / 40097"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -64244,10 +65754,10 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-tasks/{id}": {
             "get": {
-                "description": "需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.KnowledgeTask",
+                "description": "需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.KnowledgeTask。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getKnowledgeTask",
                 "x-ragflow-permission": "read:knowledge-ops",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -64269,6 +65779,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -64292,10 +65822,10 @@ const docTemplate = `{
                 ]
             },
             "patch": {
-                "description": "需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.KnowledgeTaskUpdateInput。成功返回 *model.KnowledgeTask。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40097(400)、40099(400)、41167(400)、41192(409)、42940(429)、50000(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.KnowledgeTaskUpdateInput。成功返回 *model.KnowledgeTask。声明了 22 个业务错误码：40000(400)、40060(400)、40072(400)、40087(400)、40088(400)、40089(400)、40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40097(400)、40099(400)、40152(400)、40305(403)、40976(409)、41167(400)、41192(409)、42940(429)、44104(409)、44105(400)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "updateKnowledgeTask",
                 "x-ragflow-permission": "manage:knowledge-ops",
-                "x-error-codes": ["40000", "40087", "40088", "40097", "40099", "41167", "41192", "42940", "50000"],
+                "x-error-codes": ["40000", "40060", "40072", "40087", "40088", "40089", "40090", "40091", "40092", "40093", "40094", "40097", "40099", "40152", "40305", "40976", "41167", "41192", "42940", "44104", "44105", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -64339,7 +65869,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40087 / 40088 / 40097 / 40099 / 41167"
+                        "description": "错误码 40000 / 40060 / 40072 / 40087 / 40088 / 40089 / 40090 / 40091 / 40092 / 40093 / 40094 / 40097 / 40099 / 40152 / 41167 / 44105"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -64359,7 +65909,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 41192"
+                        "description": "错误码 40976 / 41192 / 44104"
                     },
                     "429": {
                         "content": {
@@ -65089,10 +66639,10 @@ const docTemplate = `{
         },
         "/api/v1/logical-documents/{id}/restore": {
             "post": {
-                "description": "需要权限 execute:logical-document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.VersionPublishResult。声明了 5 个业务错误码：40090(400)、40995(409)、40997(409)、41194(409)、50330(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:logical-document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.VersionPublishResult。声明了 7 个业务错误码：40090(400)、40995(409)、40997(409)、41194(409)、50208(502)、50330(502)、50331(502)（括号内是 HTTP 状态）",
                 "operationId": "restoreLogicalDocumentVersion",
                 "x-ragflow-permission": "execute:logical-document",
-                "x-error-codes": ["40090", "40995", "40997", "41194", "50330"],
+                "x-error-codes": ["40090", "40995", "40997", "41194", "50208", "50330", "50331"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -65169,7 +66719,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50330"
+                        "description": "错误码 50208 / 50330 / 50331"
                     }
                 },
                 "security": [
@@ -65510,10 +67060,10 @@ const docTemplate = `{
         },
         "/api/v1/memories": {
             "get": {
-                "description": "ListMemories returns the caller's memories.。需要权限 read:memory（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.MemoryShadow。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListMemories returns the caller's memories.。需要权限 read:memory（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.MemoryShadow。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listMemories",
                 "x-ragflow-permission": "read:memory",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -65593,7 +67143,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -65607,10 +67157,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "CreateMemory creates a memory owned by the caller's tenant.。需要权限 manage:memory（由 accessRules 强制）。请求体类型 memoryCreatePayload。成功返回 *model.MemoryShadow。声明了 7 个业务错误码：40000(400)、40095(400)、40097(400)、40098(400)、40099(400)、40305(403)、50271(502)（括号内是 HTTP 状态）",
+                "description": "CreateMemory creates a memory owned by the caller's tenant.。需要权限 manage:memory（由 accessRules 强制）。请求体类型 memoryCreatePayload。成功返回 *model.MemoryShadow。声明了 8 个业务错误码：40000(400)、40095(400)、40097(400)、40098(400)、40099(400)、40304(403)、40305(403)、50271(502)（括号内是 HTTP 状态）",
                 "operationId": "createMemory",
                 "x-ragflow-permission": "manage:memory",
-                "x-error-codes": ["40000", "40095", "40097", "40098", "40099", "40305", "50271"],
+                "x-error-codes": ["40000", "40095", "40097", "40098", "40099", "40304", "40305", "50271"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -65663,7 +67213,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "502": {
                         "content": {
@@ -65689,10 +67239,10 @@ const docTemplate = `{
         },
         "/api/v1/memories/model-options": {
             "get": {
-                "description": "MemoryModelOptions returns the tenant's embedding/chat models and defaults so the memory create/edit dialogs can pick real models.。需要权限 read:memory（由 accessRules 强制）。成功返回 *service.ModelOptions。声明了 5 个业务错误码：40305(403)、50250(502)、50251(502)、50252(502)、50253(502)（括号内是 HTTP 状态）",
+                "description": "MemoryModelOptions returns the tenant's embedding/chat models and defaults so the memory create/edit dialogs can pick real models.。需要权限 read:memory（由 accessRules 强制）。成功返回 *service.ModelOptions。声明了 6 个业务错误码：40304(403)、40305(403)、50250(502)、50251(502)、50252(502)、50253(502)（括号内是 HTTP 状态）",
                 "operationId": "memoryModelOptions",
                 "x-ragflow-permission": "read:memory",
-                "x-error-codes": ["40305", "50250", "50251", "50252", "50253"],
+                "x-error-codes": ["40304", "40305", "50250", "50251", "50252", "50253"],
                 "responses": {
                     "200": {
                         "content": {
@@ -65722,7 +67272,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "502": {
                         "content": {
@@ -65748,10 +67298,10 @@ const docTemplate = `{
         },
         "/api/v1/memories/{id}": {
             "delete": {
-                "description": "DeleteMemory deletes a memory.。需要权限 manage:memory（由 accessRules 强制）。成功返回 DeleteMemoryResponse。声明了 2 个业务错误码：40305(403)、50273(502)（括号内是 HTTP 状态）",
+                "description": "DeleteMemory deletes a memory.。需要权限 manage:memory（由 accessRules 强制）。成功返回 DeleteMemoryResponse。声明了 3 个业务错误码：40304(403)、40305(403)、50273(502)（括号内是 HTTP 状态）",
                 "operationId": "deleteMemory",
                 "x-ragflow-permission": "manage:memory",
-                "x-error-codes": ["40305", "50273"],
+                "x-error-codes": ["40304", "40305", "50273"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -65800,7 +67350,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -65834,10 +67384,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "GetMemory returns a memory.。需要权限 read:memory（由 accessRules 强制）。成功返回 *model.MemoryShadow。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "GetMemory returns a memory.。需要权限 read:memory（由 accessRules 强制）。成功返回 *model.MemoryShadow。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getMemory",
                 "x-ragflow-permission": "read:memory",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -65886,7 +67436,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -65910,10 +67460,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "UpdateMemory updates a memory.。需要权限 manage:memory（由 accessRules 强制）。请求体类型 memoryUpdatePayload。成功返回 *model.MemoryShadow。声明了 5 个业务错误码：40000(400)、40095(400)、40097(400)、40305(403)、50272(502)（括号内是 HTTP 状态）",
+                "description": "UpdateMemory updates a memory.。需要权限 manage:memory（由 accessRules 强制）。请求体类型 memoryUpdatePayload。成功返回 *model.MemoryShadow。声明了 6 个业务错误码：40000(400)、40095(400)、40097(400)、40304(403)、40305(403)、50272(502)（括号内是 HTTP 状态）",
                 "operationId": "updateMemory",
                 "x-ragflow-permission": "manage:memory",
-                "x-error-codes": ["40000", "40095", "40097", "40305", "50272"],
+                "x-error-codes": ["40000", "40095", "40097", "40304", "40305", "50272"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -65985,7 +67535,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -66021,10 +67571,10 @@ const docTemplate = `{
         },
         "/api/v1/memories/{id}/config": {
             "get": {
-                "description": "GetMemoryConfig returns the live memory config for the editor.。需要权限 read:memory（由 accessRules 强制）。成功返回 *ragflow.Memory。声明了 2 个业务错误码：40305(403)、50270(502)（括号内是 HTTP 状态）",
+                "description": "GetMemoryConfig returns the live memory config for the editor.。需要权限 read:memory（由 accessRules 强制）。成功返回 *ragflow.Memory。声明了 3 个业务错误码：40304(403)、40305(403)、50270(502)（括号内是 HTTP 状态）",
                 "operationId": "getMemoryConfig",
                 "x-ragflow-permission": "read:memory",
-                "x-error-codes": ["40305", "50270"],
+                "x-error-codes": ["40304", "40305", "50270"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -66073,7 +67623,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -66109,10 +67659,10 @@ const docTemplate = `{
         },
         "/api/v1/memories/{id}/governed-search": {
             "post": {
-                "description": "SearchGovernedMemory runs policy-authorized memory retrieval and records an immutable context decision before the first RAGFlow read.。需要权限 execute:memory-policy（由 accessRules 强制）。请求体类型 memoryGovernedSearchPayload。成功返回 *service.GovernedMemorySearchResult。声明了 7 个业务错误码：40000(400)、40147(400)、40148(400)、40305(403)、40958(409)、50000(500)、50278(502)（括号内是 HTTP 状态）",
+                "description": "SearchGovernedMemory runs policy-authorized memory retrieval and records an immutable context decision before the first RAGFlow read.。需要权限 execute:memory-policy（由 accessRules 强制）。请求体类型 memoryGovernedSearchPayload。成功返回 *service.GovernedMemorySearchResult。声明了 8 个业务错误码：40000(400)、40147(400)、40148(400)、40304(403)、40305(403)、40958(409)、50000(500)、50278(502)（括号内是 HTTP 状态）",
                 "operationId": "searchGovernedMemory",
                 "x-ragflow-permission": "execute:memory-policy",
-                "x-error-codes": ["40000", "40147", "40148", "40305", "40958", "50000", "50278"],
+                "x-error-codes": ["40000", "40147", "40148", "40304", "40305", "40958", "50000", "50278"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -66176,7 +67726,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403 / 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -66232,10 +67782,10 @@ const docTemplate = `{
         },
         "/api/v1/memories/{id}/messages": {
             "get": {
-                "description": "ListMemoryMessages lists the messages of a memory.。需要权限 read:memory-content（由 accessRules 强制）。成功返回 []ragflow.MemoryMessage。声明了 2 个业务错误码：40305(403)、50274(502)（括号内是 HTTP 状态）",
+                "description": "ListMemoryMessages lists the messages of a memory.。需要权限 read:memory-content（由 accessRules 强制）。成功返回 []ragflow.MemoryMessage。声明了 3 个业务错误码：40304(403)、40305(403)、50274(502)（括号内是 HTTP 状态）",
                 "operationId": "listMemoryMessages",
                 "x-ragflow-permission": "read:memory-content",
-                "x-error-codes": ["40305", "50274"],
+                "x-error-codes": ["40304", "40305", "50274"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -66284,7 +67834,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -66318,10 +67868,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "AddMemoryMessage stores a message into a memory.。需要权限 execute:memory-write（由 accessRules 强制）。请求体类型 memoryMessagePayload。成功返回 AddMemoryMessageResponse。声明了 4 个业务错误码：40000(400)、40096(400)、40305(403)、50275(502)（括号内是 HTTP 状态）",
+                "description": "AddMemoryMessage stores a message into a memory.。需要权限 execute:memory-write（由 accessRules 强制）。请求体类型 memoryMessagePayload。成功返回 AddMemoryMessageResponse。声明了 5 个业务错误码：40000(400)、40096(400)、40304(403)、40305(403)、50275(502)（括号内是 HTTP 状态）",
                 "operationId": "addMemoryMessage",
                 "x-ragflow-permission": "execute:memory-write",
-                "x-error-codes": ["40000", "40096", "40305", "50275"],
+                "x-error-codes": ["40000", "40096", "40304", "40305", "50275"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -66393,7 +67943,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -66429,10 +67979,10 @@ const docTemplate = `{
         },
         "/api/v1/memories/{id}/messages/search": {
             "get": {
-                "description": "SearchMemoryMessages runs a semantic retrieval against a memory.。需要权限 execute:memory-content（由 accessRules 强制）。成功返回 []ragflow.MemoryMessage。声明了 7 个业务错误码：40096(400)、40143(400)、40144(400)、40145(400)、40146(400)、40305(403)、50278(502)（括号内是 HTTP 状态）",
+                "description": "SearchMemoryMessages runs a semantic retrieval against a memory.。需要权限 execute:memory-content（由 accessRules 强制）。成功返回 []ragflow.MemoryMessage。声明了 8 个业务错误码：40096(400)、40143(400)、40144(400)、40145(400)、40146(400)、40304(403)、40305(403)、50278(502)（括号内是 HTTP 状态）",
                 "operationId": "searchMemoryMessages",
                 "x-ragflow-permission": "execute:memory-content",
-                "x-error-codes": ["40096", "40143", "40144", "40145", "40146", "40305", "50278"],
+                "x-error-codes": ["40096", "40143", "40144", "40145", "40146", "40304", "40305", "50278"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -66547,7 +68097,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -66583,10 +68133,10 @@ const docTemplate = `{
         },
         "/api/v1/memories/{id}/messages/{messageId}": {
             "delete": {
-                "description": "DeleteMemoryMessage forgets a memory message.。需要权限 execute:memory-forget（由 accessRules 强制）。成功返回 DeleteMemoryMessageResponse。声明了 5 个业务错误码：40000(400)、40305(403)、40957(409)、40958(409)、50276(502)（括号内是 HTTP 状态）",
+                "description": "DeleteMemoryMessage forgets a memory message.。需要权限 execute:memory-forget（由 accessRules 强制）。成功返回 DeleteMemoryMessageResponse。声明了 6 个业务错误码：40000(400)、40304(403)、40305(403)、40957(409)、40958(409)、50276(502)（括号内是 HTTP 状态）",
                 "operationId": "deleteMemoryMessage",
                 "x-ragflow-permission": "execute:memory-forget",
-                "x-error-codes": ["40000", "40305", "40957", "40958", "50276"],
+                "x-error-codes": ["40000", "40304", "40305", "40957", "40958", "50276"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -66654,7 +68204,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -66698,10 +68248,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "UpdateMemoryMessageStatus sets a message's status.。需要权限 manage:memory-content（由 accessRules 强制）。请求体类型 memoryMessageStatusPayload。成功返回 UpdateMemoryMessageStatusResponse。声明了 5 个业务错误码：40000(400)、40305(403)、40957(409)、40958(409)、50277(502)（括号内是 HTTP 状态）",
+                "description": "UpdateMemoryMessageStatus sets a message's status.。需要权限 manage:memory-content（由 accessRules 强制）。请求体类型 memoryMessageStatusPayload。成功返回 UpdateMemoryMessageStatusResponse。声明了 6 个业务错误码：40000(400)、40304(403)、40305(403)、40957(409)、40958(409)、50277(502)（括号内是 HTTP 状态）",
                 "operationId": "updateMemoryMessageStatus",
                 "x-ragflow-permission": "manage:memory-content",
-                "x-error-codes": ["40000", "40305", "40957", "40958", "50277"],
+                "x-error-codes": ["40000", "40304", "40305", "40957", "40958", "50277"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -66782,7 +68332,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -66828,10 +68378,10 @@ const docTemplate = `{
         },
         "/api/v1/memories/{id}/messages/{messageId}/compliance-delete": {
             "post": {
-                "description": "ComplianceDeleteMemoryMessage performs the admin compliance delete behind manage @ memory-forget (137 plan section 8.2). The reason is required in the audit entry but optional in the payload; it never carries memory content.。需要权限 manage:memory-forget（由 accessRules 强制）。请求体类型 ComplianceDeleteMemoryMessageRequest。成功返回 ComplianceDeleteMemoryMessageResponse。声明了 6 个业务错误码：40000(400)、40099(400)、40305(403)、40959(409)、50276(502)、50279(502)（括号内是 HTTP 状态）",
+                "description": "ComplianceDeleteMemoryMessage performs the admin compliance delete behind manage @ memory-forget (137 plan section 8.2). The reason is required in the audit entry but optional in the payload; it never carries memory content.。需要权限 manage:memory-forget（由 accessRules 强制）。请求体类型 ComplianceDeleteMemoryMessageRequest。成功返回 ComplianceDeleteMemoryMessageResponse。声明了 9 个业务错误码：40000(400)、40099(400)、40304(403)、40305(403)、40957(409)、40958(409)、40959(409)、50276(502)、50279(502)（括号内是 HTTP 状态）",
                 "operationId": "complianceDeleteMemoryMessage",
                 "x-ragflow-permission": "manage:memory-forget",
-                "x-error-codes": ["40000", "40099", "40305", "40959", "50276", "50279"],
+                "x-error-codes": ["40000", "40099", "40304", "40305", "40957", "40958", "40959", "50276", "50279"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -66912,7 +68462,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -66932,7 +68482,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40959"
+                        "description": "错误码 40957 / 40958 / 40959"
                     },
                     "502": {
                         "content": {
@@ -66958,10 +68508,10 @@ const docTemplate = `{
         },
         "/api/v1/memories/{id}/messages/{messageId}/content": {
             "get": {
-                "description": "GetMemoryMessageContent returns a memory message's full content.。需要权限 read:memory-content（由 accessRules 强制）。成功返回 json.RawMessage。声明了 3 个业务错误码：40000(400)、40305(403)、50279(502)（括号内是 HTTP 状态）",
+                "description": "GetMemoryMessageContent returns a memory message's full content.。需要权限 read:memory-content（由 accessRules 强制）。成功返回 json.RawMessage。声明了 4 个业务错误码：40000(400)、40304(403)、40305(403)、50279(502)（括号内是 HTTP 状态）",
                 "operationId": "getMemoryMessageContent",
                 "x-ragflow-permission": "read:memory-content",
-                "x-error-codes": ["40000", "40305", "50279"],
+                "x-error-codes": ["40000", "40304", "40305", "50279"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -67029,7 +68579,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -67419,10 +68969,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:memory-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.MemoryPolicy。声明了 2 个业务错误码：40092(400)、40093(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:memory-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.MemoryPolicy。声明了 4 个业务错误码：40090(400)、40091(400)、40092(400)、40093(400)（括号内是 HTTP 状态）",
                 "operationId": "createMemoryPolicy",
                 "x-ragflow-permission": "manage:memory-policy",
-                "x-error-codes": ["40092", "40093"],
+                "x-error-codes": ["40090", "40091", "40092", "40093"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -67458,7 +69008,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40092 / 40093"
+                        "description": "错误码 40090 / 40091 / 40092 / 40093"
                     },
                     "403": {
                         "content": {
@@ -67590,10 +69140,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "需要权限 manage:memory-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.MemoryPolicy。声明了 3 个业务错误码：40092(400)、40093(400)、40094(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:memory-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.MemoryPolicy。声明了 5 个业务错误码：40090(400)、40091(400)、40092(400)、40093(400)、40094(400)（括号内是 HTTP 状态）",
                 "operationId": "updateMemoryPolicy",
                 "x-ragflow-permission": "manage:memory-policy",
-                "x-error-codes": ["40092", "40093", "40094"],
+                "x-error-codes": ["40090", "40091", "40092", "40093", "40094"],
                 "parameters": [
                     {
                         "description": "路径参数 policyId",
@@ -67640,7 +69190,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40092 / 40093 / 40094"
+                        "description": "错误码 40090 / 40091 / 40092 / 40093 / 40094"
                     },
                     "403": {
                         "content": {
@@ -67736,10 +69286,10 @@ const docTemplate = `{
         },
         "/api/v1/memory-policies/{policyId}/opt-in": {
             "post": {
-                "description": "需要权限 execute:memory-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.MemoryPolicy。声明了 4 个业务错误码：40093(400)、40094(400)、40950(409)、40957(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:memory-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.MemoryPolicy。声明了 8 个业务错误码：40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40950(409)、40957(409)、50271(502)（括号内是 HTTP 状态）",
                 "operationId": "optInMemoryPolicy",
                 "x-ragflow-permission": "execute:memory-policy",
-                "x-error-codes": ["40093", "40094", "40950", "40957"],
+                "x-error-codes": ["40090", "40091", "40092", "40093", "40094", "40950", "40957", "50271"],
                 "parameters": [
                     {
                         "description": "路径参数 policyId",
@@ -67786,7 +69336,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40093 / 40094"
+                        "description": "错误码 40090 / 40091 / 40092 / 40093 / 40094"
                     },
                     "403": {
                         "content": {
@@ -67817,6 +69367,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40950 / 40957"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50271"
                     }
                 },
                 "security": [
@@ -67832,10 +69392,10 @@ const docTemplate = `{
         },
         "/api/v1/memory-policies/{policyId}/opt-out": {
             "post": {
-                "description": "需要权限 execute:memory-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.MemoryPolicy。声明了 4 个业务错误码：40093(400)、40094(400)、40950(409)、40957(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:memory-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.MemoryPolicy。声明了 8 个业务错误码：40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40950(409)、40957(409)、50271(502)（括号内是 HTTP 状态）",
                 "operationId": "optOutMemoryPolicy",
                 "x-ragflow-permission": "execute:memory-policy",
-                "x-error-codes": ["40093", "40094", "40950", "40957"],
+                "x-error-codes": ["40090", "40091", "40092", "40093", "40094", "40950", "40957", "50271"],
                 "parameters": [
                     {
                         "description": "路径参数 policyId",
@@ -67882,7 +69442,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40093 / 40094"
+                        "description": "错误码 40090 / 40091 / 40092 / 40093 / 40094"
                     },
                     "403": {
                         "content": {
@@ -67913,6 +69473,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40950 / 40957"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50271"
                     }
                 },
                 "security": [
@@ -68140,10 +69710,10 @@ const docTemplate = `{
         },
         "/api/v1/memory-privacy/pii-preview": {
             "post": {
-                "description": "previewMemoryPrivacy evaluates sample text through the deterministic PII gate without persisting anything. Returns label+count and action only; exempted spans never echo raw content.。需要权限 manage:memory-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.MemoryPrivacyEvaluation。声明了 1 个业务错误码：40098(400)（括号内是 HTTP 状态）",
+                "description": "previewMemoryPrivacy evaluates sample text through the deterministic PII gate without persisting anything. Returns label+count and action only; exempted spans never echo raw content.。需要权限 manage:memory-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.MemoryPrivacyEvaluation。声明了 4 个业务错误码：40094(400)、40095(400)、40098(400)、50082(500)（括号内是 HTTP 状态）",
                 "operationId": "previewMemoryPrivacy",
                 "x-ragflow-permission": "manage:memory-policy",
-                "x-error-codes": ["40098"],
+                "x-error-codes": ["40094", "40095", "40098", "50082"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -68179,7 +69749,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40098"
+                        "description": "错误码 40094 / 40095 / 40098"
                     },
                     "403": {
                         "content": {
@@ -68190,6 +69760,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 403"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50082"
                     }
                 },
                 "security": [
@@ -68242,10 +69822,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "需要权限 manage:memory-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.Tenant。声明了 5 个业务错误码：40025(400)、40090(400)、40091(400)、40092(400)、40147(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:memory-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.Tenant。声明了 6 个业务错误码：40025(400)、40090(400)、40091(400)、40092(400)、40147(400)、40911(409)（括号内是 HTTP 状态）",
                 "operationId": "updateSelfMemoryPolicyTemplate",
                 "x-ragflow-permission": "manage:memory-policy",
-                "x-error-codes": ["40025", "40090", "40091", "40092", "40147"],
+                "x-error-codes": ["40025", "40090", "40091", "40092", "40147", "40911"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -68292,6 +69872,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40911"
                     }
                 },
                 "security": [
@@ -68307,10 +69897,10 @@ const docTemplate = `{
         },
         "/api/v1/model-providers": {
             "get": {
-                "description": "ListModelProviders lists the tenant's providers with instance/model counts.。需要权限 read:model-provider（由 accessRules 强制）。成功返回 []service.ProviderView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListModelProviders lists the tenant's providers with instance/model counts.。需要权限 read:model-provider（由 accessRules 强制）。成功返回 []service.ProviderView。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listModelProviders",
                 "x-ragflow-permission": "read:model-provider",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -68376,7 +69966,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -68390,10 +69980,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "CreateModelProvider supports both the new factory-add (provider_name) and the legacy quick-add (provider_type + name + api_key).。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 createModelProviderRequest。成功返回 *model.ModelProvider。声明了 6 个业务错误码：40000(400)、40030(400)、40305(403)、41167(400)、50000(500)、50204(502)（括号内是 HTTP 状态）",
+                "description": "CreateModelProvider supports both the new factory-add (provider_name) and the legacy quick-add (provider_type + name + api_key).。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 createModelProviderRequest。成功返回 *model.ModelProvider。声明了 11 个业务错误码：40000(400)、40030(400)、40033(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50204(502)（括号内是 HTTP 状态）",
                 "operationId": "createModelProvider",
                 "x-ragflow-permission": "manage:model-provider",
-                "x-error-codes": ["40000", "40030", "40305", "41167", "50000", "50204"],
+                "x-error-codes": ["40000", "40030", "40033", "40087", "40088", "40304", "40305", "41167", "42940", "50000", "50204"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -68454,7 +70044,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40030 / 41167"
+                        "description": "错误码 40000 / 40030 / 40033 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -68474,7 +70064,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -68510,10 +70120,10 @@ const docTemplate = `{
         },
         "/api/v1/model-providers/catalog": {
             "get": {
-                "description": "ListAvailableProviders returns the RAGFlow provider catalog.。需要权限 read:model-provider（由 accessRules 强制）。成功返回 []service.CatalogProvider。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListAvailableProviders returns the RAGFlow provider catalog.。需要权限 read:model-provider（由 accessRules 强制）。成功返回 []service.CatalogProvider。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listAvailableProviders",
                 "x-ragflow-permission": "read:model-provider",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -68543,7 +70153,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -68559,10 +70169,10 @@ const docTemplate = `{
         },
         "/api/v1/model-providers/defaults": {
             "get": {
-                "description": "GetModelDefaults returns the platform default models with per-type four-state status (ok / invalid / verify_failed / unset, doc/269 §4.3). Response only exposes model identity — never provider config or API keys.。需要权限 read:model-default（由 accessRules 强制）。成功返回 []service.DefaultModelStatus。声明了 2 个业务错误码：40305(403)、50293(502)（括号内是 HTTP 状态）",
+                "description": "GetModelDefaults returns the platform default models with per-type four-state status (ok / invalid / verify_failed / unset, doc/269 §4.3). Response only exposes model identity — never provider config or API keys.。需要权限 read:model-default（由 accessRules 强制）。成功返回 []service.DefaultModelStatus。声明了 3 个业务错误码：40304(403)、40305(403)、50293(502)（括号内是 HTTP 状态）",
                 "operationId": "getModelDefaults",
                 "x-ragflow-permission": "read:model-default",
-                "x-error-codes": ["40305", "50293"],
+                "x-error-codes": ["40304", "40305", "50293"],
                 "responses": {
                     "200": {
                         "content": {
@@ -68592,7 +70202,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "502": {
                         "content": {
@@ -68616,10 +70226,10 @@ const docTemplate = `{
                 ]
             },
             "patch": {
-                "description": "SetModelDefault sets or clears a platform default model for a model type (doc/269 §4.3). The body must carry the CAS declaration expected_model_id (three-state: absent field / explicit null / exact value); the safe-write UI always sends it and the service refuses a missing declaration.。需要权限 manage:model-default（由 accessRules 强制）。请求体类型 service.SetDefaultRequest。成功返回 *service.DefaultModelWriteResult。声明了 11 个业务错误码：40000(400)、40032(400)、40035(400)、40037(400)、40038(400)、40305(403)、40912(409)、50000(500)、50256(502)、50257(502)、50293(502)（括号内是 HTTP 状态）",
+                "description": "SetModelDefault sets or clears a platform default model for a model type (doc/269 §4.3). The body must carry the CAS declaration expected_model_id (three-state: absent field / explicit null / exact value); the safe-write UI always sends it and the service refuses a missing declaration.。需要权限 manage:model-default（由 accessRules 强制）。请求体类型 service.SetDefaultRequest。成功返回 *service.DefaultModelWriteResult。声明了 12 个业务错误码：40000(400)、40032(400)、40035(400)、40037(400)、40038(400)、40304(403)、40305(403)、40912(409)、50000(500)、50256(502)、50257(502)、50293(502)（括号内是 HTTP 状态）",
                 "operationId": "setModelDefault",
                 "x-ragflow-permission": "manage:model-default",
-                "x-error-codes": ["40000", "40032", "40035", "40037", "40038", "40305", "40912", "50000", "50256", "50257", "50293"],
+                "x-error-codes": ["40000", "40032", "40035", "40037", "40038", "40304", "40305", "40912", "50000", "50256", "50257", "50293"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -68672,7 +70282,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "409": {
                         "content": {
@@ -68718,10 +70328,10 @@ const docTemplate = `{
         },
         "/api/v1/model-providers/defaults/options": {
             "get": {
-                "description": "GetModelDefaultOptions returns the per-type candidate model tree for the default-model panel (doc/269 §4.4). Read-only; authorized read:model-default.。需要权限 read:model-default（由 accessRules 强制）。成功返回 map[string][]service.DefaultModelOption。声明了 2 个业务错误码：40305(403)、50293(502)（括号内是 HTTP 状态）",
+                "description": "GetModelDefaultOptions returns the per-type candidate model tree for the default-model panel (doc/269 §4.4). Read-only; authorized read:model-default.。需要权限 read:model-default（由 accessRules 强制）。成功返回 map[string][]service.DefaultModelOption。声明了 3 个业务错误码：40304(403)、40305(403)、50293(502)（括号内是 HTTP 状态）",
                 "operationId": "getModelDefaultOptions",
                 "x-ragflow-permission": "read:model-default",
-                "x-error-codes": ["40305", "50293"],
+                "x-error-codes": ["40304", "40305", "50293"],
                 "responses": {
                     "200": {
                         "content": {
@@ -68751,7 +70361,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "502": {
                         "content": {
@@ -68777,10 +70387,10 @@ const docTemplate = `{
         },
         "/api/v1/model-providers/{id}": {
             "delete": {
-                "description": "DeleteModelProvider removes a tenant's provider (local + RAGFlow).。需要权限 manage:model-provider（由 accessRules 强制）。成功返回 DeleteModelProviderResponse。声明了 3 个业务错误码：40000(400)、40305(403)、41167(400)（括号内是 HTTP 状态）",
+                "description": "DeleteModelProvider removes a tenant's provider (local + RAGFlow).。需要权限 manage:model-provider（由 accessRules 强制）。成功返回 DeleteModelProviderResponse。声明了 8 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "deleteModelProvider",
                 "x-ragflow-permission": "manage:model-provider",
-                "x-error-codes": ["40000", "40305", "41167"],
+                "x-error-codes": ["40000", "40087", "40088", "40304", "40305", "41167", "42940", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -68837,7 +70447,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 41167"
+                        "description": "错误码 40000 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -68857,7 +70467,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -68868,6 +70478,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     }
                 },
                 "security": [
@@ -68881,10 +70511,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "GetModelProvider returns a single provider's summary for the detail view.。需要权限 read:model-provider（由 accessRules 强制）。成功返回 *service.ProviderView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "GetModelProvider returns a single provider's summary for the detail view.。需要权限 read:model-provider（由 accessRules 强制）。成功返回 *service.ProviderView。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getModelProvider",
                 "x-ragflow-permission": "read:model-provider",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -68925,7 +70555,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -68951,10 +70581,10 @@ const docTemplate = `{
         },
         "/api/v1/model-providers/{id}/instances": {
             "delete": {
-                "description": "DeleteProviderInstances deletes one or more instances of a provider.。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 deleteInstancesRequest。成功返回 DeleteProviderInstancesResponse。声明了 4 个业务错误码：40000(400)、40030(400)、40305(403)、41167(400)（括号内是 HTTP 状态）",
+                "description": "DeleteProviderInstances deletes one or more instances of a provider.。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 deleteInstancesRequest。成功返回 DeleteProviderInstancesResponse。声明了 9 个业务错误码：40000(400)、40030(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "deleteProviderInstances",
                 "x-ragflow-permission": "manage:model-provider",
-                "x-error-codes": ["40000", "40030", "40305", "41167"],
+                "x-error-codes": ["40000", "40030", "40087", "40088", "40304", "40305", "41167", "42940", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -69024,7 +70654,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40030 / 41167"
+                        "description": "错误码 40000 / 40030 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -69044,7 +70674,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -69055,6 +70685,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     }
                 },
                 "security": [
@@ -69068,10 +70718,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "ListProviderInstances lists a provider's instances.。需要权限 read:model-provider（由 accessRules 强制）。成功返回 []model.ModelProviderInstance。声明了 2 个业务错误码：40000(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "ListProviderInstances lists a provider's instances.。需要权限 read:model-provider（由 accessRules 强制）。成功返回 []model.ModelProviderInstance。声明了 3 个业务错误码：40000(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listProviderInstances",
                 "x-ragflow-permission": "read:model-provider",
-                "x-error-codes": ["40000", "40305"],
+                "x-error-codes": ["40000", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -69138,7 +70788,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -69152,10 +70802,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "CreateProviderInstance creates an instance + models (synced to RAGFlow).。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 createProviderInstanceRequest。成功返回 *model.ModelProviderInstance。声明了 9 个业务错误码：40000(400)、40030(400)、40033(400)、40040(400)、40305(403)、40940(409)、41167(400)、50000(500)、50205(502)（括号内是 HTTP 状态）",
+                "description": "CreateProviderInstance creates an instance + models (synced to RAGFlow).。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 createProviderInstanceRequest。成功返回 *model.ModelProviderInstance。声明了 14 个业务错误码：40000(400)、40030(400)、40033(400)、40034(400)、40040(400)、40087(400)、40088(400)、40304(403)、40305(403)、40940(409)、41167(400)、42940(429)、50000(500)、50205(502)（括号内是 HTTP 状态）",
                 "operationId": "createProviderInstance",
                 "x-ragflow-permission": "manage:model-provider",
-                "x-error-codes": ["40000", "40030", "40033", "40040", "40305", "40940", "41167", "50000", "50205"],
+                "x-error-codes": ["40000", "40030", "40033", "40034", "40040", "40087", "40088", "40304", "40305", "40940", "41167", "42940", "50000", "50205"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -69225,7 +70875,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40030 / 40033 / 40040 / 41167"
+                        "description": "错误码 40000 / 40030 / 40033 / 40034 / 40040 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -69245,7 +70895,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -69266,6 +70916,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40940"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -69301,10 +70961,10 @@ const docTemplate = `{
         },
         "/api/v1/model-providers/{id}/instances/{instanceId}": {
             "put": {
-                "description": "UpdateProviderInstance updates an instance and reconciles its models.。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 createProviderInstanceRequest。成功返回 *model.ModelProviderInstance。声明了 9 个业务错误码：40000(400)、40030(400)、40033(400)、40040(400)、40305(403)、40940(409)、41167(400)、50000(500)、50206(502)（括号内是 HTTP 状态）",
+                "description": "UpdateProviderInstance updates an instance and reconciles its models.。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 createProviderInstanceRequest。成功返回 *model.ModelProviderInstance。声明了 14 个业务错误码：40000(400)、40030(400)、40033(400)、40034(400)、40040(400)、40087(400)、40088(400)、40304(403)、40305(403)、40940(409)、41167(400)、42940(429)、50000(500)、50206(502)（括号内是 HTTP 状态）",
                 "operationId": "updateProviderInstance",
                 "x-ragflow-permission": "manage:model-provider",
-                "x-error-codes": ["40000", "40030", "40033", "40040", "40305", "40940", "41167", "50000", "50206"],
+                "x-error-codes": ["40000", "40030", "40033", "40034", "40040", "40087", "40088", "40304", "40305", "40940", "41167", "42940", "50000", "50206"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -69383,7 +71043,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40030 / 40033 / 40040 / 41167"
+                        "description": "错误码 400 / 40000 / 40030 / 40033 / 40034 / 40040 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -69403,7 +71063,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -69424,6 +71084,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40940"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -69459,10 +71129,10 @@ const docTemplate = `{
         },
         "/api/v1/model-providers/{id}/instances/{instanceId}/models": {
             "delete": {
-                "description": "DeleteProviderModels removes models from an instance.。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 deleteModelsRequest。成功返回 DeleteProviderModelsResponse。声明了 6 个业务错误码：40000(400)、40030(400)、40305(403)、41167(400)、50000(500)、50209(502)（括号内是 HTTP 状态）",
+                "description": "DeleteProviderModels removes models from an instance.。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 deleteModelsRequest。成功返回 DeleteProviderModelsResponse。声明了 10 个业务错误码：40000(400)、40030(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50209(502)（括号内是 HTTP 状态）",
                 "operationId": "deleteProviderModels",
                 "x-ragflow-permission": "manage:model-provider",
-                "x-error-codes": ["40000", "40030", "40305", "41167", "50000", "50209"],
+                "x-error-codes": ["40000", "40030", "40087", "40088", "40304", "40305", "41167", "42940", "50000", "50209"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -69541,7 +71211,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40030 / 41167"
+                        "description": "错误码 40000 / 40030 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -69561,7 +71231,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -69572,6 +71242,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -69605,10 +71285,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "ListProviderInstanceModels lists models on an instance.。需要权限 read:model-provider（由 accessRules 强制）。成功返回 []model.ModelProviderModel。声明了 2 个业务错误码：40000(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "ListProviderInstanceModels lists models on an instance.。需要权限 read:model-provider（由 accessRules 强制）。成功返回 []model.ModelProviderModel。声明了 3 个业务错误码：40000(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listProviderInstanceModels",
                 "x-ragflow-permission": "read:model-provider",
-                "x-error-codes": ["40000", "40305"],
+                "x-error-codes": ["40000", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -69684,7 +71364,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -69698,10 +71378,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "AddProviderModel adds a model to an instance.。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 modelInfoRequest。成功返回 *model.ModelProviderModel。声明了 8 个业务错误码：40000(400)、40030(400)、40041(400)、40305(403)、40941(409)、41167(400)、50000(500)、50207(502)（括号内是 HTTP 状态）",
+                "description": "AddProviderModel adds a model to an instance.。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 modelInfoRequest。成功返回 *model.ModelProviderModel。声明了 12 个业务错误码：40000(400)、40030(400)、40041(400)、40087(400)、40088(400)、40304(403)、40305(403)、40941(409)、41167(400)、42940(429)、50000(500)、50207(502)（括号内是 HTTP 状态）",
                 "operationId": "addProviderModel",
                 "x-ragflow-permission": "manage:model-provider",
-                "x-error-codes": ["40000", "40030", "40041", "40305", "40941", "41167", "50000", "50207"],
+                "x-error-codes": ["40000", "40030", "40041", "40087", "40088", "40304", "40305", "40941", "41167", "42940", "50000", "50207"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -69780,7 +71460,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40030 / 40041 / 41167"
+                        "description": "错误码 40000 / 40030 / 40041 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -69800,7 +71480,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -69821,6 +71501,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40941"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -69856,10 +71546,10 @@ const docTemplate = `{
         },
         "/api/v1/model-providers/{id}/instances/{instanceId}/models/{modelId}": {
             "patch": {
-                "description": "UpdateProviderModel patches a model's status/max_tokens/model_type.。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 updateModelRequest。成功返回 *model.ModelProviderModel。声明了 6 个业务错误码：40000(400)、40030(400)、40305(403)、41167(400)、50000(500)、50208(502)（括号内是 HTTP 状态）",
+                "description": "UpdateProviderModel patches a model's status/max_tokens/model_type.。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 updateModelRequest。成功返回 *model.ModelProviderModel。声明了 10 个业务错误码：40000(400)、40030(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50208(502)（括号内是 HTTP 状态）",
                 "operationId": "updateProviderModel",
                 "x-ragflow-permission": "manage:model-provider",
-                "x-error-codes": ["40000", "40030", "40305", "41167", "50000", "50208"],
+                "x-error-codes": ["40000", "40030", "40087", "40088", "40304", "40305", "41167", "42940", "50000", "50208"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -69947,7 +71637,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40030 / 41167"
+                        "description": "错误码 40000 / 40030 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -69967,7 +71657,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -69978,6 +71668,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -70013,10 +71713,10 @@ const docTemplate = `{
         },
         "/api/v1/model-providers/{id}/instances/{instanceId}/models/{modelId}/test": {
             "post": {
-                "description": "TestProviderModel sends a chat test message to a configured model.。需要权限 execute:model-provider（由 accessRules 强制）。请求体类型 chatTestRequest。成功返回 string。声明了 5 个业务错误码：40000(400)、40030(400)、40305(403)、41167(400)、50000(500)（括号内是 HTTP 状态）",
+                "description": "TestProviderModel sends a chat test message to a configured model.。需要权限 execute:model-provider（由 accessRules 强制）。请求体类型 chatTestRequest。成功返回 string。声明了 9 个业务错误码：40000(400)、40030(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "testProviderModel",
                 "x-ragflow-permission": "execute:model-provider",
-                "x-error-codes": ["40000", "40030", "40305", "41167", "50000"],
+                "x-error-codes": ["40000", "40030", "40087", "40088", "40304", "40305", "41167", "42940", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -70104,7 +71804,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40030 / 41167"
+                        "description": "错误码 40000 / 40030 / 40087 / 40088 / 41167"
                     },
                     "401": {
                         "content": {
@@ -70124,7 +71824,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -70135,6 +71835,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42940"
                     },
                     "500": {
                         "content": {
@@ -70160,10 +71870,10 @@ const docTemplate = `{
         },
         "/api/v1/model-providers/{id}/verify": {
             "post": {
-                "description": "VerifyProviderConnection validates an API key/base URL against RAGFlow.。需要权限 execute:model-provider（由 accessRules 强制）。请求体类型 createProviderInstanceRequest。成功返回 map[string]string。声明了 3 个业务错误码：40000(400)、40030(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "VerifyProviderConnection validates an API key/base URL against RAGFlow.。需要权限 execute:model-provider（由 accessRules 强制）。请求体类型 createProviderInstanceRequest。成功返回 map[string]string。声明了 4 个业务错误码：40000(400)、40030(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "verifyProviderConnection",
                 "x-ragflow-permission": "execute:model-provider",
-                "x-error-codes": ["40000", "40030", "40305"],
+                "x-error-codes": ["40000", "40030", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -70243,7 +71953,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -70269,10 +71979,10 @@ const docTemplate = `{
         },
         "/api/v1/model-routes": {
             "get": {
-                "description": "ListModelRoutes lists the tenant's routing rules.。需要权限 read:model-route（由 accessRules 强制）。成功返回 []model.ModelRoute。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListModelRoutes lists the tenant's routing rules.。需要权限 read:model-route（由 accessRules 强制）。成功返回 []model.ModelRoute。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listModelRoutes",
                 "x-ragflow-permission": "read:model-route",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -70302,7 +72012,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -70316,10 +72026,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "CreateModelRoute creates a routing rule under a tenant provider.。需要权限 manage:model-route（由 accessRules 强制）。请求体类型 createModelRouteRequest。成功返回 *model.ModelRoute。声明了 3 个业务错误码：40000(400)、40031(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "CreateModelRoute creates a routing rule under a tenant provider.。需要权限 manage:model-route（由 accessRules 强制）。请求体类型 createModelRouteRequest。成功返回 *model.ModelRoute。声明了 4 个业务错误码：40000(400)、40031(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "createModelRoute",
                 "x-ragflow-permission": "manage:model-route",
-                "x-error-codes": ["40000", "40031", "40305"],
+                "x-error-codes": ["40000", "40031", "40304", "40305"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -70372,7 +72082,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -70398,10 +72108,10 @@ const docTemplate = `{
         },
         "/api/v1/model-routes/{id}": {
             "delete": {
-                "description": "DeleteModelRoute removes a routing rule.。需要权限 manage:model-route（由 accessRules 强制）。成功返回 DeleteModelRouteResponse。声明了 3 个业务错误码：40031(400)、40305(403)、50396(503)（括号内是 HTTP 状态）",
+                "description": "DeleteModelRoute removes a routing rule.。需要权限 manage:model-route（由 accessRules 强制）。成功返回 DeleteModelRouteResponse。声明了 4 个业务错误码：40031(400)、40304(403)、40305(403)、50396(503)（括号内是 HTTP 状态）",
                 "operationId": "deleteModelRoute",
                 "x-ragflow-permission": "manage:model-route",
-                "x-error-codes": ["40031", "40305", "50396"],
+                "x-error-codes": ["40031", "40304", "40305", "50396"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -70452,7 +72162,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -70486,10 +72196,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "UpdateModelRoute edits an existing routing rule.。需要权限 manage:model-route（由 accessRules 强制）。请求体类型 updateModelRouteRequest。成功返回 *model.ModelRoute。声明了 4 个业务错误码：40000(400)、40031(400)、40305(403)、50396(503)（括号内是 HTTP 状态）",
+                "description": "UpdateModelRoute edits an existing routing rule.。需要权限 manage:model-route（由 accessRules 强制）。请求体类型 updateModelRouteRequest。成功返回 *model.ModelRoute。声明了 5 个业务错误码：40000(400)、40031(400)、40304(403)、40305(403)、50396(503)（括号内是 HTTP 状态）",
                 "operationId": "updateModelRoute",
                 "x-ragflow-permission": "manage:model-route",
-                "x-error-codes": ["40000", "40031", "40305", "50396"],
+                "x-error-codes": ["40000", "40031", "40304", "40305", "50396"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -70553,7 +72263,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -70589,10 +72299,10 @@ const docTemplate = `{
         },
         "/api/v1/model-routes/{id}/enterprise-pin": {
             "post": {
-                "description": "PinEnterpriseModelRoute pins a route to exact enterprise runtime versions.。需要权限 manage:model-route（由 accessRules 强制）。请求体类型 pinModelRouteRequest。成功返回 *model.ModelRouteEnterprisePin。声明了 2 个业务错误码：40065(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "PinEnterpriseModelRoute pins a route to exact enterprise runtime versions.。需要权限 manage:model-route（由 accessRules 强制）。请求体类型 pinModelRouteRequest。成功返回 *model.ModelRouteEnterprisePin。声明了 3 个业务错误码：40065(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "pinEnterpriseModelRoute",
                 "x-ragflow-permission": "manage:model-route",
-                "x-error-codes": ["40065", "40305"],
+                "x-error-codes": ["40065", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -70656,7 +72366,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403 / 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -70682,10 +72392,10 @@ const docTemplate = `{
         },
         "/api/v1/model-routes/{id}/enterprise-pins": {
             "get": {
-                "description": "ListEnterpriseModelRoutePins returns the route's immutable pin history.。需要权限 read:model-route（由 accessRules 强制）。成功返回 []model.ModelRouteEnterprisePin。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListEnterpriseModelRoutePins returns the route's immutable pin history.。需要权限 read:model-route（由 accessRules 强制）。成功返回 []model.ModelRouteEnterprisePin。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listEnterpriseModelRoutePins",
                 "x-ragflow-permission": "read:model-route",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -70726,7 +72436,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -70752,10 +72462,10 @@ const docTemplate = `{
         },
         "/api/v1/onboarding/readiness": {
             "get": {
-                "description": "onboardingReadiness exposes the derived four-milestone readiness projection (doc/228 §3.1 T7.1′). Read-only and tenant-local.。需要权限 read:scenario-template（由 accessRules 强制）。成功返回 *service.OnboardingReadiness",
+                "description": "onboardingReadiness exposes the derived four-milestone readiness projection (doc/228 §3.1 T7.1′). Read-only and tenant-local.。需要权限 read:scenario-template（由 accessRules 强制）。成功返回 *service.OnboardingReadiness。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "onboardingReadiness",
                 "x-ragflow-permission": "read:scenario-template",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "查询参数 assistant_id",
@@ -70776,6 +72486,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -71123,10 +72853,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:parser-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ParserPolicy。声明了 1 个业务错误码：40981(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:parser-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ParserPolicy。声明了 3 个业务错误码：40081(400)、40981(409)、50302(503)（括号内是 HTTP 状态）",
                 "operationId": "createParserPolicy",
                 "x-ragflow-permission": "manage:parser-policy",
-                "x-error-codes": ["40981"],
+                "x-error-codes": ["40081", "40981", "50302"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -71154,6 +72884,16 @@ const docTemplate = `{
                         },
                         "description": "OK"
                     },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40081"
+                    },
                     "409": {
                         "content": {
                             "application/json": {
@@ -71163,6 +72903,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40981"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50302"
                     }
                 },
                 "security": [
@@ -71474,10 +73224,10 @@ const docTemplate = `{
         },
         "/api/v1/projects": {
             "get": {
-                "description": "ListProjects lists the tenant's projects.。需要权限 read:project（由 accessRules 强制）。成功返回 []model.Project。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListProjects lists the tenant's projects.。需要权限 read:project（由 accessRules 强制）。成功返回 []model.Project。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listProjects",
                 "x-ragflow-permission": "read:project",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -71507,7 +73257,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -72404,10 +74154,10 @@ const docTemplate = `{
         },
         "/api/v1/prompt-policies": {
             "get": {
-                "description": "需要权限 read:prompt-policy（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.PromptPolicyVersion",
+                "description": "需要权限 read:prompt-policy（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.PromptPolicyVersion。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listPromptPolicies",
                 "x-ragflow-permission": "read:prompt-policy",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -72452,6 +74202,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -72465,10 +74235,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:prompt-policy（由 accessRules 强制）。请求体类型 service.PromptPolicyInput。成功返回 *model.PromptPolicyVersion。声明了 3 个业务错误码：40050(400)、40051(400)、40065(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:prompt-policy（由 accessRules 强制）。请求体类型 service.PromptPolicyInput。成功返回 *model.PromptPolicyVersion。声明了 4 个业务错误码：40050(400)、40051(400)、40065(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "createPromptPolicy",
                 "x-ragflow-permission": "manage:prompt-policy",
-                "x-error-codes": ["40050", "40051", "40065"],
+                "x-error-codes": ["40050", "40051", "40065", "40305"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -72502,6 +74272,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40050 / 40051 / 40065"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -72517,10 +74307,10 @@ const docTemplate = `{
         },
         "/api/v1/prompt-policies/{id}": {
             "delete": {
-                "description": "需要权限 manage:prompt-policy（由 accessRules 强制）。成功返回 DeletePromptPolicyResponse",
+                "description": "需要权限 manage:prompt-policy（由 accessRules 强制）。成功返回 DeletePromptPolicyResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "deletePromptPolicy",
                 "x-ragflow-permission": "manage:prompt-policy",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -72542,6 +74332,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -72565,10 +74375,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "需要权限 read:prompt-policy（由 accessRules 强制）。成功返回 *model.PromptPolicyVersion",
+                "description": "需要权限 read:prompt-policy（由 accessRules 强制）。成功返回 *model.PromptPolicyVersion。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getPromptPolicy",
                 "x-ragflow-permission": "read:prompt-policy",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -72590,6 +74400,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -72615,10 +74445,10 @@ const docTemplate = `{
         },
         "/api/v1/prompt-policies/{id}/rollback": {
             "post": {
-                "description": "需要权限 manage:prompt-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.PromptPolicyVersion",
+                "description": "需要权限 manage:prompt-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.PromptPolicyVersion。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "rollbackPromptPolicy",
                 "x-ragflow-permission": "manage:prompt-policy",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -72656,6 +74486,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -73024,10 +74874,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:quality-profile（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.QualityProfile。声明了 1 个业务错误码：40981(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:quality-profile（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.QualityProfile。声明了 2 个业务错误码：40082(400)、40981(409)（括号内是 HTTP 状态）",
                 "operationId": "createQualityProfile",
                 "x-ragflow-permission": "manage:quality-profile",
-                "x-error-codes": ["40981"],
+                "x-error-codes": ["40082", "40981"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -73054,6 +74904,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40082"
                     },
                     "409": {
                         "content": {
@@ -73426,10 +75286,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:query-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.QueryTemplate。声明了 4 个业务错误码：40180(400)、40181(400)、40182(400)、40199(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:query-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.QueryTemplate。声明了 19 个业务错误码：40120(400)、40121(400)、40125(400)、40180(400)、40181(400)、40182(400)、40183(400)、40184(400)、40185(400)、40186(400)、40187(400)、40188(400)、40189(400)、40190(400)、40191(400)、40194(400)、40196(400)、40197(400)、40199(409)（括号内是 HTTP 状态）",
                 "operationId": "createQueryTemplate",
                 "x-ragflow-permission": "manage:query-template",
-                "x-error-codes": ["40180", "40181", "40182", "40199"],
+                "x-error-codes": ["40120", "40121", "40125", "40180", "40181", "40182", "40183", "40184", "40185", "40186", "40187", "40188", "40189", "40190", "40191", "40194", "40196", "40197", "40199"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -73465,7 +75325,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40180 / 40181 / 40182"
+                        "description": "错误码 40120 / 40121 / 40125 / 40180 / 40181 / 40182 / 40183 / 40184 / 40185 / 40186 / 40187 / 40188 / 40189 / 40190 / 40191 / 40194 / 40196 / 40197"
                     },
                     "409": {
                         "content": {
@@ -73516,6 +75376,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
                     }
                 },
                 "security": [
@@ -73577,10 +75447,10 @@ const docTemplate = `{
                 ]
             },
             "patch": {
-                "description": "需要权限 manage:query-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.QueryTemplate。声明了 4 个业务错误码：40180(400)、40181(400)、40182(400)、40199(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:query-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.QueryTemplate。声明了 19 个业务错误码：40120(400)、40121(400)、40125(400)、40180(400)、40181(400)、40182(400)、40183(400)、40184(400)、40185(400)、40186(400)、40187(400)、40188(400)、40189(400)、40190(400)、40191(400)、40194(400)、40196(400)、40197(400)、40199(409)（括号内是 HTTP 状态）",
                 "operationId": "updateQueryTemplate",
                 "x-ragflow-permission": "manage:query-template",
-                "x-error-codes": ["40180", "40181", "40182", "40199"],
+                "x-error-codes": ["40120", "40121", "40125", "40180", "40181", "40182", "40183", "40184", "40185", "40186", "40187", "40188", "40189", "40190", "40191", "40194", "40196", "40197", "40199"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -73627,7 +75497,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40180 / 40181 / 40182"
+                        "description": "错误码 40120 / 40121 / 40125 / 40180 / 40181 / 40182 / 40183 / 40184 / 40185 / 40186 / 40187 / 40188 / 40189 / 40190 / 40191 / 40194 / 40196 / 40197"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
                     },
                     "409": {
                         "content": {
@@ -73651,10 +75531,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "需要权限 manage:query-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.QueryTemplate。声明了 4 个业务错误码：40180(400)、40181(400)、40182(400)、40199(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:query-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.QueryTemplate。声明了 19 个业务错误码：40120(400)、40121(400)、40125(400)、40180(400)、40181(400)、40182(400)、40183(400)、40184(400)、40185(400)、40186(400)、40187(400)、40188(400)、40189(400)、40190(400)、40191(400)、40194(400)、40196(400)、40197(400)、40199(409)（括号内是 HTTP 状态）",
                 "operationId": "updateQueryTemplatePut",
                 "x-ragflow-permission": "manage:query-template",
-                "x-error-codes": ["40180", "40181", "40182", "40199"],
+                "x-error-codes": ["40120", "40121", "40125", "40180", "40181", "40182", "40183", "40184", "40185", "40186", "40187", "40188", "40189", "40190", "40191", "40194", "40196", "40197", "40199"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -73701,7 +75581,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40180 / 40181 / 40182"
+                        "description": "错误码 40120 / 40121 / 40125 / 40180 / 40181 / 40182 / 40183 / 40184 / 40185 / 40186 / 40187 / 40188 / 40189 / 40190 / 40191 / 40194 / 40196 / 40197"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
                     },
                     "409": {
                         "content": {
@@ -73805,10 +75695,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ReleaseCandidate。声明了 2 个业务错误码：40070(400)、40983(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ReleaseCandidate。声明了 3 个业务错误码：40070(400)、40983(409)、50396(503)（括号内是 HTTP 状态）",
                 "operationId": "createReleaseCandidate",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["40070", "40983"],
+                "x-error-codes": ["40070", "40983", "50396"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -73865,6 +75755,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40983"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50396"
                     }
                 },
                 "security": [
@@ -74042,10 +75942,10 @@ const docTemplate = `{
         },
         "/api/v1/release-gates/evidence": {
             "get": {
-                "description": "需要权限 read:release-governance（由 accessRules 强制）。成功返回 *service.ReleaseGateEvidenceReport。声明了 2 个业务错误码：40077(400)、50210(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:release-governance（由 accessRules 强制）。成功返回 *service.ReleaseGateEvidenceReport。声明了 4 个业务错误码：40077(400)、40141(400)、50200(502)、50210(502)（括号内是 HTTP 状态）",
                 "operationId": "getReleaseGateEvidence",
                 "x-ragflow-permission": "read:release-governance",
-                "x-error-codes": ["40077", "50210"],
+                "x-error-codes": ["40077", "40141", "50200", "50210"],
                 "parameters": [
                     {
                         "description": "查询参数 candidate_version",
@@ -74083,7 +75983,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40077"
+                        "description": "错误码 40077 / 40141"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 403"
                     },
                     "404": {
                         "content": {
@@ -74103,7 +76013,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50210"
+                        "description": "错误码 50200 / 50210"
                     }
                 },
                 "security": [
@@ -74409,10 +76319,10 @@ const docTemplate = `{
         },
         "/api/v1/report-jobs/{jobId}": {
             "get": {
-                "description": "getReportJob returns the live snapshot of one report job: the truth a client refreshes with, plus the ` + "`" + `event_seq` + "`" + ` cursor to resume the stream from. The job is addressed by its own id rather than \"the report's latest job\" because a client that reconnects is talking about one specific run: inferring it would let a snapshot of run #2 be paired with a cursor from run #1.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportJobSnapshot。声明了 1 个业务错误码：44108(404)（括号内是 HTTP 状态）",
+                "description": "getReportJob returns the live snapshot of one report job: the truth a client refreshes with, plus the ` + "`" + `event_seq` + "`" + ` cursor to resume the stream from. The job is addressed by its own id rather than \"the report's latest job\" because a client that reconnects is talking about one specific run: inferring it would let a snapshot of run #2 be paired with a cursor from run #1.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportJobSnapshot。声明了 2 个业务错误码：44108(404)、44109(404)（括号内是 HTTP 状态）",
                 "operationId": "getReportJob",
                 "x-ragflow-permission": "read:report",
-                "x-error-codes": ["44108"],
+                "x-error-codes": ["44108", "44109"],
                 "parameters": [
                     {
                         "description": "路径参数 jobId",
@@ -74443,7 +76353,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 44108"
+                        "description": "错误码 44108 / 44109"
                     }
                 },
                 "security": [
@@ -74459,10 +76369,10 @@ const docTemplate = `{
         },
         "/api/v1/report-jobs/{jobId}/events": {
             "get": {
-                "description": "streamReportJobEvents is the SSE endpoint (§8.3 / T5). The stream reads the event table, never an in-memory bus: a broadcast that only exists in RAM would lose the events a reconnect is asking about, which is the whole point of the sequence. Frames follow §8.8 exactly — ` + "`" + `id: \u003cseq\u003e` + "`" + `, ` + "`" + `event: report.job` + "`" + `, one ` + "`" + `data:` + "`" + ` line carrying ` + "`" + `seq/type/job_id/revision_id/at/payload` + "`" + `. ` + "`" + `seq` + "`" + ` is in the body because the only parser the frontend has reads ` + "`" + `data:` + "`" + ` lines.。需要权限 read:report（由 accessRules 强制）。成功返回原始字节，媒体类型 text/event-stream",
+                "description": "streamReportJobEvents is the SSE endpoint (§8.3 / T5). The stream reads the event table, never an in-memory bus: a broadcast that only exists in RAM would lose the events a reconnect is asking about, which is the whole point of the sequence. Frames follow §8.8 exactly — ` + "`" + `id: \u003cseq\u003e` + "`" + `, ` + "`" + `event: report.job` + "`" + `, one ` + "`" + `data:` + "`" + ` line carrying ` + "`" + `seq/type/job_id/revision_id/at/payload` + "`" + `. ` + "`" + `seq` + "`" + ` is in the body because the only parser the frontend has reads ` + "`" + `data:` + "`" + ` lines.。需要权限 read:report（由 accessRules 强制）。成功返回原始字节，媒体类型 text/event-stream。声明了 2 个业务错误码：44108(404)、44109(404)（括号内是 HTTP 状态）",
                 "operationId": "streamReportJobEvents",
                 "x-ragflow-permission": "read:report",
-                "x-error-codes": [],
+                "x-error-codes": ["44108", "44109"],
                 "parameters": [
                     {
                         "description": "路径参数 jobId",
@@ -74492,6 +76402,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "原始字节；媒体类型即载荷：text/event-stream"
+                    },
+                    "404": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 44108 / 44109"
                     }
                 },
                 "security": [
@@ -74507,10 +76427,10 @@ const docTemplate = `{
         },
         "/api/v1/report-jobs/{jobId}/sections/{ord}/retry": {
             "post": {
-                "description": "retryReportSection is the single-section repair route (§8.7 / §11.4, P0-B). The job and ord name one failed section of the current published revision; the service mints a ` + "`" + `section_retry` + "`" + ` job, marks the old row superseded and writes a fresh pending section row. The response body carries both the new job and the new section (with ` + "`" + `job_kind` + "`" + `/` + "`" + `rewrite_reason` + "`" + `) so a client can render in-flight state without a follow-up GET.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RetryReportSectionResult。声明了 6 个业务错误码：44104(409)、44105(400)、44107(404)、44108(404)、44109(404)、44110(409)（括号内是 HTTP 状态）",
+                "description": "retryReportSection is the single-section repair route (§8.7 / §11.4, P0-B). The job and ord name one failed section of the current published revision; the service mints a ` + "`" + `section_retry` + "`" + ` job, marks the old row superseded and writes a fresh pending section row. The response body carries both the new job and the new section (with ` + "`" + `job_kind` + "`" + `/` + "`" + `rewrite_reason` + "`" + `) so a client can render in-flight state without a follow-up GET.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RetryReportSectionResult。声明了 7 个业务错误码：40305(403)、44104(409)、44105(400)、44107(404)、44108(404)、44109(404)、44110(409)（括号内是 HTTP 状态）",
                 "operationId": "retryReportSection",
                 "x-ragflow-permission": "execute:report",
-                "x-error-codes": ["44104", "44105", "44107", "44108", "44109", "44110"],
+                "x-error-codes": ["40305", "44104", "44105", "44107", "44108", "44109", "44110"],
                 "parameters": [
                     {
                         "description": "路径参数 jobId",
@@ -74568,6 +76488,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 44105"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
                     "403": {
                         "content": {
                             "application/json": {
@@ -74576,7 +76506,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -74612,10 +76542,10 @@ const docTemplate = `{
         },
         "/api/v1/report-metrics/trend": {
             "get": {
-                "description": "getReportMetricsTrend answers A15: the stored per-revision quality verdicts of a window, rolled up by day or week (doc/288 §14.1). The query is parsed permissively — an absent ` + "`" + `days` + "`" + `/` + "`" + `bucket` + "`" + `/` + "`" + `view` + "`" + ` takes the documented default — but a *present and wrong* value is refused with 44105 instead of being coerced: a caller that asked for 400 days and silently received 180 would chart a window it did not request. 44105 is the report surface's payload code; it is not reused for a model or total failure (§8.7).。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportMetricsTrendView。声明了 1 个业务错误码：44105(400)（括号内是 HTTP 状态）",
+                "description": "getReportMetricsTrend answers A15: the stored per-revision quality verdicts of a window, rolled up by day or week (doc/288 §14.1). The query is parsed permissively — an absent ` + "`" + `days` + "`" + `/` + "`" + `bucket` + "`" + `/` + "`" + `view` + "`" + ` takes the documented default — but a *present and wrong* value is refused with 44105 instead of being coerced: a caller that asked for 400 days and silently received 180 would chart a window it did not request. 44105 is the report surface's payload code; it is not reused for a model or total failure (§8.7).。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportMetricsTrendView。声明了 2 个业务错误码：40305(403)、44105(400)（括号内是 HTTP 状态）",
                 "operationId": "getReportMetricsTrend",
                 "x-ragflow-permission": "read:report",
-                "x-error-codes": ["44105"],
+                "x-error-codes": ["40305", "44105"],
                 "parameters": [
                     {
                         "description": "查询参数 bucket",
@@ -74670,6 +76600,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 44105"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -74722,10 +76672,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "putReportRetention sets the tenant-level overlay. ` + "`" + `manage` + "`" + ` is the right action: retention decides when compliance evidence disappears, which is governance, not a per-user preference (` + "`" + `execute` + "`" + ` is not enough).。需要权限 manage:report（由 accessRules 强制）。请求体类型 service.TenantReportPolicyRequest。成功返回 *service.ReportRetentionView。声明了 1 个业务错误码：44105(400)（括号内是 HTTP 状态）",
+                "description": "putReportRetention sets the tenant-level overlay. ` + "`" + `manage` + "`" + ` is the right action: retention decides when compliance evidence disappears, which is governance, not a per-user preference (` + "`" + `execute` + "`" + ` is not enough).。需要权限 manage:report（由 accessRules 强制）。请求体类型 service.TenantReportPolicyRequest。成功返回 *service.ReportRetentionView。声明了 2 个业务错误码：40305(403)、44105(400)（括号内是 HTTP 状态）",
                 "operationId": "putReportRetention",
                 "x-ragflow-permission": "manage:report",
-                "x-error-codes": ["44105"],
+                "x-error-codes": ["40305", "44105"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -74760,6 +76710,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 44105"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
                     "403": {
                         "content": {
                             "application/json": {
@@ -74768,7 +76728,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     }
                 },
                 "security": [
@@ -74784,10 +76744,10 @@ const docTemplate = `{
         },
         "/api/v1/report-templates": {
             "get": {
-                "description": "listReportTemplates returns one row per template key (workspace fork first, platform baseline otherwise) with its full payload.。需要权限 read:report-template（由 accessRules 强制）。成功返回 []service.ReportTemplateView",
+                "description": "listReportTemplates returns one row per template key (workspace fork first, platform baseline otherwise) with its full payload.。需要权限 read:report-template（由 accessRules 强制）。成功返回 []service.ReportTemplateView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listReportTemplates",
                 "x-ragflow-permission": "read:report-template",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -74798,6 +76758,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -74926,10 +76906,10 @@ const docTemplate = `{
         },
         "/api/v1/report-templates/{key}/capability-check": {
             "post": {
-                "description": "capabilityCheckReportTemplate probes the supplied datasets against the report template's knowledge contract. Read-only, mirroring the scenario-wizard check: it discloses verdicts (satisfied / repairable / probe_limited / blocked) and never repairs anything. Only ` + "`" + `blocked` + "`" + ` blocks creation — the create-time recheck re-runs the same evaluation server-side and answers 44102 then.。需要权限 read:report-template（由 accessRules 强制）。请求体类型 service.CapabilityCheckInput。成功返回 *service.CapabilityCheckView。声明了 2 个业务错误码：40000(400)、40105(400)（括号内是 HTTP 状态）",
+                "description": "capabilityCheckReportTemplate probes the supplied datasets against the report template's knowledge contract. Read-only, mirroring the scenario-wizard check: it discloses verdicts (satisfied / repairable / probe_limited / blocked) and never repairs anything. Only ` + "`" + `blocked` + "`" + ` blocks creation — the create-time recheck re-runs the same evaluation server-side and answers 44102 then.。需要权限 read:report-template（由 accessRules 强制）。请求体类型 service.CapabilityCheckInput。成功返回 *service.CapabilityCheckView。声明了 5 个业务错误码：40000(400)、40105(400)、40305(403)、44101(404)、50202(502)（括号内是 HTTP 状态）",
                 "operationId": "capabilityCheckReportTemplate",
                 "x-ragflow-permission": "read:report-template",
-                "x-error-codes": ["40000", "40105"],
+                "x-error-codes": ["40000", "40105", "40305", "44101", "50202"],
                 "parameters": [
                     {
                         "description": "路径参数 key",
@@ -74975,6 +76955,26 @@ const docTemplate = `{
                         },
                         "description": "错误码 40000 / 40105"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -74983,7 +76983,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 404"
+                        "description": "错误码 404 / 44101"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50202"
                     }
                 },
                 "security": [
@@ -74999,10 +77009,10 @@ const docTemplate = `{
         },
         "/api/v1/report-templates/{key}/clone": {
             "post": {
-                "description": "需要权限 manage:report-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.CloneReportTemplateResult。声明了 1 个业务错误码：44101(404)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:report-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.CloneReportTemplateResult。声明了 2 个业务错误码：40305(403)、44101(404)（括号内是 HTTP 状态）",
                 "operationId": "cloneReportTemplate",
                 "x-ragflow-permission": "manage:report-template",
-                "x-error-codes": ["44101"],
+                "x-error-codes": ["40305", "44101"],
                 "parameters": [
                     {
                         "description": "路径参数 key",
@@ -75041,6 +77051,26 @@ const docTemplate = `{
                         },
                         "description": "OK"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -75065,10 +77095,10 @@ const docTemplate = `{
         },
         "/api/v1/report-templates/{key}/retire": {
             "post": {
-                "description": "retireReportTemplate takes the newest workspace version out of service. It is not a delete: the row stays so historical reports keep their provenance.。需要权限 manage:report-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportTemplateMutationResult。声明了 1 个业务错误码：44101(404)（括号内是 HTTP 状态）",
+                "description": "retireReportTemplate takes the newest workspace version out of service. It is not a delete: the row stays so historical reports keep their provenance.。需要权限 manage:report-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportTemplateMutationResult。声明了 2 个业务错误码：40305(403)、44101(404)（括号内是 HTTP 状态）",
                 "operationId": "retireReportTemplate",
                 "x-ragflow-permission": "manage:report-template",
-                "x-error-codes": ["44101"],
+                "x-error-codes": ["40305", "44101"],
                 "parameters": [
                     {
                         "description": "路径参数 key",
@@ -75107,6 +77137,26 @@ const docTemplate = `{
                         },
                         "description": "OK"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -75131,10 +77181,10 @@ const docTemplate = `{
         },
         "/api/v1/reports": {
             "get": {
-                "description": "listReports returns the caller's own live reports. The owner narrowing is the service's decision, not a query parameter: P0-A has no shared reports, so ` + "`" + `?owner_user_id=` + "`" + ` would be an invitation to add one without a policy. ` + "`" + `?status=` + "`" + ` selects the lifecycle view (doc/297 §2.3): absent means ` + "`" + `active` + "`" + `, so an archived report leaves the daily list by default. The value is passed through unvalidated and the service answers 400/44105 for anything outside its closed set — the same split every other report parameter uses (shape is the service's contract).。需要权限 read:report（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ReportListRow",
+                "description": "listReports returns the caller's own live reports. The owner narrowing is the service's decision, not a query parameter: P0-A has no shared reports, so ` + "`" + `?owner_user_id=` + "`" + ` would be an invitation to add one without a policy. ` + "`" + `?status=` + "`" + ` selects the lifecycle view (doc/297 §2.3): absent means ` + "`" + `active` + "`" + `, so an archived report leaves the daily list by default. The value is passed through unvalidated and the service answers 400/44105 for anything outside its closed set — the same split every other report parameter uses (shape is the service's contract).。需要权限 read:report（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ReportListRow。声明了 2 个业务错误码：40305(403)、44105(400)（括号内是 HTTP 状态）",
                 "operationId": "listReports",
                 "x-ragflow-permission": "read:report",
-                "x-error-codes": [],
+                "x-error-codes": ["40305", "44105"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -75171,6 +77221,36 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 44105"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -75184,10 +77264,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "createReport starts one report run. The ` + "`" + `Idempotency-Key` + "`" + ` header is request identity, not a content fingerprint (doc/288 §7.7): the same key must return the same report and job, a different key must be allowed to ask the same question again. The service owns the validation (44114 for missing/malformed) and the replay, so the handler passes the raw header through and reports whatever the service decided — including ` + "`" + `created=false` + "`" + ` on a replay, which the UI needs to distinguish from a fresh run. 202, not 200: the aggregate exists but the content does not. Answering 200 would claim a finished report and make the first ` + "`" + `GET /reports/:id` + "`" + ` look like a regression.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.CreateReportResult。声明了 6 个业务错误码：40105(400)、44104(409)、44105(400)、44108(404)、44109(404)、50000(500)（括号内是 HTTP 状态）",
+                "description": "createReport starts one report run. The ` + "`" + `Idempotency-Key` + "`" + ` header is request identity, not a content fingerprint (doc/288 §7.7): the same key must return the same report and job, a different key must be allowed to ask the same question again. The service owns the validation (44114 for missing/malformed) and the replay, so the handler passes the raw header through and reports whatever the service decided — including ` + "`" + `created=false` + "`" + ` on a replay, which the UI needs to distinguish from a fresh run. 202, not 200: the aggregate exists but the content does not. Answering 200 would claim a finished report and make the first ` + "`" + `GET /reports/:id` + "`" + ` look like a regression.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.CreateReportResult。声明了 10 个业务错误码：40105(400)、40305(403)、44101(404)、44102(400)、44104(409)、44105(400)、44108(404)、44109(404)、44114(400)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "createReport",
                 "x-ragflow-permission": "execute:report",
-                "x-error-codes": ["40105", "44104", "44105", "44108", "44109", "50000"],
+                "x-error-codes": ["40105", "40305", "44101", "44102", "44104", "44105", "44108", "44109", "44114", "50000"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -75223,7 +77303,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40105 / 44105"
+                        "description": "错误码 40105 / 44102 / 44105 / 44114"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
                     },
                     "403": {
                         "content": {
@@ -75233,7 +77323,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -75243,7 +77333,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 404 / 44108 / 44109"
+                        "description": "错误码 404 / 44101 / 44108 / 44109"
                     },
                     "409": {
                         "content": {
@@ -75378,10 +77468,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportDetail。声明了 1 个业务错误码：44108(404)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportDetail。声明了 3 个业务错误码：40305(403)、44108(404)、44109(404)（括号内是 HTTP 状态）",
                 "operationId": "getReport",
                 "x-ragflow-permission": "read:report",
-                "x-error-codes": ["44108"],
+                "x-error-codes": ["40305", "44108", "44109"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -75404,6 +77494,26 @@ const docTemplate = `{
                         },
                         "description": "OK"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -75412,7 +77522,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 44108"
+                        "description": "错误码 44108 / 44109"
                     }
                 },
                 "security": [
@@ -75428,10 +77538,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/access": {
             "put": {
-                "description": "putReportAccess replaces one report's sharing policy (doc/296 §2.1). ` + "`" + `execute:report` + "`" + ` is the route's RBAC gate — sharing is an action on a report you own, not a governance decision — and the row-level rule (owner, or platform ` + "`" + `manage` + "`" + `) lives in the service, so a colleague's report answers 44109 rather than an existence oracle. The response is the new sharing view, not 204: the panel must show what the server actually stored (a grantee the server skipped, a policy it normalised) instead of echoing what the client sent.。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.SetReportAccessRequest。成功返回 *service.ReportAccessView。声明了 4 个业务错误码：44105(400)、44108(404)、44109(404)、50000(500)（括号内是 HTTP 状态）",
+                "description": "putReportAccess replaces one report's sharing policy (doc/296 §2.1). ` + "`" + `execute:report` + "`" + ` is the route's RBAC gate — sharing is an action on a report you own, not a governance decision — and the row-level rule (owner, or platform ` + "`" + `manage` + "`" + `) lives in the service, so a colleague's report answers 44109 rather than an existence oracle. The response is the new sharing view, not 204: the panel must show what the server actually stored (a grantee the server skipped, a policy it normalised) instead of echoing what the client sent.。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.SetReportAccessRequest。成功返回 *service.ReportAccessView。声明了 6 个业务错误码：40305(403)、44104(409)、44105(400)、44108(404)、44109(404)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "putReportAccess",
                 "x-ragflow-permission": "execute:report",
-                "x-error-codes": ["44105", "44108", "44109", "50000"],
+                "x-error-codes": ["40305", "44104", "44105", "44108", "44109", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -75477,6 +77587,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 44105"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
                     "403": {
                         "content": {
                             "application/json": {
@@ -75485,7 +77605,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -75496,6 +77616,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 44108 / 44109"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 44104"
                     },
                     "500": {
                         "content": {
@@ -75521,10 +77651,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/archive": {
             "post": {
-                "description": "archiveReport puts a finished report away (doc/297 §2). 200 with the detail view: the state changed on a resource that already existed, and the client's next action is to render it — the same answer ` + "`" + `restore` + "`" + ` gives.。需要权限 delete:own:report（由 accessRules 强制）。请求体类型 archiveReportRequest。成功返回 *service.ReportDetail。声明了 3 个业务错误码：40070(400)、44104(409)、44108(404)（括号内是 HTTP 状态）",
+                "description": "archiveReport puts a finished report away (doc/297 §2). 200 with the detail view: the state changed on a resource that already existed, and the client's next action is to render it — the same answer ` + "`" + `restore` + "`" + ` gives.。需要权限 delete:own:report（由 accessRules 强制）。请求体类型 archiveReportRequest。成功返回 *service.ReportDetail。声明了 4 个业务错误码：40070(400)、44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）",
                 "operationId": "archiveReport",
                 "x-ragflow-permission": "delete:own:report",
-                "x-error-codes": ["40070", "44104", "44108"],
+                "x-error-codes": ["40070", "44104", "44108", "44109"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -75588,7 +77718,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 44108"
+                        "description": "错误码 44108 / 44109"
                     },
                     "409": {
                         "content": {
@@ -75614,10 +77744,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/budget-extension": {
             "post": {
-                "description": "postReportBudgetExtension asks for more budget on a running report (doc/296 §2.2). ` + "`" + `execute:report` + "`" + ` is the gate and ownership is the row-level rule, the same union the rest of the surface uses: raising a limit is an action on your own run, not a governance decision. When the workspace has an approval policy the answer is 200 with ` + "`" + `status=pending_approval` + "`" + ` — the request was accepted and nothing has changed yet, which is a different thing from a failure and must not be reported as one.。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.ReportBudgetExtensionRequest。成功返回 *service.ReportBudgetExtensionView。声明了 10 个业务错误码：40087(400)、40088(400)、41167(400)、42940(429)、44104(409)、44105(400)、44108(404)、44109(404)、44112(500)、50000(500)（括号内是 HTTP 状态）",
+                "description": "postReportBudgetExtension asks for more budget on a running report (doc/296 §2.2). ` + "`" + `execute:report` + "`" + ` is the gate and ownership is the row-level rule, the same union the rest of the surface uses: raising a limit is an action on your own run, not a governance decision. When the workspace has an approval policy the answer is 200 with ` + "`" + `status=pending_approval` + "`" + ` — the request was accepted and nothing has changed yet, which is a different thing from a failure and must not be reported as one.。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.ReportBudgetExtensionRequest。成功返回 *service.ReportBudgetExtensionView。声明了 22 个业务错误码：40060(400)、40072(400)、40087(400)、40088(400)、40089(400)、40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40097(400)、40152(400)、40305(403)、40976(409)、41167(400)、42940(429)、44104(409)、44105(400)、44108(404)、44109(404)、44112(500)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "postReportBudgetExtension",
                 "x-ragflow-permission": "execute:report",
-                "x-error-codes": ["40087", "40088", "41167", "42940", "44104", "44105", "44108", "44109", "44112", "50000"],
+                "x-error-codes": ["40060", "40072", "40087", "40088", "40089", "40090", "40091", "40092", "40093", "40094", "40097", "40152", "40305", "40976", "41167", "42940", "44104", "44105", "44108", "44109", "44112", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -75661,7 +77791,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40087 / 40088 / 41167 / 44105"
+                        "description": "错误码 40060 / 40072 / 40087 / 40088 / 40089 / 40090 / 40091 / 40092 / 40093 / 40094 / 40097 / 40152 / 41167 / 44105"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
                     },
                     "403": {
                         "content": {
@@ -75671,7 +77811,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -75681,7 +77821,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 44108 / 44109"
+                        "description": "错误码 404 / 44108 / 44109"
                     },
                     "409": {
                         "content": {
@@ -75691,7 +77831,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 44104"
+                        "description": "错误码 40976 / 44104"
                     },
                     "429": {
                         "content": {
@@ -75727,10 +77867,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/cancel": {
             "post": {
-                "description": "cancelReport records the user's cancel intent for the report's current job. 202 rather than 200: the answer is \"your intent is recorded\", not \"the report is cancelled\". The terminal state is derived by finalize (§8.4), so a 200 here would be a promise the server cannot keep yet.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportCancelResult。声明了 3 个业务错误码：44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）",
+                "description": "cancelReport records the user's cancel intent for the report's current job. 202 rather than 200: the answer is \"your intent is recorded\", not \"the report is cancelled\". The terminal state is derived by finalize (§8.4), so a 200 here would be a promise the server cannot keep yet.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportCancelResult。声明了 4 个业务错误码：40305(403)、44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）",
                 "operationId": "cancelReport",
                 "x-ragflow-permission": "execute:report",
-                "x-error-codes": ["44104", "44108", "44109"],
+                "x-error-codes": ["40305", "44104", "44108", "44109"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -75769,6 +77909,26 @@ const docTemplate = `{
                         },
                         "description": "Accepted"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -75803,10 +77963,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/follow-ups": {
             "get": {
-                "description": "getReportFollowUps answers A14's read half: the chips a reader may click to start the next turn. ` + "`" + `revision` + "`" + ` absent/0 means \"whatever this report currently shows\", resolved from ` + "`" + `current_revision_id` + "`" + ` by the service — never \"the highest number\". A present but non-positive revision is refused with 44105 instead of being read as \"current\": a client that asked for ` + "`" + `revision=0` + "`" + ` after a regenerate would silently get the published base (or the running draft) and never learn it asked for nothing.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportFollowUpView。声明了 4 个业务错误码：44105(400)、44107(404)、44108(404)、44109(404)（括号内是 HTTP 状态）",
+                "description": "getReportFollowUps answers A14's read half: the chips a reader may click to start the next turn. ` + "`" + `revision` + "`" + ` absent/0 means \"whatever this report currently shows\", resolved from ` + "`" + `current_revision_id` + "`" + ` by the service — never \"the highest number\". A present but non-positive revision is refused with 44105 instead of being read as \"current\": a client that asked for ` + "`" + `revision=0` + "`" + ` after a regenerate would silently get the published base (or the running draft) and never learn it asked for nothing.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportFollowUpView。声明了 5 个业务错误码：40305(403)、44105(400)、44107(404)、44108(404)、44109(404)（括号内是 HTTP 状态）",
                 "operationId": "getReportFollowUps",
                 "x-ragflow-permission": "read:report",
-                "x-error-codes": ["44105", "44107", "44108", "44109"],
+                "x-error-codes": ["40305", "44105", "44107", "44108", "44109"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -75854,6 +78014,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 44105"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -75975,10 +78155,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/revisions": {
             "get": {
-                "description": "listReportRevisions answers the report's version history (doc/288 §7.10). A superseded revision is reachable today only by guessing its number: the detail page resolves ` + "`" + `current_revision_id` + "`" + `, and nothing told a client which other numbers exist. That made A41's \"historical revisions stay readable\" true of the API and false of the product.。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportRevisionsResponse。声明了 1 个业务错误码：44108(404)（括号内是 HTTP 状态）",
+                "description": "listReportRevisions answers the report's version history (doc/288 §7.10). A superseded revision is reachable today only by guessing its number: the detail page resolves ` + "`" + `current_revision_id` + "`" + `, and nothing told a client which other numbers exist. That made A41's \"historical revisions stay readable\" true of the API and false of the product.。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportRevisionsResponse。声明了 2 个业务错误码：40305(403)、44108(404)（括号内是 HTTP 状态）",
                 "operationId": "listReportRevisions",
                 "x-ragflow-permission": "read:report",
-                "x-error-codes": ["44108"],
+                "x-error-codes": ["40305", "44108"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -76000,6 +78180,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -76023,10 +78223,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "createReportRevision starts one new run on an already-published report. Same conditions, same report: it mints revision ` + "`" + `current+1` + "`" + ` from the published base and a fresh ` + "`" + `report_generate` + "`" + ` job in one transaction (doc/288 §7.10). The ` + "`" + `Idempotency-Key` + "`" + ` header is required (44114) and lives in its OWN namespace — a creation key can never replay here, and a regeneration key can never collide with the key that minted the report (§7.10 \"不受创建幂等键拦截\"). There is no body: P0-A's \"重新生成（同条件）\" has nothing a caller may change.。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.RegenerateReportRequest。成功返回 *service.CreateReportResult。声明了 5 个业务错误码：44105(400)、44108(404)、44109(404)、44110(409)、50000(500)（括号内是 HTTP 状态）",
+                "description": "createReportRevision starts one new run on an already-published report. Same conditions, same report: it mints revision ` + "`" + `current+1` + "`" + ` from the published base and a fresh ` + "`" + `report_generate` + "`" + ` job in one transaction (doc/288 §7.10). The ` + "`" + `Idempotency-Key` + "`" + ` header is required (44114) and lives in its OWN namespace — a creation key can never replay here, and a regeneration key can never collide with the key that minted the report (§7.10 \"不受创建幂等键拦截\"). There is no body: P0-A's \"重新生成（同条件）\" has nothing a caller may change.。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.RegenerateReportRequest。成功返回 *service.CreateReportResult。声明了 9 个业务错误码：40305(403)、44101(404)、44104(409)、44105(400)、44108(404)、44109(404)、44110(409)、44114(400)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "createReportRevision",
                 "x-ragflow-permission": "execute:report",
-                "x-error-codes": ["44105", "44108", "44109", "44110", "50000"],
+                "x-error-codes": ["40305", "44101", "44104", "44105", "44108", "44109", "44110", "44114", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -76070,7 +78270,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 44105"
+                        "description": "错误码 44105 / 44114"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
                     },
                     "403": {
                         "content": {
@@ -76080,7 +78290,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -76090,7 +78300,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 44108 / 44109"
+                        "description": "错误码 44101 / 44108 / 44109"
                     },
                     "409": {
                         "content": {
@@ -76100,7 +78310,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 44110"
+                        "description": "错误码 44104 / 44110"
                     },
                     "500": {
                         "content": {
@@ -76126,10 +78336,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/revisions/{revision}": {
             "get": {
-                "description": "getReportRevision reads \"second revision of report X\" by its number, the historical-run view a client refreshes after reconnecting. The report row is carried in the answer (same shape as GET /reports/:id) so a caller paging through a report's revisions never has to fetch the report twice.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportDetail。声明了 2 个业务错误码：44105(400)、44108(404)（括号内是 HTTP 状态）",
+                "description": "getReportRevision reads \"second revision of report X\" by its number, the historical-run view a client refreshes after reconnecting. The report row is carried in the answer (same shape as GET /reports/:id) so a caller paging through a report's revisions never has to fetch the report twice.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportDetail。声明了 3 个业务错误码：40305(403)、44105(400)、44108(404)（括号内是 HTTP 状态）",
                 "operationId": "getReportRevision",
                 "x-ragflow-permission": "read:report",
-                "x-error-codes": ["44105", "44108"],
+                "x-error-codes": ["40305", "44105", "44108"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -76171,6 +78381,26 @@ const docTemplate = `{
                         },
                         "description": "错误码 44105"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -76195,10 +78425,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/revisions/{revision}/artifacts": {
             "post": {
-                "description": "createReportExport freezes one revision into a downloadable artifact (T11, doc/288 §7.7 / §12). The format comes from the body; there is deliberately no client-supplied idempotency key here, because the server derives it from the frozen content — the same revision exported twice is the same artifact (§7.7 rule 2), so a duplicate click can never mint two versions.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 CreateReportExportResponse。声明了 6 个业务错误码：40130(400)、44105(400)、44106(409)、44108(404)、44109(404)、44113(500)（括号内是 HTTP 状态）",
+                "description": "createReportExport freezes one revision into a downloadable artifact (T11, doc/288 §7.7 / §12). The format comes from the body; there is deliberately no client-supplied idempotency key here, because the server derives it from the frozen content — the same revision exported twice is the same artifact (§7.7 rule 2), so a duplicate click can never mint two versions.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 CreateReportExportResponse。声明了 9 个业务错误码：40130(400)、40305(403)、44105(400)、44106(409)、44108(404)、44109(404)、44113(500)、44121(409)、44122(409)（括号内是 HTTP 状态）",
                 "operationId": "createReportExport",
                 "x-ragflow-permission": "execute:report",
-                "x-error-codes": ["40130", "44105", "44106", "44108", "44109", "44113"],
+                "x-error-codes": ["40130", "40305", "44105", "44106", "44108", "44109", "44113", "44121", "44122"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -76256,6 +78486,26 @@ const docTemplate = `{
                         },
                         "description": "错误码 40130 / 44105"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -76274,7 +78524,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 44106"
+                        "description": "错误码 44106 / 44121 / 44122"
                     },
                     "500": {
                         "content": {
@@ -76300,10 +78550,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/revisions/{revision}/artifacts/{artifactId}/download": {
             "get": {
-                "description": "downloadReportExport streams one frozen artifact. The route carries report id + revision + artifact id (§11.4): the id alone would leak through the access layer, and addressing the artifact under its revision means a stale URL fails on the revision, not on a guessable artifact id.。需要权限 read:report（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 4 个业务错误码：44104(409)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）",
+                "description": "downloadReportExport streams one frozen artifact. The route carries report id + revision + artifact id (§11.4): the id alone would leak through the access layer, and addressing the artifact under its revision means a stale URL fails on the revision, not on a guessable artifact id.。需要权限 read:report（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 5 个业务错误码：40305(403)、44104(409)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）",
                 "operationId": "downloadReportExport",
                 "x-ragflow-permission": "read:report",
-                "x-error-codes": ["44104", "44105", "44108", "44109"],
+                "x-error-codes": ["40305", "44104", "44105", "44108", "44109"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -76354,6 +78604,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 44105"
                     },
+                    "401": {
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
                     "403": {
                         "content": {
                             "application/octet-stream": {
@@ -76362,7 +78622,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -76398,10 +78658,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/revisions/{revision}/assurance-runs": {
             "get": {
-                "description": "listReportAssuranceRuns is the history read (T06). The limit is a page size with a hard ceiling, not a caller-controlled scan: a revision accumulates runs, and \"give me all of them\" is not a request a dashboard needs.。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportAssuranceRunsResponse。声明了 1 个业务错误码：44105(400)（括号内是 HTTP 状态）",
+                "description": "listReportAssuranceRuns is the history read (T06). The limit is a page size with a hard ceiling, not a caller-controlled scan: a revision accumulates runs, and \"give me all of them\" is not a request a dashboard needs.。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportAssuranceRunsResponse。声明了 2 个业务错误码：44105(400)、44108(404)（括号内是 HTTP 状态）",
                 "operationId": "listReportAssuranceRuns",
                 "x-ragflow-permission": "read:report",
-                "x-error-codes": ["44105"],
+                "x-error-codes": ["44105", "44108"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -76450,6 +78710,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 44105"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 44108"
                     }
                 },
                 "security": [
@@ -76463,10 +78733,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "postReportAssuranceRun starts one run (T06). The ` + "`" + `Idempotency-Key` + "`" + ` header is required and its absence is 44114, decided in the service so the same rule covers every caller. 202, not 200: the run exists and has not measured anything yet, and a 200 would invite a client to read ` + "`" + `release_eligibility` + "`" + ` from a run that cannot have one (it is ` + "`" + `pending` + "`" + `).。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportAssuranceRunView。声明了 9 个业务错误码：44105(400)、44108(404)、44109(404)、44114(400)、44117(400)、44118(409)、44119(409)、44123(429)、50000(500)（括号内是 HTTP 状态）",
+                "description": "postReportAssuranceRun starts one run (T06). The ` + "`" + `Idempotency-Key` + "`" + ` header is required and its absence is 44114, decided in the service so the same rule covers every caller. 202, not 200: the run exists and has not measured anything yet, and a 200 would invite a client to read ` + "`" + `release_eligibility` + "`" + ` from a run that cannot have one (it is ` + "`" + `pending` + "`" + `).。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportAssuranceRunView。声明了 10 个业务错误码：40305(403)、44105(400)、44108(404)、44109(404)、44114(400)、44117(400)、44118(409)、44119(409)、44123(429)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "postReportAssuranceRun",
                 "x-ragflow-permission": "execute:report",
-                "x-error-codes": ["44105", "44108", "44109", "44114", "44117", "44118", "44119", "44123", "50000"],
+                "x-error-codes": ["40305", "44105", "44108", "44109", "44114", "44117", "44118", "44119", "44123", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -76534,6 +78804,26 @@ const docTemplate = `{
                         },
                         "description": "错误码 44105 / 44114 / 44117"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -76588,10 +78878,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/revisions/{revision}/assurance-runs/{runId}": {
             "get": {
-                "description": "getReportAssuranceRun is the single-run read. It is polled by the workbench while a run is ` + "`" + `queued` + "`" + `/` + "`" + `running` + "`" + `, so it returns the counters as they stand: a progress read that answered \"not ready\" would force the client to invent a poll cadence.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportAssuranceRunView。声明了 2 个业务错误码：44105(400)、44109(404)（括号内是 HTTP 状态）",
+                "description": "getReportAssuranceRun is the single-run read. It is polled by the workbench while a run is ` + "`" + `queued` + "`" + `/` + "`" + `running` + "`" + `, so it returns the counters as they stand: a progress read that answered \"not ready\" would force the client to invent a poll cadence.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportAssuranceRunView。声明了 3 个业务错误码：44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）",
                 "operationId": "getReportAssuranceRun",
                 "x-ragflow-permission": "read:report",
-                "x-error-codes": ["44105", "44109"],
+                "x-error-codes": ["44105", "44108", "44109"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -76650,7 +78940,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 44109"
+                        "description": "错误码 44108 / 44109"
                     }
                 },
                 "security": [
@@ -76770,10 +79060,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/revisions/{revision}/outline/confirm": {
             "post": {
-                "description": "confirmReportOutline records the reviewer's outline and arms the writing attempt. The revision is in the path rather than inferred from \"the latest revision\": a confirmation is addressed to one specific structure, and inferring it would let a client that lagged behind a regeneration approve the wrong outline. 202, not 200: sections exist but no content does. The same reasoning as ` + "`" + `createReport` + "`" + ` — 200 would claim a written report.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ConfirmReportOutlineResult。声明了 4 个业务错误码：44104(409)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）",
+                "description": "confirmReportOutline records the reviewer's outline and arms the writing attempt. The revision is in the path rather than inferred from \"the latest revision\": a confirmation is addressed to one specific structure, and inferring it would let a client that lagged behind a regeneration approve the wrong outline. 202, not 200: sections exist but no content does. The same reasoning as ` + "`" + `createReport` + "`" + ` — 200 would claim a written report.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ConfirmReportOutlineResult。声明了 5 个业务错误码：40305(403)、44104(409)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）",
                 "operationId": "confirmReportOutline",
                 "x-ragflow-permission": "execute:report",
-                "x-error-codes": ["44104", "44105", "44108", "44109"],
+                "x-error-codes": ["40305", "44104", "44105", "44108", "44109"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -76831,6 +79121,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 44105"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
                     "403": {
                         "content": {
                             "application/json": {
@@ -76839,7 +79139,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -76875,10 +79175,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/revisions/{revision}/review": {
             "get": {
-                "description": "getReportReview is the workbench projection (T08/T09). Pagination is by cursor (` + "`" + `section_cursor` + "`" + `, ` + "`" + `finding_cursor` + "`" + `), never by offset: an offset shifts when a partial retry rewrites a section, and the reviewer would silently scroll past claims.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportReviewView。声明了 2 个业务错误码：44105(400)、44108(404)（括号内是 HTTP 状态）",
+                "description": "getReportReview is the workbench projection (T08/T09). Pagination is by cursor (` + "`" + `section_cursor` + "`" + `, ` + "`" + `finding_cursor` + "`" + `), never by offset: an offset shifts when a partial retry rewrites a section, and the reviewer would silently scroll past claims.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportReviewView。声明了 3 个业务错误码：44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）",
                 "operationId": "getReportReview",
                 "x-ragflow-permission": "read:report",
-                "x-error-codes": ["44105", "44108"],
+                "x-error-codes": ["44105", "44108", "44109"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -76952,7 +79252,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 44108"
+                        "description": "错误码 44108 / 44109"
                     }
                 },
                 "security": [
@@ -76968,10 +79268,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/revisions/{revision}/sections": {
             "get": {
-                "description": "listReportSections is the reading surface: one revision's sections with bodies. Without it a report could only be read as an exported file, which is why the centre had a drawer with statuses and no text (doc/44 「好用」 gap #4).。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportSectionsResponse。声明了 2 个业务错误码：44105(400)、44108(404)（括号内是 HTTP 状态）",
+                "description": "listReportSections is the reading surface: one revision's sections with bodies. Without it a report could only be read as an exported file, which is why the centre had a drawer with statuses and no text (doc/44 「好用」 gap #4).。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportSectionsResponse。声明了 3 个业务错误码：40305(403)、44105(400)、44108(404)（括号内是 HTTP 状态）",
                 "operationId": "listReportSections",
                 "x-ragflow-permission": "read:report",
-                "x-error-codes": ["44105", "44108"],
+                "x-error-codes": ["40305", "44105", "44108"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -77013,6 +79313,26 @@ const docTemplate = `{
                         },
                         "description": "错误码 44105"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -77037,10 +79357,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/schedule": {
             "delete": {
-                "description": "deleteReportSchedule removes the plan. 204 either way: the caller's intent was \"this report does not run on a timer\", and after the call it does not. Deleting twice is therefore not an error, which keeps a retried request harmless.。需要权限 execute:report（由 accessRules 强制）。声明了 1 个业务错误码：44109(404)（括号内是 HTTP 状态）",
+                "description": "deleteReportSchedule removes the plan. 204 either way: the caller's intent was \"this report does not run on a timer\", and after the call it does not. Deleting twice is therefore not an error, which keeps a retried request harmless.。需要权限 execute:report（由 accessRules 强制）。声明了 2 个业务错误码：44108(404)、44109(404)（括号内是 HTTP 状态）",
                 "operationId": "deleteReportSchedule",
                 "x-ragflow-permission": "execute:report",
-                "x-error-codes": ["44109"],
+                "x-error-codes": ["44108", "44109"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -77074,7 +79394,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 44109"
+                        "description": "错误码 44108 / 44109"
                     }
                 },
                 "security": [
@@ -77088,10 +79408,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "getReportSchedule answers the report's recurring plan, or ` + "`" + `{\"schedule\":null}` + "`" + ` when it has none. A null is not a 404: \"this report does not run on a timer\" is a successful answer to \"when does it run\", and a client should not have to catch an error to render an empty card.。需要权限 read:report（由 accessRules 强制）。成功返回 GetReportScheduleResponse",
+                "description": "getReportSchedule answers the report's recurring plan, or ` + "`" + `{\"schedule\":null}` + "`" + ` when it has none. A null is not a 404: \"this report does not run on a timer\" is a successful answer to \"when does it run\", and a client should not have to catch an error to render an empty card.。需要权限 read:report（由 accessRules 强制）。成功返回 GetReportScheduleResponse。声明了 2 个业务错误码：44108(404)、44109(404)（括号内是 HTTP 状态）",
                 "operationId": "getReportSchedule",
                 "x-ragflow-permission": "read:report",
-                "x-error-codes": [],
+                "x-error-codes": ["44108", "44109"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -77123,6 +79443,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 403"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 44108 / 44109"
                     }
                 },
                 "security": [
@@ -77136,10 +79466,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "putReportSchedule creates or replaces the plan (idempotent on the report). 201 on the first arming, 200 afterwards, so a client can tell \"armed\" from \"changed\".。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.ReportScheduleRequest。成功返回 *service.ReportScheduleView。声明了 2 个业务错误码：44105(400)、44109(404)（括号内是 HTTP 状态）",
+                "description": "putReportSchedule creates or replaces the plan (idempotent on the report). 201 on the first arming, 200 afterwards, so a client can tell \"armed\" from \"changed\".。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.ReportScheduleRequest。成功返回 *service.ReportScheduleView。声明了 4 个业务错误码：44104(409)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）",
                 "operationId": "putReportSchedule",
                 "x-ragflow-permission": "execute:report",
-                "x-error-codes": ["44105", "44109"],
+                "x-error-codes": ["44104", "44105", "44108", "44109"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -77213,7 +79543,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 44109"
+                        "description": "错误码 44108 / 44109"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 44104"
                     }
                 },
                 "security": [
@@ -77229,10 +79569,10 @@ const docTemplate = `{
         },
         "/api/v1/reports/{id}/unarchive": {
             "post": {
-                "description": "unarchiveReport returns a report to the daily list. No body: the only thing to say is \"not archived any more\".。需要权限 delete:own:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportDetail。声明了 2 个业务错误码：44104(409)、44108(404)（括号内是 HTTP 状态）",
+                "description": "unarchiveReport returns a report to the daily list. No body: the only thing to say is \"not archived any more\".。需要权限 delete:own:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportDetail。声明了 3 个业务错误码：44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）",
                 "operationId": "unarchiveReport",
                 "x-ragflow-permission": "delete:own:report",
-                "x-error-codes": ["44104", "44108"],
+                "x-error-codes": ["44104", "44108", "44109"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -77289,7 +79629,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 44108"
+                        "description": "错误码 44108 / 44109"
                     },
                     "409": {
                         "content": {
@@ -77823,10 +80163,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-assets": {
             "get": {
-                "description": "需要权限 read:scenario-template（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ScenarioTemplateAsset",
+                "description": "需要权限 read:scenario-template（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ScenarioTemplateAsset。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listScenarioTemplates",
                 "x-ragflow-permission": "read:scenario-template",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -77879,6 +80219,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -77892,10 +80252,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInput。成功返回 *model.ScenarioTemplateAsset。声明了 7 个业务错误码：40041(400)、40042(400)、40043(400)、40045(400)、40046(400)、40060(400)、40901(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInput。成功返回 *model.ScenarioTemplateAsset。声明了 10 个业务错误码：40041(400)、40042(400)、40043(400)、40045(400)、40046(400)、40060(400)、40105(400)、40116(400)、40305(403)、40901(409)（括号内是 HTTP 状态）",
                 "operationId": "createScenarioTemplate",
                 "x-ragflow-permission": "manage:scenario-template",
-                "x-error-codes": ["40041", "40042", "40043", "40045", "40046", "40060", "40901"],
+                "x-error-codes": ["40041", "40042", "40043", "40045", "40046", "40060", "40105", "40116", "40305", "40901"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -77928,7 +80288,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40041 / 40042 / 40043 / 40045 / 40046 / 40060"
+                        "description": "错误码 40041 / 40042 / 40043 / 40045 / 40046 / 40060 / 40105 / 40116"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "409": {
                         "content": {
@@ -77954,10 +80334,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-assets/import": {
             "post": {
-                "description": "需要权限 manage:scenario-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ScenarioTemplateAsset。声明了 7 个业务错误码：40045(400)、40046(400)、40047(400)、40062(400)、40116(400)、40901(409)、40914(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:scenario-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ScenarioTemplateAsset。声明了 11 个业务错误码：40041(400)、40042(400)、40043(400)、40045(400)、40046(400)、40047(400)、40062(400)、40116(400)、40305(403)、40901(409)、40914(409)（括号内是 HTTP 状态）",
                 "operationId": "importScenarioTemplate",
                 "x-ragflow-permission": "manage:scenario-template",
-                "x-error-codes": ["40045", "40046", "40047", "40062", "40116", "40901", "40914"],
+                "x-error-codes": ["40041", "40042", "40043", "40045", "40046", "40047", "40062", "40116", "40305", "40901", "40914"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -77993,7 +80373,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40045 / 40046 / 40047 / 40062 / 40116"
+                        "description": "错误码 40041 / 40042 / 40043 / 40045 / 40046 / 40047 / 40062 / 40116"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "409": {
                         "content": {
@@ -78019,10 +80419,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-assets/{id}": {
             "delete": {
-                "description": "需要权限 manage:scenario-template（由 accessRules 强制）。成功返回 ArchiveScenarioTemplateResponse",
+                "description": "需要权限 manage:scenario-template（由 accessRules 强制）。成功返回 ArchiveScenarioTemplateResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "archiveScenarioTemplate",
                 "x-ragflow-permission": "manage:scenario-template",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -78044,6 +80444,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -78067,10 +80487,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "需要权限 read:scenario-template（由 accessRules 强制）。成功返回 GetScenarioTemplateResponse。声明了 1 个业务错误码：40061(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:scenario-template（由 accessRules 强制）。成功返回 GetScenarioTemplateResponse。声明了 2 个业务错误码：40061(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getScenarioTemplate",
                 "x-ragflow-permission": "read:scenario-template",
-                "x-error-codes": ["40061"],
+                "x-error-codes": ["40061", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -78111,6 +80531,26 @@ const docTemplate = `{
                         },
                         "description": "错误码 40061"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -78133,10 +80573,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInput。成功返回 *model.ScenarioTemplateAsset。声明了 6 个业务错误码：40041(400)、40042(400)、40043(400)、40060(400)、40918(409)、41110(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInput。成功返回 *model.ScenarioTemplateAsset。声明了 10 个业务错误码：40041(400)、40042(400)、40043(400)、40044(400)、40060(400)、40105(400)、40116(400)、40305(403)、40918(409)、41110(400)（括号内是 HTTP 状态）",
                 "operationId": "updateScenarioTemplate",
                 "x-ragflow-permission": "manage:scenario-template",
-                "x-error-codes": ["40041", "40042", "40043", "40060", "40918", "41110"],
+                "x-error-codes": ["40041", "40042", "40043", "40044", "40060", "40105", "40116", "40305", "40918", "41110"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -78180,7 +80620,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40041 / 40042 / 40043 / 40060 / 41110"
+                        "description": "错误码 40041 / 40042 / 40043 / 40044 / 40060 / 40105 / 40116 / 41110"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -78216,10 +80676,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-assets/{id}/capability-check": {
             "post": {
-                "description": "capabilityCheckScenarioTemplate probes the supplied datasets against the template's knowledge contract. Read-only: it never repairs anything.。需要权限 read:scenario-template（由 accessRules 强制）。请求体类型 service.CapabilityCheckInput。成功返回 *service.CapabilityCheckView。声明了 3 个业务错误码：40000(400)、40044(400)、40105(400)（括号内是 HTTP 状态）",
+                "description": "capabilityCheckScenarioTemplate probes the supplied datasets against the template's knowledge contract. Read-only: it never repairs anything.。需要权限 read:scenario-template（由 accessRules 强制）。请求体类型 service.CapabilityCheckInput。成功返回 *service.CapabilityCheckView。声明了 5 个业务错误码：40000(400)、40044(400)、40105(400)、40305(403)、50202(502)（括号内是 HTTP 状态）",
                 "operationId": "capabilityCheckScenarioTemplate",
                 "x-ragflow-permission": "read:scenario-template",
-                "x-error-codes": ["40000", "40044", "40105"],
+                "x-error-codes": ["40000", "40044", "40105", "40305", "50202"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -78265,6 +80725,26 @@ const docTemplate = `{
                         },
                         "description": "错误码 40000 / 40044 / 40105"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -78274,6 +80754,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50202"
                     }
                 },
                 "security": [
@@ -78289,10 +80779,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-assets/{id}/copy": {
             "post": {
-                "description": "需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 CopyScenarioTemplateRequest。成功返回 *model.ScenarioTemplateAsset。声明了 5 个业务错误码：40045(400)、40046(400)、40048(400)、40063(400)、40901(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 CopyScenarioTemplateRequest。成功返回 *model.ScenarioTemplateAsset。声明了 10 个业务错误码：40041(400)、40042(400)、40043(400)、40044(400)、40045(400)、40046(400)、40048(400)、40063(400)、40305(403)、40901(409)（括号内是 HTTP 状态）",
                 "operationId": "copyScenarioTemplate",
                 "x-ragflow-permission": "manage:scenario-template",
-                "x-error-codes": ["40045", "40046", "40048", "40063", "40901"],
+                "x-error-codes": ["40041", "40042", "40043", "40044", "40045", "40046", "40048", "40063", "40305", "40901"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -78336,7 +80826,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40045 / 40046 / 40048 / 40063"
+                        "description": "错误码 40041 / 40042 / 40043 / 40044 / 40045 / 40046 / 40048 / 40063"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
                     },
                     "403": {
                         "content": {
@@ -78346,7 +80846,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -78382,10 +80882,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-assets/{id}/eval-set": {
             "post": {
-                "description": "需要权限 manage:eval-set（由 accessRules 强制）。请求体类型 CreateEvalSetFromTemplateRequest。成功返回 *model.EvalSet。声明了 5 个业务错误码：40044(400)、40049(400)、40057(400)、40058(400)、40064(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:eval-set（由 accessRules 强制）。请求体类型 CreateEvalSetFromTemplateRequest。成功返回 *model.EvalSet。声明了 8 个业务错误码：40042(400)、40044(400)、40049(400)、40056(400)、40057(400)、40058(400)、40064(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "createEvalSetFromTemplate",
                 "x-ragflow-permission": "manage:eval-set",
-                "x-error-codes": ["40044", "40049", "40057", "40058", "40064"],
+                "x-error-codes": ["40042", "40044", "40049", "40056", "40057", "40058", "40064", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -78429,7 +80929,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40044 / 40049 / 40057 / 40058 / 40064"
+                        "description": "错误码 40042 / 40044 / 40049 / 40056 / 40057 / 40058 / 40064"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -78455,10 +80975,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-assets/{id}/export": {
             "get": {
-                "description": "需要权限 read:scenario-template（由 accessRules 强制）。成功返回 *service.ScenarioTemplateExport。声明了 3 个业务错误码：40043(400)、40044(400)、40061(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:scenario-template（由 accessRules 强制）。成功返回 *service.ScenarioTemplateExport。声明了 4 个业务错误码：40043(400)、40044(400)、40061(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "exportScenarioTemplate",
                 "x-ragflow-permission": "read:scenario-template",
-                "x-error-codes": ["40043", "40044", "40061"],
+                "x-error-codes": ["40043", "40044", "40061", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -78499,6 +81019,26 @@ const docTemplate = `{
                         },
                         "description": "错误码 40043 / 40044 / 40061"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -78523,10 +81063,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-assets/{id}/fork": {
             "post": {
-                "description": "forkScenarioTemplate copies a platform baseline into the caller's workspace (doc/276 §7.1). Forking is explicit: instantiation never forks implicitly.。需要权限 manage:scenario-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ScenarioTemplateAsset。声明了 6 个业务错误码：40044(400)、40045(400)、40046(400)、40107(400)、40108(400)、40901(409)（括号内是 HTTP 状态）",
+                "description": "forkScenarioTemplate copies a platform baseline into the caller's workspace (doc/276 §7.1). Forking is explicit: instantiation never forks implicitly.。需要权限 manage:scenario-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ScenarioTemplateAsset。声明了 11 个业务错误码：40041(400)、40042(400)、40043(400)、40044(400)、40045(400)、40046(400)、40105(400)、40107(400)、40108(400)、40305(403)、40901(409)（括号内是 HTTP 状态）",
                 "operationId": "forkScenarioTemplate",
                 "x-ragflow-permission": "manage:scenario-template",
-                "x-error-codes": ["40044", "40045", "40046", "40107", "40108", "40901"],
+                "x-error-codes": ["40041", "40042", "40043", "40044", "40045", "40046", "40105", "40107", "40108", "40305", "40901"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -78573,7 +81113,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40044 / 40045 / 40046 / 40107 / 40108"
+                        "description": "错误码 40041 / 40042 / 40043 / 40044 / 40045 / 40046 / 40105 / 40107 / 40108"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -78609,10 +81169,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-assets/{id}/health": {
             "get": {
-                "description": "scenarioTemplateHealth serves the five-metric health board (doc/276 §8.6).。需要权限 read:scenario-template（由 accessRules 强制）。成功返回 *service.ScenarioTemplateHealth",
+                "description": "scenarioTemplateHealth serves the five-metric health board (doc/276 §8.6).。需要权限 read:scenario-template（由 accessRules 强制）。成功返回 *service.ScenarioTemplateHealth。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "scenarioTemplateHealth",
                 "x-ragflow-permission": "read:scenario-template",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -78634,6 +81194,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -78659,10 +81239,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-assets/{id}/instantiate": {
             "post": {
-                "description": "instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3). The idempotency key comes from the header only — never from the body.。需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.UnifiedInstantiateInput。成功返回 *service.UnifiedInstantiateResult。声明了 19 个业务错误码：40000(400)、40088(400)、40093(400)、40400(404)、40916(409)、41101(400)、41102(400)、41103(400)、41104(400)、41105(400)、41106(400)、41107(400)、41111(400)、41114(400)、41120(400)、42200(422)、42231(422)、50200(502)、50281(502)（括号内是 HTTP 状态）",
+                "description": "instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3). The idempotency key comes from the header only — never from the body.。需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.UnifiedInstantiateInput。成功返回 *service.UnifiedInstantiateResult。声明了 33 个业务错误码：40000(400)、40011(400)、40044(400)、40088(400)、40092(400)、40093(400)、40095(400)、40099(400)、40105(400)、40116(400)、40305(403)、40400(404)、40911(409)、40916(409)、41101(400)、41102(400)、41103(400)、41104(400)、41105(400)、41106(400)、41107(400)、41111(400)、41114(400)、41120(400)、41121(400)、41141(409)、42200(422)、42231(422)、50200(502)、50248(502)、50263(502)、50281(502)、50283(502)（括号内是 HTTP 状态）",
                 "operationId": "instantiateScenarioTemplate",
                 "x-ragflow-permission": "manage:scenario-template",
-                "x-error-codes": ["40000", "40088", "40093", "40400", "40916", "41101", "41102", "41103", "41104", "41105", "41106", "41107", "41111", "41114", "41120", "42200", "42231", "50200", "50281"],
+                "x-error-codes": ["40000", "40011", "40044", "40088", "40092", "40093", "40095", "40099", "40105", "40116", "40305", "40400", "40911", "40916", "41101", "41102", "41103", "41104", "41105", "41106", "41107", "41111", "41114", "41120", "41121", "41141", "42200", "42231", "50200", "50248", "50263", "50281", "50283"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -78706,7 +81286,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40088 / 40093 / 41101 / 41102 / 41103 / 41104 / 41105 / 41106 / 41107 / 41111 / 41114 / 41120"
+                        "description": "错误码 40000 / 40011 / 40044 / 40088 / 40092 / 40093 / 40095 / 40099 / 40105 / 40116 / 41101 / 41102 / 41103 / 41104 / 41105 / 41106 / 41107 / 41111 / 41114 / 41120 / 41121"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
                     },
                     "403": {
                         "content": {
@@ -78716,7 +81306,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -78736,7 +81326,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40916"
+                        "description": "错误码 40911 / 40916 / 41141"
                     },
                     "422": {
                         "content": {
@@ -78756,7 +81346,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50200 / 50281"
+                        "description": "错误码 50200 / 50248 / 50263 / 50281 / 50283"
                     }
                 },
                 "security": [
@@ -78772,10 +81362,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-assets/{id}/instantiate-chat": {
             "post": {
-                "description": "需要权限 manage:chat（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInstantiationInput。成功返回 *service.ScenarioTemplateInstantiationResult。声明了 7 个业务错误码：40011(400)、40065(400)、41103(400)、41104(400)、41111(400)、41120(400)、41121(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:chat（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInstantiationInput。成功返回 *service.ScenarioTemplateInstantiationResult。声明了 17 个业务错误码：40011(400)、40044(400)、40065(400)、40090(400)、40092(400)、40305(403)、40911(409)、41103(400)、41104(400)、41111(400)、41120(400)、41121(400)、41140(400)、50000(500)、50207(502)、50242(502)、50248(502)（括号内是 HTTP 状态）",
                 "operationId": "instantiateChatFromScenarioTemplate",
                 "x-ragflow-permission": "manage:chat",
-                "x-error-codes": ["40011", "40065", "41103", "41104", "41111", "41120", "41121"],
+                "x-error-codes": ["40011", "40044", "40065", "40090", "40092", "40305", "40911", "41103", "41104", "41111", "41120", "41121", "41140", "50000", "50207", "50242", "50248"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -78819,7 +81409,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40011 / 40065 / 41103 / 41104 / 41111 / 41120 / 41121"
+                        "description": "错误码 40011 / 40044 / 40065 / 40090 / 40092 / 41103 / 41104 / 41111 / 41120 / 41121 / 41140"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
                     },
                     "403": {
                         "content": {
@@ -78829,7 +81429,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -78840,6 +81440,36 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40911"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50207 / 50242 / 50248"
                     }
                 },
                 "security": [
@@ -78855,10 +81485,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-assets/{id}/release-candidate": {
             "post": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。请求体类型 service.ScenarioTemplateReleaseCandidateInput。成功返回 *service.ScenarioTemplateReleaseCandidateResult。声明了 7 个业务错误码：40044(400)、40058(400)、40070(400)、40071(400)、40072(400)、40983(409)、40984(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。请求体类型 service.ScenarioTemplateReleaseCandidateInput。成功返回 *service.ScenarioTemplateReleaseCandidateResult。声明了 10 个业务错误码：40044(400)、40049(400)、40058(400)、40070(400)、40071(400)、40072(400)、40305(403)、40983(409)、40984(409)、50396(503)（括号内是 HTTP 状态）",
                 "operationId": "createTemplateReleaseCandidate",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["40044", "40058", "40070", "40071", "40072", "40983", "40984"],
+                "x-error-codes": ["40044", "40049", "40058", "40070", "40071", "40072", "40305", "40983", "40984", "50396"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -78902,7 +81532,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40044 / 40058 / 40070 / 40071 / 40072"
+                        "description": "错误码 40044 / 40049 / 40058 / 40070 / 40071 / 40072"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -78923,6 +81573,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40983 / 40984"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50396"
                     }
                 },
                 "security": [
@@ -78938,10 +81598,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-baseline": {
             "get": {
-                "description": "listScenarioTemplateBaselines returns the platform baselines. It is a platform-scoped read: workspaces consume baselines through the catalog.。需要权限 read:scenario-template-baseline（由 accessRules 强制）。成功返回 ListScenarioTemplateBaselinesResponse",
+                "description": "listScenarioTemplateBaselines returns the platform baselines. It is a platform-scoped read: workspaces consume baselines through the catalog.。需要权限 read:scenario-template-baseline（由 accessRules 强制）。成功返回 ListScenarioTemplateBaselinesResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listScenarioTemplateBaselines",
                 "x-ragflow-permission": "read:scenario-template-baseline",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -78952,6 +81612,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -78967,10 +81647,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-baseline/{key}/publish": {
             "post": {
-                "description": "publishScenarioTemplateBaseline appends a version to a platform baseline. It is platform-admin only: workspaces fork instead of publishing.。需要权限 manage:scenario-template-baseline（由 accessRules 强制）。请求体类型 service.BaselinePublishInput。成功返回 PublishScenarioTemplateBaselineResponse。声明了 6 个业务错误码：40044(400)、40064(400)、40109(400)、40114(400)、40115(400)、40918(409)（括号内是 HTTP 状态）",
+                "description": "publishScenarioTemplateBaseline appends a version to a platform baseline. It is platform-admin only: workspaces fork instead of publishing.。需要权限 manage:scenario-template-baseline（由 accessRules 强制）。请求体类型 service.BaselinePublishInput。成功返回 PublishScenarioTemplateBaselineResponse。声明了 8 个业务错误码：40044(400)、40064(400)、40105(400)、40109(400)、40114(400)、40115(400)、40305(403)、40918(409)（括号内是 HTTP 状态）",
                 "operationId": "publishScenarioTemplateBaseline",
                 "x-ragflow-permission": "manage:scenario-template-baseline",
-                "x-error-codes": ["40044", "40064", "40109", "40114", "40115", "40918"],
+                "x-error-codes": ["40044", "40064", "40105", "40109", "40114", "40115", "40305", "40918"],
                 "parameters": [
                     {
                         "description": "路径参数 key",
@@ -79014,7 +81694,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40044 / 40064 / 40109 / 40114 / 40115"
+                        "description": "错误码 40044 / 40064 / 40105 / 40109 / 40114 / 40115"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -79050,10 +81750,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-catalog": {
             "get": {
-                "description": "listScenarioTemplateCatalog returns the published template catalog. The frontend wizard renders exclusively from this projection so template copy has one source of truth (doc/228 §3.1 T7.0).。需要权限 read:scenario-template（由 accessRules 强制）。成功返回 []service.ScenarioTemplateCatalogItem",
+                "description": "listScenarioTemplateCatalog returns the published template catalog. The frontend wizard renders exclusively from this projection so template copy has one source of truth (doc/228 §3.1 T7.0).。需要权限 read:scenario-template（由 accessRules 强制）。成功返回 []service.ScenarioTemplateCatalogItem。声明了 2 个业务错误码：40044(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listScenarioTemplateCatalog",
                 "x-ragflow-permission": "read:scenario-template",
-                "x-error-codes": [],
+                "x-error-codes": ["40044", "40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -79064,6 +81764,36 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40044"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -79079,10 +81809,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-skeletons": {
             "get": {
-                "description": "listScenarioTemplateSkeletons mirrors the four upstream catalogues read-only (doc/276 §8.4). Nothing is stored: the wizard previews a skeleton and imports it explicitly.。需要权限 read:scenario-template（由 accessRules 强制）。成功返回 *service.ScenarioSkeletonCatalog。声明了 1 个业务错误码：50303(503)（括号内是 HTTP 状态）",
+                "description": "listScenarioTemplateSkeletons mirrors the four upstream catalogues read-only (doc/276 §8.4). Nothing is stored: the wizard previews a skeleton and imports it explicitly.。需要权限 read:scenario-template（由 accessRules 强制）。成功返回 *service.ScenarioSkeletonCatalog。声明了 2 个业务错误码：40305(403)、50303(503)（括号内是 HTTP 状态）",
                 "operationId": "listScenarioTemplateSkeletons",
                 "x-ragflow-permission": "read:scenario-template",
-                "x-error-codes": ["50303"],
+                "x-error-codes": ["40305", "50303"],
                 "responses": {
                     "200": {
                         "content": {
@@ -79093,6 +81823,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "503": {
                         "content": {
@@ -79118,10 +81868,10 @@ const docTemplate = `{
         },
         "/api/v1/scenario-template-skeletons/{id}/import": {
             "post": {
-                "description": "importScenarioTemplateSkeleton materialises one skeleton as a workspace draft. The draft is intentionally incomplete-friendly; publish validation is stricter than create validation, so an unreviewed draft cannot go live.。需要权限 manage:scenario-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ScenarioTemplateAsset。声明了 5 个业务错误码：40045(400)、40046(400)、40901(409)、41112(400)、41113(400)（括号内是 HTTP 状态）",
+                "description": "importScenarioTemplateSkeleton materialises one skeleton as a workspace draft. The draft is intentionally incomplete-friendly; publish validation is stricter than create validation, so an unreviewed draft cannot go live.。需要权限 manage:scenario-template（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ScenarioTemplateAsset。声明了 10 个业务错误码：40041(400)、40042(400)、40043(400)、40045(400)、40046(400)、40305(403)、40901(409)、41112(400)、41113(400)、50303(503)（括号内是 HTTP 状态）",
                 "operationId": "importScenarioTemplateSkeleton",
                 "x-ragflow-permission": "manage:scenario-template",
-                "x-error-codes": ["40045", "40046", "40901", "41112", "41113"],
+                "x-error-codes": ["40041", "40042", "40043", "40045", "40046", "40305", "40901", "41112", "41113", "50303"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -79168,7 +81918,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40045 / 40046 / 41112 / 41113"
+                        "description": "错误码 40041 / 40042 / 40043 / 40045 / 40046 / 41112 / 41113"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -79189,6 +81959,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40901"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50303"
                     }
                 },
                 "security": [
@@ -79204,10 +81984,10 @@ const docTemplate = `{
         },
         "/api/v1/search-apps": {
             "get": {
-                "description": "需要权限 read:search-app（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.SearchAppShadow。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:search-app（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.SearchAppShadow。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listSearchApps",
                 "x-ragflow-permission": "read:search-app",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -79305,7 +82085,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -79319,10 +82099,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "CreateSearchApp creates a Search App owned by the caller's tenant.。需要权限 manage:search-app（由 accessRules 强制）。请求体类型 searchAppPayload。成功返回 *model.SearchAppShadow。声明了 8 个业务错误码：40000(400)、40092(400)、40093(400)、40099(400)、40305(403)、41141(409)、50248(502)、50263(502)（括号内是 HTTP 状态）",
+                "description": "CreateSearchApp creates a Search App owned by the caller's tenant.。需要权限 manage:search-app（由 accessRules 强制）。请求体类型 searchAppPayload。成功返回 *model.SearchAppShadow。声明了 9 个业务错误码：40000(400)、40092(400)、40093(400)、40099(400)、40304(403)、40305(403)、41141(409)、50248(502)、50263(502)（括号内是 HTTP 状态）",
                 "operationId": "createSearchApp",
                 "x-ragflow-permission": "manage:search-app",
-                "x-error-codes": ["40000", "40092", "40093", "40099", "40305", "41141", "50248", "50263"],
+                "x-error-codes": ["40000", "40092", "40093", "40099", "40304", "40305", "41141", "50248", "50263"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -79375,7 +82155,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -79421,10 +82201,10 @@ const docTemplate = `{
         },
         "/api/v1/search-apps/dataset-options": {
             "get": {
-                "description": "SearchAppDatasetOptions returns the datasets that can be bound to a Search App for the current governance scope: linked rgx_dataset_link rows first, raw engine datasets as fallback (doc/252 §向导数据面). The picker keeps engine ids out of the UI by favouring link_id/name references.。需要权限 read:search-app（由 accessRules 强制）。成功返回 []service.SearchAppDatasetOption。声明了 2 个业务错误码：40305(403)、50248(502)（括号内是 HTTP 状态）",
+                "description": "SearchAppDatasetOptions returns the datasets that can be bound to a Search App for the current governance scope: linked rgx_dataset_link rows first, raw engine datasets as fallback (doc/252 §向导数据面). The picker keeps engine ids out of the UI by favouring link_id/name references.。需要权限 read:search-app（由 accessRules 强制）。成功返回 []service.SearchAppDatasetOption。声明了 3 个业务错误码：40304(403)、40305(403)、50248(502)（括号内是 HTTP 状态）",
                 "operationId": "searchAppDatasetOptions",
                 "x-ragflow-permission": "read:search-app",
-                "x-error-codes": ["40305", "50248"],
+                "x-error-codes": ["40304", "40305", "50248"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -79482,7 +82262,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "502": {
                         "content": {
@@ -79508,10 +82288,10 @@ const docTemplate = `{
         },
         "/api/v1/search-apps/model-options": {
             "get": {
-                "description": "ListSearchApps returns the caller's Search Apps (platform scope=all for all). SearchAppModelOptions returns the tenant's chat/rerank models and defaults so the Search App config can pick a real LLM (chat_id) and rerank model.。需要权限 read:search-app（由 accessRules 强制）。成功返回 *service.ModelOptions。声明了 5 个业务错误码：40305(403)、50250(502)、50251(502)、50252(502)、50253(502)（括号内是 HTTP 状态）",
+                "description": "ListSearchApps returns the caller's Search Apps (platform scope=all for all). SearchAppModelOptions returns the tenant's chat/rerank models and defaults so the Search App config can pick a real LLM (chat_id) and rerank model.。需要权限 read:search-app（由 accessRules 强制）。成功返回 *service.ModelOptions。声明了 6 个业务错误码：40304(403)、40305(403)、50250(502)、50251(502)、50252(502)、50253(502)（括号内是 HTTP 状态）",
                 "operationId": "searchAppModelOptions",
                 "x-ragflow-permission": "read:search-app",
-                "x-error-codes": ["40305", "50250", "50251", "50252", "50253"],
+                "x-error-codes": ["40304", "40305", "50250", "50251", "50252", "50253"],
                 "responses": {
                     "200": {
                         "content": {
@@ -79541,7 +82321,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "502": {
                         "content": {
@@ -79567,10 +82347,10 @@ const docTemplate = `{
         },
         "/api/v1/search-apps/{id}": {
             "delete": {
-                "description": "DeleteSearchApp deletes a Search App.。需要权限 manage:search-app（由 accessRules 强制）。成功返回 DeleteSearchAppResponse。声明了 2 个业务错误码：40305(403)、50263(502)（括号内是 HTTP 状态）",
+                "description": "DeleteSearchApp deletes a Search App.。需要权限 manage:search-app（由 accessRules 强制）。成功返回 DeleteSearchAppResponse。声明了 3 个业务错误码：40304(403)、40305(403)、50263(502)（括号内是 HTTP 状态）",
                 "operationId": "deleteSearchApp",
                 "x-ragflow-permission": "manage:search-app",
-                "x-error-codes": ["40305", "50263"],
+                "x-error-codes": ["40304", "40305", "50263"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -79611,7 +82391,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -79645,10 +82425,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "GetSearchApp returns a Search App.。需要权限 read:search-app（由 accessRules 强制）。成功返回 *model.SearchAppShadow。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "GetSearchApp returns a Search App.。需要权限 read:search-app（由 accessRules 强制）。成功返回 *model.SearchAppShadow。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getSearchApp",
                 "x-ragflow-permission": "read:search-app",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -79715,7 +82495,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -79739,10 +82519,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "UpdateSearchApp updates a Search App (name and search_config).。需要权限 manage:search-app（由 accessRules 强制）。请求体类型 searchAppPayload。成功返回 *model.SearchAppShadow。声明了 6 个业务错误码：40000(400)、40092(400)、40099(400)、40305(403)、41141(409)、50248(502)（括号内是 HTTP 状态）",
+                "description": "UpdateSearchApp updates a Search App (name and search_config).。需要权限 manage:search-app（由 accessRules 强制）。请求体类型 searchAppPayload。成功返回 *model.SearchAppShadow。声明了 7 个业务错误码：40000(400)、40092(400)、40099(400)、40304(403)、40305(403)、41141(409)、50248(502)（括号内是 HTTP 状态）",
                 "operationId": "updateSearchApp",
                 "x-ragflow-permission": "manage:search-app",
-                "x-error-codes": ["40000", "40092", "40099", "40305", "41141", "50248"],
+                "x-error-codes": ["40000", "40092", "40099", "40304", "40305", "41141", "50248"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -79806,7 +82586,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -79852,10 +82632,10 @@ const docTemplate = `{
         },
         "/api/v1/search-apps/{id}/completion": {
             "post": {
-                "description": "SearchAppCompletion runs a retrieval against a Search App for debugging.。需要权限 execute:search-app（由 accessRules 强制）。请求体类型 searchAppCompletePayload。成功返回 *ragflow.SearchAppCompletionResult。声明了 4 个业务错误码：40000(400)、40094(400)、40305(403)、50265(502)（括号内是 HTTP 状态）",
+                "description": "SearchAppCompletion runs a retrieval against a Search App for debugging.。需要权限 execute:search-app（由 accessRules 强制）。请求体类型 searchAppCompletePayload。成功返回 *ragflow.SearchAppCompletionResult。声明了 16 个业务错误码：40000(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、50248(502)、50265(502)（括号内是 HTTP 状态）",
                 "operationId": "searchAppCompletion",
                 "x-ragflow-permission": "execute:search-app",
-                "x-error-codes": ["40000", "40094", "40305", "50265"],
+                "x-error-codes": ["40000", "40092", "40094", "40120", "40121", "40122", "40123", "40159", "40304", "40305", "40959", "40960", "40961", "40997", "50248", "50265"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -79899,7 +82679,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40094"
+                        "description": "错误码 40000 / 40092 / 40094 / 40120 / 40121 / 40122 / 40123 / 40159"
                     },
                     "401": {
                         "content": {
@@ -79919,7 +82699,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -79931,6 +82711,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 404"
                     },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40959 / 40960 / 40961 / 40997"
+                    },
                     "502": {
                         "content": {
                             "application/json": {
@@ -79939,7 +82729,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50265"
+                        "description": "错误码 50248 / 50265"
                     }
                 },
                 "security": [
@@ -79955,10 +82745,10 @@ const docTemplate = `{
         },
         "/api/v1/search-apps/{id}/completion/stream": {
             "post": {
-                "description": "StreamSearchAppCompletion proxies the Search App SSE completion to the client.。需要权限 execute:search-app（由 accessRules 强制）。请求体类型 searchAppCompletePayload。成功返回原始字节，媒体类型 text/event-stream。声明了 4 个业务错误码：40000(400)、40094(400)、40305(403)、50265(502)（括号内是 HTTP 状态）",
+                "description": "StreamSearchAppCompletion proxies the Search App SSE completion to the client.。需要权限 execute:search-app（由 accessRules 强制）。请求体类型 searchAppCompletePayload。成功返回原始字节，媒体类型 text/event-stream。声明了 16 个业务错误码：40000(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、50248(502)、50265(502)（括号内是 HTTP 状态）",
                 "operationId": "streamSearchAppCompletion",
                 "x-ragflow-permission": "execute:search-app",
-                "x-error-codes": ["40000", "40094", "40305", "50265"],
+                "x-error-codes": ["40000", "40092", "40094", "40120", "40121", "40122", "40123", "40159", "40304", "40305", "40959", "40960", "40961", "40997", "50248", "50265"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -80002,7 +82792,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40094"
+                        "description": "错误码 40000 / 40092 / 40094 / 40120 / 40121 / 40122 / 40123 / 40159"
                     },
                     "401": {
                         "content": {
@@ -80022,7 +82812,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -80034,6 +82824,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 404"
                     },
+                    "409": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40959 / 40960 / 40961 / 40997"
+                    },
                     "502": {
                         "content": {
                             "text/plain": {
@@ -80042,7 +82842,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50265"
+                        "description": "错误码 50248 / 50265"
                     }
                 },
                 "security": [
@@ -80058,10 +82858,10 @@ const docTemplate = `{
         },
         "/api/v1/search-apps/{id}/config": {
             "get": {
-                "description": "GetSearchAppConfig returns the live RAGFlow-side search_config for prefill.。需要权限 read:search-app（由 accessRules 强制）。成功返回 *ragflow.SearchApp。声明了 2 个业务错误码：40305(403)、50262(502)（括号内是 HTTP 状态）",
+                "description": "GetSearchAppConfig returns the live RAGFlow-side search_config for prefill.。需要权限 read:search-app（由 accessRules 强制）。成功返回 *ragflow.SearchApp。声明了 3 个业务错误码：40304(403)、40305(403)、50262(502)（括号内是 HTTP 状态）",
                 "operationId": "getSearchAppConfig",
                 "x-ragflow-permission": "read:search-app",
-                "x-error-codes": ["40305", "50262"],
+                "x-error-codes": ["40304", "40305", "50262"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -80128,7 +82928,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -80209,10 +83009,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 execute:memory-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.MemoryPolicy。声明了 5 个业务错误码：40092(400)、40093(400)、40951(409)、40952(409)、40953(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:memory-policy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.MemoryPolicy。声明了 7 个业务错误码：40090(400)、40091(400)、40092(400)、40093(400)、40951(409)、40952(409)、40953(409)（括号内是 HTTP 状态）",
                 "operationId": "createSelfMemoryPolicy",
                 "x-ragflow-permission": "execute:memory-policy",
-                "x-error-codes": ["40092", "40093", "40951", "40952", "40953"],
+                "x-error-codes": ["40090", "40091", "40092", "40093", "40951", "40952", "40953"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -80248,7 +83048,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40092 / 40093"
+                        "description": "错误码 40090 / 40091 / 40092 / 40093"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 403"
                     },
                     "404": {
                         "content": {
@@ -80363,10 +83173,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:source-routing-rule（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.SourceRoutingRule。声明了 3 个业务错误码：40135(400)、40136(400)、40137(404)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:source-routing-rule（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.SourceRoutingRule。声明了 8 个业务错误码：40135(400)、40136(400)、40137(404)、40138(400)、40139(400)、40151(400)、40152(400)、40194(400)（括号内是 HTTP 状态）",
                 "operationId": "createSourceRoutingRule",
                 "x-ragflow-permission": "manage:source-routing-rule",
-                "x-error-codes": ["40135", "40136", "40137"],
+                "x-error-codes": ["40135", "40136", "40137", "40138", "40139", "40151", "40152", "40194"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -80402,7 +83212,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40135 / 40136"
+                        "description": "错误码 40135 / 40136 / 40138 / 40139 / 40151 / 40152 / 40194"
                     },
                     "404": {
                         "content": {
@@ -80453,6 +83263,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
                     }
                 },
                 "security": [
@@ -80514,10 +83334,10 @@ const docTemplate = `{
                 ]
             },
             "patch": {
-                "description": "需要权限 manage:source-routing-rule（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.SourceRoutingRule。声明了 3 个业务错误码：40135(400)、40136(400)、40137(404)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:source-routing-rule（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.SourceRoutingRule。声明了 8 个业务错误码：40135(400)、40136(400)、40137(404)、40138(400)、40139(400)、40151(400)、40152(400)、40194(400)（括号内是 HTTP 状态）",
                 "operationId": "updateSourceRoutingRule",
                 "x-ragflow-permission": "manage:source-routing-rule",
-                "x-error-codes": ["40135", "40136", "40137"],
+                "x-error-codes": ["40135", "40136", "40137", "40138", "40139", "40151", "40152", "40194"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -80564,7 +83384,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40135 / 40136"
+                        "description": "错误码 40135 / 40136 / 40138 / 40139 / 40151 / 40152 / 40194"
                     },
                     "404": {
                         "content": {
@@ -80574,7 +83394,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40137"
+                        "description": "错误码 404 / 40137"
                     }
                 },
                 "security": [
@@ -80588,10 +83408,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "需要权限 manage:source-routing-rule（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.SourceRoutingRule。声明了 3 个业务错误码：40135(400)、40136(400)、40137(404)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:source-routing-rule（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.SourceRoutingRule。声明了 8 个业务错误码：40135(400)、40136(400)、40137(404)、40138(400)、40139(400)、40151(400)、40152(400)、40194(400)（括号内是 HTTP 状态）",
                 "operationId": "updateSourceRoutingRulePut",
                 "x-ragflow-permission": "manage:source-routing-rule",
-                "x-error-codes": ["40135", "40136", "40137"],
+                "x-error-codes": ["40135", "40136", "40137", "40138", "40139", "40151", "40152", "40194"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -80638,7 +83458,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40135 / 40136"
+                        "description": "错误码 40135 / 40136 / 40138 / 40139 / 40151 / 40152 / 40194"
                     },
                     "404": {
                         "content": {
@@ -80648,7 +83468,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40137"
+                        "description": "错误码 404 / 40137"
                     }
                 },
                 "security": [
@@ -80730,10 +83550,10 @@ const docTemplate = `{
         },
         "/api/v1/system/capabilities": {
             "get": {
-                "description": "需要权限 read:system（由 accessRules 强制）。成功返回 service.RAGFlowCapabilityReport。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:system（由 accessRules 强制）。成功返回 service.RAGFlowCapabilityReport。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listSystemCapabilities",
                 "x-ragflow-permission": "read:system",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "responses": {
                     "200": {
                         "content": {
@@ -80763,7 +83583,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -80779,10 +83599,10 @@ const docTemplate = `{
         },
         "/api/v1/system/capabilities/verify": {
             "post": {
-                "description": "需要权限 manage:system（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 service.RAGFlowCapabilityReport。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:system（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 service.RAGFlowCapabilityReport。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "verifySystemCapabilities",
                 "x-ragflow-permission": "manage:system",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -80828,7 +83648,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -81052,10 +83872,10 @@ const docTemplate = `{
         },
         "/api/v1/system/health": {
             "get": {
-                "description": "SystemHealth returns engine and dependency health.。需要权限 read:system-health（由 accessRules 强制）。成功返回 map[string]string。声明了 2 个业务错误码：40305(403)、50210(502)（括号内是 HTTP 状态）",
+                "description": "SystemHealth returns engine and dependency health.。需要权限 read:system-health（由 accessRules 强制）。成功返回 map[string]string。声明了 3 个业务错误码：40304(403)、40305(403)、50210(502)（括号内是 HTTP 状态）",
                 "operationId": "systemHealth",
                 "x-ragflow-permission": "read:system-health",
-                "x-error-codes": ["40305", "50210"],
+                "x-error-codes": ["40304", "40305", "50210"],
                 "responses": {
                     "200": {
                         "content": {
@@ -81085,7 +83905,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "502": {
                         "content": {
@@ -81455,7 +84275,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40099"
+                        "description": "错误码 400 / 40099"
                     }
                 },
                 "security": [
@@ -81519,6 +84339,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 400"
                     }
                 },
                 "security": [
@@ -81662,7 +84492,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40099"
+                        "description": "错误码 400 / 40000 / 40099"
                     },
                     "404": {
                         "content": {
@@ -81773,7 +84603,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40099"
+                        "description": "错误码 400 / 40000 / 40099"
                     },
                     "404": {
                         "content": {
@@ -82045,7 +84875,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40099"
+                        "description": "错误码 400 / 40000 / 40099"
                     },
                     "404": {
                         "content": {
@@ -82849,9 +85679,9 @@ const docTemplate = `{
         },
         "/api/v1/system/setup/admin": {
             "post": {
-                "description": "SetupAdmin creates the first platform admin. It is only effective before the system is initialized.。只要求登录，没有额外的 RBAC 规则。请求体类型 setupAdminRequest。成功返回 SetupAdminResponse。声明了 4 个业务错误码：40000(400)、40001(400)、40002(400)、40901(409)（括号内是 HTTP 状态）",
+                "description": "SetupAdmin creates the first platform admin. It is only effective before the system is initialized.。只要求登录，没有额外的 RBAC 规则。请求体类型 setupAdminRequest。成功返回 SetupAdminResponse。声明了 9 个业务错误码：40000(400)、40001(400)、40002(400)、40020(400)、40022(400)、40023(400)、40024(400)、40026(400)、40901(409)（括号内是 HTTP 状态）",
                 "operationId": "setupAdmin",
-                "x-error-codes": ["40000", "40001", "40002", "40901"],
+                "x-error-codes": ["40000", "40001", "40002", "40020", "40022", "40023", "40024", "40026", "40901"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -82884,7 +85714,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40001 / 40002"
+                        "description": "错误码 40000 / 40001 / 40002 / 40020 / 40022 / 40023 / 40024 / 40026"
                     },
                     "409": {
                         "content": {
@@ -83076,10 +85906,10 @@ const docTemplate = `{
         },
         "/api/v1/system/usage/reconcile": {
             "post": {
-                "description": "ReconcileGatewayBilling runs the daily check on demand for one UTC day (default: the previous completed day). It is ` + "`" + `manage/system` + "`" + ` because it walks every tenant's ledgers, not one tenant's.。需要权限 manage:system（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 ReconcileGatewayBillingResponse。声明了 2 个业务错误码：40095(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "ReconcileGatewayBilling runs the daily check on demand for one UTC day (default: the previous completed day). It is ` + "`" + `manage/system` + "`" + ` because it walks every tenant's ledgers, not one tenant's.。需要权限 manage:system（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 ReconcileGatewayBillingResponse。声明了 3 个业务错误码：40095(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "reconcileGatewayBilling",
                 "x-ragflow-permission": "manage:system",
-                "x-error-codes": ["40095", "40305"],
+                "x-error-codes": ["40095", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 day",
@@ -83145,7 +85975,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -83161,10 +85991,10 @@ const docTemplate = `{
         },
         "/api/v1/tasks": {
             "delete": {
-                "description": "DeleteTasks batch-deletes terminal task history records.。需要权限 manage:task（由 accessRules 强制）。请求体类型 DeleteTasksRequest。成功返回 DeleteTasksResponse。声明了 4 个业务错误码：40000(400)、40089(400)、40305(403)、40910(409)（括号内是 HTTP 状态）",
+                "description": "DeleteTasks batch-deletes terminal task history records.。需要权限 manage:task（由 accessRules 强制）。请求体类型 DeleteTasksRequest。成功返回 DeleteTasksResponse。声明了 5 个业务错误码：40000(400)、40089(400)、40304(403)、40305(403)、40910(409)（括号内是 HTTP 状态）",
                 "operationId": "deleteTasks",
                 "x-ragflow-permission": "manage:task",
-                "x-error-codes": ["40000", "40089", "40305", "40910"],
+                "x-error-codes": ["40000", "40089", "40304", "40305", "40910"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -83217,7 +86047,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "404": {
                         "content": {
@@ -83251,10 +86081,10 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "ListTasks returns the tenant's operator task queue.。需要权限 read:task（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.Task。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListTasks returns the tenant's operator task queue.。需要权限 read:task（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.Task。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listTasks",
                 "x-ragflow-permission": "read:task",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -83302,7 +86132,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -83318,10 +86148,10 @@ const docTemplate = `{
         },
         "/api/v1/tasks/jobs": {
             "get": {
-                "description": "ListJobs returns a page of the tenant's async job execution records (worker observability; doc/33 A2). kind/status query filters narrow the view.。需要权限 read:task（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.Job。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListJobs returns a page of the tenant's async job execution records (worker observability; doc/33 A2). kind/status query filters narrow the view.。需要权限 read:task（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.Job。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listJobs",
                 "x-ragflow-permission": "read:task",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -83385,7 +86215,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -83401,10 +86231,10 @@ const docTemplate = `{
         },
         "/api/v1/tasks/sync": {
             "post": {
-                "description": "SyncTasks schedules a RAGFlow progress-sync job on the async worker (A2): the sync runs off the request path and its outcome is observable on GET /tasks/jobs with retry/backoff covered by the worker.。需要权限 execute:task（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SyncTasksResponse。声明了 2 个业务错误码：40305(403)、50000(500)（括号内是 HTTP 状态）",
+                "description": "SyncTasks schedules a RAGFlow progress-sync job on the async worker (A2): the sync runs off the request path and its outcome is observable on GET /tasks/jobs with retry/backoff covered by the worker.。需要权限 execute:task（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SyncTasksResponse。声明了 3 个业务错误码：40304(403)、40305(403)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "syncTasks",
                 "x-ragflow-permission": "execute:task",
-                "x-error-codes": ["40305", "50000"],
+                "x-error-codes": ["40304", "40305", "50000"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -83450,7 +86280,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     },
                     "500": {
                         "content": {
@@ -83476,10 +86306,10 @@ const docTemplate = `{
         },
         "/api/v1/teams": {
             "get": {
-                "description": "ListTeams lists the tenant's teams the caller may see (admin: all; others: teams they own or belong to).。需要权限 read:team（由 accessRules 强制）。成功返回 []service.TeamView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ListTeams lists the tenant's teams the caller may see (admin: all; others: teams they own or belong to).。需要权限 read:team（由 accessRules 强制）。成功返回 []service.TeamView。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listTeams",
                 "x-ragflow-permission": "read:team",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 name",
@@ -83535,7 +86365,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -84261,10 +87091,10 @@ const docTemplate = `{
         },
         "/api/v1/template-instances": {
             "get": {
-                "description": "需要权限 read:release-governance（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.TemplateInstanceView。声明了 1 个业务错误码：50200(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:release-governance（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.TemplateInstanceView。声明了 2 个业务错误码：40305(403)、50200(502)（括号内是 HTTP 状态）",
                 "operationId": "listTemplateInstances",
                 "x-ragflow-permission": "read:release-governance",
-                "x-error-codes": ["50200"],
+                "x-error-codes": ["40305", "50200"],
                 "parameters": [
                     {
                         "description": "查询参数 page（默认 1）",
@@ -84310,6 +87140,26 @@ const docTemplate = `{
                         },
                         "description": "OK"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "502": {
                         "content": {
                             "application/json": {
@@ -84332,10 +87182,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.TemplateInstanceView。声明了 9 个业务错误码：40400(404)、40930(409)、41103(400)、41104(400)、41120(400)、42200(422)、42230(422)、42231(422)、50200(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.TemplateInstanceView。声明了 16 个业务错误码：40044(400)、40090(400)、40092(400)、40305(403)、40400(404)、40930(409)、41103(400)、41104(400)、41120(400)、42200(422)、42230(422)、42231(422)、42260(422)、50200(502)、50242(502)、50248(502)（括号内是 HTTP 状态）",
                 "operationId": "instantiateTemplateInstance",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["40400", "40930", "41103", "41104", "41120", "42200", "42230", "42231", "50200"],
+                "x-error-codes": ["40044", "40090", "40092", "40305", "40400", "40930", "41103", "41104", "41120", "42200", "42230", "42231", "42260", "50200", "50242", "50248"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -84371,7 +87221,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 41103 / 41104 / 41120"
+                        "description": "错误码 40044 / 40090 / 40092 / 41103 / 41104 / 41120"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
                     },
                     "403": {
                         "content": {
@@ -84381,7 +87241,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -84411,7 +87271,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 42200 / 42230 / 42231"
+                        "description": "错误码 42200 / 42230 / 42231 / 42260"
                     },
                     "502": {
                         "content": {
@@ -84421,7 +87281,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50200"
+                        "description": "错误码 50200 / 50242 / 50248"
                     }
                 },
                 "security": [
@@ -84437,10 +87297,10 @@ const docTemplate = `{
         },
         "/api/v1/template-instances/{id}": {
             "get": {
-                "description": "需要权限 read:release-governance（由 accessRules 强制）。成功返回 *service.TemplateInstanceView。声明了 2 个业务错误码：42200(422)、50200(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:release-governance（由 accessRules 强制）。成功返回 *service.TemplateInstanceView。声明了 3 个业务错误码：40305(403)、42200(422)、50200(502)（括号内是 HTTP 状态）",
                 "operationId": "getTemplateInstance",
                 "x-ragflow-permission": "read:release-governance",
-                "x-error-codes": ["42200", "50200"],
+                "x-error-codes": ["40305", "42200", "50200"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -84462,6 +87322,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -84507,10 +87387,10 @@ const docTemplate = `{
         },
         "/api/v1/template-instances/{id}/dry-run": {
             "post": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.TemplateInstanceDryRunReport。声明了 2 个业务错误码：41103(400)、41104(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.TemplateInstanceDryRunReport。声明了 6 个业务错误码：40044(400)、40305(403)、41103(400)、41104(400)、42200(422)、50200(502)（括号内是 HTTP 状态）",
                 "operationId": "dryRunTemplateInstance",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["41103", "41104"],
+                "x-error-codes": ["40044", "40305", "41103", "41104", "42200", "50200"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -84557,7 +87437,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 41103 / 41104"
+                        "description": "错误码 40044 / 41103 / 41104"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
                     },
                     "403": {
                         "content": {
@@ -84567,7 +87457,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -84578,6 +87468,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42200"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50200"
                     }
                 },
                 "security": [
@@ -84593,10 +87503,10 @@ const docTemplate = `{
         },
         "/api/v1/template-instances/{id}/evaluate": {
             "post": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ScenarioTemplateReleaseCandidateResult。声明了 5 个业务错误码：40070(400)、40071(400)、40983(409)、42200(422)、50200(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ScenarioTemplateReleaseCandidateResult。声明了 10 个业务错误码：40044(400)、40058(400)、40070(400)、40071(400)、40072(400)、40305(403)、40983(409)、40984(409)、42200(422)、50200(502)（括号内是 HTTP 状态）",
                 "operationId": "evaluateTemplateInstance",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["40070", "40071", "40983", "42200", "50200"],
+                "x-error-codes": ["40044", "40058", "40070", "40071", "40072", "40305", "40983", "40984", "42200", "50200"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -84643,7 +87553,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40070 / 40071"
+                        "description": "错误码 40044 / 40058 / 40070 / 40071 / 40072"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -84663,7 +87593,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40983"
+                        "description": "错误码 40983 / 40984"
                     },
                     "422": {
                         "content": {
@@ -84699,10 +87629,10 @@ const docTemplate = `{
         },
         "/api/v1/template-instances/{id}/health": {
             "get": {
-                "description": "需要权限 read:release-governance（由 accessRules 强制）。成功返回 *service.TemplateInstanceHealthView。声明了 1 个业务错误码：50200(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:release-governance（由 accessRules 强制）。成功返回 *service.TemplateInstanceHealthView。声明了 3 个业务错误码：40305(403)、42200(422)、50200(502)（括号内是 HTTP 状态）",
                 "operationId": "getTemplateInstanceHealth",
                 "x-ragflow-permission": "read:release-governance",
-                "x-error-codes": ["50200"],
+                "x-error-codes": ["40305", "42200", "50200"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -84724,6 +87654,46 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42200"
                     },
                     "502": {
                         "content": {
@@ -84749,10 +87719,10 @@ const docTemplate = `{
         },
         "/api/v1/template-instances/{id}/release": {
             "post": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.AssistantRelease。声明了 5 个业务错误码：40930(409)、42200(422)、42230(422)、42231(422)、50200(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.AssistantRelease。声明了 8 个业务错误码：40305(403)、40400(404)、40930(409)、42200(422)、42230(422)、42231(422)、42260(422)、50200(502)（括号内是 HTTP 状态）",
                 "operationId": "releaseTemplateInstance",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["40930", "42200", "42230", "42231", "50200"],
+                "x-error-codes": ["40305", "40400", "40930", "42200", "42230", "42231", "42260", "50200"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -84791,6 +87761,26 @@ const docTemplate = `{
                         },
                         "description": "OK"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -84799,7 +87789,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 404"
+                        "description": "错误码 404 / 40400"
                     },
                     "409": {
                         "content": {
@@ -84819,7 +87809,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 42200 / 42230 / 42231"
+                        "description": "错误码 42200 / 42230 / 42231 / 42260"
                     },
                     "502": {
                         "content": {
@@ -84845,10 +87835,10 @@ const docTemplate = `{
         },
         "/api/v1/template-instances/{id}/releases": {
             "get": {
-                "description": "需要权限 read:release-governance（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.AssistantRelease。声明了 2 个业务错误码：42200(422)、50200(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:release-governance（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.AssistantRelease。声明了 3 个业务错误码：40305(403)、42200(422)、50200(502)（括号内是 HTTP 状态）",
                 "operationId": "listTemplateInstanceReleases",
                 "x-ragflow-permission": "read:release-governance",
-                "x-error-codes": ["42200", "50200"],
+                "x-error-codes": ["40305", "42200", "50200"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -84886,6 +87876,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -84931,10 +87941,10 @@ const docTemplate = `{
         },
         "/api/v1/template-instances/{id}/releases/{releaseId}/activate": {
             "post": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ReleaseOperation。声明了 5 个业务错误码：40930(409)、42200(422)、42230(422)、42231(422)、50200(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ReleaseOperation。声明了 6 个业务错误码：40305(403)、40930(409)、42200(422)、42230(422)、42231(422)、50200(502)（括号内是 HTTP 状态）",
                 "operationId": "activateTemplateInstanceRelease",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["40930", "42200", "42230", "42231", "50200"],
+                "x-error-codes": ["40305", "40930", "42200", "42230", "42231", "50200"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -84981,6 +87991,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -85036,10 +88066,10 @@ const docTemplate = `{
         },
         "/api/v1/template-instances/{id}/releases/{releaseId}/reconcile": {
             "post": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.AssistantRelease。声明了 6 个业务错误码：40930(409)、42200(422)、42230(422)、42231(422)、50200(502)、50230(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.AssistantRelease。声明了 7 个业务错误码：40305(403)、40930(409)、42200(422)、42230(422)、42231(422)、50200(502)、50230(502)（括号内是 HTTP 状态）",
                 "operationId": "reconcileTemplateInstanceRelease",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["40930", "42200", "42230", "42231", "50200", "50230"],
+                "x-error-codes": ["40305", "40930", "42200", "42230", "42231", "50200", "50230"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -85086,6 +88116,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -85141,10 +88191,10 @@ const docTemplate = `{
         },
         "/api/v1/template-instances/{id}/rollback": {
             "post": {
-                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ReleaseOperation。声明了 7 个业务错误码：40930(409)、42200(422)、42230(422)、42231(422)、50200(502)、50230(502)、50241(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ReleaseOperation。声明了 9 个业务错误码：40305(403)、40930(409)、42200(422)、42230(422)、42231(422)、50200(502)、50230(502)、50241(502)、50282(502)（括号内是 HTTP 状态）",
                 "operationId": "rollbackTemplateInstance",
                 "x-ragflow-permission": "manage:release-governance",
-                "x-error-codes": ["40930", "42200", "42230", "42231", "50200", "50230", "50241"],
+                "x-error-codes": ["40305", "40930", "42200", "42230", "42231", "50200", "50230", "50241", "50282"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -85182,6 +88232,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -85221,7 +88291,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50200 / 50230 / 50241"
+                        "description": "错误码 50200 / 50230 / 50241 / 50282"
                     }
                 },
                 "security": [
@@ -85785,10 +88855,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 manage:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ToolRegistry。声明了 6 个业务错误码：40120(400)、40129(400)、40130(400)、40192(400)、40194(400)、40996(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ToolRegistry。声明了 12 个业务错误码：40120(400)、40121(400)、40126(400)、40127(400)、40128(400)、40129(400)、40130(400)、40180(400)、40192(400)、40194(400)、40996(409)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "createToolRegistry",
                 "x-ragflow-permission": "manage:tool-registry",
-                "x-error-codes": ["40120", "40129", "40130", "40192", "40194", "40996"],
+                "x-error-codes": ["40120", "40121", "40126", "40127", "40128", "40129", "40130", "40180", "40192", "40194", "40996", "50000"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -85824,7 +88894,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120 / 40129 / 40130 / 40192 / 40194"
+                        "description": "错误码 40120 / 40121 / 40126 / 40127 / 40128 / 40129 / 40130 / 40180 / 40192 / 40194"
                     },
                     "409": {
                         "content": {
@@ -85835,6 +88905,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40996"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     }
                 },
                 "security": [
@@ -85875,6 +88955,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
                     }
                 },
                 "security": [
@@ -85936,10 +89026,10 @@ const docTemplate = `{
                 ]
             },
             "patch": {
-                "description": "需要权限 manage:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ToolRegistry。声明了 6 个业务错误码：40120(400)、40129(400)、40130(400)、40192(400)、40194(400)、40996(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ToolRegistry。声明了 12 个业务错误码：40120(400)、40121(400)、40126(400)、40127(400)、40128(400)、40129(400)、40130(400)、40180(400)、40192(400)、40194(400)、40996(409)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "updateToolRegistry",
                 "x-ragflow-permission": "manage:tool-registry",
-                "x-error-codes": ["40120", "40129", "40130", "40192", "40194", "40996"],
+                "x-error-codes": ["40120", "40121", "40126", "40127", "40128", "40129", "40130", "40180", "40192", "40194", "40996", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -85986,7 +89076,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120 / 40129 / 40130 / 40192 / 40194"
+                        "description": "错误码 40120 / 40121 / 40126 / 40127 / 40128 / 40129 / 40130 / 40180 / 40192 / 40194"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
                     },
                     "409": {
                         "content": {
@@ -85997,6 +89097,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40996"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     }
                 },
                 "security": [
@@ -86010,10 +89120,10 @@ const docTemplate = `{
                 ]
             },
             "put": {
-                "description": "需要权限 manage:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ToolRegistry。声明了 6 个业务错误码：40120(400)、40129(400)、40130(400)、40192(400)、40194(400)、40996(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.ToolRegistry。声明了 12 个业务错误码：40120(400)、40121(400)、40126(400)、40127(400)、40128(400)、40129(400)、40130(400)、40180(400)、40192(400)、40194(400)、40996(409)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "updateToolRegistryPut",
                 "x-ragflow-permission": "manage:tool-registry",
-                "x-error-codes": ["40120", "40129", "40130", "40192", "40194", "40996"],
+                "x-error-codes": ["40120", "40121", "40126", "40127", "40128", "40129", "40130", "40180", "40192", "40194", "40996", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -86060,7 +89170,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120 / 40129 / 40130 / 40192 / 40194"
+                        "description": "错误码 40120 / 40121 / 40126 / 40127 / 40128 / 40129 / 40130 / 40180 / 40192 / 40194"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
                     },
                     "409": {
                         "content": {
@@ -86071,6 +89191,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40996"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     }
                 },
                 "security": [
@@ -86086,10 +89216,10 @@ const docTemplate = `{
         },
         "/api/v1/tool-registry/{id}/execute": {
             "post": {
-                "description": "需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ToolExecutionResult。声明了 15 个业务错误码：40120(400)、40121(400)、40129(400)、40130(400)、40131(400)、40132(400)、40133(400)、40134(400)、40183(400)、40193(400)、40996(409)、41193(501)、50200(502)、50201(502)、50300(503)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ToolExecutionResult。声明了 29 个业务错误码：40120(400)、40121(400)、40125(400)、40128(400)、40129(400)、40130(400)、40131(400)、40132(400)、40133(400)、40134(400)、40147(400)、40148(400)、40171(400)、40180(400)、40183(400)、40189(400)、40190(400)、40191(400)、40193(400)、40194(400)、40196(400)、40197(400)、40996(409)、41193(501)、50000(500)、50200(502)、50201(502)、50278(502)、50300(503)（括号内是 HTTP 状态）",
                 "operationId": "executeToolRegistry",
                 "x-ragflow-permission": "execute:tool-registry",
-                "x-error-codes": ["40120", "40121", "40129", "40130", "40131", "40132", "40133", "40134", "40183", "40193", "40996", "41193", "50200", "50201", "50300"],
+                "x-error-codes": ["40120", "40121", "40125", "40128", "40129", "40130", "40131", "40132", "40133", "40134", "40147", "40148", "40171", "40180", "40183", "40189", "40190", "40191", "40193", "40194", "40196", "40197", "40996", "41193", "50000", "50200", "50201", "50278", "50300"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -86136,7 +89266,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120 / 40121 / 40129 / 40130 / 40131 / 40132 / 40133 / 40134 / 40183 / 40193"
+                        "description": "错误码 40120 / 40121 / 40125 / 40128 / 40129 / 40130 / 40131 / 40132 / 40133 / 40134 / 40147 / 40148 / 40171 / 40180 / 40183 / 40189 / 40190 / 40191 / 40193 / 40194 / 40196 / 40197"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 403"
                     },
                     "404": {
                         "content": {
@@ -86158,6 +89298,16 @@ const docTemplate = `{
                         },
                         "description": "错误码 40996"
                     },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
+                    },
                     "501": {
                         "content": {
                             "application/json": {
@@ -86176,7 +89326,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50200 / 50201"
+                        "description": "错误码 50200 / 50201 / 50278"
                     },
                     "503": {
                         "content": {
@@ -86325,10 +89475,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.EvidenceFactRegistrationResult。声明了 3 个业务错误码：40089(400)、40091(400)、40998(409)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.EvidenceFactRegistrationResult。声明了 10 个业务错误码：40089(400)、40091(400)、40092(400)、40093(400)、40094(400)、40095(400)、40096(400)、40097(400)、40098(400)、40998(409)（括号内是 HTTP 状态）",
                 "operationId": "registerRoutedEvidenceFacts",
                 "x-ragflow-permission": "execute:tool-registry",
-                "x-error-codes": ["40089", "40091", "40998"],
+                "x-error-codes": ["40089", "40091", "40092", "40093", "40094", "40095", "40096", "40097", "40098", "40998"],
                 "parameters": [
                     {
                         "description": "路径参数 answerRunId",
@@ -86375,7 +89525,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40089 / 40091"
+                        "description": "错误码 40089 / 40091 / 40092 / 40093 / 40094 / 40095 / 40096 / 40097 / 40098"
                     },
                     "409": {
                         "content": {
@@ -86451,10 +89601,10 @@ const docTemplate = `{
         },
         "/api/v1/tool-routing/planned-mixed-tool-answers": {
             "post": {
-                "description": "需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedMixedToolAnswerResult。声明了 8 个业务错误码：40120(400)、40131(400)、40310(403)、40996(409)、40997(409)、50289(502)、50299(502)、50301(502)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedMixedToolAnswerResult。声明了 18 个业务错误码：40075(400)、40090(400)、40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40159(400)、40162(400)、40310(403)、40960(409)、40996(409)、40997(409)、40999(409)、50278(502)、50289(502)、50299(502)、50301(502)（括号内是 HTTP 状态）",
                 "operationId": "executePlannedRoutedMixedToolAnswer",
                 "x-ragflow-permission": "execute:tool-registry",
-                "x-error-codes": ["40120", "40131", "40310", "40996", "40997", "50289", "50299", "50301"],
+                "x-error-codes": ["40075", "40090", "40120", "40121", "40122", "40123", "40131", "40159", "40162", "40310", "40960", "40996", "40997", "40999", "50278", "50289", "50299", "50301"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -86490,7 +89640,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120 / 40131"
+                        "description": "错误码 40075 / 40090 / 40120 / 40121 / 40122 / 40123 / 40131 / 40159 / 40162"
                     },
                     "403": {
                         "content": {
@@ -86520,7 +89670,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40996 / 40997"
+                        "description": "错误码 40960 / 40996 / 40997 / 40999"
                     },
                     "502": {
                         "content": {
@@ -86530,7 +89680,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50289 / 50299 / 50301"
+                        "description": "错误码 50278 / 50289 / 50299 / 50301"
                     }
                 },
                 "security": [
@@ -86546,10 +89696,10 @@ const docTemplate = `{
         },
         "/api/v1/tool-routing/routed-mixed-tool-answers": {
             "post": {
-                "description": "需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedMixedToolAnswerResult。声明了 2 个业务错误码：40120(400)、40131(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedMixedToolAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40997(409)、41193(501)（括号内是 HTTP 状态）",
                 "operationId": "executeRoutedMixedToolAnswer",
                 "x-ragflow-permission": "execute:tool-registry",
-                "x-error-codes": ["40120", "40131"],
+                "x-error-codes": ["40120", "40121", "40122", "40123", "40131", "40997", "41193"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -86585,7 +89735,37 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120 / 40131"
+                        "description": "错误码 40120 / 40121 / 40122 / 40123 / 40131"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40997"
+                    },
+                    "501": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 41193"
                     }
                 },
                 "security": [
@@ -86601,10 +89781,10 @@ const docTemplate = `{
         },
         "/api/v1/tool-routing/routed-sql-answer": {
             "post": {
-                "description": "需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLToolAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40997(409)、41193(501)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLToolAnswerResult。声明了 18 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40129(400)、40130(400)、40131(400)、40132(400)、40133(400)、40134(400)、40183(400)、40193(400)、40996(409)、40997(409)、41193(501)、50200(502)、50201(502)、50300(503)（括号内是 HTTP 状态）",
                 "operationId": "executeRoutedSQLToolAnswer",
                 "x-ragflow-permission": "execute:tool-registry",
-                "x-error-codes": ["40120", "40121", "40122", "40123", "40131", "40997", "41193"],
+                "x-error-codes": ["40120", "40121", "40122", "40123", "40129", "40130", "40131", "40132", "40133", "40134", "40183", "40193", "40996", "40997", "41193", "50200", "50201", "50300"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -86640,7 +89820,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120 / 40121 / 40122 / 40123 / 40131"
+                        "description": "错误码 40120 / 40121 / 40122 / 40123 / 40129 / 40130 / 40131 / 40132 / 40133 / 40134 / 40183 / 40193"
                     },
                     "404": {
                         "content": {
@@ -86660,7 +89840,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40997"
+                        "description": "错误码 40996 / 40997"
                     },
                     "501": {
                         "content": {
@@ -86671,6 +89851,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 41193"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50200 / 50201"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50300"
                     }
                 },
                 "security": [
@@ -86686,10 +89886,10 @@ const docTemplate = `{
         },
         "/api/v1/tool-routing/routed-sql-answers": {
             "post": {
-                "description": "需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLMultiSubqueryAnswerResult。声明了 7 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40997(409)、41193(501)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedSQLMultiSubqueryAnswerResult。声明了 18 个业务错误码：40120(400)、40121(400)、40122(400)、40123(400)、40129(400)、40130(400)、40131(400)、40132(400)、40133(400)、40134(400)、40183(400)、40193(400)、40996(409)、40997(409)、41193(501)、50200(502)、50201(502)、50300(503)（括号内是 HTTP 状态）",
                 "operationId": "executeRoutedSQLMultiSubqueryAnswer",
                 "x-ragflow-permission": "execute:tool-registry",
-                "x-error-codes": ["40120", "40121", "40122", "40123", "40131", "40997", "41193"],
+                "x-error-codes": ["40120", "40121", "40122", "40123", "40129", "40130", "40131", "40132", "40133", "40134", "40183", "40193", "40996", "40997", "41193", "50200", "50201", "50300"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -86725,7 +89925,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40120 / 40121 / 40122 / 40123 / 40131"
+                        "description": "错误码 40120 / 40121 / 40122 / 40123 / 40129 / 40130 / 40131 / 40132 / 40133 / 40134 / 40183 / 40193"
                     },
                     "404": {
                         "content": {
@@ -86745,7 +89945,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40997"
+                        "description": "错误码 40996 / 40997"
                     },
                     "501": {
                         "content": {
@@ -86756,6 +89956,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 41193"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50200 / 50201"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50300"
                     }
                 },
                 "security": [
@@ -86771,10 +89991,10 @@ const docTemplate = `{
         },
         "/api/v1/trial-runs": {
             "get": {
-                "description": "需要权限 read:trial-run（由 accessRules 强制）。成功返回 ListTrialRunsResponse。声明了 1 个业务错误码：40121(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:trial-run（由 accessRules 强制）。成功返回 ListTrialRunsResponse。声明了 2 个业务错误码：40121(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "listTrialRuns",
                 "x-ragflow-permission": "read:trial-run",
-                "x-error-codes": ["40121"],
+                "x-error-codes": ["40121", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 scenario_template_id",
@@ -86813,6 +90033,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40121"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -86826,10 +90066,10 @@ const docTemplate = `{
                 ]
             },
             "post": {
-                "description": "需要权限 execute:trial-run（由 accessRules 强制）。请求体类型 service.TrialRunInput。成功返回 *service.TrialRunView。声明了 14 个业务错误码：40044(400)、40058(400)、40072(400)、40121(400)、40122(400)、40123(400)、40940(409)、40941(409)、40942(409)、40943(409)、40944(409)、40945(409)、40984(409)、50090(500)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:trial-run（由 accessRules 强制）。请求体类型 service.TrialRunInput。成功返回 *service.TrialRunView。声明了 16 个业务错误码：40044(400)、40049(400)、40058(400)、40070(400)、40072(400)、40121(400)、40122(400)、40123(400)、40940(409)、40941(409)、40942(409)、40943(409)、40944(409)、40945(409)、40984(409)、50090(500)（括号内是 HTTP 状态）",
                 "operationId": "createTrialRun",
                 "x-ragflow-permission": "execute:trial-run",
-                "x-error-codes": ["40044", "40058", "40072", "40121", "40122", "40123", "40940", "40941", "40942", "40943", "40944", "40945", "40984", "50090"],
+                "x-error-codes": ["40044", "40049", "40058", "40070", "40072", "40121", "40122", "40123", "40940", "40941", "40942", "40943", "40944", "40945", "40984", "50090"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -86862,7 +90102,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40044 / 40058 / 40072 / 40121 / 40122 / 40123"
+                        "description": "错误码 40044 / 40049 / 40058 / 40070 / 40072 / 40121 / 40122 / 40123"
                     },
                     "404": {
                         "content": {
@@ -86908,10 +90148,10 @@ const docTemplate = `{
         },
         "/api/v1/trial-runs/{id}": {
             "get": {
-                "description": "需要权限 read:trial-run（由 accessRules 强制）。成功返回 *service.TrialRunView。声明了 1 个业务错误码：40121(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:trial-run（由 accessRules 强制）。成功返回 *service.TrialRunView。声明了 2 个业务错误码：40121(400)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "getTrialRun",
                 "x-ragflow-permission": "read:trial-run",
-                "x-error-codes": ["40121"],
+                "x-error-codes": ["40121", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -86943,6 +90183,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 40121"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     },
                     "404": {
                         "content": {
@@ -87044,10 +90304,10 @@ const docTemplate = `{
         },
         "/api/v1/usage": {
             "get": {
-                "description": "Usage returns metered usage rows, optionally filtered by date.。需要权限 read:usage（由 accessRules 强制）。成功返回 []model.QuotaUsage。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "Usage returns metered usage rows, optionally filtered by date.。需要权限 read:usage（由 accessRules 强制）。成功返回 []model.QuotaUsage。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "usage",
                 "x-ragflow-permission": "read:usage",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 date",
@@ -87087,7 +90347,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -87103,10 +90363,10 @@ const docTemplate = `{
         },
         "/api/v1/usage/attribution": {
             "get": {
-                "description": "需要权限 read:usage（由 accessRules 强制）。成功返回 []model.OperationalAttributionRow",
+                "description": "需要权限 read:usage（由 accessRules 强制）。成功返回 []model.OperationalAttributionRow。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "operationalAttribution",
                 "x-ragflow-permission": "read:usage",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "查询参数 tenant_id",
@@ -87175,6 +90435,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -87190,10 +90470,10 @@ const docTemplate = `{
         },
         "/api/v1/usage/details": {
             "get": {
-                "description": "UsageDetail returns a page of per-request metering detail rows (model, scenario, session, dataset). Platform admins may request scope=all.。需要权限 read:usage（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.CostMetric。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "UsageDetail returns a page of per-request metering detail rows (model, scenario, session, dataset). Platform admins may request scope=all.。需要权限 read:usage（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.CostMetric。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "usageDetail",
                 "x-ragflow-permission": "read:usage",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -87321,7 +90601,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -87337,10 +90617,10 @@ const docTemplate = `{
         },
         "/api/v1/usage/export": {
             "get": {
-                "description": "ExportUsageReport returns the usage report as CSV.。需要权限 read:usage-export（由 accessRules 强制）。成功返回原始字节，媒体类型 text/csv。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "ExportUsageReport returns the usage report as CSV.。需要权限 read:usage-export（由 accessRules 强制）。成功返回原始字节，媒体类型 text/csv。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "exportUsageReport",
                 "x-ragflow-permission": "read:usage-export",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -87396,7 +90676,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -87412,10 +90692,10 @@ const docTemplate = `{
         },
         "/api/v1/usage/filter-options": {
             "get": {
-                "description": "OperationalAttribution returns quality/usage/cost/latency grouped by the governance context attached to each TraceRun. UsageFilterOptions feeds the report dropdowns with the values present in the usage data (models, scenarios, users, keys, chats, tenants, projects, assistants, releases).。需要权限 read:usage（由 accessRules 强制）。成功返回 repository.UsageFilterOptions",
+                "description": "OperationalAttribution returns quality/usage/cost/latency grouped by the governance context attached to each TraceRun. UsageFilterOptions feeds the report dropdowns with the values present in the usage data (models, scenarios, users, keys, chats, tenants, projects, assistants, releases).。需要权限 read:usage（由 accessRules 强制）。成功返回 repository.UsageFilterOptions。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
                 "operationId": "usageFilterOptions",
                 "x-ragflow-permission": "read:usage",
-                "x-error-codes": [],
+                "x-error-codes": ["40305"],
                 "parameters": [
                     {
                         "description": "查询参数 search",
@@ -87436,6 +90716,26 @@ const docTemplate = `{
                             }
                         },
                         "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40305"
                     }
                 },
                 "security": [
@@ -87451,10 +90751,10 @@ const docTemplate = `{
         },
         "/api/v1/usage/metering": {
             "get": {
-                "description": "GatewayMeteringHealth reports the served requests whose metering never landed (doc/304 §4 E147): the counts by state plus the oldest unfinished intents. It lives next to ` + "`" + `/usage` + "`" + ` because \"did our books get written\" is a usage question, and it is guarded by the same ` + "`" + `read usage` + "`" + ` capability. ` + "`" + `scope=all` + "`" + ` widens it across tenants and needs ` + "`" + `governance.read tenant` + "`" + `, exactly like ` + "`" + `/usage/details` + "`" + `: the two scopes are two answers, and a caller that may read one tenant must not read the rest by guessing a query parameter.。需要权限 read:usage（由 accessRules 强制）。成功返回 *service.GatewayMeteringHealth。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
+                "description": "GatewayMeteringHealth reports the served requests whose metering never landed (doc/304 §4 E147): the counts by state plus the oldest unfinished intents. It lives next to ` + "`" + `/usage` + "`" + ` because \"did our books get written\" is a usage question, and it is guarded by the same ` + "`" + `read usage` + "`" + ` capability. ` + "`" + `scope=all` + "`" + ` widens it across tenants and needs ` + "`" + `governance.read tenant` + "`" + `, exactly like ` + "`" + `/usage/details` + "`" + `: the two scopes are two answers, and a caller that may read one tenant must not read the rest by guessing a query parameter.。需要权限 read:usage（由 accessRules 强制）。成功返回 *service.GatewayMeteringHealth。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "gatewayMeteringHealth",
                 "x-ragflow-permission": "read:usage",
-                "x-error-codes": ["40305"],
+                "x-error-codes": ["40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 scope",
@@ -87494,7 +90794,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -87510,10 +90810,10 @@ const docTemplate = `{
         },
         "/api/v1/usage/reconcile": {
             "get": {
-                "description": "GatewayBillingReconcileRuns lists the caller's tenant's recent daily runs.。需要权限 read:usage（由 accessRules 强制）。成功返回 GatewayBillingReconcileRunsResponse。声明了 2 个业务错误码：40001(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "GatewayBillingReconcileRuns lists the caller's tenant's recent daily runs.。需要权限 read:usage（由 accessRules 强制）。成功返回 GatewayBillingReconcileRunsResponse。声明了 3 个业务错误码：40001(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "gatewayBillingReconcileRuns",
                 "x-ragflow-permission": "read:usage",
-                "x-error-codes": ["40001", "40305"],
+                "x-error-codes": ["40001", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 limit（默认 14）",
@@ -87563,7 +90863,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -87579,10 +90879,10 @@ const docTemplate = `{
         },
         "/api/v1/usage/reconcile/{runId}/findings": {
             "get": {
-                "description": "GatewayBillingReconcileFindings pages one run's disagreements, optionally by kind.。需要权限 read:usage（由 accessRules 强制）。成功返回 GatewayBillingReconcileFindingsResponse。声明了 3 个业务错误码：40001(400)、40096(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "GatewayBillingReconcileFindings pages one run's disagreements, optionally by kind.。需要权限 read:usage（由 accessRules 强制）。成功返回 GatewayBillingReconcileFindingsResponse。声明了 4 个业务错误码：40001(400)、40096(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "gatewayBillingReconcileFindings",
                 "x-ragflow-permission": "read:usage",
-                "x-error-codes": ["40001", "40096", "40305"],
+                "x-error-codes": ["40001", "40096", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "路径参数 runId",
@@ -87649,7 +90949,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -88346,10 +91646,10 @@ const docTemplate = `{
         },
         "/api/v1/workbench/recent-sessions": {
             "get": {
-                "description": "需要权限 read:assistant（由 accessRules 强制）。成功返回 []service.RecentConversationSession。声明了 3 个业务错误码：40000(400)、40096(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 read:assistant（由 accessRules 强制）。成功返回 []service.RecentConversationSession。声明了 4 个业务错误码：40000(400)、40096(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
                 "operationId": "recentCrossAppSessions",
                 "x-ragflow-permission": "read:assistant",
-                "x-error-codes": ["40000", "40096", "40305"],
+                "x-error-codes": ["40000", "40096", "40304", "40305"],
                 "parameters": [
                     {
                         "description": "查询参数 limit（默认 20）",
@@ -88407,7 +91707,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 403 / 40304 / 40305"
                     }
                 },
                 "security": [
@@ -88423,9 +91723,9 @@ const docTemplate = `{
         },
         "/v1/agents/{id}/completions": {
             "post": {
-                "description": "GatewayAgent exposes a controlled Agent completion path for API keys.。需要网关 API Key（Authorization: Bearer \u003capi-key\u003e），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 15 个业务错误码：40000(400)、40042(400)、40075(400)、40159(400)、40162(400)、40960(409)、40980(409)、40981(409)、40982(409)、42930(429)、50000(500)、50240(502)、50241(502)、50278(502)、50289(502)（括号内是 HTTP 状态）",
+                "description": "GatewayAgent exposes a controlled Agent completion path for API keys.。需要网关 API Key（Authorization: Bearer \u003capi-key\u003e），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40042(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50240(502)、50241(502)、50278(502)、50289(502)（括号内是 HTTP 状态）",
                 "operationId": "gatewayAgent",
-                "x-error-codes": ["40000", "40042", "40075", "40159", "40162", "40960", "40980", "40981", "40982", "42930", "50000", "50240", "50241", "50278", "50289"],
+                "x-error-codes": ["40000", "40042", "40075", "40076", "40120", "40121", "40122", "40123", "40159", "40162", "40305", "40959", "40960", "40961", "40980", "40981", "40982", "40997", "42930", "42931", "50000", "50240", "50241", "50278", "50289"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -88472,131 +91772,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40042 / 40075 / 40159 / 40162"
-                    },
-                    "401": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/docs.Envelope"
-                                }
-                            }
-                        },
-                        "description": "错误码 401"
-                    },
-                    "403": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/docs.Envelope"
-                                }
-                            }
-                        },
-                        "description": "错误码 403"
-                    },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/docs.Envelope"
-                                }
-                            }
-                        },
-                        "description": "错误码 404"
-                    },
-                    "409": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/docs.Envelope"
-                                }
-                            }
-                        },
-                        "description": "错误码 40960 / 40980 / 40981 / 40982"
-                    },
-                    "429": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/docs.Envelope"
-                                }
-                            }
-                        },
-                        "description": "错误码 42930"
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/docs.Envelope"
-                                }
-                            }
-                        },
-                        "description": "错误码 50000"
-                    },
-                    "502": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/docs.Envelope"
-                                }
-                            }
-                        },
-                        "description": "错误码 50240 / 50241 / 50278 / 50289"
-                    }
-                },
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "summary": "GatewayAgent exposes a controlled Agent completion path for API keys",
-                "tags": [
-                    "agents"
-                ]
-            }
-        },
-        "/v1/chat/completions": {
-            "post": {
-                "description": "GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer \u003capi-key\u003e），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 17 个业务错误码：40000(400)、40042(400)、40060(400)、40305(403)、40980(409)、40981(409)、40982(409)、42930(429)、50000(500)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)（括号内是 HTTP 状态）",
-                "operationId": "gatewayChat",
-                "x-error-codes": ["40000", "40042", "40060", "40305", "40980", "40981", "40982", "42930", "50000", "50220", "50221", "50222", "50230", "50232", "50240", "50241", "50244"],
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object"
-                            }
-                        },
-                        "text/plain": {
-                            "schema": {
-                                "title": "body",
-                                "type": "object"
-                            }
-                        }
-                    },
-                    "description": "本接口不接受请求体"
-                },
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/internal_handler.GatewayChatEnvelope"
-                                }
-                            }
-                        },
-                        "description": "OK"
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/docs.Envelope"
-                                }
-                            }
-                        },
-                        "description": "错误码 40000 / 40042 / 40060"
+                        "description": "错误码 40000 / 40042 / 40075 / 40076 / 40120 / 40121 / 40122 / 40123 / 40159 / 40162"
                     },
                     "401": {
                         "content": {
@@ -88636,7 +91812,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40980 / 40981 / 40982"
+                        "description": "错误码 40959 / 40960 / 40961 / 40980 / 40981 / 40982 / 40997"
                     },
                     "429": {
                         "content": {
@@ -88647,6 +91823,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 42930"
+                    },
+                    "430": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42931"
                     },
                     "500": {
                         "content": {
@@ -88666,7 +91852,141 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50220 / 50221 / 50222 / 50230 / 50232 / 50240 / 50241 / 50244"
+                        "description": "错误码 50240 / 50241 / 50278 / 50289"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "GatewayAgent exposes a controlled Agent completion path for API keys",
+                "tags": [
+                    "agents"
+                ]
+            }
+        },
+        "/v1/chat/completions": {
+            "post": {
+                "description": "GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer \u003capi-key\u003e），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)（括号内是 HTTP 状态）",
+                "operationId": "gatewayChat",
+                "x-error-codes": ["40000", "40042", "40060", "40061", "40159", "40304", "40305", "40960", "40980", "40981", "40982", "42930", "42931", "50000", "50220", "50221", "50222", "50223", "50230", "50231", "50232", "50240", "50241", "50244", "50278"],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        },
+                        "text/plain": {
+                            "schema": {
+                                "title": "body",
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "本接口不接受请求体"
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.GatewayChatEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40000 / 40042 / 40060 / 40061 / 40159"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 401"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 403 / 40304 / 40305"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 404"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 40960 / 40980 / 40981 / 40982"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42930"
+                    },
+                    "430": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42931"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50220 / 50221 / 50222 / 50223 / 50230 / 50231 / 50232 / 50240 / 50241 / 50244 / 50278"
                     }
                 },
                 "security": [
@@ -88682,9 +92002,9 @@ const docTemplate = `{
         },
         "/v1/search-apps/{id}/completions": {
             "post": {
-                "description": "GatewaySearchApp exposes a controlled Search App execution path for API keys. It applies the same production controls as /v1/chat/completions.。需要网关 API Key（Authorization: Bearer \u003capi-key\u003e），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 11 个业务错误码：40000(400)、40042(400)、40094(400)、40980(409)、40981(409)、40982(409)、42930(429)、50000(500)、50240(502)、50241(502)、50265(502)（括号内是 HTTP 状态）",
+                "description": "GatewaySearchApp exposes a controlled Search App execution path for API keys. It applies the same production controls as /v1/chat/completions.。需要网关 API Key（Authorization: Bearer \u003capi-key\u003e），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 24 个业务错误码：40000(400)、40042(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50240(502)、50241(502)、50248(502)、50265(502)（括号内是 HTTP 状态）",
                 "operationId": "gatewaySearchApp",
-                "x-error-codes": ["40000", "40042", "40094", "40980", "40981", "40982", "42930", "50000", "50240", "50241", "50265"],
+                "x-error-codes": ["40000", "40042", "40092", "40094", "40120", "40121", "40122", "40123", "40159", "40305", "40959", "40960", "40961", "40980", "40981", "40982", "40997", "42930", "42931", "50000", "50240", "50241", "50248", "50265"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -88731,7 +92051,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40000 / 40042 / 40094"
+                        "description": "错误码 40000 / 40042 / 40092 / 40094 / 40120 / 40121 / 40122 / 40123 / 40159"
                     },
                     "401": {
                         "content": {
@@ -88751,7 +92071,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 403"
+                        "description": "错误码 403 / 40305"
                     },
                     "404": {
                         "content": {
@@ -88771,7 +92091,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40980 / 40981 / 40982"
+                        "description": "错误码 40959 / 40960 / 40961 / 40980 / 40981 / 40982 / 40997"
                     },
                     "429": {
                         "content": {
@@ -88782,6 +92102,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 42930"
+                    },
+                    "430": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 42931"
                     },
                     "500": {
                         "content": {
@@ -88801,7 +92131,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 50240 / 50241 / 50265"
+                        "description": "错误码 50240 / 50241 / 50248 / 50265"
                     }
                 },
                 "security": [
