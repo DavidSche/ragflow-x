@@ -534,7 +534,7 @@ if tier_selected static; then
   # The baseline (doc/403 §9) is what turns "WARNINGS=52, reviewed before push" into a
   # reading: 52 were read once, each with a reason, and the 53rd reds. Before this, the
   # number was the same on every run and nobody was comparing it to anything.
-  run_check "s01.secret-scan" "static" 1 "no credential material, and no local-env fingerprint beyond the 52 classified in scripts/release-gate/secret-scan.baseline" \
+  run_check "s01.secret-scan" "static" 1 "no credential material, and no local-env fingerprint beyond the 54 classified in scripts/release-gate/secret-scan.baseline" \
     bash scripts/secret-scan.sh --all --baseline scripts/release-gate/secret-scan.baseline
 
   run_check "s02.gofmt-touched" "static" 1 "touched Go files are gofmt-clean (base: ${BASE:-none})" \
