@@ -316,6 +316,19 @@ export function ConversationCenter({
   };
   const [searchParams, setSearchParams] = useSearchParams();
   const initialUrlKind = searchParams.get("kind");
+  // A deep link from the scenario-template wizard carries the datasets it already
+  // picked (`?kind=report&datasets=a,b`), so the report workspace opens with the
+  // same scope instead of asking for it twice. Ids the workspace cannot see are
+  // dropped once it can list them.
+  // Frozen at mount: the link's scope is an entry instruction. Reading it live would
+  // let unrelated URL bookkeeping (a default target being restored behind the
+  // workspace) silently empty the selection the reader arrived with.
+  const [initialReportDatasetIds] = useState(() =>
+    (searchParams.get("datasets") ?? "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter((id) => id !== ""),
+  );
   const [kind, setKind] = useState<ConversationKind>(
     initialUrlKind === "chat" ||
       initialUrlKind === "search" ||
@@ -337,9 +350,21 @@ export function ConversationCenter({
   );
 
   const scopeKey = `${String(identity?.tenant_id ?? "")}:${String(identity?.id ?? "")}`;
-  const [reportWorkspaceOpen, setReportWorkspaceOpen] = useState(false);
+  // `?kind=report` is a real entry point (the wizard's report card links here), so
+  // the workspace opens on mount rather than waiting for a click on a tab that
+  // never carries it.
+  const [reportWorkspaceOpen, setReportWorkspaceOpen] = useState(initialUrlKind === "report");
   const openReportWorkspace = useCallback(() => setReportWorkspaceOpen(true), []);
-  const closeReportWorkspace = useCallback(() => setReportWorkspaceOpen(false), []);
+  const closeReportWorkspace = useCallback(() => {
+    setReportWorkspaceOpen(false);
+    // The report workspace is not one of the centre's tabs, so `kind=report` would
+    // be a lie once it closes: fall back to the chat tab and drop its scope.
+    if (searchParams.get("kind") !== "report" && !searchParams.has("datasets")) return;
+    const params = new URLSearchParams(searchParams);
+    params.set("kind", "chat");
+    params.delete("datasets");
+    setSearchParams(params, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [target, setTarget] = useState<ConversationTargetRef | null>(null);
   const [context, setContext] = useState<ConversationContext | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -1318,6 +1343,7 @@ export function ConversationCenter({
     if (
       !identity ||
       identityLoading ||
+      reportWorkspaceOpen ||
       target ||
       urlTargetId ||
       targetQuery ||
@@ -1379,6 +1405,7 @@ export function ConversationCenter({
     notify,
     recentStore,
     recentTargets,
+    reportWorkspaceOpen,
     selectTarget,
     status,
     scopeKey,
@@ -2349,6 +2376,7 @@ export function ConversationCenter({
           adapter={adapters.report}
           identity={identity}
           onClose={closeReportWorkspace}
+          initialDatasetIds={initialReportDatasetIds}
           // A run started from this conversation records where it came from, so the
           // report centre can hand the reader back to the same chat and session.
           originChatId={context?.targetId ?? target?.id ?? ""}

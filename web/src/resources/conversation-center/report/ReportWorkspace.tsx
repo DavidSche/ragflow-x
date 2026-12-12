@@ -15,7 +15,7 @@
  * `resource: "report", action: "execute"`. The permission model (RBAC) is P0-B;
  * this gate keeps the P0-A screen honest without claiming a policy it lacks.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCanAccess, useNotify, useTranslate } from "ra-core";
 import {
   ArrowLeft,
@@ -88,6 +88,13 @@ export interface ReportWorkspaceProps {
    * sent is not rendered at all, rather than offering a button that dead-ends.
    */
   onFollowUp?: (request: ReportFollowUpRequest) => void;
+  /**
+   * Datasets already chosen somewhere else (today: the scenario-template wizard's
+   * report card, which links here with `?datasets=`). Applied once, after the
+   * bindable list loads, and intersected with it: an id from another workspace is
+   * not offered, because the run would refuse it anyway.
+   */
+  initialDatasetIds?: string[];
 }
 
 /** One follow-up chip click, in the three keys the chat turn needs. */
@@ -124,6 +131,7 @@ export function ReportWorkspace({
   originChatId,
   originSessionId,
   onFollowUp,
+  initialDatasetIds,
 }: ReportWorkspaceProps) {
   const t = useTranslate();
   const notify = useNotify();
@@ -188,6 +196,10 @@ export function ReportWorkspace({
   const [phase, setPhase] = useState<WorkspacePhase>("loading");
 
   const [datasets, setDatasets] = useState<DatasetOption[]>([]);
+  // Frozen at mount: the deep link's scope is an entry instruction, not a prop that
+  // re-applies every time the URL object is rebuilt.
+  const initialDatasetIdsRef = useRef(initialDatasetIds ?? []);
+  const lastTemplateIdRef = useRef<string | null>(null);
 
   const jobId = report?.job.id ?? rememberedReportJob(report?.report.id ?? "") ?? snapshot?.job_id;
 
@@ -242,11 +254,22 @@ export function ReportWorkspace({
     // is rejected by the run itself (404 dataset not found, found live 2026-11-18).
     let cancelled = false;
     void adapter.listReportDatasets().then((rows) => {
-      if (!cancelled) setDatasets(rows);
+      if (cancelled) return;
+      setDatasets(rows);
+      // A deep link's scope is applied once and only where it is actually
+      // selectable: a stale id must not sit in the selection (it would create a
+      // run that fails), and it must not come back after the user unchecks it.
+      if (initialDatasetIdsRef.current.length === 0) return;
+      const selectable = new Set(rows.map((row) => row.id));
+      setSelectedDatasetIds(
+        initialDatasetIdsRef.current.filter((id) => selectable.has(id)),
+      );
     });
     return () => {
       cancelled = true;
     };
+    // A deep link names its scope once per mount; re-reading the list must not
+    // resurrect a box the user has since unchecked.
   }, [adapter, canAccess]);
 
   useEffect(() => {
@@ -264,7 +287,16 @@ export function ReportWorkspace({
     // Selecting a template opens the configure step; going back returns to
     // the catalog. The initial mount (phase "loading") is left alone until
     // templates resolve through loadTemplates.
-    setSelectedDatasetIds([]);
+    //
+    // The dataset selection is cleared only when the user *switches* template: a
+    // scope carried in from a deep link (or one picked before glancing at the
+    // catalogue) must survive the first selection, otherwise the link's whole
+    // point — not asking for the same datasets twice — is lost.
+    const templateId = selectedTemplate?.template_id ?? null;
+    if (lastTemplateIdRef.current !== null && lastTemplateIdRef.current !== templateId) {
+      setSelectedDatasetIds([]);
+    }
+    lastTemplateIdRef.current = templateId;
     setPhase((previous) =>
       previous === "loading" ? "loading" : selectedTemplate ? "configure" : "templates",
     );

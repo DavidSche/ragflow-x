@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { useTranslate } from "ra-core";
+import { useCanAccess, useNavigate, useTranslate } from "ra-core";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { MessageSquare, Network, Search } from "lucide-react";
+import { FileText, MessageSquare, Network, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import type { ScenarioAppType } from "../scenario-templates";
 import type { ScenarioWizardApi } from "./useScenarioWizard";
@@ -32,6 +32,8 @@ interface StepApplicationProps {
  */
 export function StepApplication({ wizard }: StepApplicationProps) {
   const t = useTranslate();
+  const navigate = useNavigate();
+  const reportAccess = useCanAccess({ resource: "report", action: "execute" });
   const template = wizard.selection.template;
   const [models, setModels] = useState<ModelOption[]>([]);
 
@@ -56,6 +58,23 @@ export function StepApplication({ wizard }: StepApplicationProps) {
   const available = APP_TYPES.filter((option) =>
     option.value === "agent" ? wizard.canManageAgent : option.value === "chat" ? wizard.canManageChat : true,
   );
+  // A report is not a fourth assistant form: there is no object to create, only a
+  // run over a scope. So it rides along as a deep link carrying the datasets the
+  // user already picked, instead of entering `app_types` (doc/276 §6.4).
+  const reportDatasetIds = wizard.selection.datasetIds;
+  const reportReady = reportDatasetIds.length > 0 && reportAccess?.canAccess === true;
+  const reportHint =
+    reportAccess?.canAccess === false
+      ? t("scenarioTemplates.wizard.reportEntryNoAccess")
+      : reportDatasetIds.length === 0
+        ? t("scenarioTemplates.wizard.reportEntryNeedsDatasets")
+        : null;
+  const openReportWorkspace = () => {
+    if (!reportReady) return;
+    navigate(
+      `/conversation-center?kind=report&datasets=${encodeURIComponent(reportDatasetIds.join(","))}`,
+    );
+  };
 
   return (
     <section className="space-y-4">
@@ -142,6 +161,33 @@ export function StepApplication({ wizard }: StepApplicationProps) {
           <p className="text-xs text-muted-foreground">{t("scenarioTemplates.wizard.modelHint")}</p>
         </div>
       ) : null}
+
+      <div
+        className="rounded border border-dashed p-4"
+        data-report-entry={reportReady ? "ready" : "blocked"}
+      >
+        <span className="flex items-center gap-2 text-sm font-medium">
+          <FileText className="size-4" aria-hidden="true" />
+          {t("scenarioTemplates.wizard.reportEntryTitle")}
+        </span>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {t("scenarioTemplates.wizard.reportEntryBody", {
+            count: reportDatasetIds.length,
+          })}
+        </p>
+        <button
+          type="button"
+          disabled={!reportReady}
+          onClick={openReportWorkspace}
+          data-report-entry-action="open"
+          className="mt-2 rounded border px-3 py-1.5 text-sm transition-colors hover:bg-muted/40 disabled:opacity-50 disabled:hover:bg-transparent"
+        >
+          {t("scenarioTemplates.wizard.reportEntryAction")}
+        </button>
+        {reportHint ? (
+          <p className="mt-1 text-xs text-muted-foreground">{reportHint}</p>
+        ) : null}
+      </div>
 
       <div className="rounded border p-4 text-sm">
         <h2 className="font-medium">{t("scenarioTemplates.wizard.configTitle")}</h2>

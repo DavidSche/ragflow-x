@@ -90,6 +90,28 @@ vi.mock("./adapters", () => ({
   createReportAdapter: () => adapter,
 }));
 
+// The report workspace has its own suite (report/ReportWorkspace.test.tsx); here it
+// stands in for that surface so what the assertions read is the handoff itself — the
+// scope the deep link carries in, and what closing it leaves in the URL.
+vi.mock("./report/ReportWorkspace", () => ({
+  ReportWorkspace: ({
+    onClose,
+    initialDatasetIds,
+  }: {
+    onClose: () => void;
+    initialDatasetIds?: string[];
+  }) => (
+    <div
+      data-testid="report-workspace"
+      data-datasets={(initialDatasetIds ?? []).join(",")}
+    >
+      <button type="button" onClick={onClose}>
+        close-report
+      </button>
+    </div>
+  ),
+}));
+
 vi.mock("./use-assistant-directory", () => ({
   useAssistantDirectory: () => ({
     targetQuery: "",
@@ -1177,5 +1199,56 @@ describe("ConversationCenter context pagination", () => {
       adapter.getTarget.mockResolvedValue(target);
       adapter.listContexts.mockResolvedValue({ items: [context], total: 1 });
     }
+  });
+});
+
+describe("ConversationCenter report deep link", () => {
+  // `?kind=report` is what the scenario-template wizard's report card links to
+  // (doc/276 §6.4): the datasets it already picked ride along, so the reader does
+  // not re-pick a scope they just chose two steps earlier.
+  function LocationProbe() {
+    const location = useLocation();
+    return <output data-testid="report-location">{location.search}</output>;
+  }
+
+  it("opens the report workspace on mount and carries its datasets", async () => {
+    render(
+      <MemoryRouter initialEntries={["/conversation-center?kind=report&datasets=d1,d2"]}>
+        <Routes>
+          <Route path="/conversation-center" element={<ConversationCenter />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const workspace = await screen.findByTestId("report-workspace");
+    expect(workspace.dataset.datasets).toBe("d1,d2");
+  });
+
+  it("closes back to the chat tab instead of leaving kind=report behind", async () => {
+    render(
+      <MemoryRouter initialEntries={["/conversation-center?kind=report&datasets=d1"]}>
+        <Routes>
+          <Route
+            path="/conversation-center"
+            element={
+              <>
+                <ConversationCenter />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "close-report" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("report-location")).toHaveTextContent("kind=chat"),
+    );
+    // `kind=report` is not one of the centre's tabs, so a stale scope would make the
+    // URL claim a surface the page is not on.
+    expect(screen.getByTestId("report-location")).not.toHaveTextContent("datasets=");
+    expect(screen.queryByTestId("report-workspace")).toBeNull();
   });
 });

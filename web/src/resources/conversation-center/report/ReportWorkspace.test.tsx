@@ -310,6 +310,39 @@ describe("ReportWorkspace", () => {
     });
   });
 
+  it("carries a deep link's datasets into the run, dropping ids it cannot bind", async () => {
+    // doc/276 §6.4: the wizard's report card links here with `?datasets=`. The scope
+    // must reach the create payload — and a stale id from another workspace must not,
+    // because the run would then be refused for a dataset the reader cannot see.
+    const user = userEvent.setup();
+    const { adapter } = makeFlowAdapter(null);
+    adapter.listReportDatasets = vi.fn(async () => [
+      { id: "d1", name: "KM Docs" },
+      { id: "d2", name: "安全生产制度" },
+    ]);
+    render(
+      <ReportWorkspace
+        adapter={adapter}
+        identity={{ tenant_id: "t1", tenant_name: "最佳实践工作区", id: "u1" }}
+        onClose={vi.fn()}
+        initialDatasetIds={["d2", "other-workspace"]}
+      />,
+    );
+
+    await screen.findByTestId("template-list");
+    // Picking the first template used to clear the selection; the deep link's scope
+    // has to survive that click, otherwise the link saves the reader nothing.
+    await user.click(screen.getByTestId("template-regulatory_report"));
+    expect(screen.getByTestId("dataset-d2")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("dataset-d1")).toHaveAttribute("aria-pressed", "false");
+
+    await user.type(screen.getByTestId("report-title-input"), "合规报告");
+    await user.click(screen.getByTestId("report-create"));
+    expect(adapter.createReport).toHaveBeenCalledWith(
+      expect.objectContaining({ datasets: [{ dataset_id: "d2", role: "primary" }] }),
+    );
+  });
+
   it("renders no chip when there is no conversation to answer them", async () => {
     const user = userEvent.setup();
     const { adapter } = makeFlowAdapter("succeeded");
