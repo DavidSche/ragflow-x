@@ -293,9 +293,9 @@ with `GOPROXY=https://goproxy.cn,direct` (in `docker/.env` or as a build arg).
 
 Chinese is the primary documentation language: start from the
 [user documentation index](./doc/user/README.md), which also covers the
-scenario-template best practices, the agent practice kit, and the locally
-generated Word/PDF manuals (report, integration, agent, role-permission and
-knowledge-update guides).
+scenario-template best practices, the agent practice kit, the Word/PDF manuals
+(report, integration, agent, role-permission and knowledge-update guides), and
+the trial-run labs.
 
 ## Product video
 

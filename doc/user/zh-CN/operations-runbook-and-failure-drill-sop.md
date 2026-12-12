@@ -3,7 +3,7 @@
 > 日期：2026-11-13\
 > 适用版本：RAGFlow-X v0.5.3（迁移 v166 起；v0.2.0 起的升级路径见第 16 节）
 > 状态：SOP 已发布；真实环境演练记录仍为空，必须按第 13 节证据模板归档后才可宣布运维验收完成。
-> 说明：文中 `doc/NNN` 为工程内部设计记录编号，不随本仓库发布；本文件自身随仓库发布。
+> 说明：文中 `doc/NNN` 为对应设计记录的编号，用作出处。
 
 ## 1. 目标与边界
 
@@ -433,7 +433,7 @@ U1–U5、U13–U15 已被本产品行为吸收，U6–U8 是公开 issue 跟踪
 | 编号 | 上游缺陷 | 现场表现 | 处置 / 注意 |
 | --- | --- | --- | --- |
 | U1 | 结构化编译产物无读取面（artifacts 固定 `type_kwd=wiki_page`，检索只回 `compile_kwd=wiki`，但 Compiler 仍在写 entity/relation 行） | 编译 `state=completed` 却绑不上产物、检索零命中 | 触发时即拒 `422/42261` 并提示改 `wiki`；**不要**在 `1.0+` 上断言 `page_index` 产物存在 |
-| U2 | 上游 web bundle 登录发 `RSA(base64(密码))`、后端解密 `RSA(明文)` | 浏览器登录恒 `109`（引擎自带 UI） | 业务登录走 RAGFlow-X；引擎侧用 API Key；用上游 UI 必须打 dist 补丁（部署侧，不入库） |
+| U2 | 上游 web bundle 登录发 `RSA(base64(密码))`、后端解密 `RSA(明文)` | 浏览器登录恒 `109`（引擎自带 UI） | 业务登录走 RAGFlow-X；引擎侧用 API Key；用上游 UI 必须打 dist 补丁（部署侧） |
 | U3 | 建库不显式给 `embedding_model` 时回落 `"0"` | 解析 `500 model configuration unavailable` | 平台已自动解析租户默认 embedding（5 分钟 TTL）；换模型实例后改默认值即可，无需重启 |
 | U4 | `/agents` 混入 `type=compilation_template_group` 且计入 `total` | 同步出“假 agent”，调版本面 `103` | 已按 `type` 过滤并修正 `total`；核对资源同步条数时记得减去该类行 |
 | U5 | 文档改绑另一画布未带该画布已发布版本 | `102 pipeline version does not exist / does not belong to canvas X` | 先 `POST /agents/{id}/publish` 再带 `pipeline_version_id`；文档 re-bind 同样要带 |

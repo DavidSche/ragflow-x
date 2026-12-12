@@ -206,5 +206,5 @@ zero read-privilege inversions**. `viewer` keeps read-only access to 14 business
 resources, `trial-run` has been its own resource (`read`/`execute`) since
 migration 160, and the superset edges `business_user ⊇ viewer` and
 `team_admin ⊇ business_user` are declared in `role_lattice.go` and guarded by
-tests. `doc/NNN` identifiers in this document refer to engineering-internal
-design records that are not part of this repository.
+tests. `doc/NNN` identifiers in this document are provenance references to the
+design record behind each decision.

@@ -1,8 +1,7 @@
 # Operations Runbook and Failure Drill SOP
 
 > Updated: 2026-11-13 | Applies to: RAGFlow-X v0.5.3 (schema migration v166 and later)
-> Note: `doc/NNN` identifiers refer to engineering-internal design records that are not part of
-> this repository; this document itself ships with the release.
+> Note: `doc/NNN` identifiers are provenance references to the design record behind each procedure.
 
 ## Audience and boundaries
 
@@ -112,7 +111,7 @@ troubleshooting, compare against `GET /api/v1/system/capabilities` — its
 | Item | Upstream defect | Symptom in the field | Action / caution |
 |---|---|---|---|
 | U1 | Structured compilation artifacts have no read surface (`artifacts` is fixed to `type_kwd=wiki_page`, retrieval returns only `compile_kwd=wiki`, yet the Compiler still writes entity/relation rows) | A run reports `state=completed` but no artifact can be bound and retrieval returns nothing | Trigger-time rejection (`422/42261`) suggests `wiki`; do **not** assert `page_index` artifacts exist on `1.0+` |
-| U2 | The upstream web bundle sends `RSA(base64(password))` on login while the backend decrypts `RSA(plaintext)` | Browser login always returns `109` (engine's own UI) | Business login goes through RAGFlow-X; use API keys for the engine; the upstream UI needs a dist patch (deployment-side, not in the repo) |
+| U2 | The upstream web bundle sends `RSA(base64(password))` on login while the backend decrypts `RSA(plaintext)` | Browser login always returns `109` (engine's own UI) | Business login goes through RAGFlow-X; use API keys for the engine; the upstream UI needs a dist patch (deployment-side) |
 | U3 | Omitting `embedding_model` on dataset creation makes the engine resolve `"0"` | Parsing fails with `500 model configuration unavailable` | The platform resolves the tenant default embedding model (5-minute TTL); switching the default model instance is enough, no restart |
 | U4 | `/agents` mixes `type=compilation_template_group` rows into the list and counts them in `total` | Shadow sync imports phantom agents; the version surface returns `103` | Filtered by `type` and `total` corrected; subtract those rows when reconciling resource counts |
 | U5 | Re-binding a document to another canvas without that canvas' published version | `102 pipeline version does not exist / does not belong to canvas X` | `POST /agents/{id}/publish` first, then send `pipeline_version_id`; document re-binding needs it too |

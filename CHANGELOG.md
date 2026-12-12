@@ -5,10 +5,8 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-> 引用约定：文中 `doc/NNN`、`doc/<目录>` 为工程内部设计/性能记录编号，**这些文档不随仓库发布**
-> （2026-11-28 起文档逐份审核入库，现行只有 API 参考 `doc/specification/api/api-reference.{md,html}`
-> 与用户手册 `doc/user/**` 在库里），所以文中引用的规范与验收条件在 clone 里**读不到**，它们是
-> 本机档案；面向最终用户的文档在 [`doc/user`](./doc/user/README.md)。
+> 引用约定：文中 `doc/NNN`、`doc/<目录>` 是设计/性能记录的编号，用作出处；面向最终用户的文档在
+> [`doc/user`](./doc/user/README.md)。
 
 ## [Unreleased]
 

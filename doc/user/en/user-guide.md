@@ -1,6 +1,6 @@
 # RAGFlow-X User Guide
 
-> Applies to: RAGFlow-X v0.7.4 (schema migration v211 and later) | Updated: 2026-12-12 | Screenshots: local development environment (sample data)
+> Applies to: RAGFlow-X v0.7.4 (schema migration v211 and later) | Updated: 2026-12-12
 
 This guide covers administrator and business-user workflows in RAGFlow-X. The
 product closes the gap between enterprise production requirements and RAGFlow's
@@ -123,7 +123,7 @@ write to some other database:
 ./ragflow-x reset-admin-password -username admin
 
 # Or choose it yourself (8 characters minimum)
-./ragflow-x reset-admin-password -username admin -password 'Rgx#2026New'
+./ragflow-x reset-admin-password -username admin -password '<new-password>'
 ```
 
 - Run it in the same directory / with the same `-config` as the server.

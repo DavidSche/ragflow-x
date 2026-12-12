@@ -1,8 +1,8 @@
 # 六类源读数 · 配置 → 预览 → 试读 → 同步 → 检索（31/31 PASS）· 2026-12-11 19:14
 
-对象：`http://<平台地址>:19193`（`rgx-test-app`，镜像 `ragflow-x:test-20261211`，mode=engine）
-脚本：`tmp/drill/five_source_usability.py`（一次跑完六类源；`--only a,b` 只跑其中几类）
-现场：`tmp/drill/seed_151.sh [all|local|dav|s3|db|rest]`（只补某一类源的装置）
+对象：`http://<平台地址>:19193`（mode=engine）
+脚本：六类源一条链的演练脚本（一次跑完；`--only a,b` 只跑其中几类）
+现场：装置脚本按类补种（`all` 或 `local` / `dav` / `s3` / `db` / `rest` 之一）
 截图：`expected/shots-six-20261211/`（18 张 PNG + 每张的页面文本 `*.txt`，同一张图配同一段文字）
 机读读数：`expected/readings-six-20261211.json`（每条判据的 id / 成败 / 原文 detail）
 
@@ -44,7 +44,7 @@
 
 | # | 症状 | 根因 | 修法 | 复验 |
 | --- | --- | --- | --- | --- |
-| 1 | WebDAV 配 `/` 或任意目录，预览永远 0 条、不报错 | `List` 把"第一个非空 href"当根：DAV 根的 self href 去掉尾斜杠后是空串，被跳过，于是第一个**子**目录成了根，所有子项都不认爹 | `canonicalDavBase`：取"是其余所有 response 祖先"的那个 collection href，取不到就退回请求路径 | `TestWebDAVListReadsAFoldedTreeWhoseSelfEntryComesLast`、`TestWebDAVListStartsAtTheConfiguredFolder`；151 上 4/0/0/0 |
+| 1 | WebDAV 配 `/` 或任意目录，预览永远 0 条、不报错 | `List` 把"第一个非空 href"当根：DAV 根的 self href 去掉尾斜杠后是空串，被跳过，于是第一个**子**目录成了根，所有子项都不认爹 | `canonicalDavBase`：取"是其余所有 response 祖先"的那个 collection href，取不到就退回请求路径 | `TestWebDAVListReadsAFoldedTreeWhoseSelfEntryComesLast`、`TestWebDAVListStartsAtTheConfiguredFolder`；演练环境 4/0/0/0 |
 | 2 | WebDAV 目录里的子目录不被当成目录，递归进不去 | `Resourcetype.Collection bool` 对空元素 `<D:collection/>` 解析成 `false`——每个服务器发的都是这个形式 | 改成 `Collection []struct{}`，用 `len(...) > 0` 判存在 | 同上，`archive/README.md` 出现在预览与试读里 |
 
 两个缺陷都会**静默**给出错误答案（0 条，而不是报错），这正是可用性演练该抓的东西：用户看到的是"这个源是空的"，而不是"我们读错了"。
@@ -54,7 +54,7 @@
 | # | 症状 | 根因 | 修法 |
 | --- | --- | --- | --- |
 | 3 | 假 DAV 服务第二层目录必 400 `Bad request syntax ('<?xml…</D:propfind>PROPFIND /archive HTTP/1.1')` | `dav_server.py` 不读 PROPFIND 的请求体，长连接上上一个请求的 body 顶掉了下一个请求的请求行 | `_drain()` 先按 `Content-Length` 读完请求体 |
-| 4 | 演练脚本 `sync()` 有 1/3 概率假超时（等到 300s，其实任务早就跑完） | 用时间戳判定"哪一行是本轮运行"，151 与工作站的钟差约 2s，把新行筛掉了 | 改成 **id 快照**：`POST /sync` 前记下已有 run id，之后只认不在快照里的行 |
+| 4 | 演练脚本 `sync()` 有 1/3 概率假超时（等到 300s，其实任务早就跑完） | 用时间戳判定"哪一行是本轮运行"，演练环境与工作站的钟差约 2s，把新行筛掉了 | 改成 **id 快照**：`POST /sync` 前记下已有 run id，之后只认不在快照里的行 |
 
 ## 三条待拍板的事（已在 2026-12-11 下午拍板并修掉，见 `readings-delete-20261211.md`）
 
@@ -88,17 +88,12 @@
 
 ## 复跑方法
 
-```bash
-cd <repo>
-# 1) 装置：五类源的种子数据（MinIO 与 rgx-test-app 共享网络命名空间，每次重建容器后必须补跑 s3）
-bash tmp/drill/seed_151.sh all
-# 2) 演习：六类源一条链
-set -a; source localenv/151-test/env.local; set +a
-LAB_API=http://<平台地址>:19193 LAB_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
-LAB_PG_HOST=<平台地址> LAB_PG_PORT=5433 LAB_PG_PASSWORD="$DB_PASSWORD" \
-PYTHONIOENCODING=utf-8 python tmp/drill/five_source_usability.py
-# 3) 截图：18 张，断言不过就 exit 1
-NODE_PATH=$PWD/web/node_modules FIVE_ADMIN_PASSWORD="$ADMIN_PASSWORD" node tmp/shot/five-source-shots.mjs
-```
+三步，都只从环境变量取值：
+
+| 步 | 做什么 | 为什么 |
+| --- | --- | --- |
+| 1 | 补种五类源的种子数据（含 S3） | MinIO 与应用共享网络命名空间，每次重建容器后 S3 那一支必须补跑 |
+| 2 | 跑六类源一条链，读平台读数 | `LAB_API` + `LAB_ADMIN_PASSWORD` + 三个 `LAB_PG_*` |
+| 3 | 截 18 张图，断言不过就失败 | 每张都带页面文本断言 |
 
 `--only` 会写 `readings-20261211-partial.json`，不覆盖上面这份全量读数：全量验收记录只在六类都跑过时才落 `readings-20261211.json`。

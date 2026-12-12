@@ -1,6 +1,6 @@
 # 本地目录 / MinIO / WebDAV · 文件源知识更新示范实例
 
-配套手册：《使用手册-本地目录MinIO与WebDAV三类文件源的知识更新》（第三至五章的每一处读数，这个包里都有一份能复跑的东西对应）。手册单独发放，不跟代码仓库走，所以这里不写相对链接。
+配套手册：《使用手册-本地目录MinIO与WebDAV三类文件源的知识更新》（第三至五章的每一处读数，这个包里都有一份能复跑的东西对应）。
 
 这个实例要证明的不是「文件传上去了」，而是三件事：
 
@@ -8,22 +8,22 @@
 2. **三类源共用同一套身份与账本**——改一份 `~1`、删一份 `-1` + 墓碑 7 天、改名 `+1 -1`，三个源逐字相同。
 3. **「跳过」不是失败**——png 判 `unsupported`、37 MiB 的 csv 判 `large`，两者都不让这一轮变红，也都不重试。
 
-全部读数跑在 151 测试环境上（`<平台地址>:19193`，镜像 `ragflow-x:test-20261211`）。
+全部读数在演练环境上跑出（`<平台地址>:19193`）。
 
 ---
 
 ## 一、包里的东西
 
-| 路径 | 是什么 | 入库 |
+| 路径 | 是什么 | 随包 |
 | --- | --- | --- |
 | `seed/` | 那棵语料树（7 个文件，合计 2.7 KB）。`big.csv` 不在里面——它在远端用 `awk` 现生成，37 MiB 的东西没必要过 SSH | 是 |
 | `expected/readings-files-20261212.md` | 30 条判据的真读数（人读版） | 是 |
 | `expected/readings-files-20261212.json` | 同一份结论的机器版（每条带 `detail` 原文） | 是 |
-| `bin/`（本机 `tmp/drill/` + `tmp/shot/`） | 跑这一套的脚本：`seed_files_151.sh`（铺场）、`files_usability.py`（演练）、`_fresh_connectors.py`（预览现场）、`files_readings_md.py`（读数渲染）、`files-shots.mjs`（截图）、`lablib.py`（平台客户端） | **否**（`.gitignore` 忽略 `bin/` 与 `tmp/`；脚本里有测试环境地址与口令，secret-scan 也不许它们进 `doc/`） |
+| `bin/`（跑场脚本） | 铺场、跑 10 条判据、造预览用的一次性连接器、渲染读数、截图、平台客户端 | 否（另行准备） |
 
-截图不在包里：`doc/user/zh-CN/img/mu-files-01…16-*.png`，与手册同发（那 16 张 PNG 里有测试环境的地址与本机路径，不进源码树）。每张旁边的 `.txt` 文字快照留在跑它的机器上（`tmp/shot/files-text/`）。
+截图见 `doc/user/zh-CN/img/mu-files-01…16-*.png`，与手册同发。
 
-`bin/` 不入库，所以这个包在新机器上需要从别处把脚本带过来；`seed/` 与 `expected/` 是自足的——光看它们也能复核手册里的每个数字。
+本包带 `seed/` 与 `expected/`，两者自足——光看它们也能复核手册里的每个数字；跑场脚本另行准备。
 
 ## 二、语料树：每个文件都在证一件事
 
@@ -51,7 +51,7 @@ kb/
 
 | 源 | 配置 | 平台看到的键数 | 可入库 |
 | --- | --- | --- | --- |
-| 本地目录 | `root=/app/data/lab-files/kb`（宿主 `/data/ragflow-x-test/data/lab-files/kb`） | 7 | 5 |
+| 本地目录 | `root=/app/data/lab-files/kb`（宿主挂载目录 `<数据目录>/lab-files/kb`） | 7 | 5 |
 | MinIO / S3 | `endpoint=http://127.0.0.1:9100`（容器网络内）、`region=us-east-1`、`bucket=lab-files`、`prefix=kb` | 8 | 6 |
 | WebDAV | `base_url=<平台地址>:18084`、`path=/files/kb`、用户 `rgx` | 8 | 6 |
 
@@ -78,42 +78,36 @@ kb/
 
 ## 五、跑一遍
 
-脚本不在包里：它们写着测试环境的地址与平台账号口令，仓库的 secret-scan 不允许这种文件进 `doc/`（这是上一代实例就定下的约定）。运行者的机器上它们在 `tmp/drill/`（铺场、演练、读数渲染）与 `tmp/shot/`（截图）——`tmp/` 也在 `.gitignore` 里。下面按这些真实路径写。
+跑场脚本另行准备：它们只从环境变量取值，凭据不写进文件。需要这几个变量：
 
-在仓库根目录：
+| 变量 | 用途 |
+| --- | --- |
+| `LAB_API` | 平台地址，如 `http://<平台地址>:19193` |
+| `LAB_ADMIN_PASSWORD` | 管理员口令，只在这一轮导出 |
+| `LAB_FILES_ROOT` | 三类源各自的根目录（本地目录源 + MinIO 前缀 + WebDAV 目录） |
+| `LAB_S3_*` | MinIO 的 endpoint / region / bucket / 密钥 |
+| `LAB_DAV_*` | WebDAV 的 base_url / 账号 |
 
-```bash
-# ① 铺场（幂等；local / dav / s3 可单独指定，先清再铺，上一轮的改名不会残留）
-bash tmp/drill/seed_files_151.sh all
+六步顺序不能换：
 
-# ② 演练（每个源重建数据集与连接器，跑 10 条判据；源侧会被改：删 travel.csv、改名 leave.csv）
-set -a; source localenv/151-test/env.local; set +a
-export LAB_API=http://<平台地址>:19193 LAB_ADMIN_PASSWORD="$ADMIN_PASSWORD" PYTHONIOENCODING=utf-8
-python tmp/drill/files_usability.py            # → tmp/drill/files-<日期>.json
-
-# ③ 再铺一次（把源侧还原成那棵干净的树——预览那几张图拍的是「第一次看到这个源」）
-bash tmp/drill/seed_files_151.sh all
-
-# ④ 预览用的三个一次性连接器（账本按连接器 id 隔离，空账本才看得见「新增 6」）
-python tmp/drill/_fresh_connectors.py
-
-# ⑤ 截图（带文本断言，少一句话就 exit 1）
-NODE_PATH=<仓库>/web/node_modules FILES_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
-  node tmp/shot/files-shots.mjs                    # → doc/user/zh-CN/img/
-
-# ⑥ 收走 ④ 建的东西（连接器 + 那个空数据集），现场回到演练留下的样子
-python tmp/drill/_fresh_connectors.py --clean
-```
+| 步 | 做什么 | 为什么 |
+| --- | --- | --- |
+| ① | 铺场（幂等；`local` / `dav` / `s3` 可单独指定，先清再铺） | 上一轮的改名不会残留 |
+| ② | 每个源重建数据集与连接器，跑 10 条判据 | 源侧会被改：删 `travel.csv`、改名 `leave.csv` |
+| ③ | 再铺一次，把源侧还原成那棵干净的树 | 预览那几张图拍的是「第一次看到这个源」 |
+| ④ | 预览用的三个一次性连接器（挂在一个空数据集上） | 账本按连接器 id 隔离，空账本才看得见「新增 6」 |
+| ⑤ | 截图（带文本断言，少一句话就失败） | 产出 `doc/user/zh-CN/img/` 下那 16 张 |
+| ⑥ | 收走 ④ 建的连接器与空数据集 | 现场回到演练留下的样子 |
 
 为什么 ① 与 ③ 要各铺一次：**同一个现场要同时提供两种画面**。③ 之后的树是干净的，预览才看得见「新增 6 / 跳过 0」；② 的产物（运行历史里那几轮、文档列表、两行墓碑）留在账本里不受影响，因为那是历史。顺带一个坑：演练会把 `forms/travel.csv` 删掉、把 `forms/leave.csv` 改名，不重铺就直接截图，预览卡会诚实地告诉你「新增 5」——图和字对不上，但那是诚实的不一致。
 
 为什么 ④ 要单独建连接器：预览数的是「这一轮会变什么」，同一个连接器同步过一次再看，新增就变成 0。新连接器 = 新账本 = 又是第一轮。它们只被预览/试读，从不同步，所以不写文档、不动游标。**同一个源在同一「租户 + 数据集」下只能绑一个连接器**（`409 / 41191`），所以 ④ 把它们挂在一个空数据集上。
 
-⑤ 依赖 ② 的读数（连接器/数据集 id）和 ④ 的清单（`tmp/drill/fresh-connectors.json`），所以顺序不能换。
+⑤ 依赖 ② 的读数（连接器 / 数据集 id）和 ④ 的清单，所以顺序不能换。
 
-①③④⑤⑥ 合起来就是一条命令：`bash tmp/shot/_run_files_shots.sh`（它替你铺场、建一次性连接器、截图、再收走；② 得先跑过，它要读演练留下的 id）。只重拍最后两张时加参数：`bash tmp/shot/_run_files_shots.sh removed,retrieval`，这条路不铺场、不建连接器。
+①③④⑤⑥ 可以串成一条：截图脚本本身会铺场、建一次性连接器、截图、再收走，前提是 ② 已经跑过（它要读演练留下的 id）。只重拍删除与检索那两张时，它不铺场也不建连接器。
 
-只跑一个源：`python .../files_usability.py --only local`（读数写 `-partial.json`）。
+只跑一个源：演练脚本加 `--only local`（读数写 `-partial.json`）。
 
 ## 六、清理
 

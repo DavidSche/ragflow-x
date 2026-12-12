@@ -214,7 +214,7 @@ RAGFlow-X 是企业私有环境的 AI/RAG 控制面。产品语义使用 **工�
 
 - **不要**给 `chat:manage`：它同时覆盖「改/删助手」与「删掉工作区内别人的会话」。历史上为达到「只对话」而授出的 `chat:manage`，应改为 `chat:session:create`。
 - 视图不需要单独配置：只有 `chat:execute` 的自定义角色被推断为 `chat-user-view`，侧栏只留对话中心、对话、检索应用三面，`/` 自动重定向到 `/conversation-center`；`deny` 先于 `allow`（与后端 `evaluate` 同序），所以显式拒绝 `chat:execute` 会退回只读视图。
-- 验证（151 测试环境实测 6/6，探针在仓库 `scripts/probes/`）：
+- 验证（演练环境实测 6/6，探针在 `scripts/probes/`）：
 
 ```
 RGX_BASE=https://<你的平台地址> RGX_VERIFY_PASS=*** python t27_chat_only_role.py

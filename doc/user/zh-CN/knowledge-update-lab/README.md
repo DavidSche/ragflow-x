@@ -1,8 +1,8 @@
 # 数据库源与 REST 源 · 知识更新示范实例
 
-配套手册：《使用手册-数据库与REST两类源的知识更新》（第五章的每一步，这个包里都有一个能跑的东西对应）。手册单独发放，不跟代码仓库走，所以这里不写相对链接——写一个指不到文件的路径，读者点下去只会看到 404。
+配套手册：《使用手册-数据库与REST两类源的知识更新》（第五章的每一步，这个包里都有一个能跑的东西对应）。
 
-这个实例要证明的不是「文档上传成功」，而是**源侧改一行，平台下一轮只看到那一行**——身份稳定、指纹看得见改动、消失的源能被收掉并留下可处置的记录。全部读数都是真的，跑在 151 的测试环境上。
+这个实例要证明的不是「文档上传成功」，而是**源侧改一行，平台下一轮只看到那一行**——身份稳定、指纹看得见改动、消失的源能被收掉并留下可处置的记录。全部读数都是真的，跑在演练环境上。
 
 包里其实有**两个子包**：一个连接器一张表，和一个连接器一组表。
 
@@ -19,7 +19,7 @@
 
 | 角色 | 是什么 | 怎么起来 |
 | --- | --- | --- |
-| 平台 | ragflow-x 测试环境 `rgx-test-app` | 已在跑，本实例默认 `http://127.0.0.1:19193` |
+| 平台 | RAGFlow-X 实例 | 已在跑，本实例默认 `http://<平台地址>:19193` |
 | 数据库源（单表） | PostgreSQL 容器 `rgx-drill-pg`（5433），库 `rgx_src`，表 `kb_sop_articles` | 已在跑；`sql/seed_pg.sql` 建表 + 10 行种子 |
 | 数据库源（多表） | 同一个 container，库 `rgx_src` 的 schema `kb_demo`：`kb_sop_articles` 10 / `kb_sop_forms` 4 / `kb_sop_notices` 3 / `kb_sop_audit_log` 6（无主键）+ 视图 `v_sop_titles` | 已在跑；`sql/seed_pg_multi.sql` 重建 schema（4 张表 + 1 个视图） |
 | 待纳入的演示表 | `kb_demo.kb_sop_changes`（3 行，**故意不进 seed**） | `bin/lab_sql.sh < sql/extra_table_changes.sql`（表建在已有的 `kb_demo` 里，普通账号就够） |
@@ -36,20 +36,20 @@
 
 ## 二、准备环境变量
 
-口令不写进任何文件。在 151 上，仓库里的 `localenv/151-test/env.local` 已经有它们：
+口令不写进任何文件，只在这一轮导出（下面用占位值示范）：
 
 ```bash
 cat > ~/lab.env <<'EOF'
 export LAB_API=http://127.0.0.1:19193
-export LAB_ADMIN_PASSWORD='<admin 口令：见 localenv/151-test/env.local 的 ADMIN_PASSWORD>'
+export LAB_ADMIN_PASSWORD='<管理员口令>'
 export LAB_PG_HOST=127.0.0.1
 export LAB_PG_PORT=5433
 export LAB_PG_DB=rgx_src
 export LAB_PG_USER=rgx_test
-export LAB_PG_PASSWORD='<源库口令：见同一个文件的 DB_PASSWORD>'
+export LAB_PG_PASSWORD='<源库口令>'
 export LAB_REST_URL=http://127.0.0.1:18083
 export LAB_REST_KEY=lab-key
-export LAB_SUDO_PASSWORD='<151 上 test 账号的 sudo 口令>'
+export LAB_SUDO_PASSWORD='<有 sudo 权限的账号口令>'
 export LAB_NS=lab
 EOF
 chmod 600 ~/lab.env
@@ -121,7 +121,7 @@ python3 bin/verify_multi.py --out expected/readings-multi-$(date +%Y%m%d).md   #
 
 ## 五、期望读数
 
-`bin/verify.py` 的 27 条，全部在 151 上实测通过（`expected/readings-20261209.md`，2026-12-09 一轮 27/27 PASS）。多表那 24 条在第八节：
+`bin/verify.py` 的 27 条，全部在演练环境实测通过（`expected/readings-20261209.md`，2026-12-09 一轮 27/27 PASS）。多表那 24 条在第八节：
 
 | 用例 | 源侧动作 | 期望读数 |
 | --- | --- | --- |
@@ -223,11 +223,10 @@ python3 bin/provision_multi.py --rebuild
 python3 bin/verify_multi.py --out expected/readings-multi-$(date +%Y%m%d).md
 ```
 
-两段不是一回事，可以分开跑：上面这两条是**用户面**（对着演示表、留现场供截图）；引擎面那一层在仓库里，
-`python localenv/151-test/source-drill/run_drill.py --only multi --reseed`（在自己的工作站上跑，连 151 的 19193；
-由 `scenario_multi` 自己 `DROP/CREATE` 源表，跑完删掉自己那个数据集）。上限那一段是
-`python localenv/151-test/source-drill/run_drill.py --only limit`：不需要 `--reseed`，它自己造两片 schema
-（`drill_bulk` 101 张、`drill_bulk_big` 501 张）并跑完删掉，17.6s。
+两段不是一回事，可以分开跑：上面这两条是**用户面**（对着演示表、留现场供截图）；引擎面那一层另有专用脚本，
+在自己的工作站上跑、连演练环境：`--only multi --reseed` 由 `scenario_multi` 自己 `DROP/CREATE` 源表，
+跑完删掉自己那个数据集；`--only limit` 不需要 `--reseed`，它自己造两片 schema（`drill_bulk` 101 张、
+`drill_bulk_big` 501 张）并跑完删掉，17.6s。
 
 界面侧的两条见 §8.5 与 §8.6：它们要一台有浏览器的机器，一条命令跑完（`python3 bin/ui_save_limit.py`
 / `python3 bin/ui_gate.py`），自己建 101 表的源库现场、跑完删干净。两条共用 `sql/seed_pg_burst.sql`，

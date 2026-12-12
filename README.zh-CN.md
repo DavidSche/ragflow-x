@@ -246,7 +246,7 @@ docker compose up -d --build
 | [API 参考](./doc/specification/api/api-reference.md) | 二进制实际提供的全部 HTTP 路由（也有单文件 [HTML 版](./doc/specification/api/api-reference.html)），由服务同一份 spec 渲染并由 `s28.api-doc` 守卫；不需要网络或容器：`Docs.Enabled` 默认关闭 |
 
 中文是主要文档语言，全部文档从[用户文档索引](./doc/user/README.md)进入，其中还包括场景模板最佳实践、
-智能体演练包，以及本地生成的 Word/PDF 手册（报告、集成、智能体、角色权限与知识更新）。英文文档在
+智能体演练包、Word/PDF 手册（报告、集成、智能体、角色权限与知识更新）与演练包。英文文档在
 `doc/user/en/`。
 
 ## 产品视频

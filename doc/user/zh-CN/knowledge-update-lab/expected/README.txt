@@ -17,7 +17,7 @@ expected/ 里放实测读数原文，每份都由脚本生成、原样保存，�
     readings-six-20261211.json       同上一跑的机读版（逐条 id / 成败 / 原文 detail）
     shots-six-20261211/             同上一跑的 18 张截图 + 每张的页面文本
     readings-delete-20261211.md      删除语义（保留 / 一并下架）的 14 条与界面 4 张，2026-12-11 14/14 PASS
-    readings-delete-20261211.json    同上的机读版（tmp/drill/delete_semantics.py 原样输出）
+    readings-delete-20261211.json    同上的机读版（删除语义演练脚本原样输出）
     shots-delete-20261211/           同上的 4 张截图 + 页面文本
 
   界面侧（保存上限 / 校验闸门）
@@ -34,5 +34,4 @@ expected/ 里放实测读数原文，每份都由脚本生成、原样保存，�
   live-ids.json / live-ids-multi.json 是脚本随手记的现场 id（连接器、数据集），
   不是读数；teardown.py 会把它们删掉。
 
-  发布物里的平台地址一律写成 <平台地址>，真实地址只留在本机 localenv/：
-  读数是原样保存的，但那一串私网地址是这台机器的手机号，不该跟着发布物走。
+  平台地址一律写成 <平台地址>：读数是原样保存的，私网地址不进发布物。

@@ -1,6 +1,6 @@
 # RAGFlow-X 用户手册
 
-> 适用版本：RAGFlow-X v0.7.4（迁移 v211 起）｜ 更新日期：2026-12-12 ｜ 截图环境：本地开发环境（示例数据）
+> 适用版本：RAGFlow-X v0.7.4（迁移 v211 起）｜ 更新日期：2026-12-12
 
 本手册面向平台管理员、工作区管理员、业务运营人员和企业连接/审计协同人员。RAGFlow-X 通过安全治理、全生命周期知识体系和统一对话体验，消除企业生产需求与 RAGFlow 核心 RAG 引擎之间的 GAP；本手册说明登录、工作区治理、知识库管理、统一对话、模型接入、审批治理、RAGFlow 资源同步和日常运维。
 
@@ -115,7 +115,7 @@ SQLite 路径适合「先试一下产品」：填一个可写 DSN、「引擎地
 ./ragflow-x reset-admin-password -username admin
 
 # 或者指定密码（至少 8 位）
-./ragflow-x reset-admin-password -username admin -password 'Rgx#2026New'
+./ragflow-x reset-admin-password -username admin -password '<新密码>'
 ```
 
 - 必须在**服务端运行时的同一个目录 / 同一个 `-config`** 下执行，否则它会去开另一个库。
@@ -627,7 +627,7 @@ Chat 和 Search App 支持提示词预设与参数档位，业务人员无需逐
 - identity / mapping conflict 必须人工 Relink、映射复核或拒绝，不允许“以上游为准”自动覆盖。
 - 扫描截断时 Run 标记为 `incomplete`，该轮不参与缺失确认。
 
-同步的设计取舍与实施状态由工程团队的内部设计记录维护，不随本仓库发布；面向使用者的操作口径以本节为准。
+同步的设计取舍与实施状态以仓库中的设计记录为准；面向使用者的操作口径以本节为准。
 
 ### 生产配置
 
@@ -914,6 +914,6 @@ Chat 和 Search App 支持提示词预设与参数档位，业务人员无需逐
 
 ---
 
-更多部署和实现细节见 [README](../../../README.md)、[内置角色权限矩阵](./permission-matrix.md)、[运维 Runbook 与故障演练 SOP](./operations-runbook-and-failure-drill-sop.md) 和 [审计链备份与修复 SOP](./audit-chain-backup-and-repair-sop.md)；工程内部设计记录（`doc/NNN` 编号）不随本仓库发布。
+更多部署和实现细节见 [README](../../../README.md)、[内置角色权限矩阵](./permission-matrix.md)、[运维 Runbook 与故障演练 SOP](./operations-runbook-and-failure-drill-sop.md) 和 [审计链备份与修复 SOP](./audit-chain-backup-and-repair-sop.md)；设计取舍与实施状态见仓库中的设计记录。
 
 **要对接接口的话**：[接口参考](../../specification/api/api-reference.md)（[网页版](../../specification/api/api-reference.html)）按路径列出每个端点的方法、参数位置、必填性与鉴权方式，由发布时的接口描述符生成，和线上服务逐字节同源。它的第一屏会自己说明覆盖率：目前是「路由契约」——请求体字段与业务语义还没有注解，不要当成完整的业务接口手册。

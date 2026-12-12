@@ -11,7 +11,7 @@ RAGFlow's core RAG engine. Its value comes from governed security, a
 full-lifecycle knowledge system, and a unified conversation experience for
 private data centers.
 
-## Documents shipped with the repository
+## Documents
 
 | Topic | Chinese | English |
 |---|---|---|
@@ -22,14 +22,10 @@ private data centers.
 | Scenario template best practices | [zh-CN/scenario-template-best-practices.md](./zh-CN/scenario-template-best-practices.md) | [en/scenario-template-best-practices.md](./en/scenario-template-best-practices.md) |
 | Agent practice kit (corpus, canvas DSL, question list, worksheet, mock work-order API) | [zh-CN/agent-lab/](./zh-CN/agent-lab/) · [zip](./zh-CN/ragflow-x-agent-lab.zip) | — |
 
-## Generated manuals (built locally, not committed)
+## Word and PDF manuals
 
-The Word/PDF manuals are produced by scripts (`tmp/build-report-guide.py`,
-`doc/user/zh-CN/agent-lab/tools/gen_integration_guide.py`, and the
-knowledge-update builders) and are **not** tracked: `doc/**/*.docx` and
-`doc/**/*.pdf` are ignored, so a fresh clone has the Markdown and the scripts,
-not the rendered files. Generate them when you need to hand a document to
-someone; the Markdown sources for the knowledge-update manuals sit next to them.
+The Word/PDF manuals render the same content as the guides above, with the same
+screenshots, and are refreshed with each release:
 
 | Manual | Files |
 |---|---|
@@ -50,10 +46,6 @@ artifacts are published — set the repository variable `PUSH_IMAGE=false` to sk
 that — while `docker/` remains the way to build an image from source yourself.
 See the user guide's install section and the repository README.
 
-The release operation manual and engineering design records (the internal
-`doc/NNN` structure) are maintained by the engineering team and are **not** part
-of this repository. Demo videos ship as release assets, not repository content.
-
 ---
 
 # RAGFlow-X 用户文档
@@ -66,7 +58,7 @@ of this repository. Demo videos ship as release assets, not repository content.
 RAGFlow-X 的定位是消除企业生产需求与 RAGFlow 核心 RAG 引擎之间的 GAP。其核心价值来自安全治理、
 全生命周期知识体系和面向私有数据中心的统一对话体验。
 
-## 随仓库提交的文档
+## 文档
 
 | 主题 | 中文 | 英文 |
 |---|---|---|
@@ -77,12 +69,9 @@ RAGFlow-X 的定位是消除企业生产需求与 RAGFlow 核心 RAG 引擎之�
 | 场景模板最佳实践 | [zh-CN/scenario-template-best-practices.md](./zh-CN/scenario-template-best-practices.md) | [en/scenario-template-best-practices.md](./en/scenario-template-best-practices.md) |
 | 智能体演练包（语料、画布 DSL、问题清单、练习册、模拟工单接口） | [zh-CN/agent-lab/](./zh-CN/agent-lab/) · [zip](./zh-CN/ragflow-x-agent-lab.zip) | — |
 
-## 本地生成、不随仓库提交的手册
+## Word / PDF 手册
 
-Word / PDF 手册由脚本生成（`tmp/build-report-guide.py`、
-`doc/user/zh-CN/agent-lab/tools/gen_integration_guide.py` 以及知识更新手册的生成脚本），
-**不进版本库**：`doc/**/*.docx` 与 `doc/**/*.pdf` 被忽略，所以新克隆下来只有 Markdown 与生成脚本，
-没有渲染好的文件。需要把文档发给别人时再本地生成；两份知识更新手册的 Markdown 源文件就在旁边。
+Word/PDF 手册与上面的 Markdown 文档同源，截图也一致，随版本更新：
 
 | 手册 | 文件 |
 |---|---|
@@ -100,6 +89,3 @@ Word / PDF 手册由脚本生成（`tmp/build-report-guide.py`、
 发布流水线在产物发布之后还会把多架构镜像推到 `ghcr.io/<owner>/<repo>`（把仓库变量
 `PUSH_IMAGE` 设为 `false` 可整段跳过）；`docker/` 目录仍是从源码自行构建镜像的方式。
 细节见用户手册的安装章节与仓库 README。
-
-发版操作手册与工程内部设计记录（`doc/NNN` 编号）由工程团队单独维护，**不随本仓库发布**；
-演示视频以 release 资产分发，不作为仓库内容。
