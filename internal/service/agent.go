@@ -634,6 +634,57 @@ func (s *Service) DeleteAgentSession(ctx context.Context, tenantID, agentID, ses
 	return nil
 }
 
+// agentChatUpstreamError maps a failed agent chat turn onto an answer the caller can act on.
+//
+// Chat is the one agent-scoped call whose refusal does not travel as envelope code 103. Its
+// openai-compatible route answers a canvas that is not in this tenant with HTTP 403 and
+// `{"error":{"message":"Make sure you have permission to access the agent.",
+// "type":"permission_error"}}` — no business code at all — which is byte-for-byte the shape a
+// wrong api key or a repointed tenant produces. The error object alone therefore cannot say
+// whether the canvas is gone, and the platform reported both as 502/50289 (`ragflow agent
+// completion failed`), i.e. as a broken gateway.
+//
+// Rather than matching the engine's English sentence, this asks the engine once, and only on
+// that failure path: a canvas read that answers 103/404 proves the row is a leftover (404 with
+// the one sentence above); a canvas that reads back fine proves the refusal was real, and it
+// stays a 502 under the site's own code. A streaming turn pays the same price once, before it
+// has written anything (`code`/`msg` carry the streaming op's 50278, so a real outage still
+// reports the code that op documents).
+func (s *Service) agentChatUpstreamError(ctx context.Context, agentID string, err error, code int, msg string) error {
+	if engineSaysTheCanvasItselfIsGone(err) {
+		return httperr.NotFound(agentCanvasGoneMessage)
+	}
+	if agentCallWasRefused(err) && s.agentCanvasIsGone(ctx, agentID) {
+		return httperr.NotFound(agentCanvasGoneMessage)
+	}
+	return agentUpstreamError(err, code, msg, "agent session not found")
+}
+
+// agentCallWasRefused reports whether the engine answered the call as an authorization
+// refusal. The provider classifies 401/403 as transport (its auth branch), so this is a
+// status question, not a business-code one.
+func agentCallWasRefused(err error) bool {
+	var re *ragflow.Error
+	if !errors.As(err, &re) {
+		return false
+	}
+	return re.HTTPStatus == http.StatusUnauthorized || re.HTTPStatus == http.StatusForbidden
+}
+
+// agentCanvasIsGone asks the engine whether the canvas still exists.
+//
+// Only used to disambiguate a refusal (see agentChatUpstreamError) — never on a working
+// path. A read that fails to reach the engine answers "not proven gone" and the caller keeps
+// its gateway failure, which is the same rule engineSaysTheCanvasIsGone states for deletes:
+// only an answer counts.
+func (s *Service) agentCanvasIsGone(ctx context.Context, agentID string) bool {
+	live, err := s.RAGFlow.GetAgent(ctx, agentID)
+	if err != nil {
+		return engineSaysTheCanvasIsGone(err)
+	}
+	return live == nil
+}
+
 // AgentChatCompletion runs an agent completion against an owned agent and meters it.
 func (s *Service) AgentChatCompletion(ctx context.Context, tenantID, agentID, userID string, messages []ragflow.Message, files []map[string]interface{}, requestID, sessionID string) (*ragflow.CompletionResponse, error) {
 	a, err := s.Store.GetAgentShadow(ctx, tenantID, agentID, false)
@@ -671,7 +722,7 @@ func (s *Service) AgentChatCompletion(ctx context.Context, tenantID, agentID, us
 	if err != nil {
 		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
 		s.recordFailedAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, "", err.Error())
-		return nil, agentUpstreamError(err, 50289, "ragflow agent completion failed", "agent session not found")
+		return nil, s.agentChatUpstreamError(ctx, agentID, err, 50289, "ragflow agent completion failed")
 	}
 	if resp != nil {
 		for index := range resp.Choices {
@@ -749,7 +800,11 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 	if err != nil {
 		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
 		s.recordFailedAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), err.Error())
-		return err
+		// A pre-stream failure is a refusal, not a broken stream: map it here so
+		// the handler answers a status instead of letting a raw provider error
+		// fall through to its generic 500 branch. The streaming op declares 50278
+		// for an upstream it could not reach, and 404 for a canvas that is gone.
+		return s.agentChatUpstreamError(ctx, agentID, err, 50278, "ragflow agent stream failed")
 	}
 	if capture.sawError {
 		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
