@@ -853,7 +853,6 @@ func (s *Service) UpdateConnector(ctx context.Context, scopeAll bool, tenantIDs 
 }
 
 // DeleteConnectorOptions carries the one choice the delete confirmation asks for.
-//
 type DeleteConnectorOptions struct {
 	// WithdrawDocuments retires the documents this binding published before the binding
 	// goes away: each source's engine document is disabled and its ledger row enters the

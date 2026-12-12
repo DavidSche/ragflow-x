@@ -118,11 +118,11 @@ type Connector struct {
 	// keys still live), not about this column. The column is the permission, and a
 	// run that would need the permission is refused (409/40347) rather than
 	// quietly retiring a knowledge base nobody approved.
-	RekeyApprovedAt *time.Time `gorm:"column:rekey_approved_at" json:"rekey_approved_at,omitempty"`
-	ScheduleKind             string `gorm:"column:schedule_kind;size:16;not null" json:"schedule_kind"`
-	ScheduleValue            int    `gorm:"column:schedule_value;not null;default:0" json:"schedule_value"`
-	ScheduleTZOffsetMin      int    `gorm:"column:schedule_tz_offset_min;not null;default:0" json:"schedule_tz_offset_min"` // doc/225 F7
-	Sensitive                bool   `gorm:"column:sensitive;not null;default:false" json:"sensitive"`
+	RekeyApprovedAt     *time.Time `gorm:"column:rekey_approved_at" json:"rekey_approved_at,omitempty"`
+	ScheduleKind        string     `gorm:"column:schedule_kind;size:16;not null" json:"schedule_kind"`
+	ScheduleValue       int        `gorm:"column:schedule_value;not null;default:0" json:"schedule_value"`
+	ScheduleTZOffsetMin int        `gorm:"column:schedule_tz_offset_min;not null;default:0" json:"schedule_tz_offset_min"` // doc/225 F7
+	Sensitive           bool       `gorm:"column:sensitive;not null;default:false" json:"sensitive"`
 	// Enabled is the explicit scheduling switch (doc/225 §5.1). Status is the
 	// runtime health signal (idle|degraded|disabled); keeping both avoids
 	// overloading a health field with operator intent. The column default is

@@ -48,7 +48,7 @@ func seedSampleS3Connector(t *testing.T, svc *Service, endpoint string) {
 // rest of the sample still returned.
 func TestSampleConnectorReturnsWhatARunWouldUpload(t *testing.T) {
 	bodies := map[string]string{
-		"docs/a.md": "# 差旅报销制度\n市内交通凭发票据实报销。",
+		"docs/a.md":  "# 差旅报销制度\n市内交通凭发票据实报销。",
 		"docs/b.bin": "\x00\x01binary",
 		"docs/c.md":  "# 印章管理办法\n由综合部统一保管。",
 	}
