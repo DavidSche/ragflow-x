@@ -1,6 +1,6 @@
 # Built-In Roles and Permission Matrix
 
-> Version: v1.18 | Updated: 2026-11-13
+> Version: v1.19 | Updated: 2026-12-12
 
 The authoritative source is `BuiltinPermissionMatrix()` in
 `internal/db/migrate.go`. The service reconciles built-in permissions from this
@@ -76,6 +76,92 @@ compilation sub-resources:
 | `business_user` | Workspace | Ask questions and consume approved answers |
 | `viewer` | Workspace | Read-only access |
 | `team_admin` | Team | `business_user` capabilities plus management of the caller's own teams and bound projects/datasets |
+
+## Detailed permission matrix
+
+The grid is the same matrix as the Chinese reference (`doc/user/zh-CN/permission-matrix.md`
+§3), one row per resource and one column per built-in role, with the same cell abbreviations.
+
+`R=read` view · `M=manage` administer · `E=execute` run · `A=append` add or append documents ·
+`D=delete:own` delete the caller's own upload · `S=session:create` start an assistant session ·
+`T=test` connection check · `-` no grant.
+
+| resource | `platform_admin` | `tenant_admin` | `operator` | `business_user` | `viewer` | `team_admin` |
+|---|---|---|---|---|---|---|
+| governance-tenant | R M | - | - | - | - | - |
+| tenant / workspace | R M | R | - | - | - | - |
+| system | R M | - | - | - | - | - |
+| role | R M | R M | - | - | - | - |
+| branding | R M | R M | - | - | - | - |
+| user | R M | R M | R | R | R | R |
+| user-clearance | R M | R M | - | - | - | R |
+| team | R M | R M | R | - | - | R M(own) |
+| project | R M | R M | R | - | - | R M(own) |
+| dataset | R M | R M | R | R | R | R M(own) |
+| dataset-export | R | R | - | - | - | - |
+| document | R A D E | R A D E | R A D E | R A D | R | R A D E(own) |
+| task | R M E | R M E | R M E | - | - | - |
+| compilation | R M E | R M E | R M E | - | - | R M E |
+| model-provider | R M E | R M E | - | - | - | - |
+| model-default | R M | R | - | - | - | - |
+| enterprise-connection | R M T | R T | - | - | - | - |
+| connector | R M | R M | - | - | - | - |
+| db-connection | R M T | R M T | - | - | - | - |
+| model-route | R M | R M | - | - | - | - |
+| api-key | R M | R M | - | - | - | - |
+| usage | R | R | R | - | - | - |
+| usage-export | R | R | - | - | - | - |
+| audit | R M | R | - | - | - | - |
+| audit-anchor | R | R | - | - | - | - |
+| audit-export | R | R | - | - | - | - |
+| dashboard | R | R | R | - | - | - |
+| system-health | R | R | - | - | - | - |
+| assistant | R M E | R M E | R E | R E | R | R E |
+| knowledge-ops | R M | R M | R M | - | - | - |
+| knowledge-profile | R M | R M | R M | - | - | R M |
+| chat | R M E S | R M E S | R E S | R E S | R | R E S |
+| search-app | R M E | R M E | R E | R E | R | R E |
+| query-template | R M | R M | - | - | - | - |
+| memory | R M E | R M E | R M E | R E | R | R E |
+| memory-content | R M E | R M E | R E | R E | - | R M E |
+| memory-forget | M E | M E | - | E | - | E |
+| memory-operation | R | R | R | R | R | R |
+| memory-policy | R M E | R M E | R M E | R E | R | R E |
+| memory-write | E | E | E | E | - | E |
+| agent | R M E S | R M E S | R M E S | R E S | R | R E S |
+| ragflow-sync | R M | - | - | - | - | - |
+| scenario-template | R M | R M | R | R | R | R M(own) |
+| scenario-template-baseline | R M | - | - | - | - | - |
+| trial-run | R E | R E | R E | R | R | R E |
+| prompt-policy | R M | R M | R M | - | - | R |
+| parser-policy | R M | R M | R | - | - | R |
+| quality-profile | R M | R M | R | - | - | R |
+| logical-document | R M E | R M E | R | R | R | R M E(own) |
+| document-governance | R M E | R M E | R | - | - | R |
+| tool-registry | R M E | R M E | - | - | - | - |
+| source-routing-rule | R M | R M | R | - | - | - |
+| context-decision | R | R | R | R | R | R |
+| knowledge-strategy | R M E | R M E | R E | - | - | R M E(own) |
+| evidence-snapshot | R | R | R | - | - | R |
+| outbox-event | R E | R E | R | - | - | - |
+| knowledge-lifecycle | R M | R M | R | - | - | R |
+| eval-set | R M E | R M E | R M E | - | - | R M(own) |
+| release-governance | R M E | R M E | R E | - | - | R E |
+| report | R M E D(own) | R M E D(own) | R E D(own) | R E D(own) | - | R E D(own) |
+| report-template | R M | R M | R | R | - | R |
+| alert | R M | R M | R | - | - | - |
+| approval | R M E | R M E | R E | - | - | - |
+| approval-policy | R M | R M | - | - | - | - |
+
+`(own)` means the grant applies only when the caller owns the object (team, project, dataset,
+report). It never widens a cross-workspace write: that still needs governance authorization, the
+target-workspace check and the approval path.
+
+`memory-write` and `memory-forget` are action-only resources — they intentionally carry no `read`
+grant, because there is no enumerable list of writes or forgets to view (results are read through
+`memory-operation`), so their cells start at `M` / `E`. Compound governance actions
+(`governance.*`, `tenant.*`) collapse into the `governance-tenant` row and are described in
+"Key boundaries" instead of being spelled out per cell.
 
 ## Key boundaries
 
@@ -201,7 +287,7 @@ had already reached the latest schema version. Startup reconciliation replaces
 the built-in matrix with current explicit grants and prevents stale wildcard
 permissions from remaining active.
 
-As of v0.5.2 (schema 166) the matrix holds **429 rows across 61 resources with
+As of v0.7.4 (schema 211) the matrix holds **458 rows across 63 resources with
 zero read-privilege inversions**. `viewer` keeps read-only access to 14 business
 resources, `trial-run` has been its own resource (`read`/`execute`) since
 migration 160, and the superset edges `business_user ⊇ viewer` and
