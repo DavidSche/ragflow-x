@@ -98,7 +98,7 @@ func (s *store) CreateScenarioTemplate(ctx context.Context, asset *model.Scenari
 func (s *store) UpdateScenarioTemplate(ctx context.Context, asset *model.ScenarioTemplateAsset, version *model.ScenarioTemplateVersion) error {
 	return s.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		res := tx.Where("tenant_id = ? AND id = ?", asset.TenantID, asset.ID).
-			Select("name", "description", "latest_version", "status", "payload_json", "updated_at").
+			Select("name", "description", "app_types", "latest_version", "status", "payload_json", "updated_at").
 			Updates(asset)
 		if res.Error != nil {
 			return res.Error
