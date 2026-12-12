@@ -76,7 +76,19 @@ const formatRows = (rows?: number) => (rows && rows > 0 ? rows.toLocaleString() 
  * panel's job is to make the drift visible with the numbers that decision needs —
  * it never writes from a row click.
  */
-export function ConnectorTablesPanel({ connectorId }: { connectorId: string }) {
+export function ConnectorTablesPanel({
+  connectorId,
+  canManage = true,
+}: {
+  connectorId: string;
+  /**
+   * The two writes below are `connector:manage` at the router
+   * (`internal/router/access.go`), so a read-only role must not be shown them:
+   * a button whose request answers 403 is a promise the page cannot keep. The
+   * readings stay — the list itself is a GET under `connector:read`.
+   */
+  canManage?: boolean;
+}) {
   const t = useTranslate();
   const [payload, setPayload] = useState<TablesPayload | null>(null);
   const [unsupported, setUnsupported] = useState(false);
@@ -172,15 +184,17 @@ export function ConnectorTablesPanel({ connectorId }: { connectorId: string }) {
                 {row.last_run?.error ? (
                   <p className="mt-1 break-words text-xs text-destructive">{row.last_run.error}</p>
                 ) : null}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="mt-2"
-                  data-retire-table={row.name}
-                  onClick={() => setRetiring(row.name)}
-                >
-                  {t("connectors.tables.retire")}
-                </Button>
+                {canManage ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="mt-2"
+                    data-retire-table={row.name}
+                    onClick={() => setRetiring(row.name)}
+                  >
+                    {t("connectors.tables.retire")}
+                  </Button>
+                ) : null}
               </li>
             ))}
           </TableColumn>
@@ -195,9 +209,11 @@ export function ConnectorTablesPanel({ connectorId }: { connectorId: string }) {
               <li key={name} className="border-t p-2 first:border-t-0" data-pending-table={name}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <code className="text-xs">{name}</code>
-                  <Button size="sm" data-adopt-table={name} onClick={() => setAdopting(name)}>
-                    {t("connectors.tables.adopt")}
-                  </Button>
+                  {canManage ? (
+                    <Button size="sm" data-adopt-table={name} onClick={() => setAdopting(name)}>
+                      {t("connectors.tables.adopt")}
+                    </Button>
+                  ) : null}
                 </div>
               </li>
             ))}
@@ -221,15 +237,17 @@ export function ConnectorTablesPanel({ connectorId }: { connectorId: string }) {
                 {row.last_run?.error ? (
                   <p className="mt-1 break-words text-xs text-destructive">{row.last_run.error}</p>
                 ) : null}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="mt-2"
-                  data-retire-table={row.table}
-                  onClick={() => setRetiring(row.table)}
-                >
-                  {t("connectors.tables.retire")}
-                </Button>
+                {canManage ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="mt-2"
+                    data-retire-table={row.table}
+                    onClick={() => setRetiring(row.table)}
+                  >
+                    {t("connectors.tables.retire")}
+                  </Button>
+                ) : null}
               </li>
             ))}
           </TableColumn>

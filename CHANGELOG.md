@@ -28,6 +28,26 @@ CI。`v0.7.4` 就是被这一次挡住的：tag 的那次运行（`47892257258`�
 只有 tag 运行必须拒。现在对 `987697b` 的读数是
 `ok - run 47892240247 … concluded success`。
 
+### 修复（连接器详情：只读角色摸得到「预览变更」「纳管」「下线」，而它们都要 `manage`）
+
+`ci.yml` 的 `fe-e2e` 从 12-11 起每次 push 都红，红的三条里两条同一个根因：详情页把
+`ConnectorPreviewPanel` 无条件下渲染，「预览变更」「试读」两颗按钮因此对只读角色可见，而
+`POST /connectors/:id/preview` 与 `/sample` 在路由上是 `connector:manage`——点下去只会拿到 403。
+`ConnectorTablesPanel` 同病，「纳管」「下线」都是写操作却没按权限收；读数本身是 GET、要的是 read，
+该留着。现在详情页按 `canManage` 收口：预览面板整块不渲染（它的每个读数都要先按一次那颗按钮，留给
+只读角色等于许下一个按不下去的承诺），表清单照常显示，只收掉两颗写按钮。
+
+第三条红是 spec 还在按旧形状断言：`f2a5592` 特意把预览的四个数字从 toast 搬进面板（toast 会在读数
+被对比之前消失），spec 仍在等「预览完成」。改成点 `[data-testid=connector-preview-run]`、断言读数
+面板里的四项并排出现；只读角色那条补上「预览/纳管/下线」全为 0。
+
+同一条线上还有一处契约漂移：`74c0bcb` 让两个管理员视角默认展开「知识与数据」（连接器搬进了那一组），
+而 spec 与 `doc/223 §3 T8` 还写着业务管理员只展开 workspace/governance。按代码的意图同步——业务管理员
+的默认展开组 = workspace / knowledge / governance，`navigationDefaultExpanded.test.ts` 补一条钉住它。
+
+验证：`CI=1 npx playwright test e2e/connectors-lifecycle.spec.ts e2e/five-role-navigation.spec.ts`
+（chromium + mobile-chrome）全绿；`vitest` 相关文件全绿。
+
 ### 修复（智能体：引擎说画布不在了，各条路由一起改口 404）
 
 引擎对「这个画布不在你的租户里」答的是信封码 103（HTTP 200 加

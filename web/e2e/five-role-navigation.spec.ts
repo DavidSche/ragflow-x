@@ -34,7 +34,10 @@ const ROLES: Array<{ case: string; identity: Identity; expect: Record<string, bo
   {
     case: "business admin",
     identity: { role: "tenant_admin", displayName: "业务管理员", permissions: [{ resource: "*", action: "*", effect: "allow" }] },
-    expect: { workspace: true, governance: true, knowledge: false, audit: false },
+    // `knowledge` is open here on purpose (`74c0bcb`): the data-source connector lives in
+    // that group now, and collapsing it would push the first step of "where does knowledge
+    // come from" one click further away than it sat in governance.
+    expect: { workspace: true, governance: true, knowledge: true, audit: false },
   },
   {
     case: "data engineer",

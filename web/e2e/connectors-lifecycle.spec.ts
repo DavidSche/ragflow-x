@@ -302,8 +302,14 @@ test("connector lifecycle: wizard, runs, preview, sync, disable, delete", async 
   await expect(page.getByText(/docs\/large-26mb\.bin/)).toBeVisible();
   await expect(page.getByText(/large \(26 MiB\)/)).toBeVisible();
 
-  await page.getByRole("button", { name: "预览变更" }).click();
-  await expect(page.getByText("预览完成")).toBeVisible();
+  // The dry-run's answer is the panel, not a toast (`f2a5592`): the operator clicked
+  // preview to see *what* would change, and four numbers in a toast are gone before
+  // they can be read. The mock answers 1 added / 1 changed / 0 / 0 with no entries.
+  await page.getByTestId("connector-preview-run").click();
+  const tally = page.getByTestId("connector-preview-tally");
+  await expect(tally).toBeVisible();
+  await expect(page.getByTestId("connector-preview-tally-item")).toHaveCount(4);
+  await expect(page.getByTestId("connector-preview-empty")).toBeVisible();
   await page.getByRole("button", { name: "立即同步" }).click();
   await expect(page.getByText("已提交同步任务")).toBeVisible();
 
@@ -364,4 +370,10 @@ test("read-only roles see the connector list but no manage actions", async ({ pa
   await expect(page.getByRole("heading", { name: "viewer-connector", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "预览变更" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "立即同步" })).toHaveCount(0);
+  // Preview and sample are `connector:manage` at the router, so the whole panel stays
+  // away — a run button a viewer may not press is a promise the page cannot keep.
+  await expect(page.getByTestId("connector-preview-panel")).toHaveCount(0);
+  // Same reason: adopting/retiring a table writes; the readings stay readable.
+  await expect(page.getByRole("button", { name: "纳入这张表" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "下线这张表" })).toHaveCount(0);
 });

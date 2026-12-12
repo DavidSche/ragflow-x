@@ -33,6 +33,18 @@ describe("NAVIGATION_VIEW_DEFAULT_EXPANDED (doc/223 §3 T8 — five-role navigat
     expect(defaults).not.toContain("lifecycle");
   });
 
+  it("both admin views open knowledge, because the connector lives there", () => {
+    // `74c0bcb` moved the data-source connector into "知识与数据" and opened the group
+    // for both admin views; a collapsed group would move the first step of "where does
+    // knowledge come from" one click further away than it sat in governance.
+    for (const view of ["platform-admin-view", "workspace-admin-view"] as NavigationView[]) {
+      expect(NAVIGATION_VIEW_DEFAULT_EXPANDED[view]).toContain("knowledge");
+    }
+    expect(NAVIGATION_VIEW_DEFAULT_EXPANDED["workspace-admin-view"]).toEqual(
+      expect.arrayContaining(["workspace", "knowledge", "governance"]),
+    );
+  });
+
   it("business user opens assistant/interaction, keeps datasets on demand", () => {
     const defaults = NAVIGATION_VIEW_DEFAULT_EXPANDED["business-user-view"];
     expect(defaults).toContain("assistant-apps");

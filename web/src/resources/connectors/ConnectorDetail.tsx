@@ -222,10 +222,18 @@ function DetailBody() {
           toast is gone before the entries can be compared. The panel also owns the
           sample, because "3 new, 0 changed" and "3 new, 0 changed, and here is what
           they look like" are two halves of the same question. */}
-      <ConnectorPreviewPanel connectorId={row.id} />
-
-      <Separator />
-      <ConnectorTablesPanel connectorId={row.id} />
+      {/* `POST /connectors/:id/preview` and `/sample` are `connector:manage` at the
+          router, and the panel's every reading starts with that button — so a
+          read-only role gets no panel rather than a promise it cannot press. The
+          tables view below is a GET (`connector:read`) and stays, with its two
+          writes folded away. */}
+      {canManage ? (
+        <>
+          <ConnectorPreviewPanel connectorId={row.id} />
+          <Separator />
+        </>
+      ) : null}
+      <ConnectorTablesPanel connectorId={row.id} canManage={Boolean(canManage)} />
 
       <Separator />
       <ConnectorRunsPanel connectorId={row.id} />
