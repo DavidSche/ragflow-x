@@ -34,7 +34,17 @@ import (
 // permission` on the session routes). That is a stale shadow row, and the whole
 // platform should say so with one sentence (agentCanvasGoneMessage) instead of
 // reporting a gateway failure from each route's own 502 code.
-func agentUpstreamError(err error, code int, msg, notFoundMsg string) error {
+// agentUpstreamGone answers the two "this row is a leftover" cases as 404 and
+// returns nil for anything else, so each caller can keep its own 502 on the next
+// line.
+//
+// The 502 deliberately stays at the call site. `cmd/apicontract` reads a route's
+// documented codes from `httperr.New(502, <literal>, …)` at a return point it can
+// reach, and a code handed in as a helper parameter is invisible to it: the whole
+// agent surface (50282/50283/50284/50290/50292…) silently fell out of the
+// published contract the day this was a four-argument helper, which is a lie a
+// client branches on — the codes are still returned.
+func agentUpstreamGone(err error, notFoundMsg string) error {
 	if engineSaysTheCanvasItselfIsGone(err) {
 		return httperr.NotFound(agentCanvasGoneMessage)
 	}
@@ -42,7 +52,7 @@ func agentUpstreamError(err error, code int, msg, notFoundMsg string) error {
 	if errors.As(err, &re) && (re.HTTPStatus == http.StatusNotFound || re.Code == http.StatusNotFound) {
 		return httperr.NotFound(notFoundMsg)
 	}
-	return httperr.New(502, code, msg)
+	return nil
 }
 
 // agentCanvasGoneMessage is the one sentence every agent-scoped call answers when the
@@ -97,10 +107,6 @@ func (s *Service) rejectPipelineCanvasChat(ctx context.Context, agentID string) 
 // the engine's node-level failure inside the answer frame, the shape doc/393
 // set out to remove. The engine's own IsIngestionCanvas already falls back to
 // the component set for this reason; the platform guard had no fallback.
-//
-// A File node is conclusive on its own: no conversational canvas reads a
-// document as its input. The parse stages are listed so a pipeline whose File
-// node was renamed still refuses.
 func agentIsDataPipeline(live *ragflow.Agent) bool {
 	if live == nil {
 		return false
@@ -108,13 +114,27 @@ func agentIsDataPipeline(live *ragflow.Agent) bool {
 	if live.CanvasCategory == model.AgentCanvasCategoryDataflow {
 		return true
 	}
-	graph := agentGraphOf(ragflow.PrepareAgentDslForEngine(live.Dsl))
+	return agentDslIsDataPipeline(live.Dsl)
+}
+
+// agentPipelineComponents are the parse stages of a data pipeline. A File node is
+// conclusive on its own; the chunkers are listed so a pipeline whose File node was
+// renamed still classifies.
+var agentPipelineComponents = map[string]bool{
+	"file": true, "parser": true, "tokenizer": true, "extractor": true, "compiler": true,
+	"chunker": true, "tokenchunker": true, "generalchunker": true, "titlechunker": true,
+	"grouptitlechunker": true, "hierarchytitlechunker": true, "manualchunker": true,
+	"onechunker": true, "pagechunker": true, "qachunker": true, "tablechunker": true,
+}
+
+// agentDslIsDataPipeline classifies a canvas DSL on its component set alone. The
+// creation path uses it to pick a canvas_category before the canvas exists
+// upstream: defaulting every template canvas to dataflow_canvas made each agent
+// instantiated from a scenario template answer 400/40162 on its first question.
+func agentDslIsDataPipeline(dsl map[string]interface{}) bool {
+	graph := agentGraphOf(ragflow.PrepareAgentDslForEngine(dsl))
 	for _, id := range graph.order {
-		switch graph.nodes[id].component {
-		case "file", "parser", "tokenizer", "extractor", "compiler",
-			"chunker", "tokenchunker", "generalchunker", "titlechunker", "grouptitlechunker",
-			"hierarchytitlechunker", "manualchunker", "onechunker", "pagechunker", "qachunker",
-			"tablechunker":
+		if agentPipelineComponents[graph.nodes[id].component] {
 			return true
 		}
 	}
@@ -375,7 +395,10 @@ func (s *Service) UpdateAgent(ctx context.Context, tenantID, agentID, title stri
 		}
 	}
 	if err := s.RAGFlow.UpdateAgent(ctx, agentID, req); err != nil {
-		return nil, agentUpstreamError(err, 50282, "ragflow update agent failed", "agent not found")
+		if gone := agentUpstreamGone(err, "agent not found"); gone != nil {
+			return nil, gone
+		}
+		return nil, httperr.New(502, 50282, "ragflow update agent failed")
 	}
 	if title != "" {
 		a.Title = title
@@ -426,7 +449,10 @@ func (s *Service) PublishAgent(ctx context.Context, tenantID, agentID string, re
 		return nil, err
 	}
 	if _, err := s.RAGFlow.PublishAgentVersion(ctx, agentID); err != nil {
-		return nil, agentUpstreamError(err, 50290, "ragflow publish agent version failed", "agent not found")
+		if gone := agentUpstreamGone(err, "agent not found"); gone != nil {
+			return nil, gone
+		}
+		return nil, httperr.New(502, 50290, "ragflow publish agent version failed")
 	}
 	a.Release = true
 	a.UpdatedAt = time.Now().UTC()
@@ -498,7 +524,10 @@ func (s *Service) DeleteAgent(ctx context.Context, tenantID, agentID string, sco
 	}
 	if err := s.RAGFlow.DeleteAgent(ctx, agentID); err != nil {
 		if !engineSaysTheCanvasIsGone(err) {
-			return outcome, agentUpstreamError(err, 50283, "ragflow delete agent failed", "agent not found")
+			if gone := agentUpstreamGone(err, "agent not found"); gone != nil {
+				return outcome, gone
+			}
+			return outcome, httperr.New(502, 50283, "ragflow delete agent failed")
 		}
 		outcome.EngineRefused = true
 		outcome.EngineMessage = err.Error()
@@ -522,7 +551,10 @@ func (s *Service) ListAgentVersions(ctx context.Context, tenantID, agentID strin
 	}
 	versions, err := s.RAGFlow.ListAgentVersions(ctx, agentID)
 	if err != nil {
-		return nil, agentUpstreamError(err, 50284, "ragflow list agent versions failed", "agent not found")
+		if gone := agentUpstreamGone(err, "agent not found"); gone != nil {
+			return nil, gone
+		}
+		return nil, httperr.New(502, 50284, "ragflow list agent versions failed")
 	}
 	return versions, nil
 }
@@ -538,7 +570,10 @@ func (s *Service) GetAgentVersion(ctx context.Context, tenantID, agentID, versio
 	}
 	ver, err := s.RAGFlow.GetAgentVersion(ctx, agentID, versionID)
 	if err != nil {
-		return nil, agentUpstreamError(err, 50284, "ragflow get agent version failed", "agent version not found")
+		if gone := agentUpstreamGone(err, "agent version not found"); gone != nil {
+			return nil, gone
+		}
+		return nil, httperr.New(502, 50284, "ragflow get agent version failed")
 	}
 	return ver, nil
 }
@@ -553,7 +588,10 @@ func (s *Service) RollbackAgentVersion(ctx context.Context, tenantID, agentID, v
 		return httperr.NotFound("agent not found")
 	}
 	if err := s.RAGFlow.RollbackAgentVersion(ctx, agentID, versionID); err != nil {
-		return agentUpstreamError(err, 50282, "ragflow rollback agent version failed", "agent version not found")
+		if gone := agentUpstreamGone(err, "agent version not found"); gone != nil {
+			return gone
+		}
+		return httperr.New(502, 50282, "ragflow rollback agent version failed")
 	}
 	a.UpdatedAt = time.Now().UTC()
 	return s.Store.UpsertAgentShadow(ctx, a)
@@ -570,7 +608,10 @@ func (s *Service) ListAgentSessions(ctx context.Context, tenantID, agentID strin
 	}
 	sessions, total, err := s.RAGFlow.ListAgentSessions(ctx, agentID, opts)
 	if err != nil {
-		return nil, 0, agentUpstreamError(err, 50285, "ragflow list agent sessions failed", "agent not found")
+		if gone := agentUpstreamGone(err, "agent not found"); gone != nil {
+			return nil, 0, gone
+		}
+		return nil, 0, httperr.New(502, 50285, "ragflow list agent sessions failed")
 	}
 	return sessions, total, nil
 }
@@ -586,7 +627,10 @@ func (s *Service) CreateAgentSession(ctx context.Context, tenantID, agentID, nam
 	}
 	sess, err := s.RAGFlow.CreateAgentSession(ctx, agentID, name)
 	if err != nil {
-		return nil, agentUpstreamError(err, 50286, "ragflow create agent session failed: "+err.Error(), "agent not found")
+		if gone := agentUpstreamGone(err, "agent not found"); gone != nil {
+			return nil, gone
+		}
+		return nil, httperr.New(502, 50286, "ragflow create agent session failed: "+err.Error())
 	}
 	return sess, nil
 }
@@ -602,7 +646,10 @@ func (s *Service) GetAgentSession(ctx context.Context, tenantID, agentID, sessio
 	}
 	sess, err := s.RAGFlow.GetAgentSession(ctx, agentID, sessionID)
 	if err != nil {
-		return nil, agentUpstreamError(err, 50287, "ragflow get agent session failed", "agent session not found")
+		if gone := agentUpstreamGone(err, "agent session not found"); gone != nil {
+			return nil, gone
+		}
+		return nil, httperr.New(502, 50287, "ragflow get agent session failed")
 	}
 	return sess, nil
 }
@@ -614,7 +661,10 @@ func (s *Service) ListAgentSessionMessages(ctx context.Context, tenantID, agentI
 	}
 	items, next, err := s.RAGFlow.ListAgentSessionMessages(ctx, agentID, sessionID, opts)
 	if err != nil {
-		return nil, "", agentUpstreamError(err, 50291, "ragflow list agent session messages failed", "agent session not found")
+		if gone := agentUpstreamGone(err, "agent session not found"); gone != nil {
+			return nil, "", gone
+		}
+		return nil, "", httperr.New(502, 50291, "ragflow list agent session messages failed")
 	}
 	return s.traceSessionMessages(ctx, tenantID, agentID, sessionID, items), next, nil
 }
@@ -629,12 +679,17 @@ func (s *Service) DeleteAgentSession(ctx context.Context, tenantID, agentID, ses
 		return httperr.NotFound("agent not found")
 	}
 	if err := s.RAGFlow.DeleteAgentSession(ctx, agentID, sessionID); err != nil {
-		return agentUpstreamError(err, 50288, "ragflow delete agent session failed", "agent session not found")
+		if gone := agentUpstreamGone(err, "agent session not found"); gone != nil {
+			return gone
+		}
+		return httperr.New(502, 50288, "ragflow delete agent session failed")
 	}
 	return nil
 }
 
-// agentChatUpstreamError maps a failed agent chat turn onto an answer the caller can act on.
+// agentChatGone maps a failed agent chat turn onto a 404 when the row is a leftover,
+// and returns nil otherwise; the caller then answers its own 502 code (see
+// agentUpstreamGone for why the literal has to live at the call site).
 //
 // Chat is the one agent-scoped call whose refusal does not travel as envelope code 103. Its
 // openai-compatible route answers a canvas that is not in this tenant with HTTP 403 and
@@ -648,16 +703,16 @@ func (s *Service) DeleteAgentSession(ctx context.Context, tenantID, agentID, ses
 // that failure path: a canvas read that answers 103/404 proves the row is a leftover (404 with
 // the one sentence above); a canvas that reads back fine proves the refusal was real, and it
 // stays a 502 under the site's own code. A streaming turn pays the same price once, before it
-// has written anything (`code`/`msg` carry the streaming op's 50278, so a real outage still
-// reports the code that op documents).
-func (s *Service) agentChatUpstreamError(ctx context.Context, agentID string, err error, code int, msg string) error {
+// has written anything, so a real outage still reports the streaming op's own 50278 — the
+// caller it returns nil to keeps that code visible to the contract scanner.
+func (s *Service) agentChatGone(ctx context.Context, agentID string, err error) error {
 	if engineSaysTheCanvasItselfIsGone(err) {
 		return httperr.NotFound(agentCanvasGoneMessage)
 	}
 	if agentCallWasRefused(err) && s.agentCanvasIsGone(ctx, agentID) {
 		return httperr.NotFound(agentCanvasGoneMessage)
 	}
-	return agentUpstreamError(err, code, msg, "agent session not found")
+	return agentUpstreamGone(err, "agent session not found")
 }
 
 // agentCallWasRefused reports whether the engine answered the call as an authorization
@@ -722,7 +777,10 @@ func (s *Service) AgentChatCompletion(ctx context.Context, tenantID, agentID, us
 	if err != nil {
 		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
 		s.recordFailedAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, "", err.Error())
-		return nil, s.agentChatUpstreamError(ctx, agentID, err, 50289, "ragflow agent completion failed")
+		if gone := s.agentChatGone(ctx, agentID, err); gone != nil {
+			return nil, gone
+		}
+		return nil, httperr.New(502, 50289, "ragflow agent completion failed")
 	}
 	if resp != nil {
 		for index := range resp.Choices {
@@ -804,7 +862,10 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 		// the handler answers a status instead of letting a raw provider error
 		// fall through to its generic 500 branch. The streaming op declares 50278
 		// for an upstream it could not reach, and 404 for a canvas that is gone.
-		return s.agentChatUpstreamError(ctx, agentID, err, 50278, "ragflow agent stream failed")
+		if gone := s.agentChatGone(ctx, agentID, err); gone != nil {
+			return gone
+		}
+		return httperr.New(502, 50278, "ragflow agent stream failed")
 	}
 	if capture.sawError {
 		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
@@ -817,7 +878,10 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 		// audit/idempotency bookkeeping matches reality, but mark the failure as
 		// already reported so the handler does not append a second frame
 		// (doc/227 C3.3).
-		return reportedStreamFailure(agentUpstreamError(err, 50289, "ragflow agent completion failed", "agent session not found"))
+		if gone := agentUpstreamGone(err, "agent session not found"); gone != nil {
+			return reportedStreamFailure(gone)
+		}
+		return reportedStreamFailure(httperr.New(502, 50289, "ragflow agent completion failed"))
 	}
 	streamAgentEvent := knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), int64(capture.citations), capture.tokensIn, capture.tokensOut, time.Since(startedAt).Milliseconds())
 	s.attachAnswerabilityClaim(streamAgentEvent, capture.answer.String(), capture.reference)

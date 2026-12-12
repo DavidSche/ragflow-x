@@ -44,7 +44,10 @@ func (s *Service) UploadAgentFile(ctx context.Context, tenantID, agentID, userID
 		// Same door as the rest of the agent's routes: an upload is the first call a
 		// ghost's chat box makes, and the engine answers code 103 for a canvas it no
 		// longer has. Answering 50292 told the operator the gateway was down.
-		return nil, agentUpstreamError(err, 50292, "ragflow upload agent file failed", "agent not found")
+		if gone := agentUpstreamGone(err, "agent not found"); gone != nil {
+			return nil, gone
+		}
+		return nil, httperr.New(502, 50292, "ragflow upload agent file failed")
 	}
 	uploaded.UploadTicket = s.signAgentAttachment(agentAttachmentClaims{
 		FileID:    uploaded.ID,
