@@ -133,3 +133,38 @@ func TestServerWriteTimeoutCutsUnprotectedStreams(t *testing.T) {
 		t.Fatalf("control case was not cut: WriteTimeout did not apply, body=%q", body)
 	}
 }
+
+// TestDeferredStreamWriterLeavesAnEmptyFlushUncommitted pins the refusal half of the
+// same writer: the service flushes once at the end of every turn, including a turn whose
+// provider refused before its first frame (a ghost canvas answers 403, an unreachable
+// engine answers nothing). A flush that committed the 200 by itself turned that refusal
+// into "a stream that started and then failed" — the live 151 probe of 2026-12-12 saw
+// HTTP 200 with `data: {"error":"agent canvas is gone from the engine: ..."}` in the body,
+// which is exactly what doc/393 removed from the header path.
+func TestDeferredStreamWriterLeavesAnEmptyFlushUncommitted(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	w := newDeferredStreamWriter(c.Writer)
+
+	w.Flush() // the end-of-turn flush on a refused turn
+
+	if w.Committed() {
+		t.Fatal("an empty flush must not commit the 200")
+	}
+	if got := rec.Header().Get("Content-Type"); got == "text/event-stream" {
+		t.Fatal("an empty flush must not set the SSE content type")
+	}
+	if rec.Body.Len() != 0 {
+		t.Fatalf("an empty flush must write nothing, got %q", rec.Body.String())
+	}
+
+	// A written frame still opens the stream, and the following flush still pushes it.
+	if _, err := io.WriteString(w, "data:first\n\n"); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	w.Flush()
+	if !w.Committed() || rec.Body.Len() == 0 {
+		t.Fatalf("a written frame must commit and reach the body, committed=%v body=%q", w.Committed(), rec.Body.String())
+	}
+}

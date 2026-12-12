@@ -87,8 +87,16 @@ func (d *deferredStreamWriter) Write(p []byte) (int, error) {
 // frame out as it arrives. Without it net/http's write buffer held small SSE
 // answers back until the handler returned, so the console saw nothing until the
 // whole answer was done (and the client's own idle timer fired first).
+//
+// It deliberately does not commit on its own: the service flushes once at the end of
+// every turn, including a turn whose provider refused before its first frame, and a
+// flush that pinned the 200 by itself would turn that refusal into "a stream that
+// started and then failed" — the confusion doc/393 moved off the header. Only a
+// written frame opens the stream.
 func (d *deferredStreamWriter) Flush() {
-	d.commit()
+	if !d.wrote {
+		return
+	}
 	d.extendWriteDeadline()
 	d.w.Flush()
 }
