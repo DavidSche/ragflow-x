@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
@@ -176,6 +177,97 @@ type deleteFailingClient struct {
 
 func (c *deleteFailingClient) DeleteAgent(context.Context, string) error { return c.err }
 
+type detailFailingClient struct {
+	ragflow.Client
+	err error
+}
+
+func (c *detailFailingClient) GetAgent(context.Context, string) (*ragflow.Agent, error) {
+	return nil, c.err
+}
+
+// TestAgentDetailReportsALostCanvasAsNotFound pins what a stale shadow row reads as.
+//
+// 151 was repointed from the v1.0.0 engine (:8001) to the v1.1.0 one (:9383) on
+// 2026-12-08 and only datasets and models came along (doc/409 T20), so 43 agent rows in
+// `rgx_agent` address canvases that are not in the new engine any more. The engine answers
+// those reads normally — HTTP 200 with envelope code 103 (`Make sure you have permission to
+// access the agent`), its IDOR-mitigation wording for "no such canvas in your tenant") — and
+// the service turned that answer into 502/50280. Every agent in the list then opened onto a
+// "ragflow get agent failed" toast with an empty page and no way out, which reports a broken
+// gateway for a perfectly good answer and hides the one fact an operator needs.
+//
+// A real outage must keep answering 502/50280: only an *answer* from the engine proves the
+// canvas is gone, which is the same rule DeleteAgent follows (engineSaysTheCanvasIsGone).
+func TestAgentDetailReportsALostCanvasAsNotFound(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		// want is the business code the read must answer with: 404 for a canvas the
+		// engine says is gone, 50280 for a read the engine did not answer.
+		want int
+	}{
+		{
+			name: "v1.1.0 canvas missing answers 200 + code 103",
+			err: &ragflow.Error{
+				Code:       103,
+				Message:    "Make sure you have permission to access the agent.",
+				HTTPStatus: http.StatusOK,
+				Type:       ragflow.ErrorTypeBusiness,
+			},
+			want: 404,
+		},
+		{
+			name: "id-in-path route answers 404",
+			err:  ragflow.NewErrorFromResponse(http.StatusNotFound, []byte(`{"code":0,"message":"not found"}`)),
+			want: 404,
+		},
+		{
+			name: "unreachable",
+			err:  &ragflow.Error{Type: ragflow.ErrorTypeTransport, Message: "connection refused"},
+			want: 50280,
+		},
+		{
+			name: "server failure quoting 404",
+			err:  ragflow.NewErrorFromResponse(500, []byte(`{"code":404,"message":"internal error while looking up canvas"}`)),
+			want: 50280,
+		},
+		{
+			name: "validation answer (code 102) is not gone",
+			err:  ragflow.NewErrorFromResponse(http.StatusOK, []byte(`{"code":102,"message":"invalid template name"}`)),
+			want: 50280,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			svc := newAuthzSvc(t)
+			tenant, err := svc.CreateTenant(ctx, "TenantDetail")
+			if err != nil {
+				t.Fatal(err)
+			}
+			agent, err := svc.CreateAgent(ctx, tenant.ID, "detail-probe", map[string]any{"x": 1}, true, "agent_canvas")
+			if err != nil {
+				t.Fatalf("create agent: %v", err)
+			}
+			svc.RAGFlow = &detailFailingClient{Client: svc.RAGFlow, err: tc.err}
+
+			_, err = svc.GetAgentDetail(ctx, tenant.ID, agent.ID, false)
+			he, ok := err.(*httperr.Error)
+			if !ok {
+				t.Fatalf("the service must answer with a typed error, got %v", err)
+			}
+			if he.Code != tc.want {
+				t.Fatalf("want business code %d, got %d/%d (%s)", tc.want, he.Status, he.Code, he.Message)
+			}
+			if tc.want == 404 && he.Status != 404 {
+				t.Fatalf("a gone canvas must answer HTTP 404, got %d", he.Status)
+			}
+		})
+	}
+}
+
 // TestDeleteAgentFinishesWhenTheEngineAlreadyLostTheCanvas pins the shape a
 // delete must never have: a row nobody can remove.
 //
@@ -202,9 +294,13 @@ func TestDeleteAgentFinishesWhenTheEngineAlreadyLostTheCanvas(t *testing.T) {
 		t.Fatalf("engine delete: %v", err)
 	}
 	// GetAgentDetail reads the canvas from the engine, so it is the call that
-	// notices the canvas is gone.
+	// notices the canvas is gone. It must say so as 404, not as a gateway failure:
+	// the engine answered normally (code 103), and the page needs "this row is a
+	// leftover" to offer deleting it (see agentDetailUpstreamError).
 	if _, err := svc.GetAgentDetail(ctx, tenant.ID, agent.ID, false); err == nil {
 		t.Fatal("precondition: the engine must already have lost the canvas")
+	} else if he, ok := err.(*httperr.Error); !ok || he.Status != 404 || he.Code != 404 {
+		t.Fatalf("a canvas the engine no longer has reads as 404, got %v", err)
 	}
 
 	outcome, err := svc.DeleteAgent(ctx, tenant.ID, agent.ID, false)
