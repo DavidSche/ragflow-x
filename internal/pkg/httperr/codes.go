@@ -190,6 +190,7 @@ var Declared = []Declaration{
 	{CodeTemplateAppTypeUnsupported, "template_app_type_unsupported", "场景模板不支持所请求的应用形态"},
 	{CodeTemplateAgentUnavailable, "template_agent_unavailable", "请求智能体形态，但模板没有智能体画布"},
 	{CodeScenarioPackMismatch, "scenario_pack_app_type_mismatch", "模板 Pack 声明的形态与请求不一致"},
+	{CodeCanvasDatasetsMissing, "canvas_datasets_missing", "模板画布要读知识库，但这次实例化没有选数据集"},
 
 	{CodeTemplatePayloadRequired, "template_payload_required", "更新场景模板但没有提交内容"},
 	{CodeTemplateSuggestionsMissing, "template_suggestions_missing", "模板建议的数据集解析不到"},
