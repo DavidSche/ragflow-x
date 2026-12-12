@@ -27,12 +27,43 @@ import (
 // `GET /v1/agents/{id}/sessions/{gone}` answers `200 {"code":404,"message":
 // "agent session not found"}`. Checking only the HTTP status missed exactly the
 // case this helper exists for.
+//
+// It also recognizes the answer that names the *canvas* rather than the child in
+// the path: envelope code 103, which every agent-scoped read answers (`Make sure you
+// have permission to access the agent` on versions/sessions, `agent not found or no
+// permission` on the session routes). That is a stale shadow row, and the whole
+// platform should say so with one sentence (agentCanvasGoneMessage) instead of
+// reporting a gateway failure from each route's own 502 code.
 func agentUpstreamError(err error, code int, msg, notFoundMsg string) error {
+	if engineSaysTheCanvasItselfIsGone(err) {
+		return httperr.NotFound(agentCanvasGoneMessage)
+	}
 	var re *ragflow.Error
 	if errors.As(err, &re) && (re.HTTPStatus == http.StatusNotFound || re.Code == http.StatusNotFound) {
 		return httperr.NotFound(notFoundMsg)
 	}
 	return httperr.New(502, code, msg)
+}
+
+// agentCanvasGoneMessage is the one sentence every agent-scoped call answers when the
+// engine says the canvas is not in this tenant. One sentence because the operator action
+// is one action, whichever route they came through: the row is a leftover, drop it.
+const agentCanvasGoneMessage = "agent canvas is gone from the engine: this row is a local leftover"
+
+// engineSaysTheCanvasItselfIsGone reports whether the engine's answer names the agent
+// itself, as opposed to something inside it.
+//
+// Code 103 is the engine's IDOR wording for "no such canvas in your tenant" (it answers
+// the same for an id that never existed), delivered as HTTP 200 on every agent-scoped
+// route except the openai-compatible chat one. A plain 404 on those routes names the
+// session or version in the path, so it is deliberately not this predicate's business —
+// that one keeps the call site's own message.
+func engineSaysTheCanvasItselfIsGone(err error) bool {
+	var re *ragflow.Error
+	if !errors.As(err, &re) || re.Type != ragflow.ErrorTypeBusiness {
+		return false
+	}
+	return re.Code == 103
 }
 
 // rejectPipelineCanvasChat refuses chat traffic aimed at a data-pipeline canvas.
@@ -201,12 +232,32 @@ func (s *Service) GetAgentDetail(ctx context.Context, tenantID, agentID string, 
 	}
 	live, err := s.RAGFlow.GetAgent(ctx, agentID)
 	if err != nil {
-		return nil, httperr.New(502, 50280, "ragflow get agent failed")
+		return nil, agentDetailUpstreamError(err)
 	}
 	if live == nil {
 		return nil, httperr.NotFound("agent not found")
 	}
 	return live, nil
+}
+
+// agentDetailUpstreamError maps a failed canvas read onto an answer the caller can act on.
+//
+// The engine reports "this canvas is not in your tenant" as envelope code 103
+// (`Make sure you have permission to access the agent`) — deliberately the same answer it
+// gives for an id that never existed, so the two cannot be told apart and do not need to be.
+// Reading that as a gateway failure was wrong twice over: the operator was shown 50280
+// (`ragflow get agent failed`, i.e. "the engine is broken") although the engine had answered
+// normally, and the page had no way to say what was actually true. A shadow row whose canvas
+// is gone is exactly what a repointed deployment leaves behind — 151 moved from the v1.0.0
+// engine to the v1.1.0 one on 2026-12-08 and the 43 agent canvases did not come along (doc/409
+// T20 migrated datasets and models only) — so the read reports it as not-found and the page
+// can offer to drop the local row. A real outage still answers 502/50280: only an *answer*
+// from the engine proves the canvas is gone (see engineSaysTheCanvasIsGone).
+func agentDetailUpstreamError(err error) error {
+	if engineSaysTheCanvasIsGone(err) {
+		return httperr.NotFound(agentCanvasGoneMessage)
+	}
+	return httperr.New(502, 50280, "ragflow get agent failed")
 }
 
 func (s *Service) GetAgentDetailForScope(ctx context.Context, scope TenantScope, agentID string) (*ragflow.Agent, error) {
@@ -219,7 +270,7 @@ func (s *Service) GetAgentDetailForScope(ctx context.Context, scope TenantScope,
 	}
 	live, err := s.RAGFlow.GetAgent(ctx, agentID)
 	if err != nil {
-		return nil, httperr.New(502, 50280, "ragflow get agent failed")
+		return nil, agentDetailUpstreamError(err)
 	}
 	if live == nil {
 		return nil, httperr.NotFound("agent not found")
@@ -324,7 +375,7 @@ func (s *Service) UpdateAgent(ctx context.Context, tenantID, agentID, title stri
 		}
 	}
 	if err := s.RAGFlow.UpdateAgent(ctx, agentID, req); err != nil {
-		return nil, httperr.New(502, 50282, "ragflow update agent failed")
+		return nil, agentUpstreamError(err, 50282, "ragflow update agent failed", "agent not found")
 	}
 	if title != "" {
 		a.Title = title
@@ -358,7 +409,11 @@ func (s *Service) PublishAgent(ctx context.Context, tenantID, agentID string, re
 	}
 	live, err := s.RAGFlow.GetAgent(ctx, agentID)
 	if err != nil {
-		return nil, httperr.New(502, 50280, "ragflow get agent failed")
+		// The publish toggle reads the canvas through the same door as the detail
+		// page, so a stale row has to answer the same way here (see
+		// agentDetailUpstreamError); reporting 50280 for a canvas the engine
+		// answered normally about hid the row from the operator.
+		return nil, agentDetailUpstreamError(err)
 	}
 	if live == nil {
 		return nil, httperr.NotFound("agent not found")
