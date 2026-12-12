@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { useNotify, useTranslate } from "ra-core";
+import { useNotify, useTranslate, useNavigate } from "ra-core";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
   Download,
@@ -18,6 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { AgentCanvas } from "./AgentCanvas";
 import { AgentChat } from "./AgentChat";
 import {
@@ -146,6 +148,16 @@ export const AgentShow = () => {
   const [editorTab, setEditorTab] = useState<EditorTab>("canvas");
   const [pageTab, setPageTab] = useState<PageTab>("config");
   const [loaded, setLoaded] = useState(false);
+  // A shadow row whose canvas the engine no longer has. The list is built from
+  // the local catalog, so a repointed deployment (151 moved from the v1.0.0
+  // engine to the v1.1.0 one on 2026-12-08 and only datasets/models came along,
+  // doc/409 T20) leaves rows nobody can open. The backend answers 404 for that
+  // read; this page then says it in place and offers to drop the row instead of
+  // showing a toast and an empty editor.
+  const [goneFromEngine, setGoneFromEngine] = useState(false);
+  const [confirmGone, setConfirmGone] = useState(false);
+  const [deletingGone, setDeletingGone] = useState(false);
+  const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   const [validation, setValidation] = useState<AgentValidationReport | null>(null);
   const [versions, setVersions] = useState<VersionLike[]>([]);
@@ -171,11 +183,34 @@ export const AgentShow = () => {
       );
       setDslObj(dsl);
       setDslText(JSON.stringify(dsl, null, 2));
+      setGoneFromEngine(false);
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
+      // 404 means the row is a leftover: the platform has the shadow, the engine has
+      // no canvas. That is a state of the data, not a failed request, so it gets a
+      // panel with a way out rather than a toast nobody can act on.
+      if (err instanceof ApiError && err.status === 404) {
+        setGoneFromEngine(true);
+        return;
+      }
       notify(err instanceof ApiError ? err.displayMessage : t("agents.load_fail"), { type: "error" });
     } finally {
       if (seq === loadSeqRef.current) setLoaded(true);
+    }
+  };
+
+  const deleteGoneRow = async () => {
+    if (!id) return;
+    setDeletingGone(true);
+    try {
+      await api.delete(`/agents/${id}`);
+      notify(t("agents.deleted"), { type: "success" });
+      navigate("/agents");
+    } catch (err) {
+      notify(err instanceof ApiError ? err.displayMessage : t("agents.delete_fail"), { type: "error" });
+    } finally {
+      setDeletingGone(false);
+      setConfirmGone(false);
     }
   };
 
@@ -451,6 +486,48 @@ export const AgentShow = () => {
       <div className="flex h-full items-center justify-center gap-2 text-muted-foreground">
         <Loader2 className="size-4 animate-spin" aria-hidden="true" />
         <span>{t("agents.loading")}</span>
+      </div>
+    );
+  }
+
+  /* ── The row outlived its canvas ──────────────────────────── */
+  if (goneFromEngine) {
+    return (
+      <div className="flex h-full items-center justify-center p-6">
+        <div
+          role="status"
+          data-agent-gone="true"
+          className="max-w-xl rounded border border-amber-300/60 bg-amber-50/40 p-6 dark:border-amber-900/60 dark:bg-amber-950/20"
+        >
+          <div className="flex items-center gap-2 text-base font-medium">
+            <AlertTriangle className="size-5 text-amber-600" aria-hidden="true" />
+            <span>{t("agents.gone_title")}</span>
+          </div>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{t("agents.gone_desc")}</p>
+          <p className="mt-2 font-mono text-[11px] break-all text-muted-foreground/80">{id}</p>
+          <div className="mt-4 flex items-center gap-2">
+            <Button variant="destructive" size="sm" onClick={() => setConfirmGone(true)} disabled={deletingGone}>
+              {deletingGone ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Trash2 className="size-4" aria-hidden="true" />
+              )}
+              <span className="ml-1">{t("agents.gone_delete")}</span>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => navigate("/agents")}>
+              {t("agents.gone_back")}
+            </Button>
+          </div>
+        </div>
+        <ConfirmDialog
+          open={confirmGone}
+          onOpenChange={setConfirmGone}
+          title={t("confirm.delete_title")}
+          message={t("agents.gone_delete_msg", { name: title || id || "" })}
+          confirmLabel={t("agents.gone_delete")}
+          onConfirm={() => void deleteGoneRow()}
+          loading={deletingGone}
+        />
       </div>
     );
   }

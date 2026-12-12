@@ -169,6 +169,15 @@ describe("getErrorMessage", () => {
     expect(getErrorMessage(404, 404, "tool registry entry not found")).toBe("tool registry entry not found");
   });
 
+  // Every agent-scoped route answers this same sentence for a row whose canvas the
+  // engine no longer has (internal/service/agent.go agentCanvasGoneMessage). The
+  // versions and sessions panels have no panel of their own for it, so the toast is
+  // the only place the operator can read it.
+  test("names a canvas the engine no longer has in the operator's words", () => {
+    expect(getErrorMessage(404, 404, "agent canvas is gone from the engine: this row is a local leftover"))
+      .toBe("引擎里已经没有这个画布：这一行是本地残留，请删除该智能体");
+  });
+
   // The generic buckets stay out of the code table on purpose: their detail
   // names the field, and a canned sentence would throw that away.
   test("surfaces the field name for generic parameter buckets", () => {

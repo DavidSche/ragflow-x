@@ -1739,6 +1739,13 @@ const enMessages = {
       "Import failed: file must be a RAGFlow agent DSL JSON (with a graph block)",
     loading: "Loading…",
     load_fail: "Failed to load Agent",
+    gone_title: "This agent is no longer in the engine",
+    gone_desc:
+      "The local catalog still lists it, but the upstream RAGFlow engine cannot find this canvas: the deployment was most likely repointed at another engine, or someone deleted the canvas inside RAGFlow. Deleting the local row is safe; if you still need the agent, recreate it in RAGFlow and import its DSL again.",
+    gone_delete: "Delete local row",
+    gone_delete_msg:
+      'Delete the local row "%{name}"? The canvas is already gone from the engine, so this only removes the platform-side catalog entry.',
+    gone_back: "Back to list",
     refresh: "Refresh",
     versions_title: "Versions",
     versions_empty: "No versions",

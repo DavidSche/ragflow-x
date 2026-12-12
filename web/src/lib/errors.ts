@@ -246,6 +246,11 @@ const EXACT_DETAIL_MESSAGES: Record<string, string> = {
   "the same user cannot approve adjacent steps": "相邻审批步骤不能由同一人审批",
   "dataset not found": "数据集不存在或当前范围不可访问",
   "agent not found": "智能体不存在",
+  // The canvas-gone sentence (internal/service/agent.go agentCanvasGoneMessage) is the
+  // one answer every agent-scoped route gives for a local row whose canvas the engine
+  // no longer has. Without this line the versions / sessions panels show the backend's
+  // English sentence verbatim; the detail page names it in the gone-from-engine panel.
+  "agent canvas is gone from the engine: this row is a local leftover": "引擎里已经没有这个画布：这一行是本地残留，请删除该智能体",
   "chat not found": "对话助手不存在",
   "project not found": "项目不存在",
   "tenant not found": "工作区不存在",

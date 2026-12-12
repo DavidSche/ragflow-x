@@ -1685,6 +1685,12 @@ const zhMessages = {
     import_fail: "导入失败：文件需为 RAGFlow 智能体 DSL（含 graph）的 JSON",
     loading: "加载中…",
     load_fail: "智能体加载失败",
+    gone_title: "这个智能体已不在引擎中",
+    gone_desc:
+      "本地目录里还留着它的记录，但上游 RAGFlow 已经找不到这个画布了：通常是换过引擎，或者有人直接在 RAGFlow 里删掉了它。可以删除本地记录；如果还需要它，请在引擎里重建后再导入 DSL。",
+    gone_delete: "删除本地记录",
+    gone_delete_msg: '确定删除本地记录 "%{name}"？引擎里已经没有这个画布，删除只影响平台侧的目录。',
+    gone_back: "返回列表",
     refresh: "刷新",
     versions_title: "版本",
     versions_empty: "暂无版本",

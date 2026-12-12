@@ -5,7 +5,9 @@ import { AgentShow } from "./AgentShow";
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
+  del: vi.fn(),
   notify: vi.fn(),
+  navigate: vi.fn(),
 }));
 
 vi.mock("react-router-dom", () => ({
@@ -13,16 +15,24 @@ vi.mock("react-router-dom", () => ({
 }));
 
 vi.mock("ra-core", () => ({
-  useTranslate: () => (key: string) => key,
+  useTranslate: () => (key: string, vars?: Record<string, unknown>) =>
+    vars ? `${key}:${JSON.stringify(vars)}` : key,
   useNotify: () => mocks.notify,
+  useNavigate: () => mocks.navigate,
 }));
 
 vi.mock("../../lib/api", () => ({
-  api: { get: mocks.get, put: vi.fn(), post: mocks.post },
+  api: { get: mocks.get, put: vi.fn(), post: mocks.post, delete: mocks.del },
   ApiError: class extends Error {
-    status = 500;
-    code = 50000;
-    displayMessage = "error";
+    status: number;
+    code: number;
+    displayMessage: string;
+    constructor(status = 500, code = 50000, message = "error") {
+      super(message);
+      this.status = status;
+      this.code = code;
+      this.displayMessage = message;
+    }
   },
 }));
 
@@ -148,5 +158,75 @@ describe("AgentShow publish gate", () => {
 
     await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("/agents/agent-1/publish", { release: true }));
     expect(mocks.notify).toHaveBeenCalledWith("agents.published", { type: "success" });
+  });
+});
+
+describe("AgentShow when the canvas is gone from the engine", () => {
+  beforeEach(() => {
+    mocks.get.mockReset();
+    mocks.post.mockReset();
+    mocks.del.mockReset();
+    mocks.notify.mockReset();
+    mocks.navigate.mockReset();
+  });
+
+  // 151 was repointed from the v1.0.0 engine to the v1.1.0 one and only datasets and
+  // models came along (doc/409 T20), so `rgx_agent` still lists 43 canvases the engine
+  // does not have. The read answers 404; before this the page showed a
+  // "ragflow get agent failed" toast over an empty editor and offered nothing to do
+  // about it. The state belongs on the page, with the one action that resolves it.
+  it("says the row is a leftover instead of toasting a failed request", async () => {
+    const { ApiError } = await import("../../lib/api");
+    mocks.get.mockImplementation((path: string) => {
+      if (path.endsWith("/detail")) {
+        return Promise.reject(
+          new (ApiError as any)(
+            404,
+            404,
+            "agent canvas is gone from the engine: this row is a local leftover",
+          ),
+        );
+      }
+      return Promise.resolve({ data: { code: 0, data: [] } });
+    });
+    render(<AgentShow />);
+
+    await waitFor(() => expect(screen.getByText("agents.gone_title")).toBeTruthy());
+    expect(screen.queryByTestId("canvas")).toBeNull();
+    expect(mocks.notify).not.toHaveBeenCalled();
+
+    // The only way out is dropping the local row; the engine leg is already a no-op
+    // there (DeleteAgent finishes when the engine says the canvas is gone).
+    mocks.del.mockResolvedValue({ data: { code: 0, data: {} } });
+    fireEvent.click(screen.getByText("agents.gone_delete"));
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
+    const dialog = screen.getByRole("dialog");
+    const confirm = Array.from(dialog.querySelectorAll("button")).find(
+      (b) => b.textContent === "agents.gone_delete",
+    );
+    expect(confirm).toBeTruthy();
+    fireEvent.click(confirm as HTMLButtonElement);
+
+    await waitFor(() => expect(mocks.del).toHaveBeenCalledWith("/agents/agent-1"));
+    expect(mocks.notify).toHaveBeenCalledWith("agents.deleted", { type: "success" });
+    expect(mocks.navigate).toHaveBeenCalledWith("/agents");
+  });
+
+  // A 5xx is a failed request, not a leftover: it must keep the old shape so a real
+  // outage never talks an operator into deleting a row that still has its canvas.
+  it("keeps a gateway failure as a toast", async () => {
+    const { ApiError } = await import("../../lib/api");
+    mocks.get.mockImplementation((path: string) => {
+      if (path.endsWith("/detail")) {
+        return Promise.reject(new (ApiError as any)(502, 50280, "ragflow get agent failed"));
+      }
+      return Promise.resolve({ data: { code: 0, data: [] } });
+    });
+    render(<AgentShow />);
+
+    await waitFor(() =>
+      expect(mocks.notify).toHaveBeenCalledWith("ragflow get agent failed", { type: "error" }),
+    );
+    expect(screen.queryByText("agents.gone_title")).toBeNull();
   });
 });
