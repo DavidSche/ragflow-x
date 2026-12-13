@@ -1,7 +1,7 @@
 # 运维 Runbook 与故障演练 SOP
 
 > 日期：2026-12-12\
-> 适用版本：RAGFlow-X v0.7.4（迁移 v211 起；v0.2.0 起的升级路径见第 16 节，167 起的每次迁移见 `internal/db/migrate.go` 的版本表）
+> 适用版本：RAGFlow-X v0.7.5（迁移 v211 起；v0.2.0 起的升级路径见第 16 节，167 起的每次迁移见 `internal/db/migrate.go` 的版本表）
 > 状态：SOP 已发布；真实环境演练记录仍为空，必须按第 13 节证据模板归档后才可宣布运维验收完成。
 > 说明：文中 `doc/NNN` 为对应设计记录的编号，用作出处。
 
@@ -91,15 +91,15 @@
 
 ### 升级中
 
-1. 先在 staging 完成安装包、迁移、Gateway smoke、Release Gate smoke。v0.7.4 发布两种产物：release 二进制归档
-   （前端已内嵌）与多架构镜像 `ghcr.io/davidsche/ragflow-x:v0.7.4`（发布时 `PUSH_IMAGE=false` 则只有二进制）。
+1. 先在 staging 完成安装包、迁移、Gateway smoke、Release Gate smoke。v0.7.5 发布两种产物：release 二进制归档
+   （前端已内嵌）与多架构镜像 `ghcr.io/davidsche/ragflow-x:v0.7.5`（发布时 `PUSH_IMAGE=false` 则只有二进制）。
    要在 staging 从源码构建镜像，用 `docker compose up -d --build`。
 2. 生产滚动升级时先切一个副本，观察错误率、P95、SSE 首包和配额释放。
 3. 使用固定环境变量部署，禁止依赖实例本地随机密钥。
 
 ### 升级后
 
-1. 确认迁移版本与预期一致：v0.7.4 应为 **211**（166 及之前的每一步见 §16.2，167–211 的每次变更与回滚影响见
+1. 确认迁移版本与预期一致：v0.7.5 应为 **211**（166 及之前的每一步见 §16.2，167–211 的每次变更与回滚影响见
    `internal/db/migrate.go` 的版本表）。
 2. 执行第 3 节健康检查。
 3. 用真实 API Key 分别 smoke Chat、Search App、Agent 的授权、拒绝和配额路径。

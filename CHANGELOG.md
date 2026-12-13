@@ -12,6 +12,71 @@
 
 （下一个版本还没有在改的东西；改动落地时按 `### 修复（范围：一句话）` 起一行。）
 
+## [0.7.5] - 2026-12-13
+
+这一版没有接口增减，也没有产品行为变更：改的全是**发版本身**。三条线（static 档并行、`preflight`
+复用 `ci.yml` 的 static 档、同一棵树只判一次）加上把它们捅出来的四条协议修正，再带上 `fe-e2e`
+那三条一直在红的用例。读法是：门禁一行没少（static 40 行、build 6 行、live 16 行，`releasable`
+仍要求 `--tier all`），省掉的只有重复劳动。
+
+### 新增（发版门禁：static 档可以并行跑，报告的顺序与内容不随并行度变）
+
+同一棵树上 39 行 static 从 **19m13s 串行**降到 **9m17s**（`--parallel 6`，2.07×），两轮报告的
+`id/status` 逐列 diff 无差异。形状是“先锁位、再并行、按 id 回填”：`check_body` 仍是唯一执行点，
+`queue_check` 当场 `record QUEUED` 把下标钉住，`flush_parallel_static` 用 `xargs -P` 跑完按 id
+回填 `.status`；worker 没留下 `.status` 就是 FAIL（少一行不许被读成“漏打印”），声明了 `serial`
+的两行（`s02` 改工作树、`s22` 建 worktree）仍在原地独占跑。
+
+并行第一版红得有价值（run `49058774361`，31/40）：9 行读文档的行报 FAIL，日志却都写着
+“N/A — Exit 3: N/A under `--ci`”——worker 没继承 `--ci`，同一行“单独跑是 N/A、进批是 FAIL”。
+这是“同一份证据只算一次”的对称错误，补在 `1b00016` 里：一行在批里与批外必须是同一行。
+
+### 新增（发版：同一份报告只算一次——`preflight` 复用 `ci.yml` 的 static 档）
+
+`ci.yml` 现在把 static 档本身作为产物跑出来（`release-gate-static`，`--parallel 4`，40 行，
+**10m50s**，run `49060543345`），`release.yml` 的 `preflight` 改为取**这个 commit 自己**那份
+`summary.json`，用 `report-verify.sh` 校验后跳过 static 档：**16.1 min 现跑 → ~0.3 min 校验后复用**，
+端到端（推 tag → Release 页）从约 59 min 收到约 25 min。
+
+`report-verify.sh` 有 23 条具名拒绝（schema／verdict 与自己的行／必需行／N/A 计数／
+`required_total`／rev／tier／version／`ci`／`dirty`／72 h），真跑与 `--selftest` 共用同一个
+`verify()`：**present-but-invalid = NO，绝不静默回退**。三种取不到的情况（没有 run id／那次 run
+没有 artifact／artifact 里没有 `summary.json`）打 `::notice::` 后照旧现跑；`s10`/`s11` 两行只有 tag
+才判得了，仍由末步自己跑。
+
+### 新增（发版门禁：同一棵树只判一次——报告带 `code_digest`，`--reuse-report` 借走碰不到的行）
+
+一份报告只对它跑过的那个 commit 说话：最后一分钟改一条 release notes，按老规矩也要赔 20 min。
+现在报告带 `code_digest`（`code-digest.sh`，**零排除**，2500 个受管 blob，只回答“是不是同一棵树”），
+“文档改动影响哪些行”由声明式表 `row-deps.tsv` 回答；`report-reuse.sh --audit` 用 `git grep` 保证
+提到受管文档的文件都在表里，新读者不能悄悄进来。改动集里只要有一条路径不在表里就 **exit 2 并点名
+那个路径**——方向是“多排是漏洞，少排只是复用被拒”。被借的行在报告里是 `REUSED`（不是 `PASS`），
+`seconds=0`，注记写借自哪份报告的哪个 commit。
+
+借行协议在落地时又挨了四刀，每刀都因为它会给出一个“看起来对”的数：
+
+- `9329226` —— 一份报告能借的不是“它能不能发版”，而是“它跑没跑完它要借的那一档”；
+- `92751a9` —— 表头那行的借行数只该数这一档真能借到的行；
+- `b396e05` —— 借行协议是 TAB 分隔的，Windows 上的 python 给每行粘了一个 CR；
+- `fabb466` —— `s41` 的描述说它拒绝 19 种，实际是 21 种。
+
+### 修复（`fe-e2e`：三条红各自的原因，红了要有证据可读）
+
+`fe-e2e` 从 12-11 起每次 push 都红，三条各是一个真问题：七份 spec 各自“登录完就深链”，登陆后的
+外壳还没渲染完就点，于是收敛到同一个 `signIn`（先等地标再走，`755cad9`）；手机抽屉里选完会话没有
+先收起来就往输入框里写字（`b7ab364`）；以及失败时上传的 Playwright 产物路径根本不存在，红了没有
+证据可读（`446730e`）。
+
+### 文档（304 / 403 / 运维手册 / 中英用户手册跟上上面这些）
+
+- `doc/develop/304` 补 **E200**（`preflight` 复用）与 **E201**（`--reuse-report`），§7 **第 56 条**
+  记下两次 CI 的真读数（40 行 / 8 N/A / `--parallel 4`）；
+- `doc/develop/403 §7.4`、`§7.6` 记下两条线的设计与被仓库事实推翻的那一版前提；
+- `doc/operations/release-operation-manual.md` §2.2 写成“`preflight` 复用 + 取不到才现跑”，
+  并补 `--reuse-report` 的用法与四行要读的注记；
+- 中英用户手册第 3 步补齐应用形态三种卡片、灰色卡片的两种原因，以及智能体为什么没有默认模型项
+  （`c4a62c8`、`684f390`）。
+
 ## [0.7.4] - 2026-12-12
 
 ### 修复（发版门禁：tag 自己那次重复的 CI 运行，可以否掉一个绿的提交）
@@ -1964,7 +2029,8 @@ Gateway）：不 Fork RAGFlow，通过官方 HTTP API 集成，在其之上补�
 - Agent 画布中"编译算子模板"能力开发中，创建入口已禁用。
 - K8s / Helm 编排为后续演进方向，当前推荐 Docker Compose 部署。
 
-[Unreleased]: https://github.com/DavidSche/ragflow-x/compare/v0.7.4...HEAD
+[Unreleased]: https://github.com/DavidSche/ragflow-x/compare/v0.7.5...HEAD
+[0.7.5]: https://github.com/DavidSche/ragflow-x/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/DavidSche/ragflow-x/compare/v0.7.3...v0.7.4
 [0.6.4]: https://github.com/DavidSche/ragflow-x/compare/v0.6.3...v0.6.4
 [0.6.1]: https://github.com/DavidSche/ragflow-x/compare/v0.6.0...v0.6.1
