@@ -6,6 +6,7 @@
 // surfaces its entry points, collapsed group stays folded), and no page
 // error is raised. Runs on both the desktop project and the mobile overlay.
 import { expect, type Page, test } from "@playwright/test";
+import { signIn } from "./support/login";
 
 interface Envelope {
   code: number;
@@ -91,11 +92,7 @@ test("high-contrast emulation: shell renders, nav usable, no page error", async 
   // part).
   await page.emulateMedia({ colorScheme: "dark", forcedColors: "active" });
 
-  await page.goto("/");
-  await page.getByRole("textbox", { name: "用户名" }).fill("a11y");
-  await page.getByRole("textbox", { name: "密码" }).fill("admin123");
-  await page.getByRole("button", { name: "登录" }).click();
-  await expect(page.locator('main[aria-label="主内容区域"]')).toBeVisible();
+  await signIn(page, "a11y", "admin123");
 
   // The emulated preferences actually reach the document.
   const meta = await page.evaluate(() => ({

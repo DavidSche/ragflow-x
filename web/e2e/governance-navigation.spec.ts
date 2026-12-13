@@ -1,6 +1,7 @@
 // ScenarioID: SC-SYNC-001
 // ScenarioID: SC-AUDIT-002
 import { expect, type Page, test } from "@playwright/test";
+import { signIn } from "./support/login";
 
 interface Envelope {
   code: number;
@@ -180,11 +181,7 @@ const syncSetting = {
 }
 
 async function login(page: Page): Promise<void> {
-  await page.goto("/");
-  await page.getByRole("textbox", { name: "用户名" }).fill("admin");
-  await page.getByRole("textbox", { name: "密码" }).fill("admin123");
-  await page.getByRole("button", { name: "登录" }).click();
-  await expect(page.locator('main[aria-label="主内容区域"]')).toBeVisible();
+  await signIn(page, "admin", "admin123");
 }
 
 test("navigates RAGFlow resource sync and alert delivery views", async ({ page }) => {

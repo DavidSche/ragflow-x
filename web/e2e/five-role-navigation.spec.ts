@@ -4,6 +4,7 @@
 // (NAVIGATION_VIEW_DEFAULT_EXPANDED) plus group usability (an expanded group
 // surfaces its resource entry points).
 import { expect, type Page, test } from "@playwright/test";
+import { signIn } from "./support/login";
 
 interface Envelope {
   code: number;
@@ -112,11 +113,7 @@ async function mockBackend(page: Page, identity: Identity): Promise<void> {
 }
 
 async function login(page: Page): Promise<void> {
-  await page.goto("/");
-  await page.getByRole("textbox", { name: "用户名" }).fill("walkthrough");
-  await page.getByRole("textbox", { name: "密码" }).fill("admin123");
-  await page.getByRole("button", { name: "登录" }).click();
-  await expect(page.locator('main[aria-label="主内容区域"]')).toBeVisible();
+  await signIn(page, "walkthrough", "admin123");
 }
 
 // Phase 1 (both projects): attribute-level collapse contract — direct DOM,

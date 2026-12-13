@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { signIn as loginAs } from "./support/login";
 
 // doc/315 finding 1, the console half. The API decides per caller whether a role
 // is writable (`editable`) and the list also carries `owned`; the screen has to
@@ -144,11 +145,7 @@ async function mockBackend(
 }
 
 async function signIn(page: Page, username: string): Promise<void> {
-  await page.goto("/");
-  await page.getByRole("textbox", { name: "用户名" }).fill(username);
-  await page.getByRole("textbox", { name: "密码" }).fill("secret123");
-  await page.getByRole("button", { name: "登录" }).click();
-  await expect(page.locator('main[aria-label="主内容区域"]')).toBeVisible();
+  await loginAs(page, username, "secret123");
   await page.goto("/#/roles");
 }
 

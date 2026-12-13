@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { signIn } from "./support/login";
 
 interface Envelope {
   code: number;
@@ -126,11 +127,7 @@ async function login(page: Page): Promise<void> {
     });
   });
 
-  await page.goto("/");
-  await page.getByRole("textbox", { name: "用户名" }).fill("admin");
-  await page.getByRole("textbox", { name: "密码" }).fill("admin123");
-  await page.getByRole("button", { name: "登录" }).click();
-  await expect(page.locator('main[aria-label="主内容区域"]')).toBeVisible();
+  await signIn(page, "admin", "admin123");
   if ((page.viewportSize()?.width ?? 0) >= 1024) {
     await expect(page.getByRole("link", { name: "审批中心" })).toBeVisible();
   }
@@ -207,11 +204,11 @@ test("approval center can submit a manual request", async ({ page }) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
 
-  await page.goto("/");
-  await page.getByRole("textbox", { name: "用户名" }).fill("requester");
-  await page.getByRole("textbox", { name: "密码" }).fill("secret123");
-  await page.getByRole("button", { name: "登录" }).click();
+  await signIn(page, "requester", "secret123");
   await page.goto("/#/approvals/create");
+  // The dataset options come from a separate list request: pick only once they are
+  // attached, so the selection cannot land on a `<select>` mid-render.
+  await expect(page.getByLabel("审批对象").locator('option[value="dataset-1"]')).toBeAttached();
 
   await page.getByLabel("审批对象").selectOption("dataset-1");
   await page.getByLabel("申请原因").fill("E2E recovery request");
@@ -277,10 +274,7 @@ test("approval detail exposes business recovery guidance", async ({ page }) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
 
-  await page.goto("/");
-  await page.getByRole("textbox", { name: "用户名" }).fill("requester");
-  await page.getByRole("textbox", { name: "密码" }).fill("secret123");
-  await page.getByRole("button", { name: "登录" }).click();
+  await signIn(page, "requester", "secret123");
   await page.goto("/#/approvals/a-failed/show");
 
   await expect(page.getByText("业务处理引导")).toBeVisible();
