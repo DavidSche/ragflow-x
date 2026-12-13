@@ -1269,7 +1269,7 @@ if tier_selected static; then
   # committed file that mentions a governed document without an entry saying which rows must
   # re-run for it. Without the audit the table is a memory, and a memory is what the next
   # reader silently breaks by quoting `doc/user/` in a new test.
-  run_check "s41.reuse-table" "static" 1 "the dependency table behind --reuse-report refuses 19 mutated reuse situations and its audit catches a file that reads a governed document without declaring it" \
+  run_check "s41.reuse-table" "static" 1 "the dependency table behind --reuse-report refuses 21 mutated reuse situations and its audit catches a file that reads a governed document without declaring it" \
     bash -c 'bash scripts/release-gate/report-reuse.sh --selftest && bash scripts/release-gate/report-reuse.sh --audit'
 
   # doc/304 §7 item 38: "it also passes in a fresh clone" had no entry point — three stumbles
