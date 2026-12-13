@@ -1252,13 +1252,24 @@ if tier_selected static; then
   # doc/403 §7.4: release.yml's preflight no longer re-runs the static tier — it reuses the
   # report of the ci.yml run it just certified. That makes "a report" a certificate, so the
   # checker that lets one speak for a commit has to be able to refuse. This row is its
-  # refusal suite: one control and 22 mutations of a good report, each one a different
+  # refusal suite: 3 controls and 26 mutations of a good report, each one a different
   # sentence (schema, verdict against its own rows, the required rows that matter, the N/A
   # count, required_total/required_passed, commit, tier, version, ci, dirty tree, 72h
   # freshness). Present-but-invalid answers NO, never "then rerun": a report that cannot be
   # read as evidence must not become a missing one at the first inconvenience.
-  run_check "s40.report-verify" "static" 1 "report-verify.sh refuses 25 mutated gate reports with 25 distinct sentences, including the three ways to fake a borrowed row (a reused report is evidence, not a courtesy)" \
+  run_check "s40.report-verify" "static" 1 "report-verify.sh refuses 26 mutated gate reports with 26 distinct sentences, including the three ways to fake a borrowed row (a reused report is evidence, not a courtesy)" \
     bash scripts/release-gate/report-verify.sh --selftest
+
+  # doc/403 §6/§7.4, the hole this closes: release.yml used to trust two lines typed into
+  # the tag annotation (`Release-Gate: PASS` + `Release-Gate-Commit:`) and reuse a *static*
+  # report without `--require-releasable` — so the one hard requirement for a release (a
+  # `--tier all` PASS with `releasable: true`, 手册 §2.2) was verified only on the machine
+  # that made the tag, and `workflow_dispatch` skipped provenance entirely. `tag-push.sh` now
+  # writes the report into `refs/notes/release-gate` and pushes it with the tag; this row is
+  # the reader's refusal suite — a lightweight tag, no block, a block naming another commit,
+  # a missing notes ref, a note that is not a release certificate, a report about another
+  # tree, and two tags sharing one commit without evicting each other.
+  run_check "s42.tag-evidence" "static" 1 "a tag is judged by the report pushed with it, not by the block typed into it (tag-evidence.sh: 4 controls + 9 refusals, including two tags on one commit)"     bash scripts/release-gate/tag-evidence.sh --selftest
 
   # doc/403 §7.6: a reused row is a row the change set cannot reach, which is a claim about
   # a *table* (row-deps.tsv) rather than about a script — so the table needs a reader that
