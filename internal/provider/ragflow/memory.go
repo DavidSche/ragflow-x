@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 // Memory mirrors the RAGFlow Memory (long-term memory) fields used by
@@ -81,6 +84,82 @@ type MemoryMessage struct {
 	ForgetAt      string `json:"forget_at"`
 	Content       string `json:"content,omitempty"`
 	CreateTime    int64  `json:"create_time,omitempty"`
+}
+
+// UnmarshalJSON tolerates the engine's integer-or-float rendering of the
+// numeric ids (see flexInt64). The public shape stays int64 so callers keep
+// comparing and formatting ids directly.
+func (m *MemoryMessage) UnmarshalJSON(data []byte) error {
+	var aux struct {
+		MessageID     flexInt64 `json:"message_id"`
+		MemoryID      string    `json:"memory_id"`
+		AgentID       string    `json:"agent_id"`
+		SessionID     string    `json:"session_id"`
+		UserID        string    `json:"user_id"`
+		UserInput     string    `json:"user_input"`
+		AgentResponse string    `json:"agent_response"`
+		Status        bool      `json:"status"`
+		ForgetAt      string    `json:"forget_at"`
+		Content       string    `json:"content"`
+		CreateTime    flexInt64 `json:"create_time"`
+	}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	*m = MemoryMessage{
+		MessageID:     int64(aux.MessageID),
+		MemoryID:      aux.MemoryID,
+		AgentID:       aux.AgentID,
+		SessionID:     aux.SessionID,
+		UserID:        aux.UserID,
+		UserInput:     aux.UserInput,
+		AgentResponse: aux.AgentResponse,
+		Status:        aux.Status,
+		ForgetAt:      aux.ForgetAt,
+		Content:       aux.Content,
+		CreateTime:    int64(aux.CreateTime),
+	}
+	return nil
+}
+
+// flexInt64 decodes a JSON number the engine may render either as an integer
+// (`7`) or as a float (`7.0`). RAGFlow 1.1.0 serialises memory metadata through
+// a float path, so `message_id` arrives as `7.0`; decoding that straight into
+// int64 rejected the whole response, which turned every memory read — list,
+// search, compensation fingerprint — into an error on a 1.1.0 engine while the
+// rows themselves were fine.
+type flexInt64 int64
+
+func (f *flexInt64) UnmarshalJSON(data []byte) error {
+	raw := strings.TrimSpace(string(data))
+	if raw == "" || raw == "null" {
+		*f = 0
+		return nil
+	}
+	if strings.HasPrefix(raw, "\"") {
+		var quoted string
+		if err := json.Unmarshal(data, &quoted); err != nil {
+			return err
+		}
+		raw = strings.TrimSpace(quoted)
+		if raw == "" {
+			*f = 0
+			return nil
+		}
+	}
+	if value, err := strconv.ParseInt(raw, 10, 64); err == nil {
+		*f = flexInt64(value)
+		return nil
+	}
+	value, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return fmt.Errorf("flexInt64: %q is not a number: %w", raw, err)
+	}
+	if value != math.Trunc(value) {
+		return fmt.Errorf("flexInt64: %v is not an integer", value)
+	}
+	*f = flexInt64(int64(value))
+	return nil
 }
 
 // MemoryMessageListFilter narrows the raw-message metadata list. RAGFlow's
