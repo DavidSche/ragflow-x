@@ -588,14 +588,22 @@ jobs:
       - name: Run E2E smoke (playwright test)
         run: npm run test:e2e
 
-      - name: Upload Playwright report on failure
-        if: failure()
+      # `playwright-report` was never written: the config has no html reporter, so
+      # this step uploaded nothing for every red `fe-e2e` — a failing run left the
+      # flake with no evidence at all. The artifacts that do exist are the per-test
+      # ones under `web/test-results` (error-context.md, screenshots, and the trace
+      # of any retried attempt) plus the JSON summary at the repo root.
+      # `if: always()` on purpose: a run that goes green after a retry is a flake
+      # worth reading, and a green run's directory is a few hundred bytes.
+      - name: Upload Playwright evidence
+        if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
-          path: web/playwright-report
+          name: playwright-evidence
+          path: |
+            web/test-results
+            test-results/playwright.json
           retention-days: 7
-          if-no-files-found: ignore
 
   # ------------------------------------------------------------------
   # OpenAPI docs freshness and route coverage
