@@ -62,7 +62,30 @@ const (
 	CompilationEngineReasonVersionUnobservable    = "engine_version_unobservable"
 	CompilationEngineReasonLegacyKindContract     = "legacy_kind_contract"
 	CompilationEngineReasonV1WikiArtifactProbe    = "v1_wiki_artifact_probe_verified"
+	// CompilationEngineReasonOSSKindUnavailable means the kind does not exist in
+	// the OSS engine at all: it is refused with code 102 before a scheduling row
+	// is ever written, so no run of it can end in anything but unknown.
+	CompilationEngineReasonOSSKindUnavailable = "engine_oss_kind_unavailable"
 )
+
+// compilationEngineOSSAcceptedKinds is the kind vocabulary the OSS engine
+// normalises for GET /datasets/{id}/compilation/status on the 1.0+ band:
+// internal/service/dataset/compilation_status.go normalizeCompilationKind.
+//
+// `timeline` is deliberately absent — not an oversight on our side, and not a
+// v1.1.0 regression either. The engine ships `kinds_oss_test.go` asserting
+// KindToVariant("timeline") = ErrUnknownVariant, the EE build is the only one
+// that fills additionalStructureCompilationKinds, and both v1.0.0 and v1.1.0
+// answer `code 102 unsupported compilation kind`. X used to treat it as an
+// allowed-but-unverified run, which meant a user could trigger a run that the
+// engine refuses at its first status read.
+var compilationEngineOSSAcceptedKinds = map[string]struct{}{
+	model.CompilationKindWiki:      {},
+	model.CompilationKindTree:      {},
+	model.CompilationKindGraph:     {},
+	model.CompilationKindMindmap:   {},
+	model.CompilationKindPageIndex: {},
+}
 
 // compilationEngineVersion returns the engine version used for compilation kind
 // resolution. It prefers the capability registry (populated by the startup
@@ -152,6 +175,14 @@ func resolveCompilationEngineKind(kind, engineVersion string) CompilationEngineK
 	}
 	switch resolution.EngineBand {
 	case CompilationEngineBandV1:
+		if _, ossKind := compilationEngineOSSAcceptedKinds[kind]; !ossKind {
+			// Fail closed before a run row exists: dispatching a kind the engine
+			// refuses turns into a run that can only be reconciled as unknown.
+			resolution.Status = CompilationEngineKindUnsupported
+			resolution.Reason = CompilationEngineReasonOSSKindUnavailable
+			resolution.Evidence = "engine common/kinds_oss_test.go asserts KindToVariant refuses this kind; GET /datasets/{id}/compilation/status?kind=<kind> answers code 102 unsupported compilation kind on both v1.0.0 and v1.1.0"
+			return resolution
+		}
 		if _, readable := compilationEngineReadableKindsV1[kind]; readable {
 			resolution.Status = CompilationEngineKindSupported
 			resolution.Reason = CompilationEngineReasonV1WikiArtifactProbe

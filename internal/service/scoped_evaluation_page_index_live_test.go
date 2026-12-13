@@ -75,15 +75,10 @@ func TestLivePageIndexSearchDatasetPairedABE2E(t *testing.T) {
 		if modelErr != nil {
 			t.Fatalf("list live chat models: %v", modelErr)
 		}
-		for _, candidate := range chatModels {
-			if strings.HasPrefix(candidate.Name, "glm-5.3-flash") {
-				chatModel = candidate.ModelID
-				break
-			}
+		if chatModel = liveCompilationChatModel(chatModels); chatModel == "" {
+			t.Fatalf("live PageIndex A/B drill requires glm-5.3-flash; registered: %s", liveModelCatalogue(chatModels))
 		}
-		if chatModel == "" {
-			t.Fatal("live PageIndex A/B drill requires glm-5.3-flash")
-		}
+		t.Logf("selected live compilation chat model %s", chatModel)
 	}
 
 	suffix := id.New()[:8]
@@ -339,15 +334,10 @@ func runLivePageIndexSearchDatasetPairedABProtocolE2E(t *testing.T, protocolVers
 		if modelErr != nil {
 			t.Fatalf("list v2 chat models: %v", modelErr)
 		}
-		for _, candidate := range chatModels {
-			if strings.HasPrefix(candidate.Name, "glm-5.3-flash") {
-				chatModel = candidate.ModelID
-				break
-			}
+		if chatModel = liveCompilationChatModel(chatModels); chatModel == "" {
+			t.Fatalf("live PageIndex v2 drill requires glm-5.3-flash; registered: %s", liveModelCatalogue(chatModels))
 		}
-		if chatModel == "" {
-			t.Fatal("live PageIndex v2 drill requires glm-5.3-flash")
-		}
+		t.Logf("selected live compilation chat model %s", chatModel)
 	}
 
 	suffix := id.New()[:8]

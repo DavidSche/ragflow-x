@@ -74,14 +74,17 @@ func TestRAGFlowCapabilityVerificationSeparatesVerifiedFromRuntimeHealth(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.DetectedVersion != "1.0.0" || report.RuntimeHealth != RuntimeHealthy {
+	// The mock reports the pinned baseline, so these assertions follow the pin
+	// instead of freezing the release that happened to be verified first.
+	pinned := ragflow.PinnedBaselineVersion()
+	if report.DetectedVersion != pinned || report.RuntimeHealth != RuntimeHealthy {
 		t.Fatalf("report: %+v", report)
 	}
 	byName := map[string]RAGFlowCapability{}
 	for _, item := range report.Items {
 		byName[item.Name] = item
 	}
-	if byName["chat"].Status != CapabilityVerified || byName["chat"].VerifiedVersion != "1.0.0" {
+	if byName["chat"].Status != CapabilityVerified || byName["chat"].VerifiedVersion != pinned {
 		t.Fatalf("chat capability: %+v", byName["chat"])
 	}
 	if byName["structured_output"].Status != CapabilityUnverified {
@@ -174,7 +177,9 @@ func TestRAGFlowCapabilityMatrixClassifiesZeroPointTwentyEightAsTrial(t *testing
 }
 
 func TestCapabilityUpgradeGateVersionBandPreflightBlocksNewerEngine(t *testing.T) {
-	svc := &Service{RAGFlow: fixedVersionEngine{version: "v1.0.1"}, capabilities: newCapabilityRegistry()}
+	// A near-miss literal (v1.0.1) stops being "newer" the moment the pin is
+	// raised past it; v99.0.0 stays out of band for any plausible release.
+	svc := &Service{RAGFlow: fixedVersionEngine{version: "v99.0.0"}, capabilities: newCapabilityRegistry()}
 	report, err := svc.VerifyRAGFlowCapabilities(context.Background())
 	if err != nil {
 		t.Fatal(err)

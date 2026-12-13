@@ -60,16 +60,10 @@ func TestLiveCompilationReplacementRunE2E(t *testing.T) {
 		if modelErr != nil {
 			t.Fatalf("list live embedding models: %v", modelErr)
 		}
-		for _, candidate := range models {
-			if candidate.Name == "qwen3-embedding-0.6b" && candidate.Instance == "gpustack-local" &&
-				candidate.Provider == "OpenAI-API-Compatible" {
-				embeddingModel = candidate.ModelID
-				break
-			}
+		if embeddingModel = liveEmbeddingModelID(models); embeddingModel == "" {
+			t.Fatalf("live replacement run drill requires embedding qwen3-embedding-0.6b on the engine; registered: %s", liveModelCatalogue(models))
 		}
-		if embeddingModel == "" {
-			t.Fatal("live replacement run drill requires qwen3-embedding-0.6b on gpustack-local/OpenAI-API-Compatible")
-		}
+		t.Logf("selected live embedding model %s", embeddingModel)
 	}
 	chatModel := strings.TrimSpace(os.Getenv("RGX_COMPILATION_LIVE_CHAT_MODEL"))
 	if chatModel == "" {
@@ -77,15 +71,10 @@ func TestLiveCompilationReplacementRunE2E(t *testing.T) {
 		if modelErr != nil {
 			t.Fatalf("list live chat models: %v", modelErr)
 		}
-		for _, candidate := range chatModels {
-			if strings.HasPrefix(candidate.Name, "glm-5.3-flash") {
-				chatModel = candidate.ModelID
-				break
-			}
+		if chatModel = liveCompilationChatModel(chatModels); chatModel == "" {
+			t.Fatalf("live replacement run drill requires chat model on the engine; registered: %s", liveModelCatalogue(chatModels))
 		}
-		if chatModel == "" {
-			t.Fatal("live replacement run drill requires glm-5.3-flash chat model")
-		}
+		t.Logf("selected live compilation chat model %s", chatModel)
 	}
 
 	suffix := id.New()[:8]

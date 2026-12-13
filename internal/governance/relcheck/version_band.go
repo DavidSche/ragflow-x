@@ -14,7 +14,8 @@ import (
 // cannot pass while the version-band reconciliation backlog is open.
 type VersionBandSummary struct {
 	// VerifiedCeiling is the newest MaxVerified across the registry
-	// (ragflow.VerifiedMaxVersion; v1.0.0-rc1 after T6.2).
+	// (ragflow.VerifiedMaxVersion; v1.1.0 after the 2026-12-08 re-verification,
+	// v1.0.0 after T6.2).
 	VerifiedCeiling string `json:"verified_ceiling,omitempty"`
 	// GapEndpoints lists registry endpoints that declare neither MinVersion
 	// nor MaxVerified (Method + " " + Path).

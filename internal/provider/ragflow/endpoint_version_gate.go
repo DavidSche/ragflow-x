@@ -134,8 +134,9 @@ func worseDecision(a, b VersionGateDecision) VersionGateDecision {
 }
 
 // VerifiedMaxVersion resolves the newest MaxVerified across the registry
-// (T6.2 has set every endpoint to v1.0.0-rc1, so this is the verified band
-// ceiling). Returns "" when nothing is verified.
+// (every endpoint carries the band ceiling after a 抬版钉, so this is that
+// ceiling: v1.1.0 since the 2026-12-08 re-verification). Returns "" when
+// nothing is verified.
 func VerifiedMaxVersion() string {
 	max := ""
 	for _, e := range endpointRegistry {

@@ -25,8 +25,8 @@ func (v versionProbeClient) EngineVersion(ctx context.Context) (string, error) {
 
 // createPassingProductionRelease builds the full governance chain, takes a
 // PASS decision and creates the production release under the default mock
-// engine (1.0.0, the pinned verified band) — the happy path that must records
-// degrade evidence rather than blocking.
+// engine (the pinned verified baseline) — the happy path that must record the
+// preflight evidence rather than blocking.
 func createPassingProductionRelease(t *testing.T) (*Service, context.Context, model.Tenant, *model.User, *model.Release) {
 	t.Helper()
 	svc, ctx, tenant, user, candidate, _, bundle := newCompletedGovernanceChain(t, true)
@@ -72,8 +72,9 @@ func releaseGateProxy(t *testing.T, env, version string) (*Service, context.Cont
 // the release row.
 func TestReleaseCreateProductionRecordsVersionPreflight(t *testing.T) {
 	svc, ctx, tenant, _, release := createPassingProductionRelease(t)
-	if release.VersionPreflightObserved != "1.0.0" {
-		t.Fatalf("preflight observed = %q, want 1.0.0", release.VersionPreflightObserved)
+	pinned := ragflow.PinnedBaselineVersion()
+	if release.VersionPreflightObserved != pinned {
+		t.Fatalf("preflight observed = %q, want the pinned baseline %q", release.VersionPreflightObserved, pinned)
 	}
 	if release.VersionPreflightDecision != string(ragflow.VersionGatePass) {
 		t.Fatalf("preflight decision = %q, want pass", release.VersionPreflightDecision)
@@ -86,18 +87,19 @@ func TestReleaseCreateProductionRecordsVersionPreflight(t *testing.T) {
 	if err != nil || got == nil {
 		t.Fatalf("get release: %+v err=%v", got, err)
 	}
-	if got.VersionPreflightObserved != "1.0.0" || got.VersionPreflightDecision != string(ragflow.VersionGatePass) {
+	if got.VersionPreflightObserved != pinned || got.VersionPreflightDecision != string(ragflow.VersionGatePass) {
 		t.Fatalf("reloaded preflight evidence lost: %+v", got)
 	}
 }
 
 // TestReleaseCreateProductionBlocksNewerThanVerifiedBand pins the fail-closed
-// behaviour: an engine version exceeding the verified ceiling (v1.0.1 over the
-// pinned v1.0.0) blocks production release until a live contract re-drill has
-// closed the band. Note the fixture must sort ABOVE the verified version: a
-// pre-release such as v1.0.0-rc4 sorts below v1.0.0 and is in-band.
+// behaviour: an engine version exceeding the verified ceiling blocks production
+// release until a live contract re-drill has closed the band. The fixture sorts
+// far above any plausible pinned release (v99.0.0) so raising the pin cannot
+// turn this into an in-band test by accident — a near-miss literal like v1.0.1
+// silently became "in band" when the ceiling moved to v1.1.0.
 func TestReleaseCreateProductionBlocksNewerThanVerifiedBand(t *testing.T) {
-	svc, ctx, tenant, user, candidate, gate, bundle := releaseGateProxy(t, "production", "v1.0.1")
+	svc, ctx, tenant, user, candidate, gate, bundle := releaseGateProxy(t, "production", "v99.0.0")
 	_, err := svc.CreateRelease(ctx, tenant.ID, user.ID, ReleaseInput{
 		ReleaseCandidateID: candidate.CandidateID, CandidateVersion: candidate.CandidateVersion,
 		SnapshotID: bundle.SnapshotID, GateDecisionID: gate.ID, Environment: "production",
@@ -135,7 +137,7 @@ func TestReleaseCreateProductionBlocksUnparseableVersion(t *testing.T) {
 // engine is recorded for a development release but does not block it — the
 // band fail-closed applies to production only.
 func TestReleaseCreateDevelopmentRecordsButDoesNotBlock(t *testing.T) {
-	svc, ctx, tenant, user, candidate, gate, bundle := releaseGateProxy(t, "development", "v1.0.1")
+	svc, ctx, tenant, user, candidate, gate, bundle := releaseGateProxy(t, "development", "v99.0.0")
 	release, err := svc.CreateRelease(ctx, tenant.ID, user.ID, ReleaseInput{
 		ReleaseCandidateID: candidate.CandidateID, CandidateVersion: candidate.CandidateVersion,
 		SnapshotID: bundle.SnapshotID, GateDecisionID: gate.ID, Environment: "development",

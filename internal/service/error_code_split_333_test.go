@@ -48,7 +48,7 @@ func requireHttpErr(t *testing.T, err error, wantStatus, wantCode int, scenario 
 // cannot be described". Same code, so the client's status branch had to pick one and be
 // wrong for the other.
 func TestReleasePreflightVetoIsNotARequestShapeError(t *testing.T) {
-	svc, ctx, tenant, user, candidate, gate, bundle := releaseGateProxy(t, "production", "v1.0.1")
+	svc, ctx, tenant, user, candidate, gate, bundle := releaseGateProxy(t, "production", "v99.0.0")
 	_, err := svc.CreateRelease(ctx, tenant.ID, user.ID, ReleaseInput{
 		ReleaseCandidateID: candidate.CandidateID, CandidateVersion: candidate.CandidateVersion,
 		SnapshotID: bundle.SnapshotID, GateDecisionID: gate.ID, Environment: "production",

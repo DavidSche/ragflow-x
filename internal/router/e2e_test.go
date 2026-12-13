@@ -684,7 +684,10 @@ func TestE2E_SystemCapabilities(t *testing.T) {
 	if err := json.Unmarshal(body, &verify); err != nil {
 		t.Fatal(err)
 	}
-	if verify.Data.DetectedVersion != "1.0.0" || verify.Data.RuntimeHealth != "HEALTHY" {
+	// The mock reports the pinned baseline, so this stays true across 抬版钉
+	// without rewording the assertion (a literal here would silently encode the
+	// previous release as the healthy one).
+	if verify.Data.DetectedVersion != ragflow.PinnedBaselineVersion() || verify.Data.RuntimeHealth != "HEALTHY" {
 		t.Fatalf("verification: %+v", verify.Data)
 	}
 	if verify.Data.UpgradeDecision != "READY" {

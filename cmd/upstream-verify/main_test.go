@@ -118,9 +118,15 @@ func TestRenderTextCoversVerdict(t *testing.T) {
 }
 
 // TestJSONReportRoundTrips asserts the machine report is stable and lossless
-// so the orchestrating script can archive it.
+// so the orchestrating script can archive it. The engine version is taken from
+// the registry ceiling rather than hardcoded, so raising the pin (doc/262
+// §抬版钉 6.1 point 6) cannot leave this test asserting the previous release.
 func TestJSONReportRoundTrips(t *testing.T) {
-	r := newReport(time.Now(), "https://engine:8001", "v1.0.0", nil)
+	verified := ragflow.VerifiedMaxVersion()
+	if verified == "" {
+		t.Fatal("registry carries no verified version ceiling")
+	}
+	r := newReport(time.Now(), "https://engine:8001", verified, nil)
 	raw, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
 		t.Fatalf("marshal: %v", err)

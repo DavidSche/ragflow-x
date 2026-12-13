@@ -99,7 +99,7 @@ RAGFlow 始终是唯一的执行面（解析、切片、检索、模型推理、
 | 文档门禁 / 发布编译门禁 | **12 / 11** | `internal/model/document_gate.go`、`internal/model/release_governance.go` |
 | 界面主题 / 语言 | **6 + 跟随系统 / 2** | `web/src/index.css`、`web/src/i18n/{zh,en}.ts` |
 | Schema 迁移 | **v211** | `internal/db/migrate.go` `LatestMigrationVersion()` |
-| 抬钉的引擎基线 | **RAGFlow v1.0.0** | `internal/provider/ragflow/version.go` |
+| 抬钉的引擎基线 | **RAGFlow v1.1.0** | `internal/provider/ragflow/version.go` |
 
 ## v0.7.x 更新要点
 
@@ -127,21 +127,22 @@ RAGFlow 始终是唯一的执行面（解析、切片、检索、模型推理、
 |---|---|---|
 | `0.27.x` | 降级带 | 历史基线；支持 `page_index` 编译产物 |
 | `1.0.0` | **已验证**（2026-11-10） | 抬钉 + live drill 全量重跑；只有 `wiki` 编译产物可读 |
-| `> 1.0.0` | `verification_required` | fail-closed：发版与能力使用都需重跑 live 契约集后才能重新抬钉 |
+| `1.1.0` | **已验证**（2026-12-13） | 抬起已验证带：100 条端点与 9 条能力矩阵重读，`--full` 在 `RGX_ALLOW_*` 全开下全绿。OSS 词汇外的编译 kind（`timeline` 是 EE-only）在建 run 之前就拒 |
+| `> 1.1.0` | `verification_required` | fail-closed：发版与能力使用都需重跑 live 契约集后才能重新抬钉 |
 | 不可解析 / 不可达 | `blocked` | 发版 fail-closed；运行期降级到最近已验证带 |
 
 2026-12-12 在 `1.1.0` 引擎上做了一轮现场演练（智能体画布、数据集、检索全链路），也说明了为什么不能靠
 冒烟就抬钉：通过 API 建出来的画布，注册的 `canvas_type` 与引擎自带智能体不同，因此智能体列表在 1.0.x
-与 1.1.x 上行为不一样。
+与 1.1.x 上行为不一样。抬钉本身在 2026-12-13 完成——那次是全量 drill 在 `1.1.0` 上跑绿之后才动的。
 
 复验流程：`./scripts/upstream-verify.sh --full`（provider 缝契约测试 + 串行 `service` E2E 套件，按
 `RGX_ALLOW_*` 显式开启），跑完留档证据。面向运维的升级检查表（含五类已验证的上游行为：建库
 `embedding_model`、对话端点迁移、仅 `wiki` 产物、`compilation_template_group` 行、`pipeline_version_id`
 绑定）见[运维 Runbook](./doc/user/zh-CN/operations-runbook-and-failure-drill-sop.md)。
 
-### v1.0.0 仍未修复的上游缺陷
+### v1.1.0 仍未修复的上游缺陷
 
-以下是在已验证 `1.0.0` 带上实测、**上游仍未修复**的缺陷与未公告的契约变化。本产品不静默降级：每条都由
+以下是在已验证 `1.1.0` 带上实测、**上游仍未修复**的缺陷与未公告的契约变化。本产品不静默降级：每条都由
 明确行为吸收，或在入口 fail-closed 拒绝。运行期可自查 `GET /api/v1/system/capabilities` 的
 `version_issues` / `version_issues_summary`。
 

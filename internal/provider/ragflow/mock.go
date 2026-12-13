@@ -363,12 +363,16 @@ func (m *Mock) EngineVersion(ctx context.Context) (string, error) {
 	if m.engineVersion != "" {
 		return m.engineVersion, nil
 	}
-	return "1.0.0", nil
+	// Default to the pinned baseline, not a literal: an engine below the
+	// verified band degrades the version gate, so a hardcoded older default
+	// turns every mock-backed E2E into a "blocked version" test the moment the
+	// pin is raised (doc/262 §抬版钉).
+	return PinnedBaselineVersion(), nil
 }
 
 // SetEngineVersion pins the version the mock reports through EngineVersion so
 // version-band behaviour (compilation engine kind mapping, capability matrix)
-// can be exercised per band. Empty restores the default 1.0.0.
+// can be exercised per band. Empty restores the default pinned baseline.
 func (m *Mock) SetEngineVersion(version string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

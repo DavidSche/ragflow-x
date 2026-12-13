@@ -221,8 +221,11 @@ func TestReportGenerateOutlineFreezesRunOnce(t *testing.T) {
 	if revision.ExecutionSnapshotJSON == "" || revision.ExecutionSnapshotHash == "" {
 		t.Fatal("the outline step must freeze the execution snapshot and its hash")
 	}
-	if revision.EngineVersion != "1.0.0" {
-		t.Fatalf("snapshot must record the probed engine version, got %q", revision.EngineVersion)
+	// The mock probes at the pinned baseline; assert the snapshot records
+	// whatever was probed instead of freezing the release that first shipped
+	// this test.
+	if pinned := ragflow.PinnedBaselineVersion(); revision.EngineVersion != pinned {
+		t.Fatalf("snapshot must record the probed engine version, got %q want %q", revision.EngineVersion, pinned)
 	}
 	var snapshot reportExecutionSnapshot
 	if err := json.Unmarshal([]byte(revision.ExecutionSnapshotJSON), &snapshot); err != nil {

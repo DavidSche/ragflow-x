@@ -330,10 +330,13 @@ cited knowledge pages.
    citation checks.
 4. Compiled artifacts are retrievable by conversations and search apps.
 
-**Engine constraint:** RAGFlow v1.0.0 exposes `wiki` as the only readable
-artifact kind. The legacy `page_index` variant is rejected at the entry point
-with `422/42261` and a message to use `wiki`, instead of degrading silently into
-a run that claims success but produces no artifact. Engines outside the verified
+**Engine constraint:** the verified band is RAGFlow v1.1.0 (1.0 and 1.1 share the
+same OSS vocabulary). `wiki` is the only readable artifact kind. The legacy
+`page_index` variant is rejected at the entry point with `422/42261` and a message
+to use `wiki`, and a kind the OSS build does not know at all (such as the
+enterprise-only `timeline`) is refused before a run row exists (same
+`422/42261`, reason `engine_oss_kind_unavailable`) — neither degrades silently
+into a run that claims success but produces no artifact. Engines outside the verified
 version band require a contract drill before the feature is enabled.
 
 Enterprise memory persists facts confirmed in conversation at workspace, user,
@@ -514,7 +517,7 @@ be enabled. Only one active run is allowed per source at a time.
   and inspect browser console/network errors.
 - **Compilation is rejected:** a `422/42261` message such as
   `compilation kind ... is not supported by engine ...` means the engine version
-  does not support the requested artifact kind. Use `wiki` on RAGFlow v1.0.0;
+  does not support the requested artifact kind. Use `wiki` on RAGFlow v1.0.0 / v1.1.0 (OSS build);
   do not treat the rejection as a permission problem.
 - **Trial run cannot be started or is invisible:** starting needs
   `trial-run:execute` (a creative action that read-only roles never hold); a

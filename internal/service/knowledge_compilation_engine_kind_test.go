@@ -64,6 +64,27 @@ func TestResolveCompilationEngineKindBands(t *testing.T) {
 			name: "unknown kind is rejected", kind: "not_a_kind", version: "1.0.0",
 			wantStatus: CompilationEngineKindUnsupported, wantReason: CompilationEngineReasonUnknownKind,
 		},
+		{
+			// timeline is EE-only: the OSS engine refuses it with code 102 before any
+			// scheduling row exists (common/kinds_oss_test.go). Allowed-but-unverified
+			// would have dispatched a run whose only possible ending is unknown.
+			name: "v1 timeline is refused because the OSS engine has no such kind", kind: "timeline", version: "1.0.0",
+			wantKind: model.CompilationKindTimeline, wantStatus: CompilationEngineKindUnsupported,
+			wantReason: CompilationEngineReasonOSSKindUnavailable,
+		},
+		{
+			name: "v1.1 timeline is refused the same way", kind: "timeline", version: "v1.1.0",
+			wantKind: model.CompilationKindTimeline, wantStatus: CompilationEngineKindUnsupported,
+			wantReason: CompilationEngineReasonOSSKindUnavailable,
+		},
+		{
+			// The legacy band keeps the pre-1.0 contract claim: timeline existed as a kind
+			// there and no 0.27 engine is reachable from this repo to re-open it, so the
+			// band keeps its own reason instead of inheriting a verdict taken on 1.0+.
+			name: "legacy timeline keeps the legacy contract", kind: "timeline", version: "0.27.0",
+			wantKind: model.CompilationKindTimeline, wantStatus: CompilationEngineKindSupported,
+			wantReason: CompilationEngineReasonLegacyKindContract,
+		},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

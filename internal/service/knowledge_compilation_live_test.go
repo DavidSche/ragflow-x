@@ -112,6 +112,87 @@ func liveCompilationEngineKind(
 // entity/relation rows that neither the artifacts API nor retrieval expose, so
 // the resolution declares wiki as the alternative and the drill asserts that
 // alternative instead of a capability the engine no longer offers.
+// liveModelRef is the identity the engine stores for an added model:
+// `name@instance@provider`. Ragflow's `llm_id` / `embd_id` fields hold THIS,
+// not the opaque `model_id` uuid — a canvas that carries the uuid resolves to
+// "Model not found or no running instances available" at run time.
+func liveModelRef(candidate ragflow.AddedModel) string {
+	return candidate.Name + "@" + candidate.Instance + "@" + candidate.Provider
+}
+
+// liveEmbeddingModelID picks the embedding the engine actually has and returns
+// its engine-side identity (see liveModelRef). Both compilation drills used to
+// demand qwen3-embedding-0.6b registered on gpustack-local *through*
+// OpenAI-API-Compatible, a combination no live environment satisfies: that model
+// on that instance is registered by GPUStack, so the drills aborted in 0.02 s
+// before touching the engine and reported a fixture gap as a contract failure.
+// Selection is by name now, preferring the gpustack-local registration the
+// drills were written against; RGX_RAGFLOW_LIVE_EMBEDDING_MODEL still overrides
+// it at the call sites.
+func liveEmbeddingModelID(models []ragflow.AddedModel) string {
+	const wanted = "qwen3-embedding-0.6b"
+	best, bestRank := "", 0
+	for _, candidate := range models {
+		if candidate.Name != wanted || candidate.Instance == "" || candidate.Provider == "" {
+			continue
+		}
+		rank := 1
+		if candidate.Instance == "gpustack-local" {
+			rank = 2
+			if candidate.Provider == "OpenAI-API-Compatible" {
+				rank = 3
+			}
+		}
+		if rank > bestRank {
+			best, bestRank = liveModelRef(candidate), rank
+		}
+	}
+	return best
+}
+
+// liveCompilationChatModel returns the engine-side identity of the chat model a
+// compile canvas should call. It prefers an AMD `radeon-*` instance first: the
+// completion drills are pinned there because the local GPUStack pool serves the
+// same models from a box the drills must not load (one wiki map/reduce call
+// saturates it). glm-5.3-flash is next — that is what the drills were written
+// against — and any registered chat model is the last resort, since an engine
+// that only hosts one family still compiles fine with it.
+// RGX_COMPILATION_LIVE_CHAT_MODEL overrides the choice at the call sites.
+func liveCompilationChatModel(models []ragflow.AddedModel) string {
+	glm, fallback := "", ""
+	for _, candidate := range models {
+		if candidate.Instance == "" || candidate.Provider == "" {
+			continue
+		}
+		if strings.Contains(strings.ToLower(candidate.Instance), "radeon") {
+			return liveModelRef(candidate)
+		}
+		if glm == "" && strings.HasPrefix(candidate.Name, "glm-5.3-flash") {
+			glm = liveModelRef(candidate)
+		}
+		if fallback == "" {
+			fallback = liveModelRef(candidate)
+		}
+	}
+	if glm != "" {
+		return glm
+	}
+	return fallback
+}
+
+// liveModelCatalogue renders the registered models for a failure message, so an
+// unmet precondition says what the engine actually offers.
+func liveModelCatalogue(models []ragflow.AddedModel) string {
+	parts := make([]string, 0, len(models))
+	for _, candidate := range models {
+		parts = append(parts, candidate.Name+"@"+candidate.Instance+"@"+candidate.Provider)
+	}
+	if len(parts) == 0 {
+		return "none"
+	}
+	return strings.Join(parts, ", ")
+}
+
 func liveCompilationEngineTarget(
 	t *testing.T, ctx context.Context, client ragflow.Client, requested string,
 ) (CompilationEngineKind, *ragflow.CompilationTemplateGroup) {
@@ -193,16 +274,10 @@ func TestLiveCompilationDispatchRaceE2E(t *testing.T) {
 		if modelErr != nil {
 			t.Fatalf("list live embedding models: %v", modelErr)
 		}
-		for _, candidate := range models {
-			if candidate.Name == "qwen3-embedding-0.6b" && candidate.Instance == "gpustack-local" &&
-				candidate.Provider == "OpenAI-API-Compatible" {
-				embeddingModel = candidate.ModelID
-				break
-			}
+		if embeddingModel = liveEmbeddingModelID(models); embeddingModel == "" {
+			t.Fatalf("live dispatch race drill requires embedding qwen3-embedding-0.6b on the engine; registered: %s", liveModelCatalogue(models))
 		}
-		if embeddingModel == "" {
-			t.Fatal("live dispatch race drill requires qwen3-embedding-0.6b on gpustack-local/OpenAI-API-Compatible")
-		}
+		t.Logf("selected live embedding model %s", embeddingModel)
 	}
 	chatModel := strings.TrimSpace(os.Getenv("RGX_COMPILATION_LIVE_CHAT_MODEL"))
 	if chatModel == "" {
@@ -210,15 +285,10 @@ func TestLiveCompilationDispatchRaceE2E(t *testing.T) {
 		if modelErr != nil {
 			t.Fatalf("list live chat models: %v", modelErr)
 		}
-		for _, candidate := range chatModels {
-			if strings.HasPrefix(candidate.Name, "glm-5.3-flash") {
-				chatModel = candidate.ModelID
-				break
-			}
+		if chatModel = liveCompilationChatModel(chatModels); chatModel == "" {
+			t.Fatalf("live dispatch race drill requires chat model on the engine; registered: %s", liveModelCatalogue(chatModels))
 		}
-		if chatModel == "" {
-			t.Fatal("live dispatch race drill requires glm-5.3-flash chat model")
-		}
+		t.Logf("selected live compilation chat model %s", chatModel)
 	}
 
 	suffix := id.New()[:8]
@@ -431,16 +501,10 @@ func TestLiveCompilationDispatchE2E(t *testing.T) {
 		if err != nil {
 			t.Fatalf("list live embedding models: %v", err)
 		}
-		for _, candidate := range models {
-			if candidate.Name == "qwen3-embedding-0.6b" && candidate.Instance == "gpustack-local" &&
-				candidate.Provider == "OpenAI-API-Compatible" {
-				embeddingModel = candidate.ModelID
-				break
-			}
+		if embeddingModel = liveEmbeddingModelID(models); embeddingModel == "" {
+			t.Fatalf("live compilation E2E requires embedding qwen3-embedding-0.6b on the engine; registered: %s", liveModelCatalogue(models))
 		}
-		if embeddingModel == "" {
-			t.Fatal("live compilation E2E requires qwen3-embedding-0.6b on gpustack-local/OpenAI-API-Compatible")
-		}
+		t.Logf("selected live embedding model %s", embeddingModel)
 	}
 	upstream, err := client.CreateDataset(ctx, ragflow.CreateDatasetRequest{
 		Name: datasetName, EmbeddingModel: embeddingModel,
@@ -576,16 +640,10 @@ func TestLiveCompilationCompletedArtifactBindingE2E(t *testing.T) {
 		if modelErr != nil {
 			t.Fatalf("list live embedding models: %v", modelErr)
 		}
-		for _, candidate := range models {
-			if candidate.Name == "qwen3-embedding-0.6b" && candidate.Instance == "gpustack-local" &&
-				candidate.Provider == "OpenAI-API-Compatible" {
-				embeddingModel = candidate.ModelID
-				break
-			}
+		if embeddingModel = liveEmbeddingModelID(models); embeddingModel == "" {
+			t.Fatalf("live artifact binding drill requires embedding qwen3-embedding-0.6b on the engine; registered: %s", liveModelCatalogue(models))
 		}
-		if embeddingModel == "" {
-			t.Fatal("live artifact binding drill requires qwen3-embedding-0.6b on gpustack-local/OpenAI-API-Compatible")
-		}
+		t.Logf("selected live embedding model %s", embeddingModel)
 	}
 	chatModel := strings.TrimSpace(os.Getenv("RGX_COMPILATION_LIVE_CHAT_MODEL"))
 	if chatModel == "" {
@@ -593,15 +651,10 @@ func TestLiveCompilationCompletedArtifactBindingE2E(t *testing.T) {
 		if modelErr != nil {
 			t.Fatalf("list live chat models: %v", modelErr)
 		}
-		for _, candidate := range chatModels {
-			if strings.HasPrefix(candidate.Name, "glm-5.3-flash") {
-				chatModel = candidate.ModelID
-				break
-			}
+		if chatModel = liveCompilationChatModel(chatModels); chatModel == "" {
+			t.Fatalf("live artifact binding drill requires chat model on the engine; registered: %s", liveModelCatalogue(chatModels))
 		}
-		if chatModel == "" {
-			t.Fatal("live artifact binding drill requires glm-5.3-flash chat model")
-		}
+		t.Logf("selected live compilation chat model %s", chatModel)
 	}
 
 	suffix := id.New()[:8]

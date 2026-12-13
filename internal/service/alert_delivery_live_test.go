@@ -287,16 +287,10 @@ func prepareLiveCompilationDataset(
 		if err != nil {
 			t.Fatalf("list live embedding models: %v", err)
 		}
-		for _, candidate := range models {
-			if candidate.Name == "qwen3-embedding-0.6b" && candidate.Instance == "gpustack-local" &&
-				candidate.Provider == "OpenAI-API-Compatible" {
-				embeddingModel = candidate.ModelID
-				break
-			}
+		if embeddingModel = liveEmbeddingModelID(models); embeddingModel == "" {
+			t.Fatalf("live compilation drills require embedding qwen3-embedding-0.6b on the engine; registered: %s", liveModelCatalogue(models))
 		}
-		if embeddingModel == "" {
-			t.Fatal("live compilation drills require qwen3-embedding-0.6b on gpustack-local/OpenAI-API-Compatible")
-		}
+		t.Logf("selected live embedding model %s", embeddingModel)
 	}
 	// RAGFlow v1.0.0 requires Pipeline-mode datasets to pin a published canvas
 	// version (empty pipeline_version_id -> "version information is missing").

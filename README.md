@@ -125,7 +125,7 @@ Each figure is computable from the tree, and the two API surfaces are deliberate
 | Document gates / release-compilation gates | **12 / 11** | `internal/model/document_gate.go`, `internal/model/release_governance.go` |
 | UI themes / languages | **6 + system / 2** | `web/src/index.css`, `web/src/i18n/{zh,en}.ts` |
 | Schema migrations | **v211** | `internal/db/migrate.go` `LatestMigrationVersion()` |
-| Pinned engine baseline | **RAGFlow v1.0.0** | `internal/provider/ragflow/version.go` |
+| Pinned engine baseline | **RAGFlow v1.1.0** | `internal/provider/ragflow/version.go` |
 
 ## What's new in v0.7.x
 
@@ -158,13 +158,15 @@ Full list in [CHANGELOG.md](./CHANGELOG.md); the lines that change how the produ
 |---|---|---|
 | `0.27.x` | Degraded band | Legacy baseline; `page_index` compilation artifacts supported |
 | `1.0.0` | **Verified** (2026-11-10) | Pins and live drills re-run; only `wiki` compilation artifacts are reachable |
-| `> 1.0.0` | `verification_required` | Fail-closed: release creation and capability use require a fresh live contract drill before re-pinning |
+| `1.1.0` | **Verified** (2026-12-13) | Band re-pinned: 100 endpoints and 9 capability bands re-read, `--full` with every `RGX_ALLOW_*` fixture green. Compiled kinds outside the OSS vocabulary (`timeline` is EE-only) are now refused before a run exists |
+| `> 1.1.0` | `verification_required` | Fail-closed: release creation and capability use require a fresh live contract drill before re-pinning |
 | unparseable / unreachable | `blocked` | Fail-closed on release creation; runtime degrades to the last verified band |
 
 A drill on a `1.1.0` engine (2026-12-12) exercised agent canvases, datasets and retrieval end to end,
 and also showed why the band is not pinned on a smoke test: canvases created through the API are
 registered with a different `canvas_type` than the engine's own agents, so agent listing behaves
-differently across 1.0.x and 1.1.x builds.
+differently across 1.0.x and 1.1.x builds. The pin itself was raised on 2026-12-13, after the full
+drill suite ran green on `1.1.0`.
 
 Re-verification: `./scripts/upstream-verify.sh --full` (provider-seam contract tests plus the serial
 `service` E2E suite, opt-in through `RGX_ALLOW_*` flags), then archive the evidence. The
@@ -173,9 +175,9 @@ operator-facing upgrade checklist — including the five verified upstream behav
 `pipeline_version_id` binding) — lives in the
 [operations runbook](./doc/user/en/operations-runbook-and-failure-drill-sop.md).
 
-### Known upstream issues on v1.0.0
+### Known upstream issues on v1.1.0
 
-Defects and unannounced contract changes that are **still open upstream** on the verified `1.0.0`
+Defects and unannounced contract changes that are **still open upstream** on the verified `1.1.0`
 band, as observed during verification. Nothing here is silently degraded: each row is either absorbed
 by an explicit platform behaviour or rejected fail-closed. The machine-readable, per-capability view
 is served at runtime by `GET /api/v1/system/capabilities` (`version_issues` +

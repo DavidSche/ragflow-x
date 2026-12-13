@@ -88,7 +88,7 @@ type capabilityRegistry struct {
 	items           map[string]*RAGFlowCapability
 }
 
-var pinnedRAGFlowVersion = "1.0.0"
+var pinnedRAGFlowVersion = "1.1.0"
 
 func newCapabilityRegistry() *capabilityRegistry {
 	registry := &capabilityRegistry{
@@ -98,14 +98,14 @@ func newCapabilityRegistry() *capabilityRegistry {
 		items:         map[string]*RAGFlowCapability{},
 	}
 	declarations := []RAGFlowCapability{
-		{Name: "chat", APIProfile: "chat.v1", Lifecycle: "GA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.0.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "stable chat contract", BindingContract: "dataset_ids = rgx_dataset_link.id | link.name | engine_id, resolved to kb_ids (doc/252 §1)"},
-		{Name: "session", APIProfile: "session.v1", Lifecycle: "GA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.0.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "new session"},
-		{Name: "agent", APIProfile: "agent.v1", Lifecycle: "GA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.0.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "private endpoint disabled"},
-		{Name: "agent_session", APIProfile: "agent-session.v1", Lifecycle: "BETA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.0.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "non-streaming result"},
-		{Name: "search_app", APIProfile: "search-app.v1", Lifecycle: "GA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.0.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "chat.v1", BindingContract: "dataset_ids = rgx_dataset_link.id | link.name | engine_id, resolved to kb_ids (doc/252 §1)"},
-		{Name: "memory", APIProfile: "memory.v1", Lifecycle: "GA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.0.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "empty memory"},
-		{Name: "references", APIProfile: "references.v1", Lifecycle: "GA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.0.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "no citation"},
-		{Name: "stream", APIProfile: "stream.v1", Lifecycle: "GA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.0.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "non-streaming"},
+		{Name: "chat", APIProfile: "chat.v1", Lifecycle: "GA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.1.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "stable chat contract", BindingContract: "dataset_ids = rgx_dataset_link.id | link.name | engine_id, resolved to kb_ids (doc/252 §1)"},
+		{Name: "session", APIProfile: "session.v1", Lifecycle: "GA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.1.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "new session"},
+		{Name: "agent", APIProfile: "agent.v1", Lifecycle: "GA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.1.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "private endpoint disabled"},
+		{Name: "agent_session", APIProfile: "agent-session.v1", Lifecycle: "BETA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.1.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "non-streaming result"},
+		{Name: "search_app", APIProfile: "search-app.v1", Lifecycle: "GA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.1.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "chat.v1", BindingContract: "dataset_ids = rgx_dataset_link.id | link.name | engine_id, resolved to kb_ids (doc/252 §1)"},
+		{Name: "memory", APIProfile: "memory.v1", Lifecycle: "GA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.1.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "empty memory"},
+		{Name: "references", APIProfile: "references.v1", Lifecycle: "GA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.1.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "no citation"},
+		{Name: "stream", APIProfile: "stream.v1", Lifecycle: "GA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.1.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "non-streaming"},
 		{Name: "structured_output", APIProfile: "structured-output.v1", Lifecycle: "EXPERIMENTAL", MinVersion: "0.27.0", MaxVerified: "0.27.*", TrialPattern: "0.28.*", ContractTest: false, Fallback: "text"},
 		{Name: model.RAGFlowCapabilityDocumentGovernance, APIProfile: "document-governance.v1", Lifecycle: "PREVIEW", MinVersion: "", MaxVerified: "", ContractTest: true, Fallback: "X-side result-only filter (no engine pushdown)"},
 		// knowledge_compilation is the composite ingestion-side capability: the
@@ -113,7 +113,7 @@ func newCapabilityRegistry() *capabilityRegistry {
 		// The engine kind mapping is version banded (doc/262 §C): on 1.0+ only wiki
 		// products are listable/retrievable, so page_index runs are rejected at
 		// trigger time (42261) instead of running into an unknown state.
-		{Name: "knowledge_compilation", APIProfile: "knowledge-compilation.v1", Lifecycle: "BETA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.0.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "wiki artifact binding on 1.0+; page_index rejected (engine reclassified it as a structure variant)"},
+		{Name: "knowledge_compilation", APIProfile: "knowledge-compilation.v1", Lifecycle: "BETA", MinVersion: "0.27.0", MaxVerified: "0.27.*|1.1.0", TrialPattern: "0.28.*", ContractTest: true, Fallback: "wiki artifact binding on 1.0+; page_index rejected (engine reclassified it as a structure variant)"},
 		{Name: "openai_compatibility", APIProfile: "openai-compatible.v1", Lifecycle: "BETA", MinVersion: "0.27.0", MaxVerified: "0.27.*", TrialPattern: "0.28.*", ContractTest: false, Fallback: "ragflow-native"},
 	}
 	for i := range declarations {
@@ -321,11 +321,11 @@ func capabilityUpgradeGate(report *RAGFlowCapabilityReport) {
 		return
 	}
 	// T6.3 version-band preflight (223 T6 / 224 §2.4): an engine newer than
-	// the verified band (registry MaxVerified, v1.0.0-rc1) has never passed the
-	// live contract drill, so the release waits for re-drill (fail-safe, same
-	// spirit as the trial blocking below). Older engines keep the READY/trial
-	// semantics below; only VerificationRequired and unparseable versions
-	// short-circuit here.
+	// the verified band (registry MaxVerified ceiling, v1.1.0 since the
+	// 2026-12-08 re-verification) has never passed the live contract drill, so
+	// the release waits for re-drill (fail-safe, same spirit as the trial
+	// blocking below). Older engines keep the READY/trial semantics below; only
+	// VerificationRequired and unparseable versions short-circuit here.
 	decision, bandReason := ragflow.EvaluateVersionGate(report.DetectedVersion, nil)
 	switch decision {
 	case ragflow.VersionGateVerificationRequired:
