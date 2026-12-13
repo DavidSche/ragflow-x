@@ -119,10 +119,11 @@ func TestScanCheckpointDoesNotMoveWhenEventWriteFails(t *testing.T) {
 	ctx := context.Background()
 	cursorJSON := fmt.Sprintf(`{"docs/a.txt":%q,"docs/b.txt":%q}`, events[0].SourceChangeID, events[1].SourceChangeID)
 	_, err := store.CommitScanBatch(ctx, ScanBatch{
-		TenantID:    "tenant-s4",
-		ConnectorID: "conn-s4",
-		CursorJSON:  cursorJSON,
-		Events:      events,
+		TenantID:       "tenant-s4",
+		ConnectorID:    "conn-s4",
+		CursorBaseJSON: `{"docs/a.txt":"rev-1"}`,
+		CursorSet:      cursorDelta(cursorJSON),
+		Events:         events,
 	})
 	if !errors.Is(err, injected) {
 		t.Fatalf("commit error = %v, want the injected event write failure", err)
@@ -139,10 +140,11 @@ func TestScanCheckpointDoesNotMoveWhenEventWriteFails(t *testing.T) {
 		t.Fatalf("remove fault injection: %v", err)
 	}
 	result, err := store.CommitScanBatch(ctx, ScanBatch{
-		TenantID:    "tenant-s4",
-		ConnectorID: "conn-s4",
-		CursorJSON:  cursorJSON,
-		Events:      events,
+		TenantID:       "tenant-s4",
+		ConnectorID:    "conn-s4",
+		CursorBaseJSON: `{"docs/a.txt":"rev-1"}`,
+		CursorSet:      cursorDelta(cursorJSON),
+		Events:         events,
 	})
 	if err != nil {
 		t.Fatalf("commit after repair: %v", err)
@@ -158,10 +160,11 @@ func TestScanCheckpointDoesNotMoveWhenEventWriteFails(t *testing.T) {
 	// ...and replaying it (a retry after an ambiguous commit, or a re-scan of a page
 	// whose cursor was rolled back) queues no second copy.
 	replayed, err := store.CommitScanBatch(ctx, ScanBatch{
-		TenantID:    "tenant-s4",
-		ConnectorID: "conn-s4",
-		CursorJSON:  cursorJSON,
-		Events:      events,
+		TenantID:       "tenant-s4",
+		ConnectorID:    "conn-s4",
+		CursorBaseJSON: `{"docs/a.txt":"rev-1"}`,
+		CursorSet:      cursorDelta(cursorJSON),
+		Events:         events,
 	})
 	if err != nil {
 		t.Fatalf("replay: %v", err)
@@ -194,7 +197,7 @@ func TestCheckpointNeverExceedsPersistedEvents(t *testing.T) {
 		events[0].SourceChangeID, events[1].SourceChangeID, events[2].SourceChangeID)
 	if _, err := store.CommitScanBatch(ctx, ScanBatch{
 		TenantID: "tenant-s4", ConnectorID: "conn-s4",
-		CursorJSON: cursorJSON, Events: events,
+		CursorBaseJSON: `{}`, CursorSet: cursorDelta(cursorJSON), Events: events,
 	}); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
@@ -239,7 +242,7 @@ func TestCommitScanBatchRollsBackEventsWhenTheConnectorIsGone(t *testing.T) {
 	}
 	_, err := store.CommitScanBatch(ctx, ScanBatch{
 		TenantID: "tenant-s4", ConnectorID: "conn-gone",
-		CursorJSON: `{"docs/a.txt":"rev-a"}`, Events: events,
+		CursorBaseJSON: `{}`, CursorSet: map[string]string{"docs/a.txt": "rev-a"}, Events: events,
 	})
 	if !errors.Is(err, ErrScanBatchConnectorGone) {
 		t.Fatalf("commit error = %v, want ErrScanBatchConnectorGone", err)
@@ -260,7 +263,7 @@ func TestCommitScanBatchRefusesAForeignTenantEvent(t *testing.T) {
 
 	_, err := store.CommitScanBatch(context.Background(), ScanBatch{
 		TenantID: "tenant-s4", ConnectorID: "conn-s4",
-		CursorJSON: `{"docs/a.txt":"rev-a"}`, Events: events,
+		CursorBaseJSON: `{}`, CursorSet: map[string]string{"docs/a.txt": "rev-a"}, Events: events,
 	})
 	if !errors.Is(err, ErrScanBatchInvalid) {
 		t.Fatalf("commit error = %v, want ErrScanBatchInvalid", err)
@@ -276,6 +279,101 @@ func TestCommitScanBatchRefusesAnEmptyBatch(t *testing.T) {
 	store := changeEventStore(t)
 	seedScanBatchConnector(t, store, "tenant-s4", "conn-s4", `{}`)
 	_, err := store.CommitScanBatch(context.Background(), ScanBatch{TenantID: "tenant-s4", ConnectorID: "conn-s4"})
+	if !errors.Is(err, ErrScanBatchInvalid) {
+		t.Fatalf("commit error = %v, want ErrScanBatchInvalid", err)
+	}
+}
+
+// cursorDelta turns a checkpoint object into the delta a batch carries, which is
+// how a test says "these are the keys this page moved".
+func cursorDelta(cursorJSON string) map[string]string {
+	delta := map[string]string{}
+	if err := json.Unmarshal([]byte(cursorJSON), &delta); err != nil {
+		panic("test cursor is not JSON: " + cursorJSON)
+	}
+	return delta
+}
+
+// TestCommitScanBatchMergesAStaleCheckpoint is the lost update itself, at the layer
+// that owns the write: two writers both read `{}`, both commit, and neither may
+// erase the other's keys.
+//
+// The second batch names the checkpoint it was computed from, so the repository has
+// to see that the row moved and apply the delta on top of the winner's keys. A
+// whole-key-set write — what this batch shape replaces — would leave only the
+// second writer's key here, which is exactly how a multi-table run lost a table's
+// progress (doc/410 §4.5).
+func TestCommitScanBatchMergesAStaleCheckpoint(t *testing.T) {
+	store := changeEventStore(t)
+	seedScanBatchConnector(t, store, "tenant-s4", "conn-merge", `{}`)
+	ctx := context.Background()
+
+	first, err := store.CommitScanBatch(ctx, ScanBatch{
+		TenantID: "tenant-s4", ConnectorID: "conn-merge",
+		CursorBaseJSON: `{}`,
+		CursorSet:      map[string]string{"pg:erp:public.orders:1": "r1"},
+	})
+	if err != nil {
+		t.Fatalf("first commit: %v", err)
+	}
+	if got, want := first.CursorJSON, `{"pg:erp:public.orders:1":"r1"}`; got != want {
+		t.Fatalf("first checkpoint = %s, want %s", got, want)
+	}
+
+	// The stale writer: same base text it read before the first commit landed.
+	stale, err := store.CommitScanBatch(ctx, ScanBatch{
+		TenantID: "tenant-s4", ConnectorID: "conn-merge",
+		CursorBaseJSON: `{}`,
+		CursorSet:      map[string]string{"pg:erp:public.items:1": "r2"},
+	})
+	if err != nil {
+		t.Fatalf("stale commit: %v", err)
+	}
+	cursor := scanBatchCursor(t, store, "tenant-s4", "conn-merge")
+	if len(cursor) != 2 || cursor["pg:erp:public.orders:1"] != "r1" || cursor["pg:erp:public.items:1"] != "r2" {
+		t.Fatalf("checkpoint = %+v, want both writers' keys", cursor)
+	}
+	if stale.MergedCursor["pg:erp:public.orders:1"] != "r1" {
+		t.Fatalf("result did not report the merged key set: %+v", stale.MergedCursor)
+	}
+}
+
+// TestCommitScanBatchRemovesOnlyTheNamedKeys keeps the delta honest in the other
+// direction: an explicit removal deletes that key and nothing else. A merge that
+// treated "absent from the delta" as "deleted" would make every writer erase the
+// keys it never looked at.
+func TestCommitScanBatchRemovesOnlyTheNamedKeys(t *testing.T) {
+	store := changeEventStore(t)
+	seedScanBatchConnector(t, store, "tenant-s4", "conn-remove", `{"docs/a.txt":"r-a","docs/b.txt":"r-b"}`)
+	ctx := context.Background()
+
+	if _, err := store.CommitScanBatch(ctx, ScanBatch{
+		TenantID: "tenant-s4", ConnectorID: "conn-remove",
+		CursorBaseJSON: `{"docs/a.txt":"r-a","docs/b.txt":"r-b"}`,
+		CursorRemove:   []string{"docs/a.txt"},
+	}); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	cursor := scanBatchCursor(t, store, "tenant-s4", "conn-remove")
+	if _, ok := cursor["docs/a.txt"]; ok {
+		t.Fatalf("removed key survived: %+v", cursor)
+	}
+	if cursor["docs/b.txt"] != "r-b" {
+		t.Fatalf("unnamed key was dropped: %+v", cursor)
+	}
+}
+
+// TestCommitScanBatchRefusesACheckpointItCannotRead is the shape guard: the base is
+// read back from `cursor_json`, so a batch whose base is not an object is a caller
+// that invented a checkpoint rather than read one.
+func TestCommitScanBatchRefusesACheckpointItCannotRead(t *testing.T) {
+	store := changeEventStore(t)
+	seedScanBatchConnector(t, store, "tenant-s4", "conn-shape", `{}`)
+	_, err := store.CommitScanBatch(context.Background(), ScanBatch{
+		TenantID: "tenant-s4", ConnectorID: "conn-shape",
+		CursorBaseJSON: `["not", "an", "object"]`,
+		CursorSet:      map[string]string{"docs/a.txt": "r-a"},
+	})
 	if !errors.Is(err, ErrScanBatchInvalid) {
 		t.Fatalf("commit error = %v, want ErrScanBatchInvalid", err)
 	}

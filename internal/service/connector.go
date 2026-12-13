@@ -1670,9 +1670,10 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 		return stats, serr
 	}
 	cursor := parseConnectorCursor(c.CursorJSON)
+	cursors := newConnectorCursors(cursor, c.CursorJSON)
 	// Before the scan, not after: the new keys are published by that very scan, so the
 	// window where a document is missing entirely lasts one run (doc/410 §4.3).
-	if rerr := s.retireConnectorLegacySources(ctx, c, rekey, cursor, stats); rerr != nil {
+	if rerr := s.retireConnectorLegacySources(ctx, c, rekey, cursors, stats); rerr != nil {
 		return stats, rerr
 	}
 	// doc/410 §5.6: the tables a previous run could not finish go first, and this run
@@ -1684,7 +1685,6 @@ func (s *Service) syncConnectorOnce(ctx context.Context, c *model.Connector) (*c
 	// doc/410 §5.7: the loop below scans one table at a time by default and a few at
 	// a time when the deployment says so. Every table still reaches its own verdict;
 	// what the width changes is how long a wide binding takes, not what it concludes.
-	cursors := newConnectorCursors(cursor)
 	if serr := s.scanConnectorTables(ctx, c, p, plan, present, cred, cursors, budget, perTableInstances, stats); serr != nil {
 		return stats, serr
 	}
@@ -2079,7 +2079,7 @@ func (s *Service) scanConnectorTable(ctx context.Context, c *model.Connector, p 
 		// them commit together. If the append fails, `cursor` stays at its old value
 		// on disk and the next run re-scans this page: the deliveries are recognised
 		// by their idempotency keys, so a re-scan queues the same events, not more.
-		if cerr := s.commitScanPage(ctx, c, cursors.snapshot(), &pending); cerr != nil {
+		if cerr := s.commitScanPage(ctx, c, cursors, &pending); cerr != nil {
 			return cerr
 		}
 		// doc/225 F8: re-check cancellation at least every batch and every 5s.
@@ -2171,7 +2171,7 @@ func (s *Service) scanConnectorTable(ctx context.Context, c *model.Connector, p 
 		stats.Deleted++
 	}
 
-	if serr := s.commitScanPage(ctx, c, cursors.snapshot(), &pending); serr != nil {
+	if serr := s.commitScanPage(ctx, c, cursors, &pending); serr != nil {
 		return serr
 	}
 	if snap != nil {
@@ -2224,20 +2224,41 @@ func (s *Service) guardConnectorRemovals(ctx context.Context, c *model.Connector
 	return nil
 }
 
-// commitScanPage commits one page's events together with the checkpoint they
-// justify, then empties the pending list. A failed commit leaves both writes
+// commitScanPage commits one page's events together with the checkpoint delta
+// they justify, then empties the pending list. A failed commit leaves both writes
 // uncommitted, which is the point: the caller returns the error and the next run
 // starts again from the cursor that is still on disk.
-func (s *Service) commitScanPage(ctx context.Context, c *model.Connector, cursor map[string]string, pending *[]repository.AppendChangeEventRequest) error {
-	_, cerr := s.Store.CommitScanBatch(ctx, repository.ScanBatch{
-		TenantID:    c.TenantID,
-		ConnectorID: c.ID,
-		CursorJSON:  mustCursorJSON(cursor),
-		Events:      *pending,
+//
+// The `commit` lock spans "take the delta" and "write it", and that span is the
+// whole fix (doc/410 §4.5): two tables that each read the key set and then each
+// wrote a whole key set would undo each other, no matter which lock guarded the
+// read. Holding it across the write makes each commit see every key any table has
+// already committed, and the batch carries only the keys this page moved.
+func (s *Service) commitScanPage(ctx context.Context, c *model.Connector, cursors *connectorCursors, pending *[]repository.AppendChangeEventRequest) error {
+	cursors.commit.Lock()
+	defer cursors.commit.Unlock()
+	base, set, dropped := cursors.takeDelta()
+	if len(*pending) == 0 && len(set) == 0 && len(dropped) == 0 {
+		// A page that changed nothing has nothing to write: the whole-map write this
+		// replaces used to rewrite the same keys here, which was both wasted and one
+		// more chance to overwrite somebody else's keys.
+		return nil
+	}
+	result, cerr := s.Store.CommitScanBatch(ctx, repository.ScanBatch{
+		TenantID:       c.TenantID,
+		ConnectorID:    c.ID,
+		CursorBaseJSON: base,
+		CursorSet:      set,
+		CursorRemove:   dropped,
+		Events:         *pending,
 	})
 	if cerr != nil {
+		// The delta goes back into the map: the keys are still this run's intent, and
+		// dropping them would leave the next run re-reading rows it already handled.
+		cursors.restoreDelta(set, dropped)
 		return fmt.Errorf("connector checkpoint commit failed: %w", cerr)
 	}
+	cursors.adoptCommit(result.CursorJSON, result.MergedCursor)
 	*pending = (*pending)[:0]
 	return nil
 }

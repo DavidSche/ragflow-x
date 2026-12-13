@@ -13,16 +13,22 @@ package service
 // there is no longer one proof a parallel run could fragment).
 //
 // The cursor is the one piece of state two tables can touch at the same time, and
-// it is shared under a lock rather than partitioned: `CommitScanBatch` writes the
-// whole key set in one transaction with the page's events, so a per-table map would
-// need a read-modify-write merge on every page. Locking gives every page the same
-// guarantee it has today — the cursor on disk contains every key any table has
-// committed — and costs one copy of a map that is a few thousand keys.
+// it is shared under a lock rather than partitioned (doc/410 §4.5). Two locks make
+// that promise hold: `mu` guards the map itself, and `commit` spans "take this
+// page's key delta and write it", so no two pages can compute a checkpoint from the
+// same starting key set and then each write the other's keys away.
+//
+// A commit carries the *delta* (keys set, keys removed) rather than the whole key
+// set, and names the text it was computed from, so `CommitScanBatch` can merge it
+// onto whatever is on disk (compare-and-set, retried on a moved checkpoint). That
+// is what keeps a second run — another process, a second instance — from writing a
+// stale key set over newer keys it never saw.
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -58,21 +64,39 @@ func (s *Service) connectorTableParallelism() int {
 	return connectorClampParallelTables(cfg.MaxParallelTables)
 }
 
-// connectorCursors is the run's cursor behind a lock: the commit path hands the
-// database a whole key set, so every write is a deep copy taken under the same lock
-// that guards the page-level `cursor[key] = revision`.
+// connectorCursors is the run's cursor: the map under `mu`, and the commit window
+// under `commit`.
+//
+// `pending` and `dropped` are the delta since the last successful commit. They are
+// what makes a write mergeable: another writer's keys are never in the delta, so
+// they can never be overwritten by this run.
 type connectorCursors struct {
-	mu     sync.Mutex
-	values map[string]string
+	mu      sync.Mutex
+	values  map[string]string
+	pending map[string]string
+	dropped map[string]struct{}
+
+	// commit serialises "take the delta and write it". It is a second lock rather
+	// than a wider `mu` on purpose: `set` and `get` run for every row of every page
+	// and must not wait behind a database round trip.
+	commit sync.Mutex
+	// base is the `cursor_json` text this run last saw on disk — the compare-and-set
+	// base for the next commit. Guarded by `commit`, never read or written without it.
+	base string
 }
 
-func newConnectorCursors(values map[string]string) *connectorCursors {
+func newConnectorCursors(values map[string]string, base string) *connectorCursors {
 	if values == nil {
 		// A connector that never ran has no cursor; writing into a nil map would panic
 		// on the first page and read as a crash rather than a first run.
 		values = map[string]string{}
 	}
-	return &connectorCursors{values: values}
+	return &connectorCursors{
+		values:  values,
+		pending: map[string]string{},
+		dropped: map[string]struct{}{},
+		base:    base,
+	}
 }
 
 // sliceOf is one table's chunk of the key set, sorted: it is the deletion gate's
@@ -104,26 +128,82 @@ func (cc *connectorCursors) getRevision(key string) string {
 func (cc *connectorCursors) set(key, revision string) {
 	cc.mu.Lock()
 	defer cc.mu.Unlock()
+	if known, ok := cc.values[key]; ok && known == revision {
+		// The overwhelming majority of rows on a re-scan are unchanged, and a delta
+		// entry for them would make every page rewrite keys nobody moved.
+		return
+	}
 	cc.values[key] = revision
+	cc.pending[key] = revision
+	delete(cc.dropped, key)
 }
 
 func (cc *connectorCursors) remove(key string) {
 	cc.mu.Lock()
 	defer cc.mu.Unlock()
 	delete(cc.values, key)
+	delete(cc.pending, key)
+	cc.dropped[key] = struct{}{}
 }
 
-// snapshot is the key set to persist. A copy, not the map itself: the commit path
-// marshals it while other tables keep writing, and a shared map would be read and
-// written at once.
-func (cc *connectorCursors) snapshot() map[string]string {
+// takeDelta closes one commit window: the keys this run set or removed since the
+// last successful write, plus the text that write must replace.
+func (cc *connectorCursors) takeDelta() (base string, set map[string]string, dropped []string) {
+	cc.mu.Lock()
+	set = make(map[string]string, len(cc.pending))
+	for key, revision := range cc.pending {
+		set[key] = revision
+	}
+	dropped = make([]string, 0, len(cc.dropped))
+	for key := range cc.dropped {
+		dropped = append(dropped, key)
+	}
+	cc.pending = map[string]string{}
+	cc.dropped = map[string]struct{}{}
+	cc.mu.Unlock()
+	sort.Strings(dropped)
+	return cc.base, set, dropped
+}
+
+// restoreDelta puts an uncommitted delta back, so a failed write costs a retry and
+// not a silently stalled checkpoint.
+func (cc *connectorCursors) restoreDelta(set map[string]string, dropped []string) {
 	cc.mu.Lock()
 	defer cc.mu.Unlock()
-	out := make(map[string]string, len(cc.values))
-	for key, revision := range cc.values {
-		out[key] = revision
+	for key, revision := range set {
+		// A later page may already have moved this key again; the newer value wins.
+		if _, ok := cc.pending[key]; !ok {
+			cc.pending[key] = revision
+		}
 	}
-	return out
+	for _, key := range dropped {
+		if _, ok := cc.pending[key]; ok {
+			// Set again after the removal: the set is the newer intent.
+			continue
+		}
+		cc.dropped[key] = struct{}{}
+	}
+}
+
+// adoptCommit lines this run up with what the database now holds: `base` becomes
+// the new compare-and-set base, and keys another writer committed are adopted so
+// the next page's delta and this run's deletion gate are computed from the truth
+// on disk rather than from the run's starting point.
+//
+// A key this run already knows is left alone: this run has seen it more recently
+// than the merge did (or it holds the very revision the merge just wrote).
+func (cc *connectorCursors) adoptCommit(cursorJSON string, merged map[string]string) {
+	if cursorJSON != "" {
+		cc.base = cursorJSON
+	}
+	cc.mu.Lock()
+	defer cc.mu.Unlock()
+	for key, revision := range merged {
+		if _, ok := cc.values[key]; ok {
+			continue
+		}
+		cc.values[key] = revision
+	}
 }
 
 // connectorTableOutcome is one worker's report, sent back to the single goroutine

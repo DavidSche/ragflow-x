@@ -153,6 +153,17 @@ func (f *dedupeFixture) head(t *testing.T, key string) *model.SourceEventHead {
 }
 
 // setCursor rewrites the checkpoint, which is how a lost or rewound scan is simulated.
+// cursorJSON is the checkpoint text as the database holds it — what a commit names as
+// the base it was computed from.
+func (f *dedupeFixture) cursorJSON(t *testing.T) string {
+	t.Helper()
+	c, err := f.svc.Store.GetConnector(context.Background(), f.conn.TenantID, f.conn.ID)
+	if err != nil {
+		t.Fatalf("reload connector: %v", err)
+	}
+	return c.CursorJSON
+}
+
 func (f *dedupeFixture) setCursor(t *testing.T, cursor map[string]string) {
 	t.Helper()
 	raw, err := json.Marshal(cursor)
@@ -280,11 +291,17 @@ func TestDuplicateDeliveryReturnsTheSameEvent(t *testing.T) {
 	scanID := first[0].ScanID
 	replay := f.svc.connectorChangeEvent(f.conn, scanID, f.sourceKey("docs/a.txt"), model.ChangeOpUpsert, cursor["docs/a.txt"], nil, time.Now().UTC())
 	// Rewind the checkpoint and commit the same page again: this is the retry shape the
-	// transaction is supposed to make harmless.
+	// transaction is supposed to make harmless. The rewind is also what the commit base
+	// has to be read from — a batch names the checkpoint text it was computed from.
 	f.setCursor(t, map[string]string{})
+	cursors := newConnectorCursors(map[string]string{}, f.cursorJSON(t))
+	cursors.set("docs/a.txt", cursor["docs/a.txt"])
 	var pending = []repository.AppendChangeEventRequest{replay}
-	if err := f.svc.commitScanPage(ctx, f.conn, cursor, &pending); err != nil {
+	if err := f.svc.commitScanPage(ctx, f.conn, cursors, &pending); err != nil {
 		t.Fatalf("replay commit: %v", err)
+	}
+	if restored := persistedCursor(t, f.svc, f.conn.TenantID, f.conn.ID); restored["docs/a.txt"] != cursor["docs/a.txt"] {
+		t.Fatalf("checkpoint after the retry = %+v, want %q restored", restored, cursor["docs/a.txt"])
 	}
 
 	events := f.events(t, "docs/a.txt")

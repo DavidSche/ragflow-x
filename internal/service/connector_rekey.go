@@ -510,7 +510,7 @@ type connectorRekeyOutcome struct {
 // exists for removals inferred from silence (a source that listed fine and returned
 // nothing); this one was named doc by doc in a preview, counted, and approved, and the
 // approval is the confirmation the guard would otherwise ask for.
-func (s *Service) retireConnectorLegacySources(ctx context.Context, c *model.Connector, rp *connectorRekeyPlan, cursor map[string]string, stats *connectorRunStats) error {
+func (s *Service) retireConnectorLegacySources(ctx context.Context, c *model.Connector, rp *connectorRekeyPlan, cursors *connectorCursors, stats *connectorRunStats) error {
 	if rp == nil || len(rp.Keys) == 0 || rp.Normalize {
 		// A Normalize plan describes an upgrade nobody made: the spec still says where its
 		// own documents live, so retiring them would empty the dataset and republish into
@@ -549,26 +549,26 @@ func (s *Service) retireConnectorLegacySources(ctx context.Context, c *model.Con
 			revision := tombstoned.Revision
 			ledgerRevision = &revision
 		}
-		event, eerr := s.connectorChangeEventForSource(ctx, c, scanID, sourceKey, model.ChangeOpDelete, cursor[key], ledgerRevision, time.Now().UTC())
+		event, eerr := s.connectorChangeEventForSource(ctx, c, scanID, sourceKey, model.ChangeOpDelete, cursors.getRevision(key), ledgerRevision, time.Now().UTC())
 		if eerr != nil {
 			stats.Rekey = outcome
 			return fmt.Errorf("connector re-key event %s: %w", key, eerr)
 		}
 		pending = append(pending, event)
-		delete(cursor, key)
+		cursors.remove(key)
 		outcome.Tombstoned++
 		// Flushed in pages like a scan: one transaction holding ten thousand events would
 		// be a single commit the database has to hold in memory, and a failure halfway
 		// through would report a number nobody can reconcile.
 		if len(pending) >= connectorRekeyRetireBatch {
-			if cerr := s.commitScanPage(ctx, c, cursor, &pending); cerr != nil {
+			if cerr := s.commitScanPage(ctx, c, cursors, &pending); cerr != nil {
 				stats.Rekey = outcome
 				return cerr
 			}
 		}
 	}
 	if len(pending) > 0 {
-		if cerr := s.commitScanPage(ctx, c, cursor, &pending); cerr != nil {
+		if cerr := s.commitScanPage(ctx, c, cursors, &pending); cerr != nil {
 			stats.Rekey = outcome
 			return cerr
 		}

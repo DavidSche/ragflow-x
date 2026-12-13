@@ -27,7 +27,8 @@ func TestCommitScanBatchIsAtomicOnPostgreSQL(t *testing.T) {
 	cursorJSON := fmt.Sprintf(`{"docs/a.txt":%q,"docs/b.txt":%q,"docs/c.txt":%q}`,
 		events[0].SourceChangeID, events[1].SourceChangeID, events[2].SourceChangeID)
 	hashes := []string{"hash-a", "hash-b", "hash-c"}
-	batch := ScanBatch{TenantID: "tenant-pg", ConnectorID: connectorID, CursorJSON: cursorJSON, Events: events}
+	batch := ScanBatch{TenantID: "tenant-pg", ConnectorID: connectorID,
+		CursorBaseJSON: `{"docs/a.txt":"rev-1"}`, CursorSet: cursorDelta(cursorJSON), Events: events}
 
 	// The connector is gone by the time the batch commits (an operator deleted it
 	// while the scan was downloading). The batch must not leave events behind that
@@ -89,8 +90,9 @@ func TestCommitScanBatchSharesTheHeadSequenceOnPostgreSQL(t *testing.T) {
 	batchEvent.IdempotencyKey = "delivery-pg-batch"
 	batch := ScanBatch{
 		TenantID: "tenant-pg", ConnectorID: connectorID,
-		CursorJSON: fmt.Sprintf(`{"docs/pg":%q}`, batchEvent.SourceChangeID),
-		Events:     []AppendChangeEventRequest{batchEvent},
+		CursorBaseJSON: `{}`,
+		CursorSet:      map[string]string{"docs/pg": batchEvent.SourceChangeID},
+		Events:         []AppendChangeEventRequest{batchEvent},
 	}
 	if _, err := repo.CommitScanBatch(ctx, batch); err != nil {
 		t.Fatalf("commit batch: %v", err)

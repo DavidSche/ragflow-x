@@ -527,8 +527,9 @@ func TestRetireConnectorLegacySourcesRefusesUnapprovedWork(t *testing.T) {
 		t.Fatalf("plan = %+v err=%v", plan, err)
 	}
 	cursor := map[string]string{v1Key("1"): "r1"}
+	cursors := newConnectorCursors(cursor, c.CursorJSON)
 	stats := &connectorRunStats{}
-	if err := svc.retireConnectorLegacySources(ctx, c, plan, cursor, stats); !isHTTPCode(err, 409, 40347) {
+	if err := svc.retireConnectorLegacySources(ctx, c, plan, cursors, stats); !isHTTPCode(err, 409, 40347) {
 		t.Fatalf("unapproved retirement err = %v, want 409/40347", err)
 	}
 	if stats.Rekey != nil || len(cursor) != 1 {
@@ -552,7 +553,7 @@ func TestRetireConnectorLegacySourcesRefusesUnapprovedWork(t *testing.T) {
 		t.Fatalf("v1 plan = %+v err=%v", v1plan, err)
 	}
 	cursor2 := map[string]string{v1Key("1"): "r1"}
-	if err := svc.retireConnectorLegacySources(ctx, c2, v1plan, cursor2, &connectorRunStats{}); err != nil {
+	if err := svc.retireConnectorLegacySources(ctx, c2, v1plan, newConnectorCursors(cursor2, c2.CursorJSON), &connectorRunStats{}); err != nil {
 		t.Fatalf("v1 plan must be a no-op: %v", err)
 	}
 	if len(cursor2) != 1 {

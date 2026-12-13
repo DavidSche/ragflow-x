@@ -691,7 +691,7 @@ func (s *Service) retireConnectorTableSources(ctx context.Context, c *model.Conn
 		return 0, nil
 	}
 	sort.Strings(keys)
-	cursor := parseConnectorCursor(c.CursorJSON)
+	cursors := newConnectorCursors(parseConnectorCursor(c.CursorJSON), c.CursorJSON)
 	scanID := id.New()
 	tombstoned := 0
 	var pending []repository.AppendChangeEventRequest
@@ -699,7 +699,7 @@ func (s *Service) retireConnectorTableSources(ctx context.Context, c *model.Conn
 		if len(pending) == 0 {
 			return nil
 		}
-		if cerr := s.commitScanPage(ctx, c, cursor, &pending); cerr != nil {
+		if cerr := s.commitScanPage(ctx, c, cursors, &pending); cerr != nil {
 			return cerr
 		}
 		return nil
@@ -718,12 +718,12 @@ func (s *Service) retireConnectorTableSources(ctx context.Context, c *model.Conn
 			revision := row.Revision
 			ledgerRevision = &revision
 		}
-		event, eerr := s.connectorChangeEventForSource(ctx, c, scanID, sourceKey, model.ChangeOpDelete, cursor[key], ledgerRevision, time.Now().UTC())
+		event, eerr := s.connectorChangeEventForSource(ctx, c, scanID, sourceKey, model.ChangeOpDelete, cursors.getRevision(key), ledgerRevision, time.Now().UTC())
 		if eerr != nil {
 			return tombstoned, fmt.Errorf("connector table retire event %s: %w", key, eerr)
 		}
 		pending = append(pending, event)
-		delete(cursor, key)
+		cursors.remove(key)
 		tombstoned++
 		if len(pending) >= connectorTableRetireBatch {
 			if ferr := flush(); ferr != nil {
