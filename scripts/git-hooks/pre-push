@@ -160,7 +160,11 @@ def block(msg):
 if doc.get("schema") != "rgx.release-gate.v1":
     block("report schema is %r, expected rgx.release-gate.v1" % doc.get("schema"))
 if doc.get("verdict") != "PASS":
-    failing = [c["id"] for c in doc.get("checks", []) if c.get("required") and c.get("status") != "PASS"]
+    # REUSED counts as a pass here too (doc/403 §7.6): the row was not run in this run, but
+    # report-verify.sh already refused a borrow that does not name the report it came from,
+    # and the gate refused to borrow anything the change set can reach.
+    failing = [c["id"] for c in doc.get("checks", [])
+               if c.get("required") and c.get("status") not in ("PASS", "REUSED")]
     block("verdict is %s%s" % (doc.get("verdict"), (" (blocking: %s)" % ", ".join(failing)) if failing else ""))
 if not doc.get("releasable"):
     block("releasable=false (tier=%s profile=%s dirty=%s built=%s served=%s)" % (
@@ -179,8 +183,10 @@ except Exception:
 age_h = (datetime.now(timezone.utc) - when).total_seconds() / 3600.0
 if age_h > max_age:
     block("report is %.1fh old, the limit is %.1fh — rerun the gate" % (age_h, max_age))
-print("pre-push: release gate PASS for %s (commit %s, built %s, %.1fh old)" % (
-    tag, rev[:12], doc.get("artifacts", {}).get("frontend_asset"), age_h))
+reused = len(doc.get("reuse", {}).get("rows") or []) if isinstance(doc.get("reuse"), dict) else 0
+print("pre-push: release gate PASS for %s (commit %s, built %s, %.1fh old%s)" % (
+    tag, rev[:12], doc.get("artifacts", {}).get("frontend_asset"), age_h,
+    ", %d row(s) reused from %s" % (reused, (doc["reuse"].get("rev") or "?")[:12]) if reused else ""))
 PY
 done
 

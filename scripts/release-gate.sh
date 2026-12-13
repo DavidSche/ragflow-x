@@ -54,6 +54,13 @@
 #            and "may be tagged" stay two different sentences. This is the only
 #            status whose meaning depends on the profile, and it is written down
 #            here rather than discovered in a log.
+#   REUSED   the row did not run in this run: `--reuse-report` borrowed its PASS
+#            from an earlier report about the same rows on an earlier commit, and
+#            the summary's `reuse` block names that report. Only a row the change
+#            set cannot reach may borrow one — a declared table
+#            (scripts/release-gate/row-deps.tsv) says which rows a changed path
+#            reaches, and a path the table does not know refuses the whole reuse
+#            (exit 2, one sentence) instead of guessing.
 #
 # Exit codes: 0 = PASS (and releasable when a version was given), 1 = FAIL,
 # 2 = INCOMPLETE (something required did not run, or the report could not be
@@ -67,6 +74,10 @@
 #   scripts/release-gate.sh --tier static --ci              # CI mode (no live)
 #   scripts/release-gate.sh --list                          # show every check (person; marks doc rows)
 #   scripts/release-gate.sh --list=tsv                      # same declarations, machine: tier/id/command/doc
+#   scripts/release-gate.sh --list=plan                     # machine: id/tier/class (code|doc|always)
+#   scripts/release-gate.sh --tier all --version v0.7.5 \
+#     --reuse-report tmp/release-gate-20261213-031500/summary.json
+#                                                          # rerun only what the change set reaches
 #
 # Parallel static tier
 # --------------------
@@ -85,6 +96,27 @@
 # 42 static rows one at a time, and a row that reds at minute 19 throws away the 19 that
 # passed. The same list at six at a time is bounded by its slowest row (s07) rather than by
 # their sum. Without the flag nothing changes: one row at a time, in declaration order.
+#
+# Reusing a report (--reuse-report)
+# ---------------------------------
+# A release is gated on one commit, and a commit that only writes the release notes pays
+# for the whole list again: v0.7.4 was gated twice, 31 minutes each, to learn what the
+# first run already knew about the code. `--reuse-report <summary.json>` borrows the rows
+# the change set cannot reach. The run still measures its own tree (code_digest), still
+# runs every row whose evidence is about *this moment* rather than about bytes — the
+# release text, the deployment, the engineering documents in the working tree — and
+# records the rest as REUSED, naming the report it borrowed from.
+#
+# Two declarations decide what may be borrowed, and neither is this file's opinion:
+# `scripts/release-gate/row-deps.tsv` says which rows a changed path reaches, and
+# `scripts/release-gate/report-reuse.sh` refuses the reuse when the source report is not
+# evidence for this tree — another version, another tier or profile, older than 72h, not
+# an ancestor of HEAD, a dirty tree, or a changed path the table does not name. A refusal
+# is one sentence on stderr and exit 2; it never falls back to a full run, because a run
+# that silently starts over hides the only interesting question (why the evidence did not
+# travel). The live tier is not trusted, it is re-measured: l01.readyz, l02.served-
+# fingerprint and l03/l04 always run, and l02 compares the served bundle against the
+# fingerprint the borrowed build recorded — the report's claim about the deployment.
 #
 # Live tier environment (never committed — this script holds no host or secret):
 #   RGX_BASE                 platform base URL of the deployment under test
@@ -115,6 +147,14 @@ cd "$ROOT" || exit 2
 
 GATE_SCHEMA="rgx.release-gate.v1"
 GATE_VERSION="1.0.0"
+
+# Rows whose evidence is about *this moment* rather than about the bytes at a commit:
+# they always run, so `--reuse-report` can never borrow one. `doc` rows (a marker where
+# the row is declared) are the other half of the rule — a digest cannot see a document in
+# the working tree. Everything else is `code`: borrowable when the change set cannot
+# reach it. `--list=plan` publishes exactly this classification, and it lives here rather
+# than in report-reuse.sh because the labels are facts about *these* rows.
+ROW_ALWAYS=" s10.changelog s11.release-notes s24.doc-present s22.clean-clone l01.readyz l02.served-fingerprint l03.errors-baseline l04.no-new-errors live.preflight.model-gateway "
 STAMP=$(date +%Y%m%d-%H%M%S)
 
 TIER="all"
@@ -128,12 +168,24 @@ ONLY=""
 SKIP=""
 LIST=0
 LIST_FMT=""
+REUSE_REPORT=""
+CODE_DIGEST=""
+CODE_FILES=""
+REUSE_IDS=""
+REUSE_SOURCE=""
+REUSE_SOURCE_REV=""
+REUSE_SOURCE_FINISHED=""
+REUSE_ORIGIN_REV=""
+REUSE_ORIGIN_FINISHED=""
+REUSE_FRONTEND_ASSET=""
+REUSE_CHANGED=()
+REUSED_COUNT=0
 ABORTED=0
 PARALLEL="${RGX_GATE_PARALLEL:-1}"
 WORKER_JOB=""
 
 usage() {
-  sed -n '3,66p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '3,142p' "$0" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -161,8 +213,11 @@ while [ $# -gt 0 ]; do
     # internal: run one queued row from the parallel batch (see queue_check/flush_parallel_static)
     --worker-job) WORKER_JOB="${2:-}"; shift 2 ;;
     --worker-job=*) WORKER_JOB="${1#*=}"; shift ;;
+    --reuse-report) REUSE_REPORT="${2:-}"; shift 2 ;;
+    --reuse-report=*) REUSE_REPORT="${1#*=}"; shift ;;
     --list) LIST=1; shift ;;
     --list=tsv) LIST=1; LIST_FMT=tsv; shift ;;
+    --list=plan) LIST=1; LIST_FMT=plan; shift ;;
     -h|--help) usage 0 ;;
     *) echo "release-gate: unknown argument: $1" >&2; usage 2 ;;
   esac
@@ -180,6 +235,18 @@ case "$PARALLEL" in
   ''|*[!0-9]*) echo "release-gate: --parallel must be a number (got '$PARALLEL')" >&2; exit 2 ;;
 esac
 [ "$PARALLEL" -ge 1 ] || { echo "release-gate: --parallel must be at least 1" >&2; exit 2; }
+if [ -n "$REUSE_REPORT" ]; then
+  # A report's rows are about one release: the release-text rows (s10/s11) ask whether
+  # *this version's* text is there, so a reuse without a version would compare nothing.
+  if [ -z "$VERSION" ]; then
+    echo "release-gate: --reuse-report needs --version (the rows a report lends are about one release)" >&2
+    exit 2
+  fi
+  if [ ! -f "$REUSE_REPORT" ]; then
+    echo "release-gate: --reuse-report: there is no report at $REUSE_REPORT" >&2
+    exit 2
+  fi
+fi
 
 OUT="${OUT:-tmp/release-gate-$STAMP}"
 mkdir -p "$OUT/checks" || { echo "release-gate: cannot create $OUT" >&2; exit 2; }
@@ -237,6 +304,15 @@ should_run() { # id
   return 0
 }
 
+# reuse_permitted <id>: may this row's evidence be borrowed? The list is decided by
+# report-reuse.sh (see the block before the tiers) and never here — a row declared
+# `always` or `doc` is never on it, and an empty list means "run everything".
+reuse_permitted() { # id
+  [ -n "$REUSE_IDS" ] || return 1
+  case ",$REUSE_IDS," in *",$1,"*) return 0 ;; esac
+  return 1
+}
+
 # ── E98: a selection that selects nothing is a usage error, not a pass ──────
 # `--only=s16,s19` used to match nothing (ids are `s16.probes-selfcheck`, not `s16`),
 # every check was recorded as SKIP, `required` came out 0/0 and the gate printed PASS.
@@ -269,6 +345,63 @@ known_ids() {
 split_ids() {
   printf '%s' "$1" | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | sed '/^$/d'
 }
+# list_tsv prints one line per declared row: tier<TAB>id<TAB>command<TAB>doc=0|1, read out
+# of the `run_check`/`run_suite` calls in this file. `--list=tsv` and `--list=plan` are two
+# projections of it, so a row that is added or renamed appears in both by construction.
+list_tsv() {
+  local bs
+  bs=$(printf '\134')
+  BS="$bs" awk '
+    {
+      cont = (substr($0, length($0)) == ENVIRON["BS"])
+      buf = buf (cont ? substr($0, 1, length($0) - 1) : $0) " "
+      if (cont) next
+      # A comment can quote the call shape (`run_check "id" ...`) to explain it; the
+      # declaration is the only thing that starts the line with the function name.
+      if (buf ~ /^[[:space:]]*#/) { buf = ""; next }
+      n = split(buf, f, "\"")
+      if (n >= 7 && f[1] ~ /run_(check|suite)[[:space:]]+$/ && f[2] !~ /\$/) {
+        isdoc = 0
+        if (f[7] ~ /^[[:space:]]*doc([[:space:]]|$)/) { isdoc = 1; sub(/^[[:space:]]*doc[[:space:]]+/, "", f[7]) }
+        # `serial` is a marker too, not part of the command (see run_check).
+        if (f[7] ~ /^[[:space:]]*serial([[:space:]]|$)/) sub(/^[[:space:]]*serial[[:space:]]+/, "", f[7])
+        cmd = f[7]
+        for (i = 8; i <= n; i++) cmd = cmd "\"" f[i]
+        gsub(/[[:space:]]+/, " ", cmd)
+        sub(/^ /, "", cmd); sub(/ $/, "", cmd)
+        printf "%s\t%s\t%s\t%d\n", f[4], f[2], cmd, isdoc
+      }
+      buf = ""
+    }
+  ' "$SELF"
+}
+
+# list_plan prints `<id><TAB><tier><TAB><class>`, the plan a `--reuse-report` run hands to
+# report-reuse.sh. `class` says what the row's evidence is about, not what the row costs:
+#   always — this moment (the release text, the deployment, the checkout itself: a digest
+#            cannot speak for any of them, so the row always runs);
+#   doc    — a document in the working tree (the `doc` marker; `doc/` is gitignored, so
+#            those bytes are not in the commit and not in the digest);
+#   code   — the bytes at the commit, borrowable when the change set cannot reach them.
+# The live suites from suites.tsv are appended here (they are declarations in a manifest,
+# not in this file) so a reused live tier is not "every row except the ones we forgot".
+list_plan() {
+  # -F'	' on the first awk: the command column carries spaces, so the default
+  # whitespace split puts a fragment of it in $4 and reads every doc row as `code`
+  # (it did, for one run).
+  { awk -F'	' -v always="$ROW_ALWAYS" '
+      {
+        cls = "code"
+        if ($4 == "1") cls = "doc"
+        else if (index(always, " " $2 " ") > 0) cls = "always"
+        printf "%s\t%s\t%s\n", $2, $1, cls
+      }
+    ' <<<"$(list_tsv)"
+    awk -F'\t' '$1 ~ /^[a-z]/ && NF >= 5 { printf "%s\tlive\t%s\n", $1, ($1 == "live.preflight.model-gateway" ? "always" : "code") }' \
+      "$ROOT/scripts/release-gate/suites.tsv" 2>/dev/null
+  }
+}
+
 # list_decls prints the declarations as `<id> (<tier>) <command>`, one per line, grouped by
 # tier. It is the *same* declarations the tiers run — see the --list branch below.
 list_decls() {
@@ -282,29 +415,11 @@ list_decls() {
   local bs tier
   bs=$(printf '\134')
   if [ "${LIST_FMT:-}" = "tsv" ]; then
-    BS="$bs" awk '
-      {
-        cont = (substr($0, length($0)) == ENVIRON["BS"])
-        buf = buf (cont ? substr($0, 1, length($0) - 1) : $0) " "
-        if (cont) next
-        # A comment can quote the call shape (`run_check "id" ...`) to explain it; the
-        # declaration is the only thing that starts the line with the function name.
-        if (buf ~ /^[[:space:]]*#/) { buf = ""; next }
-        n = split(buf, f, "\"")
-        if (n >= 7 && f[1] ~ /run_(check|suite)[[:space:]]+$/ && f[2] !~ /\$/) {
-          isdoc = 0
-          if (f[7] ~ /^[[:space:]]*doc([[:space:]]|$)/) { isdoc = 1; sub(/^[[:space:]]*doc[[:space:]]+/, "", f[7]) }
-          # `serial` is a marker too, not part of the command (see run_check).
-          if (f[7] ~ /^[[:space:]]*serial([[:space:]]|$)/) sub(/^[[:space:]]*serial[[:space:]]+/, "", f[7])
-          cmd = f[7]
-          for (i = 8; i <= n; i++) cmd = cmd "\"" f[i]
-          gsub(/[[:space:]]+/, " ", cmd)
-          sub(/^ /, "", cmd); sub(/ $/, "", cmd)
-          printf "%s\t%s\t%s\t%d\n", f[4], f[2], cmd, isdoc
-        }
-        buf = ""
-      }
-    ' "$SELF"
+    list_tsv
+    return 0
+  fi
+  if [ "${LIST_FMT:-}" = "plan" ]; then
+    list_plan
     return 0
   fi
   for tier in static build live; do
@@ -478,6 +593,14 @@ run_check() {
 ' "$id" "$desc"
     return
   fi
+  # REUSED is decided before anything runs and before the batch: a row that was
+  # borrowed must not be queued, and it must not spend the seconds its log would claim.
+  if reuse_permitted "$id"; then
+    record "$id" "$t" "$req" "REUSED" "0" "" "$desc — reused from $REUSE_SOURCE @ $REUSE_ORIGIN_REV (evidence finished $REUSE_ORIGIN_FINISHED)"
+    REUSED_COUNT=$((REUSED_COUNT + 1))
+    printf '[REUSED] %-30s %s\n' "$id" "$desc"
+    return
+  fi
   if [ "$PARALLEL" -gt 1 ] && [ "$t" = "static" ] && [ "$serial" = "0" ]; then
     queue_check "$id" "$t" "$req" "$desc" "$reads_doc" "$@"
     return
@@ -574,6 +697,12 @@ run_suite() {
     printf '[SKIP] %-30s %s\n' "$id" "$desc"
     return
   fi
+  if reuse_permitted "$id"; then
+    record "$id" "live" "$req" "REUSED" "0" "" "$desc — reused from $REUSE_SOURCE @ $REUSE_ORIGIN_REV (evidence finished $REUSE_ORIGIN_FINISHED)"
+    REUSED_COUNT=$((REUSED_COUNT + 1))
+    printf '[REUSED] %-30s %s\n' "$id" "$desc"
+    return
+  fi
   if [ ! -f "$script" ]; then
     record "$id" "live" "$req" "MISSING" "0" "" "$desc — suite script not found: $script"
     printf '[MISS] %-30s missing %s\n' "$id" "$script"
@@ -618,7 +747,7 @@ if [ "$LIST" = "1" ]; then
   # The suites line is prose, not a declaration: it is printed for the person reading the
   # default list, and left out of the machine format (a consumer that splits on tabs would
   # otherwise get a one-field line and have to special-case it).
-  [ "${LIST_FMT:-}" = "tsv" ] || echo "  + suites from scripts/release-gate/suites.tsv"
+  case "${LIST_FMT:-}" in ""|tsv|plan) ;; *) echo "  + suites from scripts/release-gate/suites.tsv" ;; esac
   exit 0
 fi
 
@@ -639,8 +768,79 @@ if [ -n "$WORKER_JOB" ]; then
   exit 0
 fi
 
+# ── this tree's fingerprint, and what this run may borrow ────────────────
+# Both happen before the first row, and both are about this run's own claim rather than
+# about any row's:
+#   ① code_digest — every tracked blob at HEAD, nothing excluded. The documents that look
+#      excludable are inputs to the rows that read them (code-digest.sh says which), so
+#      the digest answers exactly one question: is this the same tree?
+#   ② with --reuse-report, which rows may be borrowed. The decision is report-reuse.sh's,
+#      not this file's: it holds the table, the 72h rule and the ancestor rule. A refusal
+#      is one sentence and exit 2 — never a silent fallback to a full run, because that
+#      hides the only interesting question (why the evidence did not travel).
+digest_kv=$(bash "$ROOT/scripts/release-gate/code-digest.sh" 2>"$OUT/code-digest.err") || digest_kv=""
+CODE_DIGEST=$(printf '%s\n' "$digest_kv" | sed -n 's/^code_digest	//p' | head -1)
+CODE_FILES=$(printf '%s\n' "$digest_kv" | sed -n 's/^code_files	//p' | head -1)
+if [ -z "$CODE_DIGEST" ]; then
+  echo "release-gate: warning: could not compute code_digest ($(head -1 "$OUT/code-digest.err" 2>/dev/null)) — this report cannot lend rows to a later run" >&2
+fi
+
+REUSE_RERUN=()
+if [ -n "$REUSE_REPORT" ]; then
+  list_plan > "$OUT/reuse-plan.tsv"
+  reuse_out=$(bash "$ROOT/scripts/release-gate/report-reuse.sh" \
+      --report "$REUSE_REPORT" \
+      --plan "$OUT/reuse-plan.tsv" \
+      --digest "${CODE_DIGEST:-none}" \
+      --version "$VERSION" \
+      --tier "$TIER" \
+      --profile "$PROFILE" \
+      --rev "${GIT_REV:-none}" 2>"$OUT/reuse.err")
+  reuse_rc=$?
+  if [ "$reuse_rc" != "0" ]; then
+    sed -n '1,4p' "$OUT/reuse.err" >&2
+    [ -s "$OUT/reuse.err" ] || echo "release-gate: report-reuse.sh refused the reuse (exit $reuse_rc)" >&2
+    echo "release-gate: no row was borrowed from $REUSE_REPORT (exit 2 — rerun without --reuse-report for a full run)" >&2
+    exit 2
+  fi
+  while IFS=$'\t' read -r k v rest; do
+    case "$k" in
+      source) REUSE_SOURCE="$v" ;;
+      source_rev) REUSE_SOURCE_REV="$v" ;;
+      source_finished_at) REUSE_SOURCE_FINISHED="$v" ;;
+      origin_rev) REUSE_ORIGIN_REV="$v" ;;
+      origin_finished_at) REUSE_ORIGIN_FINISHED="$v" ;;
+      artifact) [ "$v" = "frontend_asset" ] && REUSE_FRONTEND_ASSET="$rest" ;;
+      changed) REUSE_CHANGED+=("$v") ;;
+      reuse) REUSE_IDS="${REUSE_IDS:+$REUSE_IDS,}$v" ;;
+      rerun) REUSE_RERUN+=("$v") ;;
+    esac
+  done <<< "$reuse_out"
+  if [ -z "$REUSE_IDS" ]; then
+    echo "release-gate: report-reuse.sh permitted no row — refusing a run that borrows nothing (exit 2)" >&2
+    exit 2
+  fi
+  : > "$OUT/reuse-changed.txt"
+  for p in "${REUSE_CHANGED[@]}"; do printf '%s\n' "$p" >> "$OUT/reuse-changed.txt"; done
+  # The borrowed build's fingerprint becomes "the bundle this gate built": l02 then proves
+  # the deployment is serving exactly the artifact the source report built. b03 overwrites
+  # this file if the build tier runs here (it does whenever b03 was not borrowed).
+  if [ -n "$REUSE_FRONTEND_ASSET" ]; then
+    printf '%s\n' "$REUSE_FRONTEND_ASSET" > "$OUT/frontend_asset"
+  fi
+fi
+
 echo "release-gate v$GATE_VERSION"
-echo "  tree      ${GIT_SHORT:-<none>}${GIT_DIRTY:+} (branch ${GIT_BRANCH:-?}, dirty files: $DIRTY_FILES)"
+echo "  tree      ${GIT_SHORT:-<none>} (branch ${GIT_BRANCH:-?}, dirty files: $DIRTY_FILES)"
+echo "  digest    ${CODE_DIGEST:-<none>}${CODE_FILES:+ ($CODE_FILES tracked file(s))}"
+if [ -n "$REUSE_IDS" ]; then
+  printf '  reuse     %s row(s) borrowed from %s @ %s (evidence %s); %s row(s) re-run because the change set reaches them\n' \
+    "$(printf '%s' "$REUSE_IDS" | tr ',' '\n' | wc -l | tr -d ' ')" \
+    "$REUSE_SOURCE" "${REUSE_ORIGIN_REV:0:12}" "$REUSE_ORIGIN_FINISHED" "${#REUSE_RERUN[@]}"
+  printf '  changed   %s path(s) since %s: %s\n' \
+    "${#REUSE_CHANGED[@]}" "${REUSE_ORIGIN_REV:0:12}" \
+    "$(printf '%s ' "${REUSE_CHANGED[@]}" | sed 's/ $//')"
+fi
 echo "  tier      $TIER   profile: $PROFILE${VERSION:+   version: $VERSION}"
 if [ "$PARALLEL" -gt 1 ]; then
   echo "  parallel  $PARALLEL static row(s) at a time (serial rows run alone, in order)"
@@ -1043,8 +1243,20 @@ if tier_selected static; then
   # count, required_total/required_passed, commit, tier, version, ci, dirty tree, 72h
   # freshness). Present-but-invalid answers NO, never "then rerun": a report that cannot be
   # read as evidence must not become a missing one at the first inconvenience.
-  run_check "s40.report-verify" "static" 1 "report-verify.sh refuses 22 mutated gate reports with 22 distinct sentences (a reused report is evidence, not a courtesy)" \
+  run_check "s40.report-verify" "static" 1 "report-verify.sh refuses 25 mutated gate reports with 25 distinct sentences, including the three ways to fake a borrowed row (a reused report is evidence, not a courtesy)" \
     bash scripts/release-gate/report-verify.sh --selftest
+
+  # doc/403 §7.6: a reused row is a row the change set cannot reach, which is a claim about
+  # a *table* (row-deps.tsv) rather than about a script — so the table needs a reader that
+  # can refuse, and one mechanical audit that keeps it honest. This row is both halves: the
+  # selftest puts one mutation on each refusal of report-reuse.sh (a changed path the table
+  # does not know, a wrong version, a tier that never ran the rows, a stale or dirty tree, a
+  # chain that runs backwards, a report that is not one), and the audit refuses any
+  # committed file that mentions a governed document without an entry saying which rows must
+  # re-run for it. Without the audit the table is a memory, and a memory is what the next
+  # reader silently breaks by quoting `doc/user/` in a new test.
+  run_check "s41.reuse-table" "static" 1 "the dependency table behind --reuse-report refuses 19 mutated reuse situations and its audit catches a file that reads a governed document without declaring it" \
+    bash -c 'bash scripts/release-gate/report-reuse.sh --selftest && bash scripts/release-gate/report-reuse.sh --audit'
 
   # doc/304 §7 item 38: "it also passes in a fresh clone" had no entry point — three stumbles
   # in one round, two of them about the method rather than the code. This row runs the entry
@@ -1217,6 +1429,11 @@ for i in "${!R_ID[@]}"; do
   REQ_TOTAL=$((REQ_TOTAL + 1))
   case "${R_STATUS[$i]}" in
     PASS) REQ_PASS=$((REQ_PASS + 1)) ;;
+    # A borrowed row counts as a required row that held: the report it came from said so,
+    # about the same bytes, and report-reuse.sh refused every case where that is not
+    # evidence for this tree. It is never *silent* — the row says REUSED and `reuse` in
+    # the summary names the report.
+    REUSED) REQ_PASS=$((REQ_PASS + 1)) ;;
     FAIL) FAILED=$((FAILED + 1)); REASONS+=("${R_ID[$i]}: FAIL") ;;
     # N/A is counted apart from both: it is not a pass (the numerator stays
     # honest), and it is not a blocking reason *in a CI run*, which is the only
@@ -1228,7 +1445,7 @@ done
 
 # The last line of defence for E98: a run that recorded no check at all is not a PASS,
 # whatever route got it here (an empty `--skip` set, a tier with nothing under it).
-if [ "$RUNS" -eq 0 ]; then
+if [ "$RUNS" -eq 0 ] && [ "$REUSED_COUNT" -eq 0 ]; then
   echo "release-gate: 0 checks ran (tier=$TIER profile=$PROFILE only='$ONLY' skip='$SKIP')" >&2
   echo "  a report with no checks is a usage error (exit 2), not a PASS — nothing was verified" >&2
   exit 2
@@ -1286,6 +1503,14 @@ FINISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   printf 'frontend_asset\t%s\n' "$FRONTEND_ASSET"
   printf 'served_asset\t%s\n' "$SERVED_ASSET"
   printf 'live_base\t%s\n' "${RGX_BASE:-}"
+  printf 'code_digest\t%s\n' "$CODE_DIGEST"
+  printf 'code_digest_files\t%s\n' "$CODE_FILES"
+  printf 'reused\t%s\n' "$REUSED_COUNT"
+  printf 'reuse_report\t%s\n' "$REUSE_REPORT"
+  printf 'reuse_source_rev\t%s\n' "$REUSE_SOURCE_REV"
+  printf 'reuse_source_finished\t%s\n' "$REUSE_SOURCE_FINISHED"
+  printf 'reuse_origin_rev\t%s\n' "$REUSE_ORIGIN_REV"
+  printf 'reuse_origin_finished\t%s\n' "$REUSE_ORIGIN_FINISHED"
   printf 'runs\t%s\n' "$RUNS"
   printf 'required_total\t%s\n' "$REQ_TOTAL"
   printf 'required_passed\t%s\n' "$REQ_PASS"
@@ -1345,6 +1570,16 @@ doc = {
         "served_asset": meta.get("served_asset") or None,
     },
     "live_base": meta.get("live_base") or None,
+    # What this report is *about*, and what it borrowed. `code_digest` is the tracked tree
+    # at `git.rev` (nothing excluded: the documents that look excludable are inputs to the
+    # rows that read them); `code_origin` is the earlier tree the borrowed rows were
+    # measured on, and is None when nothing was borrowed. report-reuse.sh reads both, and
+    # only ever walks `code_origin` backwards — a diff against an older tree is a superset
+    # of what the source report had already cleared, which is the safe direction.
+    "code_digest": meta.get("code_digest") or None,
+    "code_digest_files": int(meta.get("code_digest_files") or 0) or None,
+    "code_origin": None,
+    "reuse": None,
     "required_total": int(meta.get("required_total") or 0),
     "required_passed": int(meta.get("required_passed") or 0),
     "checks": checks,
@@ -1352,6 +1587,26 @@ doc = {
     "releasable": meta.get("releasable") == "true",
     "exit_code": int(meta.get("exit_code") or 0),
 }
+if meta.get("reuse_report"):
+    changed = []
+    changed_path = os.path.join(out, "reuse-changed.txt")
+    if os.path.exists(changed_path):
+        with open(changed_path, encoding="utf-8") as fh:
+            changed = [line.rstrip(chr(10)) for line in fh if line.strip()]
+    doc["code_origin"] = {
+        "rev": meta.get("reuse_origin_rev") or None,
+        "finished_at": meta.get("reuse_origin_finished") or None,
+    }
+    doc["reuse"] = {
+        "report": meta.get("reuse_report"),
+        "rev": meta.get("reuse_origin_rev") or None,
+        "finished_at": meta.get("reuse_origin_finished") or None,
+        "source_rev": meta.get("reuse_source_rev") or None,
+        "source_finished_at": meta.get("reuse_source_finished") or None,
+        "changed": changed,
+        "rows": [c["id"] for c in checks if c["status"] == "REUSED"],
+    }
+
 with open(os.path.join(out, "summary.json"), "w", encoding="utf-8") as fh:
     json.dump(doc, fh, ensure_ascii=False, indent=2)
     fh.write("\n")
@@ -1371,6 +1626,17 @@ lines.append("- 构建产物：%s；线上产物：%s" % (
     doc["artifacts"]["frontend_asset"] or "—", doc["artifacts"]["served_asset"] or "—"))
 lines.append("- 用时/必过项：%s/%s 必过项通过；%s 项实际执行" % (
     doc["required_passed"], doc["required_total"], len(doc["checks"])))
+if doc["code_digest"]:
+    lines.append("- 代码摘要：`%s`（%s 个受管文件，零排除）" % (
+        doc["code_digest"], doc["code_digest_files"] or "?"))
+else:
+    lines.append("- 代码摘要：—（没算出来，这份报告不能借行给下一次运行）")
+if doc["reuse"]:
+    lines.append("- 复用：%s 行借自 `%s` @ `%s`（证据时间 %s）；变更 %s 条路径：%s" % (
+        len(doc["reuse"]["rows"]), doc["reuse"]["report"],
+        (doc["reuse"]["rev"] or "?")[:12], doc["reuse"]["finished_at"] or "?",
+        len(doc["reuse"]["changed"]),
+        ", ".join("`%s`" % p for p in doc["reuse"]["changed"][:8]) or "—"))
 lines.append("- 结束时间（UTC）：%s" % doc["finished_at"])
 if doc["label"]:
     lines.append("- 备注：%s" % doc["label"])

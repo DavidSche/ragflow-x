@@ -160,7 +160,40 @@ if not isinstance(checks, list) or not checks:
     no("the report carries no rows")
 required = [c for c in checks if c.get("required")]
 not_applicable = [c for c in required if c.get("status") == "N/A"]
-failed = [c for c in required if c.get("status") not in ("PASS", "N/A")]
+
+# 2b. REUSED is the one status that stands for a row this run did not run, so it may only
+#     appear with a `reuse` block naming it. Both directions are refused: a REUSED row
+#     nobody can trace (a borrow that cannot be checked) and a block that names rows the
+#     report does not carry as REUSED (a claim wider than the evidence). This is the only
+#     place a *borrowed* row is allowed to count as a pass; report-reuse.sh is what decided
+#     it could be borrowed, and `gate` wrote both halves from the same list.
+reuse = doc.get("reuse")
+reused = [c for c in checks if c.get("status") == "REUSED"]
+if reused and not isinstance(reuse, dict):
+    no("%d row(s) say REUSED but the report carries no reuse block — a borrowed row has to "
+       "name the report it borrowed from" % len(reused))
+if isinstance(reuse, dict):
+    named = reuse.get("rows")
+    if not isinstance(named, list) or not named:
+        no("the reuse block names no rows — a reuse that borrowed nothing is not a reuse")
+    if not reuse.get("report") or not reuse.get("rev"):
+        no("the reuse block does not say which report, at which commit, lent these rows")
+    row_ids = set(c.get("id") for c in checks)
+    for wanted in named:
+        if wanted not in row_ids:
+            no("the reuse block names row %s, which the report does not carry" % wanted)
+    untraced = [c.get("id") for c in reused if c.get("id") not in named]
+    if untraced:
+        no("row(s) %s say REUSED but the reuse block does not name them"
+           % ", ".join(untraced[:6]))
+    not_reused = [r for r in named if r not in set(c.get("id") for c in reused)]
+    if not_reused:
+        no("the reuse block names %s, which the report does not carry as REUSED"
+           % ", ".join(not_reused[:6]))
+    if not reused:
+        no("the reuse block names %d row(s) but no row is REUSED" % len(named))
+
+failed = [c for c in required if c.get("status") not in ("PASS", "N/A", "REUSED")]
 if failed:
     no("required rows did not pass: %s"
        % ", ".join("%s=%s" % (c.get("id"), c.get("status")) for c in failed[:6]))
@@ -187,7 +220,7 @@ for wanted in require_rows:
     row = by_id.get(wanted)
     if row is None:
         no("row %s is missing from the report" % wanted)
-    if row.get("status") != "PASS":
+    if row.get("status") not in ("PASS", "REUSED"):
         no("row %s is %r, not PASS" % (wanted, row.get("status")))
 
 # 4. About which tree.
@@ -223,17 +256,19 @@ if age < -1.0:
 if age > max_age_hours:
     no("the report is %.1fh old (limit %.0fh) — rerun the gate" % (age, max_age_hours))
 
-print("ok: %s %s %s %s (%.1fh old, %d row(s), %d/%d required%s)"
+print("ok: %s %s %s %s (%.1fh old, %d row(s), %d/%d required%s%s)"
       % (verdict, doc.get("tier"), rev[:12], finished, age, len(checks),
          doc.get("required_passed"), doc.get("required_total"),
-         ", %d N/A" % len(not_applicable) if not_applicable else ""))
+         ", %d N/A" % len(not_applicable) if not_applicable else "",
+         ", %d reused from %s" % (len(reused), (reuse.get("rev") or "?")[:12])
+         if reused else ""))
 sys.exit(0)
 PY
 }
 
 # ── selftest ─────────────────────────────────────────────────────────────
 if [ "${1:-}" = "--selftest" ]; then
-  say "selftest: can this check refuse? (control + a mutation per sentence)"
+  say "selftest: can this check refuse? (controls + a mutation per sentence)"
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
 
@@ -372,6 +407,25 @@ PY
   expect_no 1 "h old (limit 72h)" \
     "$(mutate old 'doc["finished_at"]="2000-01-01T00:00:00Z"')" --max-age-hours 72
 
+  # A borrowed row (doc/403 §7.6): REUSED counts as a pass, so the three ways to fake one
+  # are refusals, not footnotes. Each case mutates the good report into one shape.
+  expect_no 1 "carries no reuse block" \
+    "$(mutate reuse-orphan 'doc["checks"][1]["status"]="REUSED"')" $control
+  expect_no 1 "does not name them" \
+    "$(mutate reuse-unnamed 'doc["checks"][1]["status"]="REUSED"; doc["reuse"]={"report":"x/summary.json","rev":"2"*40,"rows":["s01.secret-scan"]}')" $control
+  expect_no 1 "does not carry as REUSED" \
+    "$(mutate reuse-ghost 'doc["reuse"]={"report":"x/summary.json","rev":"2"*40,"rows":["s07.go-test-all"]}')" $control
+  # The control for the other direction: a well-formed borrow passes, and the ok line says
+  # how many rows were borrowed and from which commit.
+  if out=$(verify "$(mutate reuse-good 'doc["checks"][1]["status"]="REUSED"; doc["reuse"]={"report":"x/summary.json","rev":"2"*40,"rows":["s07.go-test-all"]}')" $control); then
+    case "$out" in
+      *"1 reused from 222222222222"*) say "ok      exit 0: a named borrow passes and is counted" ;;
+      *) say "SELFTEST FAIL: a named borrow passed but the line does not count it"; printf '%s\n' "$out"; exit 1 ;;
+    esac
+  else
+    say "SELFTEST FAIL: a named borrow was refused"; printf '%s\n' "$out"; exit 1
+  fi
+
   # The same report read as *what it is* rather than as release evidence: a static tier
   # report is legitimately not releasable, so requiring that is opt-in, not a default.
   if out=$(verify "$tmp/good.json" --expect-rev "$sha" --expect-tier static); then
@@ -380,7 +434,7 @@ PY
     say "SELFTEST FAIL: a static-tier report was refused without --require-releasable"; printf '%s\n' "$out"; exit 1
   fi
 
-  say "selftest: 1 control + 22 refusals, all as expected"
+  say "selftest: 2 controls + 25 refusals, all as expected"
   exit 0
 fi
 

@@ -19,6 +19,11 @@
 #   bash scripts/release/tag-push.sh v0.7.4 --no-push  # gate, tag (dry-ish: leaves the tag)
 #   bash scripts/release/tag-push.sh --skip-gate v0.7.4  # only for re-tagging after a
 #                                                        # green run you already have
+#   bash scripts/release/tag-push.sh v0.7.5 --reuse-report tmp/release-gate-.../summary.json
+#                                                      # borrow the rows a recent report
+#                                                      # already cleared (doc/403 §7.6);
+#                                                      # a refused reuse exits 2, it
+#                                                      # never falls back to a full run
 set -uo pipefail
 
 REPO=$(cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -27,11 +32,16 @@ cd "$REPO" || exit 2
 TAG=""
 NO_PUSH=0
 SKIP_GATE=0
+REUSE=""
+GATE_ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-push) NO_PUSH=1; shift ;;
     --skip-gate) SKIP_GATE=1; shift ;;
-    -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --reuse-report) [ $# -ge 2 ] || { echo "tag-push: --reuse-report needs a path" >&2; exit 2; }
+                    REUSE=$2; shift 2 ;;
+    --reuse-report=*) REUSE=${1#*=}; shift ;;
+    -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "tag-push: unknown option $1" >&2; exit 2 ;;
     *) TAG=$1; shift ;;
   esac
@@ -57,7 +67,10 @@ if [ "$SKIP_GATE" = "0" ]; then
   echo "tag-push: running the gate for $TAG (--tier all)…"
   # --parallel: the static rows are independent; 6 at a time keeps the run bounded by its
   # slowest row (s07) instead of by their sum. RGX_GATE_PARALLEL=1 gives the old walk back.
-  bash scripts/release-gate.sh --tier all --version "$TAG" --parallel "${RGX_GATE_PARALLEL:-6}" || {
+  # --reuse-report is passed through as given: the gate decides whether that report may
+  # lend anything, and its refusal (exit 2) is the answer, not a reason to run everything.
+  [ -n "$REUSE" ] && GATE_ARGS+=(--reuse-report "$REUSE")
+  bash scripts/release-gate.sh --tier all --version "$TAG" --parallel "${RGX_GATE_PARALLEL:-6}"       ${GATE_ARGS[@]+"${GATE_ARGS[@]}"} || {
     echo "tag-push: the gate did not pass; nothing is being tagged" >&2
     exit 1
   }

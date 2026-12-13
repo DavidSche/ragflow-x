@@ -1,0 +1,61 @@
+# row-deps.tsv — who reads the documents a release edits last
+#
+# Why this exists
+# ---------------
+# A gate report is evidence about one commit. `code-digest.sh` answers "is this the same
+# tree?" — and while the answer is *no*, it cannot say which rows the difference reaches.
+# That question has exactly one honest answer in this repository: a declared table, because
+# the documents are read by rows that do not look like doc readers (`s07` reads
+# `CHANGELOG.md` and the permission grid; `b02` renders the release notes; `s25` takes the
+# version from the changelog).
+#
+# So: a reused row is a row the change set cannot reach. `report-reuse.sh` reads this table,
+# takes `git diff --name-only <source report's rev>..HEAD`, and
+#   * every changed path must match a `pattern` below — an unlisted path refuses the reuse
+#     with that path named (`<path> changed … and no row-deps entry says who reads it`);
+#   * the rows in the `rows` column of every matched pattern re-run, whatever they are;
+#   * every other row may be reused from the source report, if it passed there.
+#
+# The audit is what keeps the table honest: `report-reuse.sh --audit` greps the committed code
+# (`git grep` — so a new reader is caught the moment it is committed, and the gate refuses a
+# dirty tree anyway),
+# for each anchor and refuses any file that mentions it without an entry here. A new reader
+# of a governed document therefore cannot slip in quietly — either it is declared (and its
+# row re-runs) or the gate goes red. Mentions in comments count: the audit cannot tell a
+# citation from a read, and over-declaring only costs a re-run. ("Over-excluding is a hole;
+# under-excluding only refuses a reuse.")
+#
+# Not governed on purpose: everything else. A change to `doc/specification/api/**`, to
+# `README.md`, to `doc/develop/` or to any source file refuses the reuse outright — that is
+# the safe direction, and it is why this table stays short enough to be read.
+#
+# Columns: pattern <TAB> the file that mentions it <TAB> the gate rows that must re-run
+# (`-` = nothing runs it: a workflow, a comment, a policy assertion) <TAB> why.
+#
+# pattern	reader	rows	why
+CHANGELOG.md	internal/db/user_doc_version_test.go	s07.go-test-all	reads the newest released heading and compares it with LatestMigrationVersion
+CHANGELOG.md	scripts/release-gate/openapi.sh	s25.openapi-freshness	the stamp takes info.version from the newest released heading
+CHANGELOG.md	scripts/release-gate/openapi_stamp.py	s25.openapi-freshness	the same stamp, python side
+CHANGELOG.md	scripts/release-gate.sh	s10.changelog	the row itself: `git show HEAD:CHANGELOG.md` must carry the version section
+CHANGELOG.md	.github/workflows/release.yml	-	the workflow extracts the release section and bundles the file into the archive
+CHANGELOG.md	scripts/release-gate/code-digest.sh	-	the digest explains why it excludes nothing
+CHANGELOG.md	scripts/release-gate/report-reuse.sh	-	the selftest fabricates a docs-only change set out of these paths
+.github/release-notes/*	scripts/release-drill.sh	b02.packaging-drill	the drill renders the notes and asserts the artifacts they name exist
+.github/release-notes/*	scripts/release-gate.sh	s11.release-notes	the row itself: the notes for this version exist and are readable
+.github/release-notes/*	.github/workflows/release.yml	-	the release workflow renders them into the release body
+.github/release-notes/*	scripts/release-gate/code-digest.sh	-	the digest explains why it excludes nothing
+.github/release-notes/*	scripts/release-gate/report-reuse.sh	-	the selftest fabricates a docs-only change set out of these paths
+doc/user/*	internal/db/permission_matrix_doc_test.go	s07.go-test-all	the permission grid in the manual is compared against the code
+doc/user/*	internal/obs/alert_rules_test.go	s07.go-test-all	the runbook SOP must name every alert whose rule points at it
+doc/user/*	internal/testquality/contract_source_shipped_test.go	s07.go-test-all	the manual is a shipped contract source and must stay that way
+doc/user/*	internal/engdocs/engdocs.go	-	policy text: only doc/specification and doc/user are part of the published repository
+doc/user/*	internal/engdocs/doc_scope_test.go	-	the same policy, asserted
+doc/user/*	internal/governance/relcheck/relcheck.go	-	policy comment
+doc/user/*	internal/testquality/scenario_catalogue.go	s07.go-test-all	refuses a contract source outside doc/user/, so moving a document can break a catalogue entry
+doc/user/*	.github/workflows/ci.yml	-	comment: why the permission-matrix test could not read doc/user untracked
+doc/user/*	scripts/release-gate.sh	-	the usage text names the admitted documents
+doc/user/*	scripts/release-gate/api_doc_gen.py	-	generated documentation links to the permission grid
+doc/user/*	scripts/release-gate/clean-clone.sh	-	comment: doc/user is the part of doc/ that ships
+doc/user/*	config/observability/prometheus-alerts.yml	-	data: each alert names the SOP as its runbook, which s07 then checks
+doc/user/*	scripts/release-gate/code-digest.sh	-	the digest explains why it excludes nothing
+doc/user/*	scripts/release-gate/report-reuse.sh	-	the selftest fabricates a docs-only change set out of these paths
