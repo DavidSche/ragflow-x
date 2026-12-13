@@ -59,8 +59,17 @@ fail() { printf '  [FAIL] %s\n' "$1"; FAIL_COUNT=$((FAIL_COUNT + 1)); }
 warn() { printf '  [WARN] %s\n' "$1"; WARN_COUNT=$((WARN_COUNT + 1)); }
 
 # summarize_go_test "name" <logfile> <rc>
-# Sets LAST_P/LAST_F/LAST_S so callers can inspect the per-set outcome.
-LAST_P=0; LAST_F=0; LAST_S=0
+# Sets LAST_P/LAST_F/LAST_S and LAST_STATE (PASS|SKIP|FAIL).
+# Returns 0 = PASS, 3 = SKIP, 1 = FAIL.
+#
+# SKIP is its own outcome, not a quiet PASS. Every live drill opts out
+# unless its fixture switch is set, so a run with no switch executes
+# nothing and still exits 0 -- which is how the 2026-12-08 report came to
+# print "service E2E (--full) | PASS" for a set whose four tests had all
+# been skipped (tmp/verify-20261208-230025/report.md). A declined drill
+# keeps exit 0, but the report must say "not executed" instead of
+# claiming green.
+LAST_P=0; LAST_F=0; LAST_S=0; LAST_STATE=FAIL
 summarize_go_test() {
   local name="$1" log="$2" rc="$3"
   local p f s
@@ -69,9 +78,16 @@ summarize_go_test() {
   s="$(grep -c '^--- SKIP' "$log" 2>/dev/null || true)"
   LAST_P=$((p + 0)); LAST_F=$((f + 0)); LAST_S=$((s + 0))
   if [ "$rc" -ne 0 ] || [ "$LAST_F" -gt 0 ]; then
+    LAST_STATE=FAIL
     fail "$name (PASS=$LAST_P FAIL=$LAST_F SKIP=$LAST_S) -> FAIL"
     return 1
   fi
+  if [ "$LAST_P" -eq 0 ] && [ "$LAST_S" -gt 0 ]; then
+    LAST_STATE=SKIP
+    warn "$name (PASS=0 FAIL=0 SKIP=$LAST_S) -> SKIP（整组一次都没执行）"
+    return 3
+  fi
+  LAST_STATE=PASS
   pass "$name (PASS=$LAST_P FAIL=$LAST_F SKIP=$LAST_S)"
   return 0
 }
@@ -129,9 +145,11 @@ go test ./internal/provider/ragflow/ -count=1 -v -timeout 15m \
   > "$TDIR/p1.log" 2>&1
 P1_RC=$?
 { printf '```text\n'; grep -E '^--- (PASS|FAIL|SKIP):' "$TDIR/p1.log" | sed 's/^/    /'; printf '```\n\n'; } >> "$REPORT"
-summarize_go_test "P1 provider-seam contracts" "$TDIR/p1.log" "$P1_RC" \
-  && P1_OK=1 || P1_OK=0
-P1_S=$LAST_S
+P1_OK=1
+summarize_go_test "P1 provider-seam contracts" "$TDIR/p1.log" "$P1_RC"; UV_RC=$?
+# 0 = PASS, 3 = SKIP (declined drill: keep exit 0), 1 = FAIL
+if [ "$UV_RC" -ne 0 ] && [ "$UV_RC" -ne 3 ]; then P1_OK=0; fi
+P1_STATE=$LAST_STATE; P1_S=$LAST_S
 
 # ---- 3. memory write contracts ---------------------------------------
 printf '\n3. memory write/idempotency contracts\n'
@@ -141,15 +159,16 @@ go test ./internal/provider/ragflow/ -count=1 -v -timeout 15m \
   > "$TDIR/mem.log" 2>&1
 MEM_RC=$?
 { printf '```text\n'; grep -E '^--- (PASS|FAIL|SKIP):' "$TDIR/mem.log" | sed 's/^/    /'; printf '```\n\n'; } >> "$REPORT"
-summarize_go_test "memory write contracts" "$TDIR/mem.log" "$MEM_RC" \
-  && MEM_OK=1 || MEM_OK=0
-MEM_S=$LAST_S
+MEM_OK=1
+summarize_go_test "memory write contracts" "$TDIR/mem.log" "$MEM_RC"; UV_RC=$?
+if [ "$UV_RC" -ne 0 ] && [ "$UV_RC" -ne 3 ]; then MEM_OK=0; fi
+MEM_STATE=$LAST_STATE; MEM_S=$LAST_S
 if [ "$MEM_S" -gt 0 ]; then
   warn "memory 写契约 SKIP=$MEM_S：fixture 双保险未激活（设 RGX_ALLOW_MEMORY_FIXTURE=1 [+ RGX_ALLOW_MEMORY_DISPATCH_FIXTURE=1] 才执行，避免在升级目标引擎留临时数据）"
 fi
 
 # ---- 4. (--full) service E2E  ----------------------------------------
-E2E_OK=1
+E2E_OK=1; E2E_STATE="not run (no --full)"
 if [ "$FULL" = "1" ]; then
   printf '\n4. (--full) service E2E\n'
   printf '## 4. (--full) service E2E\n\n' >> "$REPORT"
@@ -158,8 +177,10 @@ if [ "$FULL" = "1" ]; then
     > "$TDIR/e2e.log" 2>&1
   E2E_RC=$?
   { printf '```text\n'; grep -E '^--- (PASS|FAIL|SKIP):' "$TDIR/e2e.log" | sed 's/^/    /'; printf '```\n\n'; } >> "$REPORT"
-  summarize_go_test "service E2E (chat/compilation/release)" "$TDIR/e2e.log" "$E2E_RC" \
-    && E2E_OK=1 || E2E_OK=0
+  E2E_STATE=FAIL
+  summarize_go_test "service E2E (chat/compilation/release)" "$TDIR/e2e.log" "$E2E_RC"; UV_RC=$?
+  if [ "$UV_RC" -ne 0 ] && [ "$UV_RC" -ne 3 ]; then E2E_OK=0; fi
+  E2E_STATE=$LAST_STATE
 else
   printf '\n4. (skipped unless --full) service E2E (AMD chat / compilation)\n'
 fi
@@ -181,9 +202,9 @@ printf '\n'
 {
   printf '## 汇总\n\n'
   printf '| 项 | 结果 |\n|---|---|\n'
-  printf '| P1 provider-seam 契约 | %s |\n' "$([ "$P1_OK" = "1" ] && echo PASS || echo FAIL)"
-  printf '| memory 写契约 | %s |\n' "$([ "$MEM_OK" = "1" ] && echo PASS || echo FAIL)"
-  printf '| service E2E（--full） | %s |\n' "$([ "$E2E_OK" = "1" ] && echo PASS || echo SKIP/FAIL)"
+  printf '| P1 provider-seam 契约 | %s |\n' "$P1_STATE"
+  printf '| memory 写契约 | %s |\n' "$MEM_STATE"
+  printf '| service E2E（--full） | %s |\n' "$E2E_STATE"
   printf '| s24 就绪（WARN-only） | %s |\n' "$([ "$S24_OK" = "1" ] && echo PASS || echo WARN)"
   printf '\n版本判决 **%s**：' "$VERDICT"
   case "$VERDICT" in
@@ -201,6 +222,17 @@ printf 'report: %s\n' "$REPORT"
 if [ "$P1_OK" = "0" ] || [ "$MEM_OK" = "0" ] || [ "$E2E_OK" = "0" ]; then
   printf 'contract FAIL - 该版本不可抬版钉，先处置失败项（doc/262 §处置）\n'
   exit 1
+fi
+SKIPPED_SETS=""
+for pair in "P1:$P1_STATE" "memory:$MEM_STATE" "E2E:$E2E_STATE"; do
+  case "${pair#*:}" in
+    SKIP) SKIPPED_SETS="$SKIPPED_SETS ${pair%%:*}";;
+  esac
+done
+if [ -n "$SKIPPED_SETS" ]; then
+  printf 'contract ok WITH CAVEAT - 版本判决 %s，但下列组一次都没执行（缺 fixture 开关）：%s\n' \
+    "$VERDICT" "$SKIPPED_SETS"
+  exit 0
 fi
 printf 'contract ok - 版本判决 %s（doc/262 §判定）\n' "$VERDICT"
 exit 0
