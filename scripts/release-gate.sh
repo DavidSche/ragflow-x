@@ -821,6 +821,15 @@ if [ -n "$REUSE_REPORT" ]; then
       rerun) REUSE_RERUN+=("$v") ;;
     esac
   done <<< "$reuse_out"
+  # `report-reuse.sh` speaks for the whole row plan; this run only carries the rows of its own
+  # tier. Filtering here is what makes the header's count mean "borrowed *here*" — without it
+  # a tier-all report lending to a `--tier static` rerun prints a number no part of the run can
+  # account for (the first real run of this feature printed 29 for a list of 30: `wc -l` counts
+  # newlines, and 30 comma-separated ids have 29 of them).
+  REUSE_IDS=$(printf '%s' "$REUSE_IDS" | tr ',' '\n' | awk -F'\t' -v tier="$TIER" '
+      NR == FNR { if (tier == "all" || $2 == tier) keep[$1] = 1; next }
+      keep[$1] { out = (out == "" ? $1 : out "," $1) }
+      END { print out }' "$OUT/reuse-plan.tsv" -)
   if [ -z "$REUSE_IDS" ]; then
     echo "release-gate: report-reuse.sh permitted no row — refusing a run that borrows nothing (exit 2)" >&2
     exit 2
@@ -840,7 +849,7 @@ echo "  tree      ${GIT_SHORT:-<none>} (branch ${GIT_BRANCH:-?}, dirty files: $D
 echo "  digest    ${CODE_DIGEST:-<none>}${CODE_FILES:+ ($CODE_FILES tracked file(s))}"
 if [ -n "$REUSE_IDS" ]; then
   printf '  reuse     %s row(s) borrowed from %s @ %s (evidence %s); %s row(s) re-run here (always/doc rows, and whatever the change set reaches)\n' \
-    "$(printf '%s' "$REUSE_IDS" | tr ',' '\n' | wc -l | tr -d ' ')" \
+    "$(( $(printf '%s' "$REUSE_IDS" | tr -cd ',' | wc -c) + 1 ))" \
     "$REUSE_SOURCE" "${REUSE_ORIGIN_REV:0:12}" "$REUSE_ORIGIN_FINISHED" "${#REUSE_RERUN[@]}"
   printf '  changed   %s path(s) since %s: %s\n' \
     "${#REUSE_CHANGED[@]}" "${REUSE_ORIGIN_REV:0:12}" \
