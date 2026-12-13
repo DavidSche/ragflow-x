@@ -803,6 +803,11 @@ if [ -n "$REUSE_REPORT" ]; then
     echo "release-gate: no row was borrowed from $REUSE_REPORT (exit 2 — rerun without --reuse-report for a full run)" >&2
     exit 2
   fi
+  # `report-reuse.sh` pins its stream to LF, but this reader is the one that has to be
+  # right about a foreign byte: a CR here is invisible in the log and turns every borrowed
+  # row back into a re-run (P2's first real run did exactly that — 30 of 31 rows re-ran and
+  # the run read as "reuse saved nothing"). Drop it before it can be part of a row id.
+  reuse_out=${reuse_out//$'\r'/}
   while IFS=$'\t' read -r k v rest; do
     case "$k" in
       source) REUSE_SOURCE="$v" ;;
@@ -834,7 +839,7 @@ echo "release-gate v$GATE_VERSION"
 echo "  tree      ${GIT_SHORT:-<none>} (branch ${GIT_BRANCH:-?}, dirty files: $DIRTY_FILES)"
 echo "  digest    ${CODE_DIGEST:-<none>}${CODE_FILES:+ ($CODE_FILES tracked file(s))}"
 if [ -n "$REUSE_IDS" ]; then
-  printf '  reuse     %s row(s) borrowed from %s @ %s (evidence %s); %s row(s) re-run because the change set reaches them\n' \
+  printf '  reuse     %s row(s) borrowed from %s @ %s (evidence %s); %s row(s) re-run here (always/doc rows, and whatever the change set reaches)\n' \
     "$(printf '%s' "$REUSE_IDS" | tr ',' '\n' | wc -l | tr -d ' ')" \
     "$REUSE_SOURCE" "${REUSE_ORIGIN_REV:0:12}" "$REUSE_ORIGIN_FINISHED" "${#REUSE_RERUN[@]}"
   printf '  changed   %s path(s) since %s: %s\n' \

@@ -82,6 +82,17 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
+# Windows python opens stdout/stderr as text streams and turns every "\n" into "\r\n".
+# This script's stdout is a TAB-separated protocol read by release-gate.sh with
+# `IFS=$'\t' read -r k v rest`; a CR glued to the last field made `reuse<TAB><id>` stop
+# matching the row it names, so 30 of 31 borrowed rows were silently re-run ("--reuse-report
+# changed nothing" is exactly the reading this must never print). Pin the bytes here.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(newline="\n")
+    except Exception:
+        pass
+
 DEFAULT_ROOT = sys.argv[1]
 argv = sys.argv[2:]
 
@@ -600,6 +611,11 @@ PY
   if out=$(run_reuse --report "$tmp/good.json" --plan "$tmp/plan.tsv" --digest "$DIG_A" \
                        --rev "$origin" $base 2>"$tmp/err"); then
     cases=$((cases + 1))
+    if printf '%s' "$out" | grep -q $'\r'; then
+      echo "  FAIL control: the TSV carries a CR — a caller that splits on TAB gets a stray byte"; fails=$((fails + 3))
+    else
+      echo "  ok   control: the TSV is LF on this platform (a CR would break every borrowed row)"
+    fi
     n=$(printf '%s\n' "$out" | grep -c '^reuse	')
     if [ "$n" = "4" ]; then
       echo "  ok   control: same tree → 4 of 8 rows reusable, 4 re-run here"
