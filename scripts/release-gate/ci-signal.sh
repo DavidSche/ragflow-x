@@ -24,8 +24,13 @@
 # with a sentence that says exactly that, because that case is `exit 1`, not a green.
 #
 # Usage:
-#   ci-signal.sh <sha> [--workflow ci.yml] [--json FILE]
+#   ci-signal.sh <sha> [--workflow ci.yml] [--json FILE] [--run-id-file FILE]
 #   ci-signal.sh --selftest
+#
+# `--run-id-file FILE` writes the certified run's id, and writes it only when this check
+# says success — the caller that wants to fetch *that run's* artifacts must not be able to
+# read an id left behind by a refusal (a stale id beside a red verdict is a report
+# fetched for a commit that this check just refused).
 #
 # Environment: GITHUB_TOKEN (a token that can read Actions), GITHUB_REPOSITORY (owner/repo).
 # `--json FILE` reads a saved API response instead of the network; the selftest uses it, and
@@ -53,12 +58,14 @@ pick_python() {
 SHA=""
 WORKFLOW="ci.yml"
 JSON_FILE=""
+RUN_ID_FILE=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --selftest) SELFTEST=1 ;;
     --workflow) WORKFLOW="${2:-}"; shift ;;
     --json) JSON_FILE="${2:-}"; shift ;;
+    --run-id-file) RUN_ID_FILE="${2:-}"; shift ;;
     -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
     -*) say "ci-signal: unknown option $1"; exit 1 ;;
     *) SHA="$1" ;;
@@ -69,17 +76,18 @@ done
 # ── the verdict, shared by the real run and the selftest ─────────────────
 # Reads a `workflow_runs` list and prints a verdict. One implementation means the
 # selftest tests the code that actually runs, not a copy of it.
-read_verdict() { # read_verdict <json file> <sha>
+read_verdict() { # read_verdict <json file> <sha> [run-id-out]
   local py
   py="$(pick_python)" || { say "ci-signal: FAIL — no python on PATH (unreadable is not green)"; return 3; }
   [ -n "$py" ] || { say "ci-signal: FAIL — no python on PATH (unreadable is not green)"; return 3; }
 
-  "$py" - "$1" "$2" <<'PY'
+  "$py" - "$1" "$2" "${3:-}" <<'PY'
 import json
 import re
 import sys
 
 path, sha = sys.argv[1], sys.argv[2]
+id_out = sys.argv[3] if len(sys.argv) > 3 else ""
 try:
     with open(path, encoding="utf-8") as handle:
         payload = json.load(handle)
@@ -148,6 +156,15 @@ if conclusion != "success":
 print(f"ci-signal: ok - run {run.get('id')} for {run_sha} concluded success")
 if run.get("html_url"):
     print(f"           {run['html_url']}")
+# The id is written last, and only on this path: the caller fetches artifacts from
+# exactly the run that was certified, not "the run for this sha" (there can be several).
+if id_out:
+    try:
+        with open(id_out, "w", encoding="utf-8") as handle:
+            handle.write(f"{run.get('id')}\n")
+    except Exception as exc:
+        print(f"ci-signal: FAIL - the run is certified but its id could not be handed on: {exc}")
+        sys.exit(3)
 sys.exit(0)
 PY
 }
@@ -173,8 +190,14 @@ if [ "${SELFTEST:-0}" = "1" ]; then
 
   sha=0123456789abcdef0123456789abcdef01234567
 
-  if out=$(read_verdict "$(fixture "$tmp/green.json" completed '"success"' "$sha")" "$sha"); then
+  if out=$(read_verdict "$(fixture "$tmp/green.json" completed '"success"' "$sha")" "$sha" "$tmp/run-id"); then
     say "ok      the control passes: $(printf '%s' "$out" | head -1)"
+    if [ "$(tr -d '[:space:]' < "$tmp/run-id")" = "4701" ]; then
+      say "ok      the certified run's id is handed on (4701), so the caller can fetch that run's report"
+    else
+      say "SELFTEST FAIL: the run id handed on is '$(cat "$tmp/run-id" 2>/dev/null)', not the run it certified"
+      exit 1
+    fi
   else
     say "SELFTEST FAIL: the control fixture does not pass"; printf '%s\n' "$out"; exit 1
   fi
@@ -239,14 +262,17 @@ JSON
     say "SELFTEST FAIL: the ref-less api payload (the real one) still vetoes"; printf '%s\n' "$out"; exit 1
   fi
 
-  say "ci-signal: SELFTEST PASS (7 refusals, 1 control, 2 tag-duplicate tolerances)"
+  say "ci-signal: SELFTEST PASS (7 refusals, 1 control, 2 tag-duplicate tolerances, run id handed on)"
   exit 0
 fi
 
 case "$SHA" in
-  "") say "ci-signal: usage: ci-signal.sh <sha> [--workflow ci.yml] [--json FILE] | --selftest"; exit 1 ;;
+  "") say "ci-signal: usage: ci-signal.sh <sha> [--workflow ci.yml] [--json FILE] [--run-id-file FILE] | --selftest"; exit 1 ;;
   *[!0-9a-fA-F]*) say "ci-signal: '$SHA' is not a commit sha"; exit 1 ;;
 esac
+
+# A run id left behind by an earlier call would outlive the verdict that produced it.
+if [ -n "$RUN_ID_FILE" ]; then rm -f "$RUN_ID_FILE"; fi
 
 # A short sha is fine for a human, not for this question: the answer has to be about one
 # commit, so let git resolve a tag/branch name if that is what was handed over.
@@ -257,7 +283,7 @@ if [ "${#SHA}" -lt 40 ]; then
 fi
 
 if [ -n "$JSON_FILE" ]; then
-  read_verdict "$JSON_FILE" "$SHA"; exit $?
+  read_verdict "$JSON_FILE" "$SHA" "$RUN_ID_FILE"; exit $?
 fi
 
 if [ -z "${GITHUB_TOKEN:-}" ]; then
@@ -292,4 +318,4 @@ if [ "$code" != "200" ]; then
   exit 3
 fi
 
-read_verdict "$out_file" "$SHA"
+read_verdict "$out_file" "$SHA" "$RUN_ID_FILE"

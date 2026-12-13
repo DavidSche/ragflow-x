@@ -621,3 +621,59 @@ jobs:
         run: go test ./internal/router/ -run '^TestOpenAPIRouteCoverage$' -count=1
       - name: Run OpenAPI security consistency
         run: go test ./internal/router/ -run '^TestOpenAPISecurityMatchesRoutePolicy$' -count=1
+
+  # ------------------------------------------------------------------
+  # Release gate (static tier) — the report release.yml's preflight reuses
+  # ------------------------------------------------------------------
+  # doc/403 §7.4 / doc/304 E200. preflight has to answer one question: "was this
+  # commit's static tier green, on these bytes?". It answered by running the tier
+  # itself — 16.1 of its 26.6 minutes, on a commit CI had just tested. This job runs
+  # the same command on the branch and keeps the report, so a tag's preflight can
+  # *check* that evidence (scripts/release-gate/report-verify.sh) instead of
+  # recomputing it. Nothing is skipped: the report carries every static row, and the
+  # rows a branch run cannot judge (changelog / release notes, which need the tag)
+  # run in preflight itself.
+  #
+  # Branch pushes only. On a tag push this would be a duplicate of a certificate
+  # ci-signal.sh already refuses to read (`ci-signal.sh` reads the newest *branch*
+  # run for the sha) — a re-test of the same bytes that nobody asked for.
+  release-gate-static:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The gate diffs gofmt / migrations / OpenAPI against the newest release
+          # tag, so the tags have to be in the checkout.
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: web
+        run: npm ci
+      # `--parallel 4` matches the runner's 4 cores. The tier is 40 rows
+      # (`bash scripts/release-gate.sh --list=tsv`) and the slowest (s07) is a third of the
+      # time either way; four at a time is where the wall clock stops improving on 4 cores.
+      # Locally the same tier went 19m13s serial -> 9m17s at --parallel 6, row for row
+      # identical. release.yml's preflight reuses this run's artifact instead of rerunning
+      # the tier, and --min-checks 40 there is this number: a row that disappears from the
+      # artifact is a red preflight, not a shorter one.
+      - name: Run the release gate (static tier)
+        run: bash scripts/release-gate.sh --tier static --ci --parallel 4
+      - name: Upload the gate report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-gate-report
+          path: tmp/release-gate-*/**
+          if-no-files-found: warn
+          retention-days: 14

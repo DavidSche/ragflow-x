@@ -145,6 +145,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           ALLOW_RED_CI: ${{ inputs.allow_red_ci || 'false' }}
+          # The certified run's id, so the next step can ask *that* run for the gate
+          # report instead of "the same commit's report" (doc/304 E200).
+          RUN_ID_FILE: ${{ runner.temp }}/ci-run-id
         run: |
           set -o pipefail
           sha="$(git rev-parse HEAD)"
@@ -153,7 +156,7 @@ jobs:
           # exits 0 even when its condition failed, so the code has to be captured on
           # the very next statement (a check that prints the wrong exit code is how
           # "exit 3" turns into "fine").
-          signal="$(bash scripts/release-gate/ci-signal.sh "$sha")"
+          signal="$(bash scripts/release-gate/ci-signal.sh "$sha" --run-id-file "$RUN_ID_FILE")"
           code=$?
           printf '%s\n' "$signal"
           if [ "$code" -eq 0 ]; then
@@ -169,7 +172,67 @@ jobs:
           echo "::error::Fix CI on that commit, or dispatch again with allow_red_ci=true - that override is written into the run summary."
           exit 1
 
+      # doc/403 §7.4: the static tier already ran on this exact commit, on these bytes,
+      # in the ci.yml run that step above just certified — and it left a report there.
+      # Running the tier again here is the same sixteen minutes paid twice. Reusing it is
+      # legitimate only if the report is *checked as evidence for this commit*, which is
+      # what report-verify.sh does: schema, verdict against its own rows, the required
+      # rows that matter (the backend suite and the secret scan), the commit, the tier,
+      # the ci flag, a clean tree, and freshness. Two refusals stay distinct on purpose:
+      #   - no artifact (an older run, a dispatch from another repo, an expired artifact)
+      #     -> run the tier here, exactly as before;
+      #   - an artifact that does not verify -> red. Re-running the tier on top of a
+      #     report that disagrees with this commit would turn "the evidence is wrong"
+      #     into "the evidence was inconvenient".
+      - name: Reuse the CI gate report when it is evidence for this commit
+        id: reuse
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID_FILE: ${{ runner.temp }}/ci-run-id
+        run: |
+          set -uo pipefail
+          sha="$(git rev-parse HEAD)"
+          run_id=""
+          if [ -f "${RUN_ID_FILE:-}" ]; then run_id="$(tr -d '[:space:]' < "$RUN_ID_FILE")"; fi
+          if [ -z "$run_id" ]; then
+            echo "::notice::no certified ci run id on hand - running the static tier as before"
+            exit 0
+          fi
+          art="$RUNNER_TEMP/gate-artifact"
+          rm -rf "$art"; mkdir -p "$art"
+          if ! gh run download "$run_id" -R "$GITHUB_REPOSITORY" -n release-gate-report -D "$art"; then
+            echo "::notice::ci run $run_id carries no gate report artifact - running the static tier as before"
+            exit 0
+          fi
+          report="$(find "$art" -name summary.json -type f | head -1)"
+          if [ -z "$report" ]; then
+            echo "::notice::the artifact has no summary.json - running the static tier as before"
+            exit 0
+          fi
+          echo "report under consideration: $report"
+          if out=$(bash scripts/release-gate/report-verify.sh "$report" \
+                     --expect-rev "$sha" --expect-tier static --require-ci \
+                     --require-row s07.go-test-all --require-row s01.secret-scan \
+                     --min-checks 40 --max-age-hours 72 2>&1); then
+            printf '%s\n' "$out"
+            mkdir -p tmp/release-gate-reuse
+            cp -f "$(dirname "$report")"/* tmp/release-gate-reuse/ 2>/dev/null || cp -f "$report" tmp/release-gate-reuse/
+            {
+              echo "## Release gate: reused"; echo
+              echo "The static tier was **not** run in this workflow. The report of ci run $run_id,"
+              echo "written on this commit by a green ci.yml, passed report-verify.sh:"; echo
+              echo '```'; printf '%s\n' "$out"; echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf '%s\n' "$out"
+          echo "::error::the gate report of ci run $run_id is not evidence for $sha (above)"
+          echo "::error::that is a wrong certificate, not a missing one: fix what wrote it, do not re-run the tier on top of it"
+          exit 1
+
       - name: Set up Go
+        if: steps.reuse.outputs.ok != 'true'
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -177,6 +240,7 @@ jobs:
           cache: true
 
       - name: Set up Node.js
+        if: steps.reuse.outputs.ok != 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -184,10 +248,12 @@ jobs:
           cache-dependency-path: web/package-lock.json
 
       - name: Install frontend dependencies
+        if: steps.reuse.outputs.ok != 'true'
         working-directory: web
         run: npm ci
 
       - name: Run the release gate (static tier)
+        if: steps.reuse.outputs.ok != 'true'
         env:
           VERSION: ${{ env.RGX_GATE_VERSION }}
         run: |
@@ -198,7 +264,22 @@ jobs:
             version_arg="--version $VERSION"
           fi
           # A tag push is a release intent: require the changelog section.
-          bash scripts/release-gate.sh --tier static --ci $version_arg
+          bash scripts/release-gate.sh --tier static --ci --parallel 4 $version_arg
+
+      # The rows a branch run cannot judge: `s10` wants the CHANGELOG section for the
+      # tag, `s11` the curated release notes. The artifact above is a branch report, so
+      # a reused report is never asked to speak for them.
+      - name: Run the version rows the artifact cannot carry
+        env:
+          VERSION: ${{ env.RGX_GATE_VERSION }}
+        run: |
+          set -o pipefail
+          if [ -z "${VERSION:-}" ]; then
+            echo "no version on this run - nothing version-shaped to check"
+            exit 0
+          fi
+          case "$VERSION" in v*) ;; *) VERSION="v$VERSION" ;; esac
+          bash scripts/release-gate.sh --tier static --ci --parallel 1 --version "$VERSION" --only s10.changelog,s11.release-notes
 
       - name: Upload the gate report
         if: always()
