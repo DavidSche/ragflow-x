@@ -1,0 +1,16 @@
+# Tags released before the evidence rule (2026-12-13, doc/403 §7.4).
+#
+# Format: one tag per line, `<tag>  <reason>`; this file and its sibling
+# `tag-provenance.baseline` are read by `scripts/release-gate/tag-evidence.sh`, which
+# uses only the first field.
+#
+# The provenance rule (2026-12-07) asked a tag to *say* which report let it out. This
+# rule asks for the report itself, written to `refs/notes/release-gate` by
+# `scripts/release/tag-push.sh` and read back by Release's `preflight`. v0.7.4 and
+# v0.7.5 were released before that notes ref existed: their tags carry the block, they
+# were released by a real `--tier all --version <tag>` PASS (the reports are still in
+# `tmp/`), and a tag is a claim about bytes that were published — so the honest thing is
+# to name them here rather than to write a note for them after the fact, which would look
+# exactly like the thing this rule exists to make impossible.
+v0.7.4  released before refs/notes/release-gate existed; its tier=all report was verified by hand
+v0.7.5  released before refs/notes/release-gate existed; its tier=all report was verified by hand
