@@ -12,6 +12,25 @@
 
 （下一个版本还没有在改的东西；改动落地时按 `### 修复（范围：一句话）` 起一行。）
 
+### 修复（发版：报告跟着 tag 一起进仓库，服务端不再只信注解里那两行字）
+
+手册 §2.2 的唯一硬性要求是「一次 `--tier all` 的 PASS，且 `releasable=true`」。可这条要求此前只在打 tag 的
+那台机器上被核过：`release.yml` 的 `preflight` 复用该 commit 的 **static** 报告时没带 `--require-releasable`，
+剩下的证据是 tag 注解里的 `Release-Gate: PASS` 与 `Release-Gate-Commit:` 两行 grep——而这两行任何编辑器都能打。
+`tag-push.sh` 同时写进注解的 `Release-Gate-Report:` / `Release-Gate-Built:` 全仓没有读者；`workflow_dispatch`
+更彻底：`TAG` 为空时那一步 `exit 0`，provenance 整段跳过，然后照样按 `refs/tags/v<version>` 构建发布。三条路
+（手打注解、打 tag 的机器没装 `core.hooksPath scripts/git-hooks`、按按钮）都不需要绕过任何检查。
+
+现在那份报告随 tag 一起进仓库：`tag-push.sh` 把 `summary.json` 写进 `refs/notes/release-gate`（是一个**按 tag
+分键的 bundle**——`git notes` 按对象存一个 blob，而一个 commit 上可以有两个 tag，裸报告会让后一个静默吞掉前
+一个），写完**自己读回来**，再与 tag 一次 `--atomic` 推（读不回就不推）。`preflight` 与 `workflow_dispatch` 都
+改成调 `scripts/release-gate/tag-evidence.sh`：注解是声明，note 里的报告是证据，由它交给现成的
+`report-verify.sh --expect-tier all --require-releasable --require-clean --min-checks 60` 判一次；核不到就
+**fail-closed，没有 override**（补救是补 note 后单推 `refs/notes/release-gate` 再重跑，不必重打 tag）。
+`v0.7.5` 及以前在 `tag-evidence.baseline` 里按名字豁免（它们的报告是人工核的，回写一份 note 会看起来跟这条
+规则要防的东西一样），`tag-provenance.sh` 在 notes 在场时连报告一起核、不在场时只打印说明并跳过那半，门禁新
+增 `s42.tag-evidence`（读者 `4 控制 + 9 拒绝`；顺带 `report-verify.sh` 的拒绝集到 `3 控制 + 26 拒绝`）。
+
 ### 修复（连接器多表：一页的游标写入不再抹掉另一页的进度）
 
 多表连接器把每张表的键集存在同一个 `cursor_json` 里。原来的写法是「在锁里取一份整份键集的副本 → 放锁 → 数据库往返」，
