@@ -55,7 +55,9 @@ HEAD_SHA=$(git rev-parse HEAD)
 
 if [ "$SKIP_GATE" = "0" ]; then
   echo "tag-push: running the gate for $TAG (--tier all)…"
-  bash scripts/release-gate.sh --tier all --version "$TAG" || {
+  # --parallel: the static rows are independent; 6 at a time keeps the run bounded by its
+  # slowest row (s07) instead of by their sum. RGX_GATE_PARALLEL=1 gives the old walk back.
+  bash scripts/release-gate.sh --tier all --version "$TAG" --parallel "${RGX_GATE_PARALLEL:-6}" || {
     echo "tag-push: the gate did not pass; nothing is being tagged" >&2
     exit 1
   }

@@ -193,18 +193,20 @@ check-release: ## Run release-candidate quality gate
 # The release gate is the authoritative "may this tree ship?" command
 # (scripts/release-gate.sh). `check-release` above is the older, broader drill;
 # a tag push is gated on the gate's report by scripts/git-hooks/pre-push.
+PARALLEL ?= 6
+
 release-gate: ## Run the full pre-release gate (static+build+live); needs VERSION=v0.6.5
 	@test -n "$(VERSION)" || { echo "usage: make release-gate VERSION=v0.6.5" >&2; exit 2; }
-	bash $(SCRIPTS)/release-gate.sh --tier all --version $(VERSION)
+	bash $(SCRIPTS)/release-gate.sh --tier all --version $(VERSION) --parallel $(PARALLEL)
 
 gate-static: ## Run the static tier of the release gate (any machine, CI-safe)
-	bash $(SCRIPTS)/release-gate.sh --tier static
+	bash $(SCRIPTS)/release-gate.sh --tier static --parallel $(PARALLEL)
 
 gate-live: ## Verify a running deployment (needs RGX_BASE + RGX_USER/RGX_PASSWORD)
 	bash $(SCRIPTS)/release-gate.sh --tier live
 
 gate-dry-run: ## Run every tier on the current tree (never releasable)
-	bash $(SCRIPTS)/release-gate.sh --tier all --label "dry run, not a release"
+	bash $(SCRIPTS)/release-gate.sh --tier all --label "dry run, not a release" --parallel $(PARALLEL)
 
 # "It also passes in a fresh clone" used to be done by hand: worktree, copy doc/, remember
 # which directory name a test wanted. doc/ is gitignored, so CI can only ever see the half

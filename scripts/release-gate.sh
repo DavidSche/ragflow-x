@@ -68,6 +68,24 @@
 #   scripts/release-gate.sh --list                          # show every check (person; marks doc rows)
 #   scripts/release-gate.sh --list=tsv                      # same declarations, machine: tier/id/command/doc
 #
+# Parallel static tier
+# --------------------
+#   scripts/release-gate.sh --tier static --parallel 6      # the same rows, 6 at a time
+#
+# The static rows do not read each other: none of them consumes another row's log or
+# artifacts, so `--parallel N` runs N of them at once, each in its own process in the same
+# worktree. It changes *when* a row runs, never *what* it asks — the report keeps
+# declaration order (a row's record is created when it is queued and filled in when the
+# batch finishes), a row that fails is still FAIL with its own log and tail, and `--only` /
+# `--skip` / exit-3-as-N/A work exactly as before. A row that touches state another row
+# reads — a `git worktree`, the worktree's own dirtiness — is declared `serial` (a marker
+# argument, like `doc`) and runs alone at declaration time.
+#
+# Why it exists: on 2026-12-12 a full `--tier all` run took 31 minutes, 20 of them walking
+# 42 static rows one at a time, and a row that reds at minute 19 throws away the 19 that
+# passed. The same list at six at a time is bounded by its slowest row (s07) rather than by
+# their sum. Without the flag nothing changes: one row at a time, in declaration order.
+#
 # Live tier environment (never committed — this script holds no host or secret):
 #   RGX_BASE                 platform base URL of the deployment under test
 #   RGX_USER / RGX_PASSWORD  an admin account on that deployment
@@ -111,6 +129,8 @@ SKIP=""
 LIST=0
 LIST_FMT=""
 ABORTED=0
+PARALLEL="${RGX_GATE_PARALLEL:-1}"
+WORKER_JOB=""
 
 usage() {
   sed -n '3,66p' "$0" | sed 's/^# \{0,1\}//'
@@ -136,6 +156,11 @@ while [ $# -gt 0 ]; do
     --skip) SKIP="${SKIP:+$SKIP,}${2:-}"; shift 2 ;;
     --skip=*) SKIP="${SKIP:+$SKIP,}${1#*=}"; shift ;;
     --ci) CI=1; shift ;;
+    --parallel) PARALLEL="${2:-}"; shift 2 ;;
+    --parallel=*) PARALLEL="${1#*=}"; shift ;;
+    # internal: run one queued row from the parallel batch (see queue_check/flush_parallel_static)
+    --worker-job) WORKER_JOB="${2:-}"; shift 2 ;;
+    --worker-job=*) WORKER_JOB="${1#*=}"; shift ;;
     --list) LIST=1; shift ;;
     --list=tsv) LIST=1; LIST_FMT=tsv; shift ;;
     -h|--help) usage 0 ;;
@@ -151,6 +176,10 @@ fi
 if [ -n "$VERSION" ] && [ "${VERSION#v}" = "$VERSION" ]; then
   VERSION="v$VERSION"
 fi
+case "$PARALLEL" in
+  ''|*[!0-9]*) echo "release-gate: --parallel must be a number (got '$PARALLEL')" >&2; exit 2 ;;
+esac
+[ "$PARALLEL" -ge 1 ] || { echo "release-gate: --parallel must be at least 1" >&2; exit 2; }
 
 OUT="${OUT:-tmp/release-gate-$STAMP}"
 mkdir -p "$OUT/checks" || { echo "release-gate: cannot create $OUT" >&2; exit 2; }
@@ -265,6 +294,8 @@ list_decls() {
         if (n >= 7 && f[1] ~ /run_(check|suite)[[:space:]]+$/ && f[2] !~ /\$/) {
           isdoc = 0
           if (f[7] ~ /^[[:space:]]*doc([[:space:]]|$)/) { isdoc = 1; sub(/^[[:space:]]*doc[[:space:]]+/, "", f[7]) }
+          # `serial` is a marker too, not part of the command (see run_check).
+          if (f[7] ~ /^[[:space:]]*serial([[:space:]]|$)/) sub(/^[[:space:]]*serial[[:space:]]+/, "", f[7])
           cmd = f[7]
           for (i = 8; i <= n; i++) cmd = cmd "\"" f[i]
           gsub(/[[:space:]]+/, " ", cmd)
@@ -367,72 +398,164 @@ if [ -n "$SKIP" ]; then
   fi
 fi
 
-# run_check <id> <tier> <required 1|0> <description> <command...>
+# check_body <reads_doc> <desc> <log> <command...>
+# One row: run it, classify it, write its log. The in-place path and the parallel worker
+# both go through here, so "exit 3 in a --ci run is N/A", the rehearsal note and the log
+# header can only mean one thing — a row that runs in the batch is the same row that runs
+# alone.
+CHK_STATUS=""
+CHK_NOTE=""
+CHK_SECS=0
+check_body() {
+  local reads_doc="$1" desc="$2" log="$3"
+  shift 3
+  local t0=$SECONDS rc=0
+  printf '$ %s
+
+' "$*" > "$log"
+  if "$@" >> "$log" 2>&1; then
+    CHK_STATUS="PASS"
+  else
+    rc=$?
+    # Exit 3 = "this tree cannot answer this question" (a document the check
+    # compares against is not in the checkout). Only a `--ci` run is allowed
+    # to record that as N/A; anywhere else it is a failure, because a run that
+    # could push a tag must not be able to lose a check by losing its input.
+    if [ "$rc" = "3" ] && [ "$CI" = "1" ]; then
+      CHK_STATUS="N/A"
+      # The marker has a second use here: an N/A on a doc-reading row should say *why*
+      # (the document is not tracked) and name the row that proves it runs where it exists
+      # exists, or a reader reads "N/A" as "this check does not matter".
+      if [ "$reads_doc" = "1" ]; then
+        CHK_NOTE="$desc — N/A: this row reads a document the checkout does not carry (documents are admitted one at a time; see .gitignore); s24.doc-present is the row that proves it runs where the document exists"
+      else
+        CHK_NOTE="$desc — not applicable in this tree (the check needs a document that is not in the checkout; see the log for which one)"
+      fi
+    else
+      CHK_STATUS="FAIL"
+      CHK_NOTE="$desc"
+    fi
+  fi
+  # A row that admits it did not read something must say so in the *report*, not only in
+  # its log. 2026-12-02: the same commit was 55/55 green in 1063 s and 55/55 green in
+  # 2179 s — the first run had never exported RGX_TEST_POSTGRES_DSN, so 41 files' worth of
+  # contracts silently skipped, and nothing in summary.md could tell the two runs apart.
+  # `pg_scope.sh` prints `REHEARSAL` when the DSN is absent; lift that sentence into the
+  # note so the difference shows up where a release is decided.
+  if [ "$CHK_STATUS" = "PASS" ] && grep -q '^REHEARSAL' "$log" 2>/dev/null; then
+    CHK_NOTE="$desc — rehearsal: $(sed -n 's/^  skipped: //p' "$log" | head -1)"
+  fi
+  [ -n "$CHK_NOTE" ] || CHK_NOTE="$desc"
+  CHK_SECS=$((SECONDS - t0))
+}
+
+# run_check <id> <tier> <required 1|0> <description> [doc] [serial] <command...>
 run_check() {
   local id="$1" t="$2" req="$3" desc="$4"
   shift 4
-  # A row that reads doc/ says so, as the fifth argument: `run_check "id" "tier" 1 "desc" doc cmd...`.
+  # A row that reads doc/ says so, as a marker argument: `run_check "id" "tier" 1 "desc" doc cmd...`.
   # A document can be absent from a checkout (documents are admitted one at a time; today only the
   # API reference and the user manual are), so such a row answers exit 3 rather than "consistent" and its whole point
   # is that it *ran* somewhere; `--list=tsv` publishes this marker as a fourth column and
   # `doc-present.sh` derives its selection from it (doc/304 §4 E121). The alternative —
   # grep the command for `doc/` — cannot tell a reader from `clean-clone.sh`, which creates a
   # worktree (and therefore cannot be selected by a row that runs inside one).
-  local reads_doc=0
-  if [ "${1:-}" = "doc" ]; then reads_doc=1; shift; fi
-  local status note="" log="" t0=$SECONDS rc=0
-  if should_run "$id"; then
-    log="$OUT/checks/$id.log"
-    printf '$ %s\n\n' "$*" > "$log"
-    printf '[run ] %-30s %s\n' "$id" "$desc"
-    RUNS=$((RUNS + 1))
-    if "$@" >> "$log" 2>&1; then
-      status="PASS"
-    else
-      rc=$?
-      # Exit 3 = "this tree cannot answer this question" (a document the check
-      # compares against is not in the checkout). Only a `--ci` run is allowed
-      # to record that as N/A; anywhere else it is a failure, because a run that
-      # could push a tag must not be able to lose a check by losing its input.
-      if [ "$rc" = "3" ] && [ "$CI" = "1" ]; then
-        status="N/A"
-        # The marker has a second use here: an N/A on a doc-reading row should say *why*
-        # (the document is not tracked) and name the row that proves it runs where it exists
-        # exists, or a reader reads "N/A" as "this check does not matter".
-        if [ "$reads_doc" = "1" ]; then
-          note="$desc — N/A: this row reads a document the checkout does not carry (documents are admitted one at a time; see .gitignore); s24.doc-present is the row that proves it runs where the document exists"
-        else
-          note="$desc — not applicable in this tree (the check needs a document that is not in the checkout; see the log for which one)"
-        fi
-      else
-        status="FAIL"
-        note="$desc"
-      fi
-    fi
-    # A row that admits it did not read something must say so in the *report*, not only in
-    # its log. 2026-12-02: the same commit was 55/55 green in 1063 s and 55/55 green in
-    # 2179 s — the first run had never exported RGX_TEST_POSTGRES_DSN, so 41 files' worth of
-    # contracts silently skipped, and nothing in summary.md could tell the two runs apart.
-    # `pg_scope.sh` prints `REHEARSAL` when the DSN is absent; lift that sentence into the
-    # note so the difference shows up where a release is decided.
-    if [ "$status" = "PASS" ] && grep -q '^REHEARSAL' "$log" 2>/dev/null; then
-      note="$desc — rehearsal: $(sed -n 's/^  skipped: //p' "$log" | head -1)"
-    fi
-    [ -n "$note" ] || note="$desc"
-  else
-    status="SKIP"
-    req=0
-    note="$desc — deselected (--only/--skip)"
+  #
+  # `serial` is the second marker: a row that touches state another static row reads (a `git
+  # worktree`, the worktree's own dirtiness) runs here, now, before the parallel batch starts
+  # — it is never queued, whatever --parallel says.
+  local reads_doc=0 serial=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      doc) reads_doc=1; shift ;;
+      serial) serial=1; shift ;;
+      *) break ;;
+    esac
+  done
+  if ! should_run "$id"; then
+    record "$id" "$t" "0" "SKIP" "0" "" "$desc — deselected (--only/--skip)"
+    printf '[SKIP] %-30s %s
+' "$id" "$desc"
+    return
   fi
-  local secs=$((SECONDS - t0))
-  record "$id" "$t" "$req" "$status" "$secs" "$log" "$note"
-  printf '[%s] %-30s %3ss\n' "$status" "$id" "$secs"
+  if [ "$PARALLEL" -gt 1 ] && [ "$t" = "static" ] && [ "$serial" = "0" ]; then
+    queue_check "$id" "$t" "$req" "$desc" "$reads_doc" "$@"
+    return
+  fi
+  local log="$OUT/checks/$id.log"
+  printf '[run ] %-30s %s
+' "$id" "$desc"
+  RUNS=$((RUNS + 1))
+  check_body "$reads_doc" "$desc" "$log" "$@"
+  record "$id" "$t" "$req" "$CHK_STATUS" "$CHK_SECS" "$log" "$CHK_NOTE"
+  printf '[%s] %-30s %3ss
+' "$CHK_STATUS" "$id" "$CHK_SECS"
   # N/A gets its tail shown too: "not applicable" without "which document" is a
   # status nobody can check.
-  if [ "$status" = "FAIL" ] || [ "$status" = "N/A" ]; then
+  if [ "$CHK_STATUS" = "FAIL" ] || [ "$CHK_STATUS" = "N/A" ]; then
     echo "      ---- tail of $log ----"
     tail -n 25 "$log" | sed 's/^/      /'
   fi
+}
+
+# ── the parallel static batch ────────────────────────────────────────────
+# queue_check writes the row's argv to a job file and *reserves* its record at that moment,
+# so the report keeps declaration order whichever row finishes first: checks.tsv is
+# assembled from the R_* arrays at the end, and the batch only fills in status/seconds/note
+# by index. Nothing about a row's meaning depends on the batch.
+Q_JOBS=()
+Q_IDS=()
+Q_IDX=()
+queue_check() { # <id> <tier> <req> <desc> <reads_doc> <cmd...>
+  local id="$1" t="$2" req="$3" desc="$4" reads_doc="$5"
+  shift 5
+  local idx=${#R_ID[@]} log="$OUT/checks/$id.log" job="$OUT/checks/$id.job"
+  {
+    printf '%s
+' "$id" "$t" "$req" "$desc" "$reads_doc" "$log"
+    printf '%q ' "$@"
+    printf '
+'
+  } > "$job"
+  record "$id" "$t" "$req" "QUEUED" "0" "$log" "$desc — in the parallel batch"
+  RUNS=$((RUNS + 1))
+  Q_JOBS+=("$job")
+  Q_IDS+=("$id")
+  Q_IDX+=("$idx")
+  printf '[para ] %-30s %s
+' "$id" "$desc"
+}
+
+flush_parallel_static() {
+  [ "${#Q_JOBS[@]}" -gt 0 ] || return 0
+  printf '
+[para] %s static row(s), %s at a time; logs under %s/checks/
+'     "${#Q_JOBS[@]}" "$PARALLEL" "$OUT"
+  # xargs is the portable limiter (a `jobs | wc -l` watchdog reads an empty job table from
+  # inside `$( )`, and `wait -n` is bash 4.3+, i.e. missing on macOS's 3.2).
+  printf '%s
+' "${Q_IDS[@]}"     | xargs -P "$PARALLEL" -I@ bash "$SELF" --out "$OUT" --worker-job @ || true
+  local i idx id job log status secs note
+  for i in "${!Q_IDS[@]}"; do
+    id="${Q_IDS[$i]}"; job="${Q_JOBS[$i]}"; log="$OUT/checks/$id.log"
+    # A worker that died before writing its status is a FAIL, not a missing row: "the batch
+    # forgot this check" is exactly the reading a report must never print.
+    status="FAIL"; secs="0"
+    note="the parallel worker wrote no status (it crashed, or the batch was interrupted) — see the log"
+    [ -f "$job.status" ] && IFS=$'	' read -r status secs note < "$job.status"
+    idx="${Q_IDX[$i]}"
+    R_STATUS[$idx]="$status"
+    R_SECS[$idx]="$secs"
+    R_NOTE[$idx]="$note"
+    printf '[%s] %-30s %3ss
+' "$status" "$id" "$secs"
+    if [ "$status" = "FAIL" ] || [ "$status" = "N/A" ]; then
+      echo "      ---- tail of $log ----"
+      tail -n 25 "$log" | sed 's/^/      /'
+    fi
+    rm -f "$job" "$job.status"
+  done
+  Q_JOBS=(); Q_IDS=(); Q_IDX=()
 }
 
 # run_suite <id> <required> <script> <description> <command>
@@ -491,9 +614,29 @@ if [ "$LIST" = "1" ]; then
   exit 0
 fi
 
+# ── parallel worker: one queued row, in its own process ──────────────────
+# `flush_parallel_static` starts one of these per row; the parent never sees a row's output
+# on stdout, only the `<job>.status` file this writes (status, seconds, note).
+if [ -n "$WORKER_JOB" ]; then
+  w_job="$OUT/checks/$WORKER_JOB.job"
+  if [ ! -f "$w_job" ]; then
+    echo "release-gate: --worker-job $WORKER_JOB: no such job file ($w_job)" >&2
+    exit 2
+  fi
+  { IFS= read -r w_id; IFS= read -r w_tier; IFS= read -r w_req; IFS= read -r w_desc
+    IFS= read -r w_doc; IFS= read -r w_log; IFS= read -r w_cmd; } < "$w_job"
+  eval "w_argv=($w_cmd)"
+  check_body "$w_doc" "$w_desc" "$w_log" "${w_argv[@]}"
+  printf '%s\t%s\t%s\n' "$CHK_STATUS" "$CHK_SECS" "$(printf '%s' "$CHK_NOTE" | tr '\t' ' ')" > "$w_job.status"
+  exit 0
+fi
+
 echo "release-gate v$GATE_VERSION"
 echo "  tree      ${GIT_SHORT:-<none>}${GIT_DIRTY:+} (branch ${GIT_BRANCH:-?}, dirty files: $DIRTY_FILES)"
 echo "  tier      $TIER   profile: $PROFILE${VERSION:+   version: $VERSION}"
+if [ "$PARALLEL" -gt 1 ]; then
+  echo "  parallel  $PARALLEL static row(s) at a time (serial rows run alone, in order)"
+fi
 echo "  base      ${BASE:-<no tag>}"
 echo "  output    $OUT"
 echo
@@ -537,7 +680,7 @@ if tier_selected static; then
   run_check "s01.secret-scan" "static" 1 "no credential material, and no local-env fingerprint beyond the 54 classified in scripts/release-gate/secret-scan.baseline" \
     bash scripts/secret-scan.sh --all --baseline scripts/release-gate/secret-scan.baseline
 
-  run_check "s02.gofmt-touched" "static" 1 "touched Go files are gofmt-clean (base: ${BASE:-none})" \
+  run_check "s02.gofmt-touched" "static" 1 "touched Go files are gofmt-clean (base: ${BASE:-none})" serial \
     bash -c '
       root=$(pwd)
       if [ -z "$1" ]; then echo "no base ref: cannot scope the formatting check"; exit 3; fi
@@ -884,6 +1027,17 @@ if tier_selected static; then
   run_check "s39.tag-provenance" "static" 1 "every v* tag after the baseline says which report let it out (doc/403 §6: the --no-verify road stays open, so the trace has to close it)" \
     bash scripts/release-gate/tag-provenance.sh --selftest
 
+  # doc/403 §7.4: release.yml's preflight no longer re-runs the static tier — it reuses the
+  # report of the ci.yml run it just certified. That makes "a report" a certificate, so the
+  # checker that lets one speak for a commit has to be able to refuse. This row is its
+  # refusal suite: one control and 22 mutations of a good report, each one a different
+  # sentence (schema, verdict against its own rows, the required rows that matter, the N/A
+  # count, required_total/required_passed, commit, tier, version, ci, dirty tree, 72h
+  # freshness). Present-but-invalid answers NO, never "then rerun": a report that cannot be
+  # read as evidence must not become a missing one at the first inconvenience.
+  run_check "s40.report-verify" "static" 1 "report-verify.sh refuses 22 mutated gate reports with 22 distinct sentences (a reused report is evidence, not a courtesy)" \
+    bash scripts/release-gate/report-verify.sh --selftest
+
   # doc/304 §7 item 38: "it also passes in a fresh clone" had no entry point — three stumbles
   # in one round, two of them about the method rather than the code. This row runs the entry
   # point that now exists: a worktree of HEAD, one cheap row inside it, `--ci` so the doc
@@ -891,7 +1045,7 @@ if tier_selected static; then
   # claim — the tool still works — not "this tree is clean": the commit claim belongs to
   # release.yml preflight (fresh checkout, every tag) and to `clean-clone.sh --selftest`
   # (three mutations, including deleting the copied doc/ so a silent N/A turns red).
-  run_check "s22.clean-clone" "static" 1 "clean-clone.sh still builds a worktree and runs a row in it (doc/304 §7 item 38)"     bash scripts/release-gate/clean-clone.sh --ci -- --only s19.docs-ledger-snapshot
+  run_check "s22.clean-clone" "static" 1 "clean-clone.sh still builds a worktree and runs a row in it (doc/304 §7 item 38)" serial     bash scripts/release-gate/clean-clone.sh --ci -- --only s19.docs-ledger-snapshot
 
   if [ -n "$VERSION" ]; then
     run_check "s10.changelog" "static" 1 "CHANGELOG.md carries the $VERSION section" \
@@ -903,6 +1057,10 @@ if tier_selected static; then
 fi
 
 # ── build tier ───────────────────────────────────────────────────────────
+# The static batch has to be collected before anything reads the tree again (the build tier
+# writes web/dist and the drill's artifacts).
+flush_parallel_static
+
 if tier_selected build; then
   run_check "b01.fe-build" "build" 1 "frontend production build" bash -c 'cd web && npm run build'
 
@@ -1110,6 +1268,7 @@ FINISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   printf 'version\t%s\n' "$VERSION"
   printf 'base\t%s\n' "$BASE"
   printf 'ci\t%s\n' "$CI"
+  printf 'parallel\t%s\n' "$PARALLEL"
   printf 'git_rev\t%s\n' "$GIT_REV"
   printf 'git_short\t%s\n' "$GIT_SHORT"
   printf 'git_branch\t%s\n' "$GIT_BRANCH"
@@ -1166,6 +1325,7 @@ doc = {
     "version": meta.get("version"),
     "base": meta.get("base"),
     "ci": meta.get("ci") == "1",
+    "parallel": int(meta.get("parallel") or 1),
     "git": {
         "rev": meta.get("git_rev"), "short": meta.get("git_short"),
         "branch": meta.get("git_branch"), "tag": meta.get("git_tag"),
