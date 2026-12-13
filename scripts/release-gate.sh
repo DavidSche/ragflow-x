@@ -533,8 +533,16 @@ flush_parallel_static() {
 '     "${#Q_JOBS[@]}" "$PARALLEL" "$OUT"
   # xargs is the portable limiter (a `jobs | wc -l` watchdog reads an empty job table from
   # inside `$( )`, and `wait -n` is bash 4.3+, i.e. missing on macOS's 3.2).
+  # The worker classifies its own row, so it has to be told what the parent was told: without
+  # --ci an exit-3 row ("this tree cannot answer this question") is recorded as FAIL in the
+  # batch while the very same row run alone is N/A. Found by the first real CI run — the 9
+  # document-reading rows went red on a runner whose checkout carries no doc/, each of them
+  # saying "N/A under --ci" in its own log (doc/304 §7 item 56).
+  local -a w_flags=()
+  if [ "$CI" = "1" ]; then w_flags+=(--ci); fi
   printf '%s
-' "${Q_IDS[@]}"     | xargs -P "$PARALLEL" -I@ bash "$SELF" --out "$OUT" --worker-job @ || true
+' "${Q_IDS[@]}" |
+    xargs -P "$PARALLEL" -I@ bash "$SELF" --out "$OUT" ${w_flags[@]+"${w_flags[@]}"} --worker-job @ || true
   local i idx id job log status secs note
   for i in "${!Q_IDS[@]}"; do
     id="${Q_IDS[$i]}"; job="${Q_JOBS[$i]}"; log="$OUT/checks/$id.log"
