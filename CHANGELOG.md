@@ -12,6 +12,59 @@
 
 （下一个版本还没有在改的东西；改动落地时按 `### 修复（范围：一句话）` 起一行。）
 
+### 修复（连接器多表：一页的游标写入不再抹掉另一页的进度）
+
+多表连接器把每张表的键集存在同一个 `cursor_json` 里。原来的写法是「在锁里取一份整份键集的副本 → 放锁 → 数据库往返」，
+锁护住的是读，不是「读 → 写」这一段：谁最后落库，就用自己的旧副本整列覆盖，把邻居这一页刚写进去的键抹掉。下一轮于是
+重读已经处理过的行；删除闸门下更糟，会判定某张表已经消失。`TestScanConnectorTablesParallelReadsEveryTableIndependently`
+在 v0.7.5 的发版门禁里约 1/3 红，读数是 `persisted cursor 4 keys, want 6`——3 张表各 2 键，最后只剩 4 个。
+
+修法两层，都不动契约：① **提交临界区**——新增的 `commit` 互斥量跨「取本页增量 → 落库」整段，游标写入从整列覆盖改成
+增量（`CursorSet` 记「这页把哪些键推到哪个 revision」，`CursorRemove` 显式记删除）；删除必须点名，否则「我没见过这个键」
+会被当成删除，把退役表删掉的键复活。② **存储层 CAS**——`CommitScanBatch` 带上基线文本，`advanceConnectorCursorTx` 用
+`UPDATE … WHERE cursor_json = ?` 换出新文本，没换到就回读重算增量（8 次上限，用尽报 `ErrScanBatchCursorContended` 并入
+整批重试）。比对的是 `cursor_json` 的**文本**：它正是被保护的状态，不需要迁移，sqlite 上也精确。
+
+竞争窗口因此不再靠时序去碰：`internal/service/connector_cursor_commit_test.go` 用提交闸门把手排出来——同基线交错、
+跨 run 旧基线、删除键不复活三条用例，在 HEAD `9fedbea` 上 10/10 红、在新代码上 30/30 绿；原偶发用例 `-count=100`
+100/100 绿，门禁 `s07.go-test-all` 连跑两轮 PASS。
+
+### 修复（上游引擎：已验证带抬到 RAGFlow v1.1.0；OSS 不认的编译 kind 在触发前就拒绝）
+
+151 上的引擎早已是 v1.1.0，平台却一直把已验证带钉在 `1.0.0`：`cmd/upstream-verify` 对它的判决是
+`verification_required`（exit 4），含义是「引擎高于已验证带，先复验再放行」。这次按现树把 2026-12-08
+的抬版钉重放落地：`baselineVersion` 抬到 `1.1.0`，`endpoint_registry.go` 的 100 条端点 `MaxVerified`
+同步（`v1.0.0` 归零），带测试与能力矩阵一起改。判决因此变成 `pass`（exit 0）、12/12 能力门全过——这是
+读数，不是声明。
+`--full` 那次是真读数：5 passed / 0 failed / 0 warn、9 个 live 用例 **0 SKIP**（编译 binding 206.9 s、replacement
+87.1 s、记忆注入 55.3 s、记忆契约 3 条），报告 `tmp/verify-20261213-211654/`。
+
+同一轮补回 OSS 引擎的 kind 边界：`timeline` 是 EE-only，OSS 构建在建 run 之前就回 `code 102 unsupported
+compilation kind`，平台此前把它归到「未验证但放行」，等于放一个只有未知结局的 run 出去。现在 OSS 词汇
+（`wiki`/`tree`/`graph`/`mindmap`/`page_index`）之外一律判 `unsupported`、理由 `engine_oss_kind_unavailable`，
+在触发时 422 拒绝而不是事后对不上账；`page_index` 既有的拒绝（`engine_artifact_api_wiki_only`）不变。
+
+口径的两条诚实说明：`memory` 能力这次随带抬钉并**在 `--full` 里真跑了**（写契约 3 条 + 注入 drill 全 PASS），
+但 `canvases` 仍是「抬钉但未重测」，照旧列在「已知版本问题」里，不当作已验证；
+`--full` 里那四组服务端到端 drill 各需自己的 fixture 开关（`RGX_ALLOW_COMPILATION_LIVE`、
+`RGX_ALLOW_ASSISTANT_RELEASE_LIVE`、`RGX_ALLOW_MEMORY_*`），不开就只是跳过——`scripts/upstream-verify.sh`
+已改成把「整组一次都没执行」报成 `SKIP` 并在结尾写明 `WITH CAVEAT`，不再把全跳过算成 PASS。
+### 修复（记忆管理：引擎 1.1.0 把 `message_id` 发成浮点，客户端整条响应解不动）
+
+引擎 1.1.0 的记忆元数据走浮点序列化，`GET /memories/<id>` 与 `GET /messages/search` 回的是
+`"message_id": 7.0`。平台把它解到 `int64`，于是**整条响应**解码失败——记忆列表、记忆检索、补偿
+指纹三处一起报错，而行本身是好的（直连引擎可见 `message_id: 7.0`、attribution 全对）。现在按
+`flexInt64` 收 `7` / `7.0` / `"7"` / `null`，非整数（`7.5`）与垃圾值仍然报错，不把脏数字抹平；
+对外字段仍是 `int64`，调用点不动。真机读数：两组记忆契约从「各空转 300 秒后 FAIL」变成 2/2 PASS、
+22.8 秒。
+
+顺带修掉 `--full` 里两组编译 drill 的前置：它们要求 `qwen3-embedding-0.6b` 挂在
+`gpustack-local` 的 `OpenAI-API-Compatible` 名下，而同一台引擎上这个模型由 `GPUStack` 登记，
+组合根本不存在，于是 drill 在 0.02 秒里报「前置不满足」——把环境缺口当成了契约失败。现在按名字选
+（优先 `gpustack-local` 的登记），失败信息会列出引擎上真实注册的模型。
+
+
+
 ## [0.7.5] - 2026-12-13
 
 这一版没有接口增减，也没有产品行为变更：改的全是**发版本身**。三条线（static 档并行、`preflight`
