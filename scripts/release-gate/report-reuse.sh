@@ -22,7 +22,12 @@
 #   * the rows of every matched entry re-run, whatever they are;
 #   * `always` rows (release text, the deployment as it stands, the doc tree) re-run whatever
 #     the change set says, and `doc` rows re-run because the engineering documents live in the
-#     working tree, where no digest can see them.
+#     working tree, where no digest can see them;
+#   * a report lends only what it ran: a trimmed `--only` run, a tier it stopped early, or a
+#     tree it was dirty on cannot speak for a row it never measured. `releasable` is
+#     `report-verify.sh`'s question ("could this run have shipped" — tier all plus a deployment
+#     already serving the bundle it built) and is deliberately *not* asked here: preflight can
+#     fail for reasons that have nothing to do with the rows being lent.
 #
 # A report that cannot carry this run is `NO` with one sentence, exit 2 — never a silent
 # fallback to a full run. (`report-verify.sh` makes the same distinction for a report's own
@@ -89,6 +94,11 @@ HEX64 = re.compile(r"^[0-9a-f]{64}$")
 COVERS = {"static": {"static", "all"}, "build": {"build", "all"},
           "live": {"live", "all"}, "all": {"all"}}
 
+# The tiers a report labelled T must have carried *whole* before it may lend: a report that ran
+# tier static can speak for static rows and nothing else, whatever its label says.
+TIER_PARTS = {"static": {"static"}, "build": {"build"}, "live": {"live"},
+              "all": {"static", "build", "live"}}
+
 # The files a code row reads are `.go/.sh/.py/.ts/.yml` sources; a mention in a workflow is a
 # mention too (it decides what CI does with the file), so it is in the audit's net as well.
 AUDIT_GLOBS = ["*.go", "*.sh", "*.py", "*.ts", "*.tsx", "*.mjs", "*.yml", "*.yaml"]
@@ -112,6 +122,25 @@ def no(msg):
 def git(root, *args):
     return subprocess.run(["git", "-C", root] + list(args), capture_output=True, text=True,
                           encoding="utf-8", errors="replace")
+
+
+def load_plan(path):
+    """This run's rows: (id, tier, class). One parser for both jobs below — the refusal that
+    says a report did not run the list, and the borrow set read off that same list."""
+    if not os.path.isfile(path):
+        no("the row plan is missing (%s) — without it there is no list to compare" % path)
+    rows = []
+    for lineno, line in enumerate(open(path, encoding="utf-8"), start=1):
+        line = line.rstrip("\n")
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) < 3:
+            no("%s:%d is not `id<TAB>tier<TAB>class`" % (path, lineno))
+        rows.append((parts[0], parts[1], parts[2]))
+    if not rows:
+        no("the row plan is empty (%s) — a run with no rows has nothing to reuse" % path)
+    return rows
 
 
 # ── arguments ────────────────────────────────────────────────────────────────────────────
@@ -266,17 +295,31 @@ def run_decide():
     if doc.get("schema") != SCHEMA:
         no("%s is not a release gate report (schema %r)" % (report_path, doc.get("schema")))
 
-    # 2. May it speak for a release at all?
+    # 2. Did it run the list it is lending from, on a tree somebody can check out again? Not
+    # "could this run have shipped" — that is the gate's `releasable` (tier all, plus a
+    # deployment already serving the bundle it built) and it fails for reasons that say nothing
+    # about these rows. What transfer needs is narrower: the rows were measured, and the tree
+    # they were measured on can be named.
     verdict = doc.get("verdict") or ""
     if verdict != "PASS":
         no("%s says verdict %r; only a PASS report is evidence" % (report_path, verdict))
-    if doc.get("releasable") is not True:
-        g = doc.get("git") or {}
-        a = doc.get("artifacts") or {}
-        no("%s is not releasable (tier=%s dirty=%s built=%s served=%s) — a run that could not "
-           "ship cannot lend evidence to one that will"
-           % (report_path, doc.get("tier"), g.get("dirty"),
-              a.get("frontend_asset"), a.get("served_asset")))
+    g = doc.get("git") or {}
+    if g.get("dirty") is not False:
+        no("%s was run on a dirty tree (dirty=%s) — its rows were measured on a tree nobody can "
+           "check out again" % (report_path, g.get("dirty")))
+    plan = load_plan(plan_path)
+    src_rows = {}
+    for row in doc.get("checks") or []:
+        if isinstance(row, dict) and row.get("id"):
+            src_rows[row["id"]] = row
+    lent = TIER_PARTS.get(doc.get("tier") or "", set())
+    declared = [cid for cid, ctier, _cls in plan if ctier in lent]
+    missing = [cid for cid in declared if cid not in src_rows]
+    if missing:
+        no("%s ran %d of the %d row(s) tier %s declares (no %s) — a partial run cannot lend the "
+           "rows it did not run"
+           % (report_path, len(declared) - len(missing), len(declared), doc.get("tier"),
+              ", ".join(missing[:3])))
 
     # 3. Is it about the same release and the same list of rows?
     if (doc.get("version") or "") != version:
@@ -361,26 +404,9 @@ def run_decide():
                 for row in rows_for(patterns[pattern]):
                     forced.setdefault(row, "reads %s, which moved since %s" % (path, orev[:12]))
 
-    # 9. Which of this run's rows may borrow, and which must run here?
-    if not os.path.isfile(plan_path):
-        no("the row plan is missing (%s) — without it there is no list to compare" % plan_path)
-    plan = []
-    for lineno, line in enumerate(open(plan_path, encoding="utf-8"), start=1):
-        line = line.rstrip("\n")
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        parts = line.split("\t")
-        if len(parts) < 3:
-            no("%s:%d is not `id<TAB>tier<TAB>class`" % (plan_path, lineno))
-        plan.append((parts[0], parts[1], parts[2]))
-    if not plan:
-        no("the row plan is empty (%s) — a run with no rows has nothing to reuse" % plan_path)
-
-    src_rows = {}
-    for row in doc.get("checks") or []:
-        if isinstance(row, dict) and row.get("id"):
-            src_rows[row["id"]] = row
-
+    # 9. Which of this run's rows may borrow, and which must run here? (`plan` and `src_rows`
+    # come from step 2 — one parser, so the set that was judged and the set that is borrowed
+    # cannot drift apart.)
     reuse, rerun = [], []
     for cid, _ctier, cls in plan:
         if cls == "always":
@@ -527,6 +553,10 @@ doc = {
 }
 for item in extra:
     key, _, val = item.partition("=")
+    if key == "drop":
+        gone = set(x for x in val.split(",") if x)
+        doc["checks"] = [c for c in doc["checks"] if c["id"] not in gone]
+        continue
     cur = doc
     parts = key.split(".")
     while len(parts) > 1:
@@ -618,9 +648,25 @@ PY
   write_report "$tmp/prof.json" "$origin" "$DIG_A" "profile=smoke"
   no_case "a report from another profile" "row list is not this run's" \
     --report "$tmp/prof.json" --plan "$tmp/plan.tsv" --digest "$DIG_A" --rev "$origin" $base
+  # `releasable=false` is the gate saying "this run could not have shipped" (tier all, plus a
+  # deployment already serving the bundle it built). Lending a row asks something narrower, so
+  # such a report is *not* refused for that reason — this control pins that, and the two cases
+  # after it pin what is refused instead.
   write_report "$tmp/rel.json" "$origin" "$DIG_A" "releasable=false"
-  no_case "a report that could not ship" "cannot lend evidence to one that will" \
-    --report "$tmp/rel.json" --plan "$tmp/plan.tsv" --digest "$DIG_A" --rev "$origin" $base
+  cases=$((cases + 1))
+  if out=$(run_reuse --report "$tmp/rel.json" --plan "$tmp/plan.tsv" --digest "$DIG_A" \
+                     --rev "$origin" $base 2>"$tmp/err"); then
+    echo "  ok   control: not-releasable-but-whole still lends — the rows are what gets judged"
+  else
+    echo "  FAIL control: refused a whole report for not being releasable ($(head -1 "$tmp/err"))"
+    fails=$((fails + 1))
+  fi
+  write_report "$tmp/trim.json" "$origin" "$DIG_A" "drop=s10.changelog,b02.packaging-drill"
+  no_case "a report that ran only part of the list" "cannot lend the rows it did not run" \
+    --report "$tmp/trim.json" --plan "$tmp/plan.tsv" --digest "$DIG_A" --rev "$origin" $base
+  write_report "$tmp/dirtysrc.json" "$origin" "$DIG_A" "git.dirty=true"
+  no_case "a report measured on a dirty tree" "run on a dirty tree" \
+    --report "$tmp/dirtysrc.json" --plan "$tmp/plan.tsv" --digest "$DIG_A" --rev "$origin" $base
   write_report "$tmp/fail.json" "$origin" "$DIG_A" "verdict=INCOMPLETE"
   no_case "a report that does not say PASS" "only a PASS report is evidence" \
     --report "$tmp/fail.json" --plan "$tmp/plan.tsv" --digest "$DIG_A" --rev "$origin" $base
