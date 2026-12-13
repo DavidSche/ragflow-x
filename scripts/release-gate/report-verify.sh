@@ -22,8 +22,9 @@
 #
 # Usage:
 #   report-verify.sh <summary.json> [--expect-rev SHA] [--expect-tier static|all]
-#                    [--expect-version vX.Y.Z] [--require-ci] [--require-releasable]
-#                    [--max-age-hours N] [--min-checks N] [--require-row ID]...
+#                    [--expect-version vX.Y.Z] [--require-ci] [--require-clean]
+#                    [--require-releasable] [--max-age-hours N] [--min-checks N]
+#                    [--require-row ID]...
 #   report-verify.sh --selftest
 #
 # Exit: 0 the report may speak for this release (one `ok:` line); 1 refused (one `NO:` line);
@@ -77,6 +78,7 @@ expect_rev = None
 expect_version = None
 expect_tier = None
 require_ci = False
+require_clean = False
 require_releasable = False
 max_age_hours = 72.0
 min_checks = 0
@@ -101,6 +103,8 @@ while argv:
         expect_tier = argv.pop(0)
     elif arg == "--require-ci":
         require_ci = True
+    elif arg == "--require-clean":
+        require_clean = True
     elif arg == "--require-releasable":
         require_releasable = True
     elif arg == "--max-age-hours":
@@ -240,7 +244,13 @@ if expect_version is not None and (doc.get("version") or "") != expect_version:
 #    points at; the artifact's whole value is that CI ran it on the pushed commit.
 if require_ci and doc.get("ci") is not True:
     no("the report was not written by a CI run (ci=%r)" % (doc.get("ci"),))
+# The same rule split in two, because one caller has to ask only half of it: the live tier
+# is never runnable on a runner (doc/403 §7.4), so the `--tier all` report a release leans
+# on is written on a workstation and `ci` is legitimately false — but a report from a dirty
+# tree describes bytes that are not in the commit, whoever wrote it (tag-evidence.sh).
 if require_ci and git.get("dirty") is not False:
+    no("the report was written from a dirty tree (dirty=%r)" % (git.get("dirty"),))
+if require_clean and git.get("dirty") is not False:
     no("the report was written from a dirty tree (dirty=%r)" % (git.get("dirty"),))
 
 # 6. How long ago. Staleness is a real failure here: a report from before the last commit
@@ -434,12 +444,22 @@ PY
     say "SELFTEST FAIL: a static-tier report was refused without --require-releasable"; printf '%s\n' "$out"; exit 1
   fi
 
-  say "selftest: 2 controls + 25 refusals, all as expected"
+  # `--require-clean` asks the half of §5 that a workstation report can still be held to:
+  # no CI behind it, but the tree it describes has to be the commit it names.
+  if out=$(verify "$tmp/good.json" --expect-rev "$sha" --require-clean); then
+    say "ok      exit 0: a clean report passes --require-clean without --require-ci"
+  else
+    say "SELFTEST FAIL: a clean report was refused by --require-clean"; printf '%s\n' "$out"; exit 1
+  fi
+  expect_no 1 "dirty tree" \
+    "$(mutate dirty-clean 'doc["git"]["dirty"]=True')" --expect-rev "$sha" --require-clean
+
+  say "selftest: 3 controls + 26 refusals, all as expected"
   exit 0
 fi
 
 if [ "$#" -eq 0 ]; then
-  say "usage: report-verify.sh <summary.json> [--expect-rev SHA] [--expect-tier T] [--expect-version V] [--require-ci] [--require-releasable] [--max-age-hours N] [--min-checks N] [--require-row ID]..."
+  say "usage: report-verify.sh <summary.json> [--expect-rev SHA] [--expect-tier T] [--expect-version V] [--require-ci] [--require-clean] [--require-releasable] [--max-age-hours N] [--min-checks N] [--require-row ID]..."
   exit 2
 fi
 
