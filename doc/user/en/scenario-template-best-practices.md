@@ -140,11 +140,34 @@ Three common reasons, all fixable from the panel:
 
 ## 5. Step 3: app shape and configuration
 
+This screen does three things: names the app, picks its shape, and carries the knowledge bases over. The
+shape decides what gets created, and therefore how you can use it afterwards.
+
+| Shape | What gets created | Pick it when |
+|---|---|---|
+| AI assistant | multi-turn chat, with citations and session history | a person asks, and wants to keep asking |
+| Retrieval app | one-shot retrieval and a summary | the questions are fixed and you batch them |
+| Agent | a workflow you can arrange (one canvas) | the task has several steps, or has to call another system |
+
 - **Application name**: becomes the app name and is searchable afterwards.
 - **Project**: required; preselected when you only have one.
-- **App shape**: only the shapes the template supports can be chosen; the UI explains the rest.
-- **Default model**: leave empty to use the tenant default from Settings → Default models; fill it in only to
-  override for this app.
+- **App shape**: three cards; the ones you can pick are "the template declares it **and** you may create it"
+  (the three rows above). A greyed card has two causes, and the screen tells them apart: with **no
+  permission** it is merely grey (ask an administrator for `chat:manage` / `agent:manage`); when **the
+  template does not have that shape** there is also an amber line under the card — "this template does not
+  support creating this shape directly" — so pick another shape instead of asking an administrator. An agent
+  needs a canvas of its own in the template as well: a template without one will not offer that shape.
+- **Default model**: **only the agent shape has no such field.** A model node on the agent canvas uses the
+  chat model from Settings → Default models, so before building an agent make sure that one is configured and
+  verified; without it creation is refused with "the model capability this template requires has no default
+  model in this workspace". For the AI assistant and the retrieval app, leaving it empty means the tenant
+  default; fill it in only to pick a model for this app alone.
+- **Take these bases to write a report**: if you would rather not create an app first, use the card below to go
+  straight to the report workspace. It carries the bases you picked on this screen over unchanged (the address
+  looks like `?kind=report&datasets=…`), so you do not have to pick them again. Three states: no base picked →
+  "select your knowledge bases under 'knowledge and capability check' first"; your role may not run reports →
+  it asks you to contact an administrator; both satisfied → the button works. A report is not a fourth app
+  shape: it creates no objects, it just runs one generation job over that scope.
 - The system prompt and retrieval parameters below come from the template and are read-only here —
   **do not expect to change wording in this step**. After creation, edit them in the application's own settings.
 
@@ -202,6 +225,9 @@ A successful create only proves resources exist. Three checks:
 | a parse error toast appeared but documents look fine | parsing is a batch job; status can fall back early | trust the chunk column > 0; no need to re-upload |
 | "… creation is blocked" | a bound dataset has a "blocked" gap | pick another template, or unbind that dataset |
 | you want to change the template's prompt/parameters | built-in templates belong to the platform | ask a platform admin; the hands-on path here never needs it |
+| a shape card is grey | no permission, or the template does not have that shape | read the line under the card: amber "does not support creating this shape directly" → pick another shape; nothing there → ask an admin for `chat:manage` / `agent:manage` |
+| "the model capability this template requires has no default model in this workspace" | building an agent where the tenant has no usable default chat model | configure and verify a chat model in Settings → Default models, then create again |
+| you want a report without creating an app first | the report entry on step 3 carries the bases you picked | use "take these bases to write a report"; a report is not a fourth app shape |
 
 ---
 
