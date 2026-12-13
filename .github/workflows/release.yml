@@ -102,37 +102,55 @@ jobs:
           fetch-depth: 0
           ref: ${{ env.RELEASE_REF }}
 
-      # doc/403 §6: `git push --no-verify` cannot be prevented on the machine that tags, so
-      # the tag object is where the bypass is caught. A tag created by
-      # `scripts/release/tag-push.sh` is annotated and carries the report that let it out;
-      # anything else does not get published. This runs before the 20-minute build because a
-      # tag without provenance is a question about how it was made, not about its bytes.
-      - name: Refuse a release tag that carries no provenance
+      # doc/403 §6/§7.4: the only hard requirement for a release is one `--tier all` PASS
+      # with `releasable: true`. That run cannot happen here (the live tier needs a
+      # deployment and a browser), so it happens on the workstation - and until this step
+      # existed, only the workstation could check it: the tag carried two lines of *claim*,
+      # and a claim is typed by hand. `scripts/release/tag-push.sh` now writes the report
+      # into `refs/notes/release-gate` and pushes it with the tag; this step reads it back
+      # and hands it to the same verifier the workstation uses, so the report - not the
+      # block - is what a release stands on.
+      #
+      # It answers for a dispatch too. The button used to `exit 0` here ("provenance
+      # belongs to the tag object"), and then went on to build `refs/tags/v<version>`,
+      # i.e. it rebuilt a tag it never checked; it now resolves the tag the same way the
+      # build job does and reads the same evidence.
+      - name: Refuse a release whose gate evidence cannot be read
         env:
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          VERSION: ${{ inputs.version || '' }}
         run: |
           set -euo pipefail
-          if [ -z "${TAG:-}" ]; then
-            echo "not a tag run (dispatch) - provenance belongs to the tag object, so there is nothing to check"
-            exit 0
+          tag="${TAG_NAME:-}"
+          if [ -z "$tag" ]; then
+            if [ -z "${VERSION:-}" ]; then
+              echo "::error::workflow_dispatch needs the version input: it names the tag whose evidence has to be read"
+              exit 1
+            fi
+            case "$VERSION" in v*) tag="$VERSION" ;; *) tag="v$VERSION" ;; esac
           fi
-          type=$(git cat-file -t "refs/tags/$TAG")
-          if [ "$type" != "tag" ]; then
-            echo "::error::$TAG is a $type tag: it cannot carry Release-Gate-Commit. Recreate it with scripts/release/tag-push.sh"
+          echo "tag under release: $tag"
+          if [ ! -f scripts/release-gate/tag-evidence.sh ]; then
+            echo "::error::$tag predates the evidence rule: this tree has no scripts/release-gate/tag-evidence.sh, so the report behind it cannot be read here. Publish a new tag through scripts/release/tag-push.sh instead of re-releasing this one."
             exit 1
           fi
-          commit=$(git rev-parse "refs/tags/$TAG^{commit}")
-          body=$(git cat-file -p "refs/tags/$TAG")
-          printf '%s\n' "$body"
-          if ! printf '%s\n' "$body" | grep -qx 'Release-Gate: PASS'; then
-            echo "::error::$TAG does not say 'Release-Gate: PASS' - it was pushed without the gate (--no-verify?), so there is no report behind these bytes"
+          # A notes ref is not part of a checkout and `fetch-depth: 0` does not bring it.
+          # An absent ref is reported by the check below (with what to do about it); an
+          # unreachable one is a different fact and must not be read as "no evidence".
+          if ! git fetch --no-tags origin +refs/notes/release-gate:refs/notes/release-gate 2>/dev/null; then
+            if git ls-remote --exit-code origin refs/notes/release-gate >/dev/null 2>&1; then
+              echo "::error::refs/notes/release-gate exists on origin but could not be fetched"
+              exit 1
+            fi
+            echo "::notice::origin has no refs/notes/release-gate - the check below says what that means"
+          fi
+          if ! out=$(bash scripts/release-gate/tag-evidence.sh "$tag" 2>&1); then
+            echo "$out"
+            echo "::error::$tag cannot be published: the report that let it out is not readable from this repository (above). A tag is not evidence of its own gate run."
             exit 1
           fi
-          if ! printf '%s\n' "$body" | grep -qx "Release-Gate-Commit: $commit"; then
-            echo "::error::$TAG names a different commit than the one it points at ($commit)"
-            exit 1
-          fi
-          echo "$TAG: annotated, Release-Gate: PASS, commit $commit"
+          echo "$out"
+          { echo "## Release gate evidence"; echo; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       # Cheap and first: a commit whose own CI is red (or still running) should not be
       # worth 20 minutes of building. `ci-signal.sh` distinguishes "green" (0) from
