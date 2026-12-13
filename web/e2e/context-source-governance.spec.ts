@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { openTargetPanel } from "./support/target-panel";
+import { closeTargetPanel, openTargetPanel } from "./support/target-panel";
 
 interface Envelope {
   code: number;
@@ -139,6 +139,12 @@ async function mockBackend(
   await openTargetPanel(page);
   await expect(page.getByText("Contract Assistant").first()).toBeVisible();
   await page.getByRole("button", { name: "Governed session" }).click();
+  // Picking a session leaves the drawer open, and an open drawer keeps the
+  // conversation `aria-hidden` behind a focus trap: a phone user puts it away
+  // before typing, and so does this spec. Typing behind it used to land in the
+  // `pressSequentially` gap — the trap pulled focus back after ~4 characters and
+  // the 发送 button stayed disabled for the rest of the test.
+  await closeTargetPanel(page);
   await page.getByPlaceholder("输入问题；/ 切换类型，@ 选择目标").fill("enterprise question");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("governed answer")).toBeVisible();
