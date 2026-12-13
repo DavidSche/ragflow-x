@@ -11,8 +11,14 @@
 #   2. read that report back and require: verdict PASS, releasable true, git.rev == HEAD,
 #      version == the tag, fresh (same 72h rule as pre-push);
 #   3. create an **annotated** tag whose message carries the provenance block the audit
-#      (`scripts/release-gate/tag-provenance.sh`) and `.github/workflows/release.yml`
-#      both look for, then push it.
+#      (`scripts/release-gate/tag-provenance.sh`) looks for, write the report itself into
+#      `refs/notes/release-gate` (keyed by the commit, bundled by tag), and push the tag
+#      and the notes ref in one `--atomic` push — so either Release can read the evidence
+#      or nothing was published.
+#
+# Step 3 is what makes the release checkable off this machine. The tag's block is a
+# claim anyone can type; the note is the report, and `.github/workflows/release.yml` hands
+# it to `scripts/release-gate/tag-evidence.sh` before it builds anything (doc/403 §6/§7.4).
 #
 # Usage
 #   bash scripts/release/tag-push.sh v0.7.4            # gate, tag, push
@@ -126,9 +132,35 @@ git tag -a "$TAG" -m "Release $TAG" -m "Release-Gate: PASS" -m "Release-Gate-Com
   -m "Release-Gate-Report: ${report#$REPO/}" -m "Release-Gate-Built: $asset" || exit 1
 echo "tag-push: created annotated tag $TAG on ${HEAD_SHA:0:12}"
 
+# The evidence: the report goes into the notes ref, keyed by the commit it describes and
+# bundled by tag, because a note holds one blob and two tags can sit on one commit.
+bundle=$(mktemp "${TMPDIR:-/tmp}/tag-push-note-XXXXXX.json")
+git notes --ref=release-gate show "$HEAD_SHA" >"$bundle" 2>/dev/null || : >"$bundle"
+if ! "$py" scripts/release-gate/evidence_bundle.py put --file "$bundle" --tag "$TAG" --report "$report"; then
+  rm -f "$bundle"
+  echo "tag-push: could not write the report into the note bundle — refusing to keep a tag nothing can explain" >&2
+  git tag -d "$TAG" >/dev/null
+  exit 1
+fi
+git notes --ref=release-gate add -f -F "$bundle" "$HEAD_SHA" || {
+  rm -f "$bundle"
+  echo "tag-push: could not commit the note — refusing to keep a tag nothing can explain" >&2
+  git tag -d "$TAG" >/dev/null
+  exit 1
+}
+rm -f "$bundle"
+echo "tag-push: the report is on refs/notes/release-gate at ${HEAD_SHA:0:12}"
+
+# Read the evidence back the way Release will, before it leaves this machine. No baseline
+# is passed: a tag created a second ago cannot be exempt from the rule it was made under.
+bash scripts/release-gate/tag-evidence.sh "$TAG" --baseline /nonexistent || {
+  echo "tag-push: the evidence this script just wrote does not pass tag-evidence.sh — the tag stays local" >&2
+  exit 1
+}
+
 if [ "$NO_PUSH" = "1" ]; then
-  echo "tag-push: --no-push, so the tag is local only. Push it with the same command the hook expects:"
-  echo "          git push origin refs/tags/$TAG"
+  echo "tag-push: --no-push, so the tag and its note are local only. Push both, in one atomic push:"
+  echo "          git push --atomic origin refs/notes/release-gate refs/tags/$TAG"
   exit 0
 fi
 
@@ -136,5 +168,13 @@ bash scripts/release-gate/tag-provenance.sh >/dev/null || {
   echo "tag-push: the new tag does not pass the provenance audit — not pushing" >&2
   exit 1
 }
-echo "tag-push: pushing $TAG…"
-git push origin "refs/tags/$TAG"
+echo "tag-push: pushing $TAG and its evidence…"
+# One push, two refs, --atomic: a tag without its note is a tag Release would refuse, so
+# the two either land together or not at all.
+if ! git push --atomic origin "refs/notes/release-gate:refs/notes/release-gate" "refs/tags/$TAG:refs/tags/$TAG"; then
+  echo "tag-push: the push failed, so nothing was published. Both refs exist locally;" >&2
+  echo "          retry with the same command:" >&2
+  echo "          git push --atomic origin refs/notes/release-gate refs/tags/$TAG" >&2
+  echo "          (HTTPS needs the proxy: HTTPS_PROXY=http://127.0.0.1:7892 …)" >&2
+  exit 1
+fi
