@@ -87,7 +87,7 @@ RAGFlow-X 是企业私有环境的 AI/RAG 控制面。产品语义使用 **工�
 | memory-write | E | E | E | E | - | E |
 | agent | R M E S | R M E S | R M E S | R E S | R | R E S |
 | ragflow-sync | R M | - | - | - | - | - |
-| scenario-template | R M | R M | R | R | R | R M（own） |
+| scenario-template | R M | R M | R | R | R | R |
 | scenario-template-baseline | R M | - | - | - | - | - |
 | trial-run | R E | R E | R E | R | R | R E |
 | prompt-policy | R M | R M | R M | - | - | R |
@@ -103,7 +103,7 @@ RAGFlow-X 是企业私有环境的 AI/RAG 控制面。产品语义使用 **工�
 | outbox-event | R E | R E | R | - | - | - |
 | knowledge-lifecycle | R M | R M | R | - | - | R |
 | freshness-policy | R M | R M | - | - | - | - |
-| eval-set | R M E | R M E | R M E | - | - | R M（own） |
+| eval-set | R M E | R M E | R M E | - | - | R |
 | release-governance | R M E | R M E | R E | - | - | R E |
 | report | R M E D（own） | R M E D（own） | R E D（own） | R E D（own） | - | R E D（own） |
 | report-template | R M | R M | R | R | - | R |
@@ -179,7 +179,7 @@ RAGFlow-X 是企业私有环境的 AI/RAG 控制面。产品语义使用 **工�
 ### team_admin
 
 - **业务使用者 + 团队范围管理**（`doc/243`）：完整持有 `business_user` 的全部权限（对话、检索、助手、记忆的 `read`/`execute`，含 `agent:session:create`），再叠加本人负责团队及其绑定项目/数据集的 `own` 管理面。
-- 因此团队管理员可以进入对话中心，并能对自己团队的模板发起试跑：`scenario-template:read`（目录）+ **`trial-run:execute`**（`doc/244` 起试跑是独立资源，不再借用 `eval-set:execute`）。`manage` 仍收敛到 owned team。
+- 因此团队管理员可以进入对话中心，并能对自己团队的模板发起试跑：`scenario-template:read`（目录）+ **`trial-run:execute`**（`doc/244` 起试跑是独立资源，不再借用 `eval-set:execute`）。`scenario-template` / `eval-set` 的行都归属工作区（表里没有 team/project 列），所以团队管理员只持有目录读权，`manage` 不发放——写成「收敛到 owned team」却没有绑定字段，等于把工作区级写权当团队级发出去（review F6）。
 - 不持有 `eval-set:execute`：该动作同时驱动 `POST /eval-cases/:id/revalidate`（租户级证据重算、无 team ABAC），`doc/129` 明确只授予 platform/tenant/operator；试跑不因此受限，因为试跑已改用 `trial-run:execute`。
 - 无模型、API Key、审计、审批和平台治理权限；也不持有租户级观察者读面（`task`/`usage`/`dashboard`/`knowledge-ops`/`approval` 等无 team 维度收敛，给出去等于用 RBAC 换租户级可见性）。
 - 该角色与 `business_user` 的关系由 `internal/db/role_lattice.go` 声明并由 `TestRoleSupersetRelationsHoldOnMatrix` 守护：`team_admin ⊇ business_user`，不允许回退。
@@ -254,4 +254,4 @@ RGX_BASE=https://<你的平台地址> RGX_VERIFY_PASS=*** python t27_chat_only_r
 - 权威矩阵：`internal/db/migrate.go: BuiltinPermissionMatrix()`。
 - 回归：启动后内置角色权限被整体替换，禁止历史 `* / *` 残留；幂等回归见 `internal/db/migrate_p0_test.go: TestP0_DBMIG_001_MigrationAndBuiltinRoleReconciliationAreIdempotent`。
 - 内置角色目录（六个角色、名称、作用域、描述）由 `internal/service/role_test.go: TestBuiltinRoleCatalogMatchesDoc30` 守护；权限目录由 `PermissionCatalog()` 聚合，前端角色权限 UI 只展示目录内的 `(资源, 动作)`。
-- 文档同步状态（v0.7.6 / 迁移 212 口径）：矩阵收敛后共 **462 行 / 64 个资源 / 读权倒挂 0**；`viewer` 只保留 14 个业务资源只读，`trial-run` 自迁移 160 起是独立资源（`read`/`execute`），`business_user ⊇ viewer` 与 `team_admin ⊇ business_user` 两条超集边由 `role_lattice.go` 与测试守护。本表同时已同步 `ragflow-sync` 拆分、Answer Delivery 权限映射、Fact Guard 运行时 API 复用授权、最新最小权限矩阵，以及 M-B 治理/记忆/编译新增资源（`compilation`/`context-decision`/`document-governance`/`knowledge-profile`/`memory-content`/`memory-forget`/`memory-operation`/`memory-policy`/`memory-write`/`query-template`/`user-clearance`）与版本评审运行 `execute` 权限、`evidence-snapshot` 团队只读（2026-10-22）。新增 `model-default` 平台级资源：`platform_admin` 可读可写，`tenant_admin` 只读（doc/269）。新增 `scenario-template-baseline` 平台级资源：仅 `platform_admin` 读/管，工作区经 catalog 消费基线、经 `fork` 生成自己的 `scenario-template` 行（doc/276）。
+- 文档同步状态（v0.7.6 / 迁移 212 口径）：矩阵收敛后共 **460 行 / 64 个资源 / 读权倒挂 0**；`viewer` 只保留 14 个业务资源只读，`trial-run` 自迁移 160 起是独立资源（`read`/`execute`），`business_user ⊇ viewer` 与 `team_admin ⊇ business_user` 两条超集边由 `role_lattice.go` 与测试守护。本表同时已同步 `ragflow-sync` 拆分、Answer Delivery 权限映射、Fact Guard 运行时 API 复用授权、最新最小权限矩阵，以及 M-B 治理/记忆/编译新增资源（`compilation`/`context-decision`/`document-governance`/`knowledge-profile`/`memory-content`/`memory-forget`/`memory-operation`/`memory-policy`/`memory-write`/`query-template`/`user-clearance`）与版本评审运行 `execute` 权限、`evidence-snapshot` 团队只读（2026-10-22）。新增 `model-default` 平台级资源：`platform_admin` 可读可写，`tenant_admin` 只读（doc/269）。新增 `scenario-template-baseline` 平台级资源：仅 `platform_admin` 读/管，工作区经 catalog 消费基线、经 `fork` 生成自己的 `scenario-template` 行（doc/276）。

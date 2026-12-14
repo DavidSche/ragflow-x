@@ -130,7 +130,7 @@ The grid is the same matrix as the Chinese reference (`doc/user/zh-CN/permission
 | memory-write | E | E | E | E | - | E |
 | agent | R M E S | R M E S | R M E S | R E S | R | R E S |
 | ragflow-sync | R M | - | - | - | - | - |
-| scenario-template | R M | R M | R | R | R | R M(own) |
+| scenario-template | R M | R M | R | R | R | R |
 | scenario-template-baseline | R M | - | - | - | - | - |
 | trial-run | R E | R E | R E | R | R | R E |
 | prompt-policy | R M | R M | R M | - | - | R |
@@ -146,7 +146,7 @@ The grid is the same matrix as the Chinese reference (`doc/user/zh-CN/permission
 | outbox-event | R E | R E | R | - | - | - |
 | knowledge-lifecycle | R M | R M | R | - | - | R |
 | freshness-policy | R M | R M | - | - | - | - |
-| eval-set | R M E | R M E | R M E | - | - | R M(own) |
+| eval-set | R M E | R M E | R M E | - | - | R |
 | release-governance | R M E | R M E | R E | - | - | R E |
 | report | R M E D(own) | R M E D(own) | R E D(own) | R E D(own) | - | R E D(own) |
 | report-template | R M | R M | R | R | - | R |
@@ -329,7 +329,7 @@ had already reached the latest schema version. Startup reconciliation replaces
 the built-in matrix with current explicit grants and prevents stale wildcard
 permissions from remaining active.
 
-As of v0.7.6 (schema 212) the matrix holds **462 rows across 64 resources with
+As of v0.7.6 (schema 212) the matrix holds **460 rows across 64 resources with
 zero read-privilege inversions**. `viewer` keeps read-only access to 14 business
 resources, `trial-run` has been its own resource (`read`/`execute`) since
 migration 160, and the superset edges `business_user ⊇ viewer` and

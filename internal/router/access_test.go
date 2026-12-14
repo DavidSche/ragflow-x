@@ -859,7 +859,10 @@ func TestEvalSetExecutePermissionsMatchRevalidationContract(t *testing.T) {
 		model.RolePlatformAdmin: {"read": true, "manage": true, "execute": true},
 		model.RoleTenantAdmin:   {"read": true, "manage": true, "execute": true},
 		model.RoleOperator:      {"read": true, "manage": true, "execute": true},
-		model.RoleTeamAdmin:     {"read": true, "manage": true},
+		// team_admin lost `manage` in the RBAC review: eval sets are tenant-owned
+		// (no team or project column to scope), so "own" was never implementable
+		// and the grant was tenant-wide write under a matrix cell that said own.
+		model.RoleTeamAdmin: {"read": true},
 	}
 	// viewer no longer reads eval sets (doc/245: grading ledgers are a
 	// governance surface, not a business read).

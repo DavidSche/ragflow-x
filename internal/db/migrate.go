@@ -5823,8 +5823,12 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleTeamAdmin, "delete:own", "document"},
 		{model.RoleTeamAdmin, "execute", "document"},
 		{model.RoleTeamAdmin, "read", "user"},
+		// Read only: `scenario-template` and `eval-set` rows are tenant-owned (no
+		// team/project column), so `manage` here is the same grant a tenant admin
+		// holds — while the matrix promised "own". The promise was never implemented
+		// and could not be without a binding column, so the grant is withdrawn rather
+		// than the word (review F6). team_admin keeps the directory read.
 		{model.RoleTeamAdmin, "read", "scenario-template"},
-		{model.RoleTeamAdmin, "manage", "scenario-template"},
 		// doc/244: a dedicated trial-run action replaces borrowing
 		// eval-set:execute, which also unlocks POST /eval-cases/:id/revalidate
 		// (tenant scope, no team ABAC). A team administrator can now practise
@@ -5839,7 +5843,6 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleTeamAdmin, "execute", "logical-document"},
 		{model.RoleTeamAdmin, "read", "knowledge-lifecycle"},
 		{model.RoleTeamAdmin, "read", "eval-set"},
-		{model.RoleTeamAdmin, "manage", "eval-set"},
 		{model.RoleTeamAdmin, "read", "memory-operation"},
 		{model.RoleTeamAdmin, "execute", "memory-forget"},
 		{model.RoleTeamAdmin, "read", "memory-content"},
