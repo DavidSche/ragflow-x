@@ -4340,6 +4340,66 @@ var migrations = []Migration{
 			return tx.AutoMigrate(&model.Connector{})
 		},
 	},
+	{
+		Version: 212,
+		Name:    "freshness_policy",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/306 §11.5 / doc/412 G4: the freshness surface promised a policy and
+			// had nowhere to keep one, so every reading said "unconfigured" and every
+			// due_at was a permanent null. Two scope types only — one tenant default
+			// plus per-dataset overrides — because that is the pair the panel can
+			// explain in one sentence ("this dataset, else the workspace").
+			//
+			// The unique index carries the tenant, as every other domain table here
+			// does: a global `(scope_type, scope_id)` uniqueness would be an isolation
+			// that happens to hold rather than one the schema enforces.
+			if err := tx.AutoMigrate(&model.FreshnessPolicy{}); err != nil {
+				return err
+			}
+			// The write route asks for `freshness-policy:manage`, a resource that did
+			// not exist before this release. Reconciling re-reads the canonical
+			// matrix, so an existing store gains the grant without a manual step and a
+			// re-run is a no-op; custom roles are untouched because the built-in
+			// matrix is not their default.
+			return reconcileBuiltinPermissions(tx)
+		},
+	},
+	{
+		Version: 213,
+		Name:    "version_publish_intent_kind",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/306 §8.6 / doc/411 M1 N-02: a publish attempt has to say *what was
+			// asked for*, not only how far it got. A rollback and a first publication
+			// take different paths through `publishDocumentVersion` (a rollback rebinds
+			// `effective_from` and clears `superseded_at`, exactly like a restore), so an
+			// attempt approved from the queue without this column would publish the old
+			// revision as if it were a new one and leave the library disagreeing with the
+			// engine.
+			//
+			// All three columns are additive with a default, never nullable: every row
+			// written before this migration was an ordinary publish that nobody counted
+			// citations for, and `publish` / `0` / `false` is the truth about it. A
+			// backfill would have to invent a citation survey that was never taken.
+			return tx.AutoMigrate(&model.VersionPublishAttempt{})
+		},
+	},
+	{
+		Version: 214,
+		Name:    "job_started_at",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/409 T25: `POST /tasks/sync` answered `{"enqueued": false}` to a caller
+			// whose pass had been running for minutes, with nothing in the row to say how
+			// long. `created_at` is the enqueue time (close enough for a first attempt but
+			// off by the whole backoff on a retry) and `updated_at` is the last heartbeat
+			// while the job runs, so neither can answer "when did this attempt start".
+			//
+			// Nullable on purpose: rows written before this migration never recorded it,
+			// and an invented timestamp would be a claim about a run nobody timed. Nil
+			// reads as "not running", which is also what Retry and crash recovery write
+			// when they put a claimed job back in the queue.
+			return tx.AutoMigrate(&model.Job{})
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`
@@ -5454,6 +5514,12 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RolePlatformAdmin, "execute", "knowledge-strategy"},
 		{model.RolePlatformAdmin, "read", "knowledge-profile"},
 		{model.RolePlatformAdmin, "manage", "knowledge-profile"},
+		// doc/306 §11.5 G4: the workspace-wide freshness promise is one row per
+		// tenant, so writing it is its own resource rather than `dataset:manage`
+		// (which team_admin holds for the datasets it runs, not for the whole
+		// workspace's promise).
+		{model.RolePlatformAdmin, "read", "freshness-policy"},
+		{model.RolePlatformAdmin, "manage", "freshness-policy"},
 		{model.RolePlatformAdmin, "read", "compilation"},
 		{model.RolePlatformAdmin, "manage", "compilation"},
 		{model.RolePlatformAdmin, "execute", "compilation"},
@@ -5577,6 +5643,11 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleTenantAdmin, "execute", "knowledge-strategy"},
 		{model.RoleTenantAdmin, "read", "knowledge-profile"},
 		{model.RoleTenantAdmin, "manage", "knowledge-profile"},
+		// The tenant default freshness policy: tenant_admin and platform_admin may
+		// write it, team_admin may not (see the platform_admin block). Dataset-level
+		// overrides travel with `dataset:manage` instead.
+		{model.RoleTenantAdmin, "read", "freshness-policy"},
+		{model.RoleTenantAdmin, "manage", "freshness-policy"},
 		{model.RoleTenantAdmin, "read", "compilation"},
 		{model.RoleTenantAdmin, "manage", "compilation"},
 		{model.RoleTenantAdmin, "execute", "compilation"},

@@ -72,6 +72,14 @@ type JobRepo interface {
 	// CountJobsByStatus returns the process-wide job counts per status (for
 	// the observability dashboard and queue-depth metric).
 	CountJobsByStatus(ctx context.Context) (map[string]int64, error)
+	// FindActiveJob returns the queued-or-running job of one kind for a tenant,
+	// oldest first, and nil when there is none. It reads exactly the set
+	// CountActiveJobs counts, so "nothing is running" and "nothing would be
+	// enqueued" can never disagree.
+	FindActiveJob(ctx context.Context, kind, tenantID string) (*model.Job, error)
+	// ListRunningJobs returns the running jobs across tenants, for the
+	// running-seconds gauge.
+	ListRunningJobs(ctx context.Context) ([]model.Job, error)
 }
 
 // EnqueueJob inserts a job idempotently by its unique Key.
@@ -127,6 +135,7 @@ func (s *store) ClaimJobs(ctx context.Context, limit int, now time.Time) ([]mode
 				Updates(map[string]interface{}{
 					"status":         model.JobStatusRunning,
 					"last_heartbeat": now,
+					"started_at":     now,
 					"updated_at":     now,
 				})
 			if res.Error != nil {
@@ -179,6 +188,9 @@ func (s *store) RetryJob(ctx context.Context, id string, attempts int, lastError
 			"attempts":   attempts,
 			"last_error": lastError,
 			"run_after":  runAfter,
+			// The next claim writes its own start; keeping the failed attempt's
+			// would make the backoff wait read as running time.
+			"started_at": nil,
 			"updated_at": time.Now().UTC(),
 		}).Error
 }
@@ -212,6 +224,9 @@ func (s *store) RequeueStaleJobs(ctx context.Context, before, now time.Time, exc
 		"status":     model.JobStatusQueued,
 		"run_after":  now,
 		"last_error": "requeued: runner heartbeat expired",
+		// Same reason as RetryJob: the crashed attempt is over, so its start
+		// must not be counted as the next attempt's running time.
+		"started_at": nil,
 		"updated_at": now,
 	})
 	return res.RowsAffected, res.Error
@@ -408,4 +423,43 @@ func (s *store) CountJobsByStatus(ctx context.Context) (map[string]int64, error)
 		out[r.Status] = r.Cnt
 	}
 	return out, nil
+}
+
+// FindActiveJob returns the queued-or-running job of one kind.
+//
+// The status set is deliberately the same one CountActiveJobs counts: a caller
+// that reports "nothing is in flight" must be looking at exactly the rows that
+// would have made the enqueue refuse. The order is ClaimJobs' own claim order
+// (run_after, then created_at), so when a caller does see more than one row it
+// reports the one the worker has been going at first — the one holding the next
+// enqueue back — instead of an arbitrary tenant's row.
+//
+// (nil, nil) means there is none — not an error.
+func (s *store) FindActiveJob(ctx context.Context, kind, tenantID string) (*model.Job, error) {
+	q := s.WithContext(ctx).Model(&model.Job{}).
+		Where("kind = ? AND status IN ?", kind, []string{model.JobStatusQueued, model.JobStatusRunning})
+	if tenantID != "" {
+		q = q.Where("tenant_id = ?", tenantID)
+	}
+	var job model.Job
+	err := q.Order("run_after ASC, created_at ASC, id ASC").First(&job).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &job, nil
+}
+
+// ListRunningJobs returns the running jobs (all tenants) so a reader can derive
+// how long each kind has been executing. Rows claimed before the started_at
+// migration carry nil there; the gauge falls back to created_at for those.
+func (s *store) ListRunningJobs(ctx context.Context) ([]model.Job, error) {
+	var jobs []model.Job
+	err := s.WithContext(ctx).Model(&model.Job{}).
+		Where("status = ?", model.JobStatusRunning).
+		Order("created_at ASC").
+		Find(&jobs).Error
+	return jobs, err
 }

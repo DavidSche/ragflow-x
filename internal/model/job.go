@@ -65,6 +65,12 @@ const (
 	// JobKindConnectorRetention prunes expired connector run history (doc/225
 	// §6.2 F4) on a self-rescheduling daily cadence.
 	JobKindConnectorRetention = "connector_retention"
+	// JobKindConnectorSnapshotRetention prunes `rgx_source_snapshot` (doc/409 T26)
+	// on the same self-rescheduling daily cadence. It is a separate kind rather
+	// than a second step of the run-history purge: the two tables have different
+	// keep rules (a run's history is read by a human; a snapshot's newest row is a
+	// proof the deletion gate asks for), and one failing must not silence the other.
+	JobKindConnectorSnapshotRetention = "connector_snapshot_retention"
 	// JobKindReportScheduleTick is R20's scheduler tick (doc/295 §2.4): one job
 	// that claims the schedules whose `next_run_at` has passed and starts their
 	// report runs. It advances `next_run_at` *before* doing any work, so a crash
@@ -134,8 +140,14 @@ type Job struct {
 	Result        string    `gorm:"column:result;type:text" json:"result"`
 	RunAfter      time.Time `gorm:"column:run_after;index" json:"run_after"`
 	LastHeartbeat time.Time `gorm:"column:last_heartbeat" json:"last_heartbeat"`
-	CreatedAt     time.Time `gorm:"column:created_at" json:"created_at"`
-	UpdatedAt     time.Time `gorm:"column:updated_at" json:"updated_at"`
+	// StartedAt is when the attempt that is running *now* began: Claim sets it,
+	// Retry and crash recovery clear it again. Nil therefore means "not running",
+	// and a reader that needs "how long has this pass been going" must fall back
+	// to CreatedAt (the enqueue time, one poll interval before the claim) rather
+	// than to UpdatedAt (which is the last heartbeat while the job runs).
+	StartedAt *time.Time `gorm:"column:started_at" json:"started_at"`
+	CreatedAt time.Time  `gorm:"column:created_at" json:"created_at"`
+	UpdatedAt time.Time  `gorm:"column:updated_at" json:"updated_at"`
 }
 
 // TableName is the physical table name.
