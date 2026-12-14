@@ -1,7 +1,7 @@
 # 运维 Runbook 与故障演练 SOP
 
 > 日期：2026-12-12\
-> 适用版本：RAGFlow-X v0.7.5（迁移 v211 起；v0.2.0 起的升级路径见第 16 节，167 起的每次迁移见 `internal/db/migrate.go` 的版本表）
+> 适用版本：RAGFlow-X v0.7.6（迁移 v214 起；v0.2.0 起的升级路径见第 16 节，167 起的每次迁移见 `internal/db/migrate.go` 的版本表）
 > 状态：SOP 已发布；真实环境演练记录仍为空，必须按第 13 节证据模板归档后才可宣布运维验收完成。
 > 说明：文中 `doc/NNN` 为对应设计记录的编号，用作出处。
 
@@ -91,15 +91,15 @@
 
 ### 升级中
 
-1. 先在 staging 完成安装包、迁移、Gateway smoke、Release Gate smoke。v0.7.5 发布两种产物：release 二进制归档
-   （前端已内嵌）与多架构镜像 `ghcr.io/davidsche/ragflow-x:v0.7.5`（发布时 `PUSH_IMAGE=false` 则只有二进制）。
+1. 先在 staging 完成安装包、迁移、Gateway smoke、Release Gate smoke。v0.7.6 发布两种产物：release 二进制归档
+   （前端已内嵌）与多架构镜像 `ghcr.io/davidsche/ragflow-x:v0.7.6`（发布时 `PUSH_IMAGE=false` 则只有二进制）。
    要在 staging 从源码构建镜像，用 `docker compose up -d --build`。
 2. 生产滚动升级时先切一个副本，观察错误率、P95、SSE 首包和配额释放。
 3. 使用固定环境变量部署，禁止依赖实例本地随机密钥。
 
 ### 升级后
 
-1. 确认迁移版本与预期一致：v0.7.5 应为 **211**（166 及之前的每一步见 §16.2，167–211 的每次变更与回滚影响见
+1. 确认迁移版本与预期一致：v0.7.6 应为 **214**（166 及之前的每一步见 §16.2，167–214 的每次变更与回滚影响见
    `internal/db/migrate.go` 的版本表）。
 2. 执行第 3 节健康检查。
 3. 用真实 API Key 分别 smoke Chat、Search App、Agent 的授权、拒绝和配额路径。
@@ -527,8 +527,17 @@ cd web && npx tsc -p tsconfig.app.json --noEmit && npx vitest run   # 仓库 tsc
    版本，不是版本 0。
 2. 修原因。`acl_update` 在 P1a 之前进死信是**预期**的：它只被路由、还不可投影，不补投影
    就重投只会再死一次。
-3. `POST /api/v1/change-events/{id}/requeue`，body 带 `{"reason": "..."}`。返回
+3. `POST /api/v1/datasets/{dataset_id}/change-events/{id}/requeue`，body 带 `{"reason": "..."}`。
+   工作区视图只读：重投和终止都挂在数据集下（同一道 `execute document` 的门）。返回
    `409/46002` 说明这行已经不是 `failed`（别人动过它），**重读，不要盲重试**。
+4. **永远修不好的那条，终止它**：`POST /api/v1/datasets/{dataset_id}/change-events/{id}/dismiss`，
+   body 同样带 `{"reason": "..."}`。源已经
+   删了、连错了库、本就不该同步的变更属于这一类——留在死信里会让 `ChangeEventDeadLettersWaiting`
+   永远亮着，而它的补救动作不存在。终止是**终态**：事件从 `failed` 走到 `ignored`、
+   `ignored_reason=dismissed`，行本身留在 `?status=ignored` 里可查，`last_error` 会被清空，
+   所以「它当初为什么失败」只在你写的那条审计（`dataset.change_event.dismissed`）里。
+   `409/46003` 与 `46002` 同义（这行已经不是 `failed`），同样**重读，不要盲重试**。
+   终止之后源再次变化会重新入队一条**新的**事件：终止的是那一次变更，不是那个对象。
 
 **等待超过一小时（`ChangeEventOldestWaiting`）**：先对照
 `ChangeEventWorkerStalled`。Worker 活着但队列在变老，说明事件是真卡住（租约反复丢失、

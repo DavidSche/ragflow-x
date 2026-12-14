@@ -1,6 +1,6 @@
 # Operations Runbook and Failure Drill SOP
 
-> Updated: 2026-12-13 | Applies to: RAGFlow-X v0.7.5 (schema migration v211 and later)
+> Updated: 2026-12-13 | Applies to: RAGFlow-X v0.7.6 (schema migration v214 and later)
 > Note: `doc/NNN` identifiers are provenance references to the design record behind each procedure.
 
 ## Audience and boundaries
@@ -36,15 +36,15 @@ Do not bypass approvals to modify production data.
 
 1. Announce the maintenance window.
 2. Back up the database and audit table.
-3. Obtain the release artifact: v0.7.5 ships as a **binary archive** (frontend embedded) and as
-   the multi-arch image `ghcr.io/davidsche/ragflow-x:v0.7.5` (a `PUSH_IMAGE=false` release carries
+3. Obtain the release artifact: v0.7.6 ships as a **binary archive** (frontend embedded) and as
+   the multi-arch image `ghcr.io/davidsche/ragflow-x:v0.7.6` (a `PUSH_IMAGE=false` release carries
    the archive only). To run a container from source in staging, use `docker compose up -d --build`
    in `docker/`.
 4. Call `POST /api/v1/system/capabilities/verify` and confirm the engine
    version band and capability state before touching storage.
-5. Apply migrations with the migration account. v0.7.5 brings the schema to
-   **211**; every step is forward-only and re-runnable (steps through 166 are in the
-   migration map below, 167–211 in the version table in `internal/db/migrate.go`).
+5. Apply migrations with the migration account. v0.7.6 brings the schema to
+   **214**; every step is forward-only and re-runnable (steps through 166 are in the
+   migration map below, 167–214 in the version table in `internal/db/migrate.go`).
 6. Start the new version with the runtime account.
 7. Verify health, audit verification, task workers, gateway, and UI login.
 8. Keep the previous artifact available for rollback.
@@ -251,9 +251,24 @@ worth making.
 2. Fix the cause. An `acl_update` dead letter is expected before the ACL
    projection exists (P1a): it is routed, not projectable, so requeueing it
    without the projection only re-dead-letters it.
-3. `POST /api/v1/change-events/{id}/requeue` with `{"reason": "..."}`. `409/46002`
+3. `POST /api/v1/datasets/{dataset_id}/change-events/{id}/requeue` with
+   `{"reason": "..."}`. The workspace view is read-only: both verdicts hang off the
+   dataset (one `execute document` door). `409/46002`
    means the row is no longer `failed` (someone else moved it) — re-read, do not
    retry blindly.
+4. **The one that can never be fixed: dismiss it.**
+   `POST /api/v1/datasets/{dataset_id}/change-events/{id}/dismiss` with the same
+   `{"reason": "..."}`.
+   A deleted source, a connector pointed at the wrong database, a change that
+   never should have synced — these belong here, because leaving them in the
+   dead-letter queue keeps `ChangeEventDeadLettersWaiting` lit over a remedy that
+   does not exist. Dismissing is **terminal**: the event goes `failed → ignored`
+   with `ignored_reason=dismissed`, the row stays readable under
+   `?status=ignored`, and `last_error` is cleared — so *why* it failed lives only
+   in the audit row you wrote (`dataset.change_event.dismissed`). `409/46003`
+   means what `46002` means (the row is no longer `failed`) — re-read, do not
+   retry blindly. A later change to the same source enqueues a **new** event:
+   dismissing ends that change, not that object.
 
 **A waiting age over an hour (`ChangeEventOldestWaiting`).** Compare with
 `ChangeEventWorkerStalled` before doing anything: a fresh worker plus an ageing

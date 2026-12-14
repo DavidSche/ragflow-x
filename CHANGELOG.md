@@ -12,6 +12,277 @@
 
 （下一个版本还没有在改的东西；改动落地时按 `### 修复（范围：一句话）` 起一行。）
 
+## [0.7.6] - 2026-12-15
+
+### 新增（新鲜度：工作区的「多久算陈旧」第一次有地方存，而且每一行都说得出自己在用哪一份）
+
+台账里 G4 记的是「新鲜度策略存储」。读代码后的实情是：**读数早就在，缺的是承诺**——`FreshnessPolicyView` 的四个
+阈值与 `SyncSLADueAt`/`PublishSLADueAt` 两个指针一直是 payload 里的常客，恒为 `null`。这一版把 null 变成有值，
+它不是一次契约变更，而是把契约里早就留好的位置填上。
+
+- **存哪一层**：新表 `rgx_freshness_policy`，唯一键是 `(tenant_id, scope_type, scope_id)` 三列作用域，租户默认行
+  `scope_id = ''`；新资源 `freshness-policy` 只给 `platform_admin`/`tenant_admin`，数据集覆盖走
+  `dataset:manage` + `resolveDatasetScope`——`team_admin` 管的是自己的库，不该由它决定整个工作区的默认值。
+- **优先级只写一处**：`resolveFreshnessPolicyView` 是全仓唯一实现「数据集非空字段优先、否则租户」的地方，
+  仓储层不做解析。多写一处就会多出一个「哪一份才算」的问题，而这个问题的代价是运维对着两块都对的读数分辨谁对。
+- **null ≠ 0**：`sync_sla_minutes = 0` 的含义是「必须持续观测」，所以 0 与负数一律拒绝（`ValidateFreshnessThresholds`），
+  说「这一维不比」的唯一方式是 `null`；四阈值全空的行按删除处理（`IsEmpty()`），不留一行「存在但什么都没说」的记录。
+- **「超期」不是第四种状态**：三面一码（`SyncHealth*`/`PublicationFreshness*`/`ContentValidity*`）没有被动过。
+  `sla: within / overdue / unmeasured` 写在 `state` 旁边，绝不写回 state；已发布（`up_to_date`）优先于时钟，
+  迟到三天也算 `within`；到期锚点缺失就记 `unmeasured`，绝不借用 `within` 兜底；`overdue_minutes` 最小 1，
+  不产生「超期 0 分钟」这种读数。
+- **面板说清分母**：工作区看板印「N 行超期 / M 行已测量」，分母是已测量行而不是总行数；每个数据集行带作用域徽标
+  （tenant / dataset / unconfigured）；覆盖编辑表单用 `own` 而不是解析后的策略填——否则第一次保存就把所有继承值钉死。
+- **明确不做的两件**：`content_review_days` 只触发 `review_due`，不自动下线；`check_interval_minutes` 这一版只存并
+  展示，**不驱动调度**。`dataset_class` 层的作用域也刻意不做：没有消费方，第三层立刻制造「哪一份才算」。
+
+读数（2026-12-15）：`go test ./internal/model/ ./internal/repository/ ./internal/service/ -run 'Freshness'` ok，
+`go test ./internal/router/ -run 'Freshness'` ok，`go test ./internal/handler/ -run 'Freshness'` ok，
+`internal/db` 的迁移 212 与权限矩阵对账 ok；`npx vitest run` 194 files / 1597 tests，`npx tsc -b` 干净；
+`openapi.sh check` 三产物 identical（677 operationId / 639 带权限注解）。
+
+### 新增（文档回滚：一套机制两道门，被引用的旧版本要先确认一个数字）
+
+台账里 N-02 记的是「没有文档级回滚」。P1c 承诺过「回滚 1 分钟内完成」，而此前出一次内容事故只能重新上传源文件——
+止损手段不在产品里。这一版补上 `POST /api/v1/logical-documents/{id}/rollback` 与版本时间线上的入口。
+
+- **回滚和源恢复共用机制，不共用门。** 两者做的是同一件事（重绑 `effective_from`、清 `superseded_at`、重开引擎文档），
+  问的却是两个问题：回滚问「这条还没坏、只是被替换掉的版本要不要再上线」，源恢复问「这条的源回来了吗、观察期过了吗」。
+  合成一个端点，时间线就成了绕过观察期的第二条路——所以源已被扫描移除的修订**回滚一律拒绝**（`41202`），
+  指向「已移除源」面板，而不是在这里放行。
+- **只有一条发布门。** 回滚不自己调引擎：判完门（tombstone / 归档 / 引用）就交给 `requestDocumentVersionPublish`，
+  门过 → 200 当场发布，门不过（需人工复核、引擎闸）→ 202 + 意图行，与 supersede 完全对称。重绑只在
+  `publishKindReactivatesRevision(kind)` 一个判据后面，审计动词由 `publishKindAuditAction(kind)` 派生——这一条是
+  本轮自己踩到的坑：把**动词**当 `kind` 传进去，重绑被静默关掉（`effective_from` 没换，回滚等于什么都没做），
+  种类与动词现在在类型上互不替代。
+- **确认的是一个数字，不是一个勾。** 判据 `citations == 0 || (acknowledged && citations <= surveyed)`：零引用不需要
+  确认（没看到警告的人不该被要求确认一条不存在的警告），`acknowledged` 只在操作者看到过那个数字时才算数；
+  引用清点被拒时界面说「读不到」而不是「零引用」。批准时**重读一次**——开放意图本身就是发布锁，排队期间累积的
+  引用不能被事前的确认盖章（`TestRollbackApprovalRereadsTheCitationCount`）。
+- **意图行第一次说出它请求的是哪个动作。** `rgx_version_publish_attempt` 增列 `kind`（`publish`/`rollback`/`restore`）
+  与提交时的引用读数（迁移 **213**），`kind` 有默认值 `publish`、不可空：213 之前的行只可能是普通发布，默认值是对
+  历史的事实陈述而不是猜测。发布队列面板据此徽标化，审批者批准的是**那一个**动作。
+- **错误码新开一段 41200-41299**（`internal/pkg/httperr/document_lifecycle.go`，与 `460xx` 同样的「一段一注册表」写法）：
+  `41201` 引用未确认/已过时、`41202` 源已被扫描移除。两个码不合并，因为补救是两块屏幕；`411xx` 已满，且那里的含义是
+  「请求本身不能成立」，而这两条说的是**状态**。
+- **时间线入口只在 `superseded` 行出现**，点击展开表单而不是打开第二个发布屏；发布成功后时间线自己重读并广播
+  `version_rollback`（只移动 `publication` 一个事实），202 什么都没上线，所以只留回执、不重读也不广播。
+- 明确不做：「死信人工终止」（T28）不在本轮，作为 `POST …/change-events/:id/dismiss` 单独落地（见下一条）；
+  151 真机「点击到检索命中旧内容 < 60s」需要真实环境，本轮未验证。
+
+读数（2026-12-14）：`go test ./internal/... ./cmd/... -count=1` 全绿；`npx vitest run` 196 files / 1625 tests，
+`npx tsc -b` 干净，`node scripts/api-types.mjs --check` up to date；`openapi.sh check` 三产物 identical
+（678 operationId），`go run ./cmd/apicontract -check` 588 生成 + 90 手写注解；规范落点 `doc/specification/16` §10，
+用户手册中英各加一节「回滚到旧版本」。
+
+### 新增（治理面：死信第一次有第二个判决——终止一条永远不会成的变更）
+
+台账 T28 记的是「死信只能重投，不能终止」。`doc/342` §3 当时的原话是「死信由一个还不存在的决定掩埋」——这一版把那个
+决定补上：`POST /api/v1/datasets/{id}/change-events/{event_id}/dismiss`，`failed → ignored`、`ignored_reason = dismissed`。
+
+- **终止是判决，不是删除。** 行不动，也不新写一条终态写入路径，而是复用 `IgnoreOpenChangeEvent`——它已经在锁源游标头、
+  做 `open_dedupe_key IS NOT NULL` 的 CAS、写 `ignored_reason`、`releaseStreamSlot`。另写一条最先忘掉的必然是最后一
+  步，症状是流槽不释放、队列静默卡住，而这件事只有在真机上才看得出来。
+- **只有失败态能终止。** 判据是 `CanBeDismissed()`，它当前委托 `CanBeRequeued()`：两个名字、两个判据、今天恰好同值，
+  API 也照实给两个字段（`can_requeue` / `can_dismiss`），留给以后分开（数据集已经没了的那种失败行）。终止 `pending`/
+  `staged` 只会把同一个指纹永远重投——那正是死信要解决的事。
+- **和重投同一道门**：`execute` on `document` + 数据集作用域解析器，与 `requeue` 一条 access rule。开成 `manage` 才是
+  真正的错：队列主人能无限重试却停不下来。`TestChangeEventVerdictsAreOneDoor` 把这条钉住，防的是以后有人觉得
+  「终止更危险，该收窄成 manage」。
+- **两个判决两个码。** `46003`（不是失败态，不能终止）与 `46002` 不共用句子：两个按钮并排，一句共用的话会让操作者以为
+  自己按了另一个。CAS 之后发现别人先改了（例如已经 `reverted`）→ `409/46003`，既不 200 假装终止成功，也不覆盖别人的判决。
+- **理由必填，且重置错误。** 空理由 400/40000（前端也拦，但它拦的是「让你发一个已知无效的请求」这件事）；服务端 trim
+  之后再判，审计行 `dataset.change_event.dismissed` 带 `reason` 与 `change_event_id`。**`last_error` 会被清空**——这条
+  写进码注释与用户手册：操作者的句子从此只在审计里，`ignored_reason = dismissed` 只说「有人关了它」。
+- 前端一份表单两种判决（`VERDICT_SPEC`）：同一时刻只有一个理由框（两个都开等于邀请同一句话投给两边），`46003` 与
+  `46002` 一样触发重读队列（都表示「你手里这行已经旧了」）；恢复是 `outline`，终止是安静的 `ghost`。
+- **顺带**：`ignored_reason` 这个封闭集（`superseded`/`reverted`/`expired`/`dismissed`）不再原样印英文 token，改成一句话
+  （`dismissed` → 「由人终止：这条不会再发布（原因在审计里）」），未知值照旧原样显示——终止之后回写的这行就是操作者自己
+  刚才那一按，屏幕上蹦出 `dismissed` 看起来像请求失败了。
+- 真机探针 `ui_change_events_probe.mjs` 加了两条：`can_dismiss` 逐行对账，以及终止表单的可达性/空理由/取消——**它绝不点
+  提交**，终止不可逆，探针不能靠掩埋一封真死信来证明自己看过这块屏。
+
+读数（2026-12-14）：`go test ./internal/... ./cmd/... -count=1` 全绿；`npx vitest run` 198 files / 1646 tests，
+`npx tsc -b` 干净；`openapi.sh check` 三产物 identical（679 operationId），`go run ./cmd/apicontract -check` 588 生成 +
+`-audit-hand` 91 手写注解（floor 23），`openapi_annotations.py --check` 679/679；探针 selftest 42/42。
+151 真机的点击验证与之前几项合并成一次部署，本轮未验证。
+
+### 修复（连接器证据表：`rgx_source_snapshot` 只增不删的那张表，第一次有了保留策略）
+
+台账 T26 记的是「snapshot 每 run 一行、无任何清理者」。读代码后的实情比台账更重：一行不是「每 run 一行」，而是
+**每张表每次扫描一行**——50 表的数据源一次同步写 50 行，50 个数据集 5 分钟一轮约 14 400 行/天；而这张表的唯一
+读者（删除门禁问「上一次扫描完整吗」）只看最新那一条。一张只增不删的「证据」表最后会把证据变成噪声。
+
+- **分组是 (binding, 表)，不是 binding。** 台账写的是「每 binding 最近 20 条」，但一行是一张表的证据：按 binding
+  分组时，一张本轮没扫的表（源里缺了，或被 `max_docs_per_run` 延后）会被同 binding 里更热的表挤掉**最后一条
+  `complete` 证明**，而那份证明正是「上次为什么没删」的答案。上限因此是 50 表 × 20 = 1000 行/binding，与运行次数无关。
+- **删除条件是交集，不是并集。** 删「既不在最新 N 条里、又早于 cutoff」的行。并集（`rank > N 或 早于 cutoff`）会把
+  一个 40 天没同步的 binding 的全部证据清空；交集下增长仍有界（30 天窗口），陈旧 binding 的最新证明永远留得住。
+  这一条是设计问题而不是实现细节，所以写在 `PruneSourceSnapshots` 的注释里。
+- **默认开启，30 天 / 20 条**（`connector.snapshot_retention_days` / `_keep`，环境变量
+  `RGX_CONNECTOR_SNAPSHOT_RETENTION_DAYS` / `_KEEP`），与 connector run 历史保留（默认 90 天）同一套习惯；
+  `keep` 小于 1 直接报错——0 等于允许删掉唯一一条证据，而那条证据正是删除门禁读的行。
+- **留痕是三层而不是一层**：`ragflow_x_connector_snapshots_pruned_total` 计数、一行 slog（按租户的删除数）、
+  以及每个受影响租户一条审计 `source_snapshot.prune`（detail 带 `deleted`/`keep`/`days`/`cutoff`）。删的是证据表，
+  必须能查到「按什么策略删了多少」；空跑一轮不写审计（报了没发生的事比不报更坏）。
+- **日轮的 key 指向「这一天为哪一天跑」**（`connector_snapshot_retention:YYYYMMDD` 取 `now+24h`）。`rgx_job.key` 全局
+  唯一且完成的 job 保留自己的 key，如果自排程时算的是「今天」，这次 enqueue 会被去重吞掉而日轮只跑一次——
+  与 `connector_retention` 那种「先排程、次日才执行」的写法同效，但这一点不再依赖巧合。
+- **151 上的 PostgreSQL 契约真跑通过**（`TestPruneSourceSnapshotsOnPostgreSQL`，19.48s）：fixture 故意把最新一行
+  先插、最旧一行最后插，因为按插入顺序排的实现会让 SQLite 单测全绿而 `started_at` 排序根本没被验证过；
+  分组列里带 `tenant_id`，一个只按 binding 分组的修剪是跨租户写而不是数字错。运行时延（`151 上旧行被清、
+  活文档不受影响`）需要一次部署，本轮未验证。
+- 明确不做：`running` 行（崩溃留下的孤儿）的语义要单独一轮定；dry-run 先例里没有，等真有运维需求再加；
+  `MaxWatermark` 的生产端与下方 T12 的 lag 指标不在这条里。
+
+读数（2026-12-14）：`go test ./internal/repository/ -run 'PruneSourceSnapshots'` ok（SQLite 语义）；
+`RGX_TEST_POSTGRES_DSN=…151:5433… go test ./internal/repository -run TestPruneSourceSnapshotsOnPostgreSQL` PASS；
+`go test ./internal/service -run TestSourceSnapshotPruning` ok（修剪后 `LatestSourceSnapshot` 仍返回最新一条、
+活文档仍在、审计只有一条、二跑零删除）；`go test ./internal/config ./internal/obs ./internal/model ./internal/db ./internal/setup` ok。
+
+### 修复（同步：收敛 pass 只走还有活的库；「立即同步」被拒时说出前面那趟跑了多久）
+
+台账 T25 记的是「收窄收敛 pass」与「`/tasks/sync` 说出正在跑的那一趟」两件事。放回代码里它们是同一个问题：
+pass 的工作量取决于「这个租户还有几个库没安定」，而人对「按了立即同步没反应」的判断取决于「前面那趟已经跑了多久」。
+所以本轮把两侧一起补上——只改一侧，另一侧仍然是「没有数字可看」。
+
+- **`rgx_job.started_at`（migration 214）**：`created_at` 是入队时刻，`updated_at` 是心跳，谁都答不出「本次执行从何时开始」；
+  而重试的 backoff 恰好就是入队与真正开始之间的那段。新列的语义只表示「当前这一次执行」——`ClaimJobs` 写入，
+  `RetryJob` 与崩溃恢复（`RequeueStaleJobs`）清空，`nil` 就是「没在跑」。旧行没有这一列，读侧回落 `created_at`：
+  它是年龄的**上界**（claim 只会在那之后），对「是不是跑太久了」来说是安全方向。
+- **`/tasks/sync` 不再只回 `{"enqueued": false}`**：被拒时带 `running_since` 与 `running_for_seconds`，取自那一趟的 claim 时间；
+  queued（刚入队，或正等重试 backoff）两者都是 `null`。给一个数字比不给更坏：把入队时刻当运行时间，
+  会把一段一分钟都没跑的等待说成「已经跑了几分钟」。
+- **收敛 pass 只走还有活的库**：脏集合 = 未结束的解析任务 ∪ 台账 `parsing` ∪ 未结的变更事件（`pending`/`staged`/`failed`），
+  按 `dataset_id` 去重；另外**每 15 分钟一次全量兜底**，兜住没有任何信号能看见的收敛（编辑发布后待定的修订要时间落地）。
+  脏集合读失败就退回全量：过滤只负责省工作量，不负责判断「有没有活」。全租户（后台排程）那一趟永远是全量，且不消耗窗口。
+- **卡住第一次有读数**：`ragflow_x_worker_job_running_seconds{kind}` 按同类里**最久**的那一趟出（不是均值、也不是计数），
+  随既有 requeue 循环每分钟整幅替换；配 `AsyncJobRunningTooLong`（>900s 持续 15 分钟，warning）。队列深度说不了这件事——
+  它一直是 1；`job_processed_total` 只数结束。标签只有 `kind`：哪个租户卡住是控制台的问题（`/tasks/sync` 现在答 `running_since`），
+  加 `tenant_id` 会让时间序列随客户数增长。读失败时**一个都不替换**：清空会被读成「没有任务在跑」。
+
+- **前端：队列页说出「正在同步」，并给出「立即同步」。** 状态行只在真有轮次在跑时出现
+  （`GET /tasks/jobs?kind=document_sync&status=running`，纯读——进页面不触发写），带开始时刻与秒级计时；
+  没有在跑的轮次就整行不显示，「没有同步在跑」这种家具没人会读。按钮走 `POST /tasks/sync`，三种回答分开说：
+  已入队 / 上一轮还在跑（把 `running_since` 与 `running_for_seconds` 原样报出来，并**立刻**把它当成状态行）/
+  已有一轮在排队。被拒**不自动重试**——那会把一次点击变成一次隐形的轮询，人却以为已经同步过了。
+  没有 `execute:task` 的人看不到按钮，也**不轮询**（不为一个注定 403 的请求花掉每十秒一次）。
+
+读数（2026-12-14）：`go test ./internal/db ./internal/repository ./internal/service ./internal/obs ./internal/router` 全绿
+（新增 `job_started_at_test`、`job_started_at_migration_test`、`converge_scope_test`、`document_sync_enqueue_test`、
+`job_running_seconds_test`、obs 的三条 gauge 替换测试，以及 e2e 的一条新断言）；`go run ./cmd/apicontract -check` 与
+`bash scripts/release-gate/openapi.sh check internal/docs` 一致（`SyncTasksResponse` 多两个可空字段，三件套与 `openapi.d.ts` 已重生成）。
+前端 `npx vitest run` 198 文件 / 1641 通过（新增 `document-sync.test.ts` 9 条、`DocumentSyncPanel.test.tsx` 7 条）、
+`npx tsc -b` 干净。真机上「让一趟 pass 卡住看告警升起」「50 数据集下 settle 不再随条数涨」需要一次部署，本轮未验证。
+
+### 新增（可观测性：`rgx_source_snapshot` 第一次有读数——每个源上次扫到哪、它的证明有多旧）
+
+台账 T12 记的是「`/metrics` 出 `rgx_source_snapshot_status`，lag 读数是 `now - max_watermark`」。读代码后的实情是
+**`max_watermark` 全仓没有任何写入点**（列永远是空串），照字面实现会发布一个常量；而删除门禁真正读的
+是「最近一次 `complete` 的那一行」，所以 lag 按那份证明的 `finished_at` 算。
+
+- **锚点是最新的一次证明，不是最新的一行。** 一个每轮都 `aborted` 的源每次都写一行、而且每次都证明不了任何事；
+  按最新一行算，它看起来永远很新鲜——那恰好是这条读数要暴露的状态。从未 `complete` 过的源**不发布 lag**，
+  单发 `ragflow_x_source_snapshot_never_complete == 1`：缺席说的是「没有证明」，「很旧的证明」是另一句话。
+- **只有四个状态，不是五个**（台账口径的一处笔误）：`SnapshotStatuses()` 是 `running`/`complete`/`failed`/`aborted`。
+  `status` 按 `(tenant_id, binding_id, status)` 出，**0 也出**——「没有 aborted 的源」和「aborted 这个标签消失了」
+  必须区分得开。
+- **告警比的是源自己的节奏**，不是固定阈值：`lag_ratio = lag / 自身 cadence`（`interval` 用 `schedule_value` 分钟、
+  `daily` 用 24h），`lag_ratio > 2` 持续 30 分钟报 warning。固定 6h 会让每日源天天红，红到最后只剩静音；
+  而只报「从未 complete」又会漏掉「昨天还好、今天停了」。`manual` 源没有节奏可比，因此只出 lag 不出 ratio。
+- **`enabled=false` 不发**：那是运维明说「先别跑」，lag 长大是预期；对着一次故意停用开火只会教人静音。软删的源没有排程行。
+- **整幅替换，读失败保留上次读数**：读数挂在既有 `RefreshOperationalMetrics` 的第三条（不新增 ticker），
+  缺席即删序列——源被禁用/删除时它的 lag 必须在下一拍消失，否则告警会对着一个永不再增长的年龄响下去；
+  而读失败时**一个都不替换**，半张图会把「暂时读不到」变成「所有源都消失了」。
+- **不做 per-表标签**（`object_name`）：50 表的数据源会让一个配置变出 50 倍时间序列，与既有「拒绝随内容增长的标签」
+  的约定冲突；「哪张表」是控制台的问题，不是告警的。
+
+读数（2026-12-14）：`go test ./internal/obs ./internal/model ./internal/repository ./internal/config ./internal/service` 全绿；
+PG 方言契约 `TestSourceSnapshotHealthOnPostgreSQL` 对 151 的 PostgreSQL 实跑 PASS（窗口 `MAX(...) OVER` 在 PG 上返回
+`time.Time`，解析失败会静默变成「从无证明」——正好是那条 critical 告警的输入，所以必须真跑）。
+告警两条落在 `config/observability/prometheus-alerts.yml`，`TestOBS_003` 覆盖条数/表达式/`for`/严重级别与标签族；
+真机上「停掉 worker 看 lag 涨起来」需要一次部署，本轮未验证。
+
+### 新增（治理面：文档门禁的四种状态、三种「等谁」与唯一一处发布判定写进规范）
+
+`doc/specification/16` 新增 §9。台账上 G5（「12 条门禁里 5 条恒 `skipped`」）与 N-03（「评估门与发布门没有统一口径」）
+各记成待实施，复核后**两条都已交付**，缺的是规范这一层——边界只活在 `doc/develop/385`/`386` 与代码注释里，
+于是台账两次把已交付读成未做。
+
+- **门禁（G5）**：十二项全在报告里（`DocumentGateChecks`），未测的行必带 `Detail` + `WaitOn`，等谁是一个闭集
+  `DocumentGateWaits`：`dataset`（这份数据集还没产出那条证据，下一步有人能推动）/ `build`（本构建里没有读它的东西，
+  只能靠发版）/ `pass`（这一趟没读，队列永不产出它）。面板印「十二项里测了 N 项」，按「等谁」分组；筛选在服务端算，
+  因为它和分页同一个东西。「恒 skipped 五条」本身是误读：恒为 `build` 的只有向量齐不齐、答案回归、知识模型渲染，
+  另两项只在无页几何的解析与非表格源上等发版——判据随格式而变，所以规范写判据不写名单。
+- **发布判定（N-03）**：`publicationVerdictFor` 是唯一出口（纯函数，吃「修订 + 证据包」，吐 `{Blocked, Reason, Detail}`），
+  队列预览、发布请求、审批时的重判三处共用它**与同一个证据装配点** `publicationEvidence`；原因闭集
+  `PublishBlockedReasons()` 五条，「人能越过哪一条」单点 `PublishBlockedReasonOverridable`——只有 `needs_review`。
+- **原文真正误述的地方**：把 `routeGateFailures`（对话路由器的评估读数）当成同一道门。两者合并的后果很具体：
+  一次路由指标下滑会挡住一次文档发布，而且挡住它的原因不在文档上。
+
+用户手册中英各加一节「发布队列与结构评估门」，讲清两处最容易被读错的地方：**「未测量」既不是通过也不是有问题**，
+以及**「等发版」与「等数据」是两件不同的事**（`doc/user/{zh-CN,en}/user-guide.md`）。
+
+读数（2026-12-14）：`go test ./internal/model/ -run 'DocumentGate|Publish'` ok，`go test ./internal/service/ -run
+'DocumentGate|PublicationVerdict|PublishQueue|PublishDecision|StaleInheritedACL|DecideRejects|BlockedPublish|
+WorkerNeverClaims|BlockedWord|RouteEvaluation'` ok；`internal/db` 的三份文档钉（用户手册标题、权限矩阵、源侧 ACL 措辞）ok。
+
+### 修复（管道：nightly 连续十二次红是服务镜像没跟 runner 的 `pg_dump` 18 配对，`fe-e2e` 的两个红因都不是偶发）
+
+**nightly**：run 41–52（2026-12-01→13）连续十二次 failure，第一处失败是 `internal/db` 的
+`TestPostgresReleaseRollbackContract`——它用宿主自带的 `pg_dump`（runner 上是 18.x）导自定义归档再 `pg_restore` 进服务容器。
+18.x 会写 `SET transaction_timeout = 0;`，那是 PG17+ 才有的 GUC；`ci.yml` 与 `integration.yml` 早在 `2c48b2a` 就把服务镜像
+升到 `postgres:17-alpine` 并留下了这条注释，`nightly.yml` 仍是 `postgres:16-alpine`，所以**只有定时那条红**。
+本地 A/B 复现：同一份 18.7 归档 `pg_restore` 到 PG16 = `unrecognized configuration parameter "transaction_timeout"` / EXIT=1，
+到 PG17 = EXIT=0。镜像改成 17，三份工作流重新配对。
+
+**`fe-e2e`**：两个独立原因，都不是偶发。
+
+- `pwa-shell.spec.ts` 的 `waitForController` 把 `async` 谓词交给 `page.waitForFunction`——Playwright 收到的是一个
+  Promise（恒真），第一次轮询就返回，于是它在 Service Worker 还没 `cache.addAll` 时去数缓存，报 `[]`。改成同步谓词
+  `navigator.serviceWorker.controller?.scriptURL.endsWith("/sw.js")`（`clients.claim()` 在 `activate` 末尾、缓存写完之后
+  才置位），再核一次 `caches.keys().length > 0`。
+- `playwright.config.ts` 没覆盖 `expect`/`timeout`，用的是「有富余核」的 5s / 30s 默认值。该套件每条都要真启一次
+  Chromium，2 核 CI 上 2 worker 时单条 3–8s，runs 189–198 的失败全是 5s 超时且元素并没有缺；改为
+  `expect: { timeout: 15_000 }` / `timeout: 60_000`。
+
+回归（本地 `retries=0`，重复跑直接暴露硬红）：`--workers=12` 85 passed / 17 skipped / 0 failed（修前同命令 8 failed）；
+`--repeat-each=2` 170 passed / 0 failed；`--repeat-each=3` 255 passed / 0 failed；`--workers=1` 与 `--workers=2`（CI 口径）
+各 85 passed / 0 failed。
+
+### 新增（治理面：源侧 ACL 三态写进规范与权限矩阵，默认值不再是「只能从行为反推」）
+
+`inherit` / `public` / `restricted` 三档一直在代码里（`internal/model/source_acl.go`），可它们的**默认值**只活在注释里：
+没有策略行时落 `restricted`、历史空 `mode` 读作 `restricted`、无法识别的值排在**最严**并以 `acl_mode_unknown` 拒绝、
+一个数据集里多绑定混用取最严（一个连接器声明 `inherit`，同数据集里还没投影的文档也读不到）、`restricted` 占满时整道门
+是 no-op——这五条每一条都是运营在连源之前就该知道的权限事实，而此前只有读过代码的人知道。
+
+规范侧新增 `doc/specification/11_权限控制规范.md §9.1`（v1.5），用两张表写清三态「谁能读 / 读不到怎么办」与六条默认值，
+并点明**没有 `none`**：一个含义为「忽略 ACL」的模式与「我们没读到 ACL」在数据上不可区分，而这种不可区分正是权限缺陷
+伪装成功能的形状。用户侧 `doc/user/{zh-CN,en}/permission-matrix.md` 各加一节 5.1（中文叫「源侧 ACL 三态」），把同一口径
+翻成使用者的话，并说明被挡下的分块会在审计里带 `acl_*` 原因而不是静默消失。
+
+钉子测试 `internal/db/source_acl_doc_test.go#TestSourceACLDocMirrorsModel` 钉住三份文档里的关键句子，并要求每个文件都
+提到 `model.ACLModes()` 的全部三项——闭集只说三分之二等于没说。措辞是有意的契约：改写会红，不会悄悄溜过。
+
+### 新增（前端：窄屏也能换主题与语言；`<html lang>` 跟着语言走；审批页自己说明「现在什么都不拦」）
+
+- **窄屏偏好入口（G1）**：主题与语言原来只在桌面头部的两个按钮上，手机上根本没有入口。现在 640px 以下头像菜单里
+  直接出现「主题」「语言」两组子菜单，选项与桌面入口共用一份清单（`@/lib/themeOptions`，顺手补上 `system` 缺的
+  Monitor 图标）。断点取 640（`useNarrowHeader`）而不是 `useIsMobile()` 的 768：640–767 之间头部按钮还在，用 768
+  会让两个入口同时出现；宽屏下 `MobilePreferences` 直接 `return null`，不靠 CSS 藏，否则 `DropdownMenuContent` 会
+  多算出一条分隔线。顺带修掉一个真 bug——受控 `DropdownMenu` 的 `onOpenChange` 原先是「翻一下」，于是每条关闭请求
+  （选中项、Esc、点外面）都变成再打开一次，手机菜单关不上。
+- **`documentElement.lang`（G2）**：切语言后 `<html lang>` 同步成 `zh` / `en`，读屏与浏览器翻译不再按中文界面读英文内容。
+  直接用 ra-core 的 locale id 当 BCP47 标签，不另造映射表；`index.html` 的初始值本来就是 `zh`，切回默认语言不闪值。
+- **审批「未配置即不拦」显式化（G9）**：审批是按租户策略 opt-in 的，策略页空着的时候删除、发布这类动作直接放行——
+  以前这件事只能从「怎么点都不拦」推断出来。现在策略表上方常驻一条说明（`data-testid="policy-opt-in-notice"`），
+  并给一个「使用推荐策略」按钮，预填 `dataset` / `delete` / `tenant_admin` / 任一人通过 / 72 小时：审批人写内建角色
+  而不是 user id，一份模板换租户打开不会作废；存下来才生效，不做「点一下就替你开启」。
+
+三项前端改动的读数：`npx vitest run` 全量 **193 文件 / 1587 用例通过**，`npx tsc -b` 无输出，playwright
+`mobile-layout.spec.ts`（`--project=mobile-chrome`）4 条通过。
+
 ### 修复（发版：报告跟着 tag 一起进仓库，服务端不再只信注解里那两行字）
 
 手册 §2.2 的唯一硬性要求是「一次 `--tier all` 的 PASS，且 `releasable=true`」。可这条要求此前只在打 tag 的
@@ -2101,7 +2372,8 @@ Gateway）：不 Fork RAGFlow，通过官方 HTTP API 集成，在其之上补�
 - Agent 画布中"编译算子模板"能力开发中，创建入口已禁用。
 - K8s / Helm 编排为后续演进方向，当前推荐 Docker Compose 部署。
 
-[Unreleased]: https://github.com/DavidSche/ragflow-x/compare/v0.7.5...HEAD
+[Unreleased]: https://github.com/DavidSche/ragflow-x/compare/v0.7.6...HEAD
+[0.7.6]: https://github.com/DavidSche/ragflow-x/compare/v0.7.5...v0.7.6
 [0.7.5]: https://github.com/DavidSche/ragflow-x/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/DavidSche/ragflow-x/compare/v0.7.3...v0.7.4
 [0.6.4]: https://github.com/DavidSche/ragflow-x/compare/v0.6.3...v0.6.4

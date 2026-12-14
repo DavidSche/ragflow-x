@@ -219,6 +219,22 @@ and RAGFlow health.
 4. After parsing completes, inspect chunks, enable the document, and test
    retrieval.
 
+**The sync line at the top of the task center**: parse progress reaches the task
+list through a background converge pass. While a pass is running, the header
+shows "Syncing: started HH:MM:SS, running for X:XX" — the line exists only while
+a pass runs and disappears when it finishes. The **Sync now** button asks for one
+immediately:
+
+- "Queued — parse progress updates within a minute": the press was accepted.
+- "The previous pass is still running (…), this press enqueued nothing": the pass
+  has not finished and **this press queued nothing** — press again once it ends
+  (the button never retries for you).
+- "A sync pass is already queued; this press enqueued nothing": a pass is waiting
+  for execution or a retry, and nothing new was queued either.
+
+No line at all means nothing is running, and **Sync now** will enqueue directly.
+Showing the button and the line requires `execute:task` on the task center.
+
 ### Quality tracking
 
 The document list shows parser quality status and gate actions. Open the
@@ -245,8 +261,14 @@ incrementally instead of by hand:
   (`<provider>:connector:<connectorID>:<relative path>`), so an interrupted run
   cannot silently skip a change.
 - **Repeated failures become dead letters:** five consecutive failures on one
-  object park it in the dead-letter queue, requeued by a person with a written
-  reason (`46002`). Stuck changes are visible in the knowledge-update backlog.
+  object park it in the dead-letter queue, and a person gives one of two verdicts.
+  **Requeue** (`46002`) hands it back to the worker with a written reason.
+  **Dismiss** (`46003`) ends it for good — the source was deleted, it pointed at
+  the wrong database, it never should have synced — and it will never be
+  published. Dismissing is irreversible (only a failed event can be requeued),
+  the reason is required and written to the audit log, and the event stays
+  readable as ignored; the worker's last error is cleared, so *why* it failed
+  lives only in that audit row.
 - **Bulk deletion is guarded:** deleting more than 20 % of a source's objects
   or more than 100 objects requires an explicit confirmation (`409/41173`); a
   single object is capped at 25 MiB.
@@ -269,6 +291,74 @@ be used" with three dimensions that are never merged:
 - The panel states when **no freshness policy is configured**: no SLA
   comparison and no inferred expiry date.
 - The same page carries the change-event backlog and the reconcile findings.
+
+### The publish queue and the structural gate
+
+A revision goes live only after the **structural evaluation gate** — the panel on
+every row of the dataset's publish queue. It answers two questions: **is there
+enough evidence for this revision to go live**, and **who resolves the part that
+is missing**.
+
+The gate has **twelve checks**, and each lands in exactly one of four states:
+
+| State | What it means | Who resolves it |
+|---|---|---|
+| passed | Measured, and it cleared the bar | — |
+| blocking | Measured, and it did not; no approval can wave it through | The work: re-parse, fix the content |
+| advisory | Measured, no verdict; a human has to look | An approver |
+| **skipped** | **Not measured**, and the row says why | See below |
+
+- **"Skipped" is neither "passed" nor "a problem".** The headline reads "measured N
+  of 12"; when N is below 12 the missing rows are grouped by **who unblocks them**:
+  evidence this dataset has not produced yet (run an evaluation, classify the
+  dataset), **a build that can measure it** (this version has no vector view, no
+  calibrated judge, no row plane for non-tabular sources), or evidence this pass
+  did not read (never in the queue — only a single request sees that one).
+- **"Waiting on a build" is unblocked by a release**, not by anything an operator
+  does; **"waiting on data" is the next move someone can actually make**. They are
+  written apart because merging them sends people to wait for the wrong thing.
+- **What this version cannot measure depends on the source format**: vector
+  integrity, answer regression and the knowledge-model preview always wait on a
+  build; citation integrity is only decidable for parses **with page geometry** (a
+  plain-text parse has no page to point into); structured integrity and schema
+  compatibility are only decidable for **tabular sources**. Read the row's reason
+  rather than memorising a list.
+- The "only what I can push today" filter runs **on the server**, so it means the
+  same thing on page one and page five; the panel renders one page, the counters
+  describe the whole queue.
+- A blocked publish records a reason (stage not ready, needs review, stage failed,
+  ACL not proven, parse incomplete) and **only "needs review" can be approved
+  past**; the other four need the work finished, and approving them would put a
+  decision in the audit trail that never actually happened.
+
+### Rolling a document back to an earlier revision
+
+A content incident does not have to be fixed by uploading the source file again:
+in the dataset's **version timeline**, every `superseded` revision carries
+**Roll back to this revision**.
+
+- **A rollback is not a new revision.** It puts that revision back online (its
+  engine document is re-enabled in the same transaction), so retrieval and the
+  stored "current revision" change together; the version number stays the same
+  and nothing new is inserted.
+- **It only appears on `superseded` revisions.** The live one, a draft that was
+  never published, and an archived one have no entry — an archived revision's
+  engine document is gone, so it can only come back through a re-upload or a
+  source restore.
+- **If it is still cited you are shown a number first.** The form reads "N saved
+  citations still point at this revision" and you have to tick that number before
+  it can be sent; zero citations need no tick. If new answers cite it while you
+  are deciding, the server refuses (`41201`) and asks you to confirm the new
+  reading — what you confirm is the number you saw, not a checkbox.
+- **A revision whose source a scan removed cannot be rolled back** (`41202`):
+  that one belongs in the removed-sources panel, inside its observation window.
+  The timeline is not a second way around the window.
+- **It goes through the same publish gate.** If the gate passes it publishes on
+  the spot; if it does not (needs review, engine gate) it becomes an intent
+  waiting for approval, and the citation count is read again at approval time.
+- A rollback needs a reason (it goes into the audit trail), and the queue labels
+  the intent a **rollback** rather than an ordinary publish, so an approver knows
+  what they are approving.
 
 ## Workbench and conversation center
 
@@ -361,6 +451,14 @@ titles, summaries, durations, and statuses without exposing raw tool arguments.
 4. Approved actions are executed by the worker and audited.
 
 Approval holds are expected behavior, not errors.
+
+Approval is opt-in per tenant: only an **enabled** policy holds an action. An empty policy list is therefore not
+"half configured" — it means nothing is held, and deletes and publishes go straight through. The policy page says so
+above the table. The platform switch `approval.enabled` is a second gate: while it is off the approval menu does not
+appear at all, so an action is held only when both are on and a policy matches.
+
+**Use the recommended policy** pre-fills a "dataset deletion" policy (approver: the built-in `tenant_admin` role, any
+one approver is enough); edit it and save. Pre-filled is not enabled — saving the policy is what turns it on.
 
 ## Scenario templates (2.0)
 
