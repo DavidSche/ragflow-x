@@ -13,7 +13,7 @@ func listLogicalDocuments(c *gin.Context) {
 	tenantID := c.GetString(middleware.ContextTenantID)
 	page, pageSize := pageParams(c)
 	filter := repository.DocumentVersionFilter{DatasetID: c.Query("dataset_id")}
-	items, total, err := handlerFrom(c).Service.ListLogicalDocuments(c.Request.Context(), tenantID, filter, page, pageSize)
+	items, total, err := handlerFrom(c).Service.ListLogicalDocuments(c.Request.Context(), tenantID, c.GetString(middleware.ContextUserID), filter, page, pageSize)
 	if err != nil {
 		response.Err(c, err)
 		return

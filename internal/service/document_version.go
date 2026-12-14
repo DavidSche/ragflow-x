@@ -135,7 +135,36 @@ func (s *Service) GetLogicalDocument(ctx context.Context, tenantID, documentID s
 	return document, nil
 }
 
-func (s *Service) ListLogicalDocuments(ctx context.Context, tenantID string, filter repository.DocumentVersionFilter, page, pageSize int) ([]model.LogicalDocument, int64, error) {
+// ListLogicalDocuments lists the documents the caller can actually open.
+//
+// The detail routes resolve a document's dataset project through
+// resolveLogicalDocumentScope; a tenant-wide list answered with rows whose detail
+// read is 403, so a name and a dataset id leaked out of every project the caller
+// cannot enter (review: the list half of the F3 shape). The list now answers the
+// same question its detail routes do — the datasets in reachable projects, plus
+// the unbound ones that carry no project to enter — while platform and tenant
+// admins keep the tenant-wide view they administer.
+//
+// Closest look: a document whose dataset link row has disappeared drops out of
+// the list although a by-id read still resolves it (a nil link resolves to "no
+// project", which the gate allows). The list stays fail-closed on purpose.
+func (s *Service) ListLogicalDocuments(ctx context.Context, tenantID, userID string, filter repository.DocumentVersionFilter, page, pageSize int) ([]model.LogicalDocument, int64, error) {
+	ac, err := s.authz(ctx, userID)
+	if err != nil {
+		return nil, 0, err
+	}
+	if !ac.platform && ac.user.Role != model.RoleTenantAdmin {
+		projectIDs, err := s.projectScopeIDs(ctx, tenantID, userID)
+		if err != nil {
+			return nil, 0, err
+		}
+		datasetIDs, err := s.Store.ListDatasetIDsInProjectsOrUnbound(ctx, tenantID, projectIDs)
+		if err != nil {
+			return nil, 0, err
+		}
+		filter.DatasetIDs = datasetIDs
+		filter.RestrictToDatasets = true
+	}
 	return s.Store.ListLogicalDocuments(ctx, tenantID, filter, page, pageSize)
 }
 

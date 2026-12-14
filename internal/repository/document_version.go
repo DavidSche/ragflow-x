@@ -17,6 +17,11 @@ import (
 // mandatory tenant boundary.
 type DocumentVersionFilter struct {
 	DatasetID string
+	// DatasetIDs narrows the list to these datasets, and only when
+	// RestrictToDatasets is set: an empty set then means "nothing is visible",
+	// a state a nil slice cannot express.
+	DatasetIDs         []string
+	RestrictToDatasets bool
 }
 
 // DocumentVersionRepo persists stable logical identities and their immutable
@@ -223,6 +228,14 @@ func (s *store) ListLogicalDocuments(ctx context.Context, tenantID string, filte
 	if filter.DatasetID != "" {
 		query += " AND dataset_id = ?"
 		args = append(args, filter.DatasetID)
+	}
+	if filter.RestrictToDatasets {
+		if len(filter.DatasetIDs) == 0 {
+			query += " AND 1 = 0"
+		} else {
+			query += " AND dataset_id IN ?"
+			args = append(args, filter.DatasetIDs)
+		}
 	}
 	return listTenantPage(ctx, s.DB, &[]model.LogicalDocument{}, query, "created_at DESC, id DESC", page, pageSize, args...)
 }

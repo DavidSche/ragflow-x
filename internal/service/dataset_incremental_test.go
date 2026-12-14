@@ -815,7 +815,11 @@ func TestScannerRegistersTheSourceIdentityItObserves(t *testing.T) {
 	// The mapping is registered *once*. A rescan that creates a logical document and
 	// then loses the race on the unique key would leave one orphan document per scan —
 	// invisible in the identity listing, and wrong in every count that reads documents.
-	logicals, total, err := svc.ListLogicalDocuments(ctx, tenant.ID, repository.DocumentVersionFilter{DatasetID: dataset.ID}, 1, 20)
+	admin, err := svc.Store.GetUserByUsername(ctx, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	logicals, total, err := svc.ListLogicalDocuments(ctx, tenant.ID, admin.ID, repository.DocumentVersionFilter{DatasetID: dataset.ID}, 1, 20)
 	if err != nil {
 		t.Fatal(err)
 	}

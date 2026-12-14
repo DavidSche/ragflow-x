@@ -84,6 +84,25 @@ type GovernanceRepo interface {
 		ctx context.Context, tenantID string, filter EvidenceSnapshotFilter, page, pageSize int,
 	) ([]EvidenceSnapshotListItem, int64, error)
 	ListDatasetIDsByProjectIDs(ctx context.Context, tenantID string, projectIDs []string) ([]string, error)
+	// ListDatasetIDsInProjectsOrUnbound is project scope as the detail routes
+	// actually apply it (see AuthorizeABAC: a dataset inside a project requires
+	// that project, a dataset with none is tenant-level). List endpoints that
+	// narrow by scope must use this rather than the ByProjectIDs variant, or they
+	// hide rows whose detail route would have opened.
+	ListDatasetIDsInProjectsOrUnbound(ctx context.Context, tenantID string, projectIDs []string) ([]string, error)
+}
+
+func (s *store) ListDatasetIDsInProjectsOrUnbound(ctx context.Context, tenantID string, projectIDs []string) ([]string, error) {
+	datasetIDs := make([]string, 0)
+	q := s.WithContext(ctx).Model(&model.DatasetLink{}).
+		Where("tenant_id = ? AND COALESCE(project_id, '') = ''", tenantID)
+	if len(projectIDs) > 0 {
+		q = q.Or("tenant_id = ? AND project_id IN ?", tenantID, projectIDs)
+	}
+	if err := q.Order("id ASC").Pluck("id", &datasetIDs).Error; err != nil {
+		return nil, err
+	}
+	return datasetIDs, nil
 }
 
 func (s *store) CreateScenarioTemplate(ctx context.Context, asset *model.ScenarioTemplateAsset, version *model.ScenarioTemplateVersion) error {

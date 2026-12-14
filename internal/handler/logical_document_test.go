@@ -32,12 +32,20 @@ func TestLogicalDocumentRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The list resolves the caller's project scope, so the request needs a real
+	// actor; a tenant admin keeps the tenant-wide view this test asserts.
+	admin, err := svc.CreateUser(t.Context(), tenant.ID, "", service.CreateUserRequest{
+		Username: "logical_doc_handler_admin", Password: "secret123", Role: model.RoleTenantAdmin,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	router := gin.New()
 	group := router.Group("/api/v1", func(c *gin.Context) {
 		c.Set("handler", New(svc))
 		c.Set(middleware.ContextTenantID, tenant.ID)
-		c.Set(middleware.ContextUserID, "admin")
+		c.Set(middleware.ContextUserID, admin.ID)
 		c.Next()
 	})
 	RegisterLogicalDocumentRoutes(group)
@@ -134,7 +142,7 @@ func TestLogicalDocumentRoutes(t *testing.T) {
 	otherGroup := otherRouter.Group("/api/v1", func(c *gin.Context) {
 		c.Set("handler", New(svc))
 		c.Set(middleware.ContextTenantID, otherTenant.ID)
-		c.Set(middleware.ContextUserID, "admin")
+		c.Set(middleware.ContextUserID, admin.ID)
 		c.Next()
 	})
 	RegisterLogicalDocumentRoutes(otherGroup)
