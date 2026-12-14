@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
@@ -122,7 +123,8 @@ func (s *Service) SyncTaskProgress(ctx context.Context, tenantID string) error {
 			failures = append(failures, err)
 		}
 	}
-	for _, link := range links {
+	walked := s.convergeScope(ctx, tenantID, links)
+	for _, link := range walked {
 		documents, err := s.RAGFlow.ListDocuments(ctx, link.RAGFlowDatasetID)
 		if err != nil {
 			err = fmt.Errorf("list documents for dataset %s: %w", link.RAGFlowDatasetID, err)
@@ -160,6 +162,86 @@ func (s *Service) SyncTaskProgress(ctx context.Context, tenantID string) error {
 		}
 	}
 	return errors.Join(failures...)
+}
+
+// convergeFullSweepDefaultWindow is how old a full pass may get before the next
+// pass walks every dataset again (doc/409 T25).
+//
+// This window is the only thing that bounds how long work visible to *no*
+// unsettled signal may wait: when an edit is published, its change event closes
+// and the dataset leaves the narrowed scope, while the superseded revision it
+// left behind is still enabled in the engine until some pass settles it. Fifteen
+// minutes is far below the "old revision still retrievable" harm being measured
+// here, and far above one narrowed pass (seconds), so it never turns the whole
+// feature back into a full pass every minute.
+const convergeFullSweepDefaultWindow = 15 * time.Minute
+
+// convergeScope returns the links this pass should walk: everything when a full
+// sweep is due (or when the caller asked for every tenant), otherwise only the
+// datasets that still have work the pass can move.
+//
+// A broken scope read falls back to *everything*. The filter exists to save work,
+// not to decide whether there is work: answering "nothing to do" because a
+// query failed would strand every parsing source on the tenant until the next
+// full sweep, which is the exact silence this pass exists to end.
+func (s *Service) convergeScope(ctx context.Context, tenantID string, links []model.DatasetLink) []model.DatasetLink {
+	now := time.Now().UTC()
+	linked := len(links)
+	fullSweep := tenantID == "" || s.convergeFullSweepDue(now)
+	walked := links
+	if !fullSweep {
+		unsettled, err := s.Store.ListUnsettledDatasetIDs(ctx, tenantID)
+		if err != nil {
+			logger.Warn("converge scope read failed; running the full pass", "tenant_id", tenantID, "error", err)
+			fullSweep = true
+		} else {
+			walked = datasetLinksInScope(links, unsettled)
+		}
+	}
+	// One line per pass, so "the converge pass felt slow/fast" always has an
+	// answer in the logs: how many datasets the tenant has, and how many this
+	// pass actually walked.
+	logger.Debug("converge pass scope", "tenant_id", tenantID, "full_sweep", fullSweep,
+		"linked_datasets", linked, "walked_datasets", len(walked))
+	return walked
+}
+
+// convergeFullSweepDue reports whether this pass must walk every dataset, and
+// claims the slot when it does. Two passes racing the window both read "not
+// due" or one of them wins the claim: extra narrowed passes only cost work the
+// filter already decided was unnecessary, and a duplicated full sweep is
+// idempotent, so no locking is needed beyond this one stamp.
+func (s *Service) convergeFullSweepDue(now time.Time) bool {
+	window := s.convergeFullSweepWindow
+	if window <= 0 {
+		window = convergeFullSweepDefaultWindow
+	}
+	s.convergeFullSweepMu.Lock()
+	defer s.convergeFullSweepMu.Unlock()
+	if !s.convergeFullSweptAt.IsZero() && now.Sub(s.convergeFullSweptAt) < window {
+		return false
+	}
+	s.convergeFullSweptAt = now
+	return true
+}
+
+// datasetLinksInScope keeps only the links whose dataset still has unsettled
+// work, preserving the order the caller listed them in.
+func datasetLinksInScope(links []model.DatasetLink, unsettled []string) []model.DatasetLink {
+	if len(unsettled) == 0 {
+		return nil
+	}
+	wanted := make(map[string]struct{}, len(unsettled))
+	for _, id := range unsettled {
+		wanted[id] = struct{}{}
+	}
+	out := make([]model.DatasetLink, 0, len(unsettled))
+	for _, link := range links {
+		if _, ok := wanted[link.ID]; ok {
+			out = append(out, link)
+		}
+	}
+	return out
 }
 
 func mapRAGFlowDocument(document ragflow.Document) (status string, progress int, detail string) {

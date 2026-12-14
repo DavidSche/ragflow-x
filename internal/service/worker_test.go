@@ -370,7 +370,7 @@ func TestEnqueueDocumentSyncDedup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !first {
+	if !first.Enqueued {
 		t.Fatal("first document sync enqueue should insert")
 	}
 	// A second enqueue while one is queued/running must be a no-op.
@@ -378,7 +378,7 @@ func TestEnqueueDocumentSyncDedup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if second {
+	if second.Enqueued {
 		t.Fatal("second document sync enqueue should be de-duplicated")
 	}
 	n, err := svc.Store.CountActiveJobs(ctx, model.JobKindDocumentSync, tenantID)

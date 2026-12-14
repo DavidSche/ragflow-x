@@ -414,6 +414,56 @@ func (r *Runner) refreshQueueMetrics(ctx context.Context) {
 	depth := counts[model.JobStatusQueued] + counts[model.JobStatusRunning]
 	obs.Get().SetJobQueueDepth(depth)
 	obs.Get().SetJobFailed(counts[model.JobStatusFailed])
+	r.refreshRunningSeconds(ctx)
+}
+
+// refreshRunningSeconds publishes how long the longest-running job of each kind
+// has been going (doc/409 T25). A pass that never returns is invisible from
+// outside otherwise: the queue depth stays at 1, `job_processed_total` only
+// counts finishes, and the pass's own log lines stopped being written by the
+// thing that is stuck.
+//
+// The age is measured from the claim (`started_at`), because that is when the
+// work actually began — `created_at` is the enqueue time, which a retry's
+// backoff separates from the start by minutes. A row claimed before the column
+// existed falls back to `created_at`, an upper bound on the age: the safe
+// direction for "has this been running too long".
+//
+// A failed read publishes nothing. Replacement would delete every series, which
+// reads as "nothing is running" — the same wrong reading that freezing would
+// produce in the other direction; keeping the previous picture is the honest
+// option while the read is broken.
+func (r *Runner) refreshRunningSeconds(ctx context.Context) {
+	r.refreshRunningSecondsAt(ctx, time.Now().UTC())
+}
+
+// refreshRunningSecondsAt is the same reading with the clock handed in, so a test
+// can pin the arithmetic instead of racing it.
+func (r *Runner) refreshRunningSecondsAt(ctx context.Context, now time.Time) {
+	running, err := r.store.ListRunningJobs(ctx)
+	if err != nil {
+		logger.Warn("worker running jobs read failed", "error", err)
+		return
+	}
+	readings := make(map[string]float64, len(running))
+	for i := range running {
+		since := running[i].StartedAt
+		if since == nil {
+			created := running[i].CreatedAt
+			since = &created
+		}
+		seconds := now.Sub(*since).Seconds()
+		if seconds < 0 {
+			seconds = 0
+		}
+		// Max, not sum or mean: one stuck pass among many fast ones must still
+		// reach the threshold, and "how long has the worst one been running" is the
+		// question an alert asks.
+		if prev, ok := readings[running[i].Kind]; !ok || seconds > prev {
+			readings[running[i].Kind] = seconds
+		}
+	}
+	obs.Get().ReplaceJobRunningSeconds(readings)
 }
 
 // documentSyncWorker is the first worker consumer (doc/33 A2): it polls
@@ -514,6 +564,7 @@ func (s *Service) SetupWorker(cfg WorkerConfig) *Runner {
 	runner.Register(&meteringRecoveryWorker{svc: s})
 	runner.Register(&connectorSyncWorker{svc: s})
 	runner.Register(&connectorRetentionWorker{svc: s})
+	runner.Register(&connectorSnapshotRetentionWorker{svc: s})
 	s.SetupApprovalWorker(runner)
 	s.Runner = runner
 	if _, scheduleErr := s.ScheduleOutboxDispatch(context.Background(), ""); scheduleErr != nil {
@@ -549,23 +600,80 @@ func (s *Service) SetupWorker(cfg WorkerConfig) *Runner {
 	return runner
 }
 
+// DocumentSyncEnqueue is the answer to "start a converge pass".
+//
+// The refusal used to be a bare `false`, which an operator could only read as
+// "nothing happened". It now says which pass is in front of theirs and how long
+// it has been running — the two numbers `/tasks/sync` is asked for by hand.
+type DocumentSyncEnqueue struct {
+	// Enqueued reports whether this call created the job.
+	Enqueued bool
+	// RunningSince is when the pass that already holds the slot was claimed. Nil
+	// when that pass has not been claimed yet (it is waiting for its first run or
+	// for a retry's backoff) — the job row has no start to report, and reporting
+	// the enqueue time would claim it had been running while it waited.
+	RunningSince *time.Time
+	// RunningForSeconds is now - RunningSince, floored at 0. Nil whenever
+	// RunningSince is: the pair is one reading, not two.
+	RunningForSeconds *int64
+}
+
 // EnqueueDocumentSync schedules a document parsing progress-sync job scoped to
 // tenantID. It is a no-op when such a job is already queued/running for the
 // tenant, so recurring triggers (the task poller and the manual sync endpoint)
-// cannot pile up jobs.
-func (s *Service) EnqueueDocumentSync(ctx context.Context, tenantID string) (bool, error) {
+// cannot pile up jobs — and in that case it describes the pass already in front
+// of the caller instead of returning a bare "no".
+func (s *Service) EnqueueDocumentSync(ctx context.Context, tenantID string) (DocumentSyncEnqueue, error) {
 	if s.Runner == nil {
-		return false, httperr.Internal("async worker not initialized")
+		return DocumentSyncEnqueue{}, httperr.Internal("async worker not initialized")
 	}
 	active, err := s.Store.CountActiveJobs(ctx, model.JobKindDocumentSync, tenantID)
 	if err != nil {
-		return false, err
+		return DocumentSyncEnqueue{}, err
 	}
-	if active > 0 {
-		return false, nil
+	if active == 0 {
+		key := "document_sync:" + tenantID + ":" + time.Now().UTC().Format("2006-01-02T15:04")
+		inserted, err := s.Runner.Enqueue(ctx, model.JobKindDocumentSync, key, tenantID, "", time.Time{}, 0)
+		if err != nil {
+			return DocumentSyncEnqueue{}, err
+		}
+		if inserted {
+			return DocumentSyncEnqueue{Enqueued: true}, nil
+		}
+		// Lost the race on the job key: another caller enqueued in between, so the
+		// pass in front of this one is a real row to describe.
 	}
-	key := "document_sync:" + tenantID + ":" + time.Now().UTC().Format("2006-01-02T15:04")
-	return s.Runner.Enqueue(ctx, model.JobKindDocumentSync, key, tenantID, "", time.Time{}, 0)
+	return s.describeInFlightDocumentSync(ctx, tenantID, time.Now().UTC())
+}
+
+// describeInFlightDocumentSync reads the converging pass that already holds the
+// tenant's document-sync slot. A row that vanished between the count and this
+// read (it finished) answers "nothing in flight" rather than an error: the
+// caller's request is about a pass that is no longer there.
+func (s *Service) describeInFlightDocumentSync(ctx context.Context, tenantID string, now time.Time) (DocumentSyncEnqueue, error) {
+	inFlight, err := s.Store.FindActiveJob(ctx, model.JobKindDocumentSync, tenantID)
+	if err != nil {
+		return DocumentSyncEnqueue{}, err
+	}
+	if inFlight == nil || inFlight.Status != model.JobStatusRunning {
+		// Queued (fresh, or waiting out a retry's backoff): nothing has started, so
+		// there is no running time to report.
+		return DocumentSyncEnqueue{}, nil
+	}
+	since := inFlight.StartedAt
+	if since == nil {
+		// A row claimed before the started_at migration: created_at is the only
+		// bound available, and it is an *upper* bound on the running time (the claim
+		// came at or after it), which is the safe direction for a "has been going
+		// for" reading.
+		created := inFlight.CreatedAt
+		since = &created
+	}
+	seconds := int64(now.Sub(*since).Seconds())
+	if seconds < 0 {
+		seconds = 0
+	}
+	return DocumentSyncEnqueue{RunningSince: since, RunningForSeconds: &seconds}, nil
 }
 
 // ScheduleAlertDeliveryCompensation arms the platform-wide recurring scan for

@@ -5,6 +5,7 @@ import { useTranslate } from "ra-core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, ListTodo } from "lucide-react";
+import { DocumentSyncPanel } from "./DocumentSyncPanel";
 
 function statusText(t: ReturnType<typeof useTranslate>, status: string) {
   const labels: Record<string, string> = {
@@ -117,8 +118,17 @@ export const TaskList = () => {
     <SelectInput source="status" label={t("tasks.filter_status")} choices={statusChoices} key="status" />,
     <SelectInput source="task_type" label={t("tasks.filter_type")} choices={typeChoices} key="task_type" />,
   ];
+  // The sync panel sits next to the refresh toggle because both answer the same
+  // question: "is the queue keeping up?" — with the difference that the panel also
+  // asks for a pass.
+  const actions = (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <DocumentSyncPanel />
+      <AutoRefreshToggle />
+    </div>
+  );
   return (
-    <List perPage={20} filters={taskFilters} actions={<AutoRefreshToggle />} aria-label={t("tasks.list_title")}>
+    <List perPage={20} filters={taskFilters} actions={actions} aria-label={t("tasks.list_title")}>
     <ListLoadingBar />
     <DataTable
       aria-label={t("tasks.data_table")}
