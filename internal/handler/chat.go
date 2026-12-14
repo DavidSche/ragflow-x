@@ -7,6 +7,7 @@ import (
 
 	"github.com/ragflow-x/ragflow-x/internal/middleware"
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/logger"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/response"
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
@@ -122,8 +123,20 @@ func (h *Handler) CreateChat(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	cs.OwnerID = userID
-	_ = h.Service.SetChatOwner(ctx, cs, userID)
+	// Record the owner as part of the create, and never discard its error: the
+	// upsert writes the same shadow row the create just wrote, so a failure here
+	// means the chat exists without an owner — and an ownerless chat is invisible
+	// to the person who just made it (the doc/414 "create → invisible" shape),
+	// while `cs.OwnerID` would have answered 200 with an owner nobody can see.
+	// Undo the create rather than hand back an unreachable object.
+	if err := h.Service.SetChatOwner(ctx, cs, userID); err != nil {
+		if rollbackErr := h.Service.DeleteChat(ctx, tenantID, cs.ID, false); rollbackErr != nil {
+			logger.Warn("chat create: owner could not be recorded and the rollback failed",
+				"tenant_id", tenantID, "chat_id", cs.ID, "error", rollbackErr)
+		}
+		response.Err(c, err)
+		return
+	}
 	h.RecordAudit(ctx, &model.AuditLog{TenantID: tenantID, UserID: userID, Action: "chat.create", Resource: "chat", ResourceID: cs.ID, IP: c.ClientIP(), TraceID: c.GetString("request_id")})
 	response.OK(c, cs)
 }
