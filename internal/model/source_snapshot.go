@@ -24,6 +24,13 @@ const (
 	SnapshotStatusAborted  = "aborted"
 )
 
+// SnapshotStatuses is the closed set, in publication order. The metrics family publishes
+// every member for every binding (zeros included) so "nothing is aborted" and "the aborted
+// label vanished" cannot read alike (doc/409 T12).
+func SnapshotStatuses() []string {
+	return []string{SnapshotStatusRunning, SnapshotStatusComplete, SnapshotStatusFailed, SnapshotStatusAborted}
+}
+
 // Snapshot abort reasons are a closed set: the string is carried to an operator
 // who has to decide whether to re-run or to look at the source, and a free-form
 // message would make "why was nothing deleted" unanswerable.

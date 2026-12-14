@@ -342,6 +342,62 @@ groups:
           summary: "Repeated connector credential decryption failures"
           description: "At least two connector credential decryptions failed in 30 minutes (doc/225 section 10). Runs fail closed without touching the source. Verify the master encryption key version and rotate the credential through the approval flow."
           runbook: "doc/operations/runbooks/ConnectorSyncRunbook.md"
+
+      # Snapshot evidence (doc/409 T12). A `rgx_source_snapshot` row is the only proof that a
+      # scan read the whole source, and a deletion is withheld without one (doc/306 section
+      # 11.6). The two alerts cover the two ways that proof can be missing: it is too old for
+      # the binding's own cadence, or it has never existed. There is deliberately no alert on
+      # `source_snapshot_status{status="aborted"}` alone — an aborted run is a true statement
+      # about one scan whose consequence (no deletion this round) is already in the run row,
+      # and paging per abort would fire on every source that cycles a pagination token.
+      - alert: SourceSnapshotLagHigh
+        expr: "max by (tenant_id, binding_id, schedule) (ragflow_x_source_snapshot_lag_ratio) > 2"
+        for: 30m
+        labels:
+          severity: warning
+          service: ragflow-x
+        annotations:
+          summary: "A connector binding's newest complete scan proof is more than twice its own cadence old"
+          description: "`lag_ratio` is the age of the binding's newest `complete` snapshot divided by its own schedule cadence (doc/409 T12), so the same rule is right for a 5-minute source and a daily one; `manual` bindings publish no ratio and never reach this alert. The comparison is against `complete`, not against the newest row: a scan that keeps aborting writes a fresh row every run and proves nothing, and measuring from it would paint a stuck source as healthy. While the ratio is above 2, deletions on this binding stay withheld (`SnapshotAllowsDeletion`) — content keeps publishing, removed rows keep living. Read `ragflow_x_source_snapshot_status` for the same binding: `aborted` means the scan is stopping itself (check `abort_reason` in the run row: repeated keys, a key-count mismatch, a short scan, a cycled token), `running` means it never finished, `failed` means the source errored. Then look at the abort reasons in the connector run history; the prune worker keeps 30 days of evidence (doc/409 T26), so prove-before-prune rather than deleting rows to clear this."
+          runbook: "doc/operations/runbooks/ConnectorSyncRunbook.md"
+
+      - alert: SourceSnapshotNeverComplete
+        expr: "max by (tenant_id, binding_id, schedule) (ragflow_x_source_snapshot_never_complete) == 1"
+        for: 1h
+        labels:
+          severity: critical
+          service: ragflow-x
+        annotations:
+          summary: "A connector binding has opened scans for an hour but never completed one"
+          description: "The binding has written snapshot rows and none of them is `complete` (doc/409 T12), so it has never held a proof and has therefore never been allowed to delete anything for its dataset. One hour is long enough for a first scan of a small source and short enough to catch a permission-scoped source on its first schedule — a brand-new binding is not published at all until it opens its first snapshot, so this is not a create-time blip. This is critical rather than warning because it is not degrading: it has never worked, and every day it stays here is a day the dataset silently keeps rows the source removed. Read `ragflow_x_source_snapshot_status` (usually `aborted` or `failed`) and the connector's `last_run_status`; a half-permissioned source lists fine, answers every page, and can still fail to reach EOF — that is the case this alert exists for."
+          runbook: "doc/operations/runbooks/ConnectorSyncRunbook.md"
+      # doc/409 T25: how long the pass that is running now has been running. Queue depth
+      # says "1 running" whether that pass claimed a second ago or this morning,
+      # `job_processed_total` only counts finishes, and the pass's own log lines stopped
+      # being written by the thing that is stuck — so without this reading a hung pass is
+      # the one failure with no number attached to it.
+      #
+      # The gauge carries `kind` and nothing else: "a pass of this kind is stuck" is the
+      # operational fact, and a tenant label would fan out one series per customer. Which
+      # tenant, and since when, are console questions (`POST /tasks/sync` answers with
+      # `running_since` and `running_for_seconds`; `GET /tasks/jobs?kind=…&status=running`
+      # lists the rows).
+      #
+      # 900s with `for: 15m` means one pass has been running for about half an hour before
+      # anyone is paged, and the threshold is the pass' own 15-minute full-sweep window
+      # (doc/409 T25): a pass is expected to find and clear its work between two sweeps, so
+      # a pass still running an hour later is not slow, it is not returning.
+      - alert: AsyncJobRunningTooLong
+        expr: "max by (kind) (ragflow_x_worker_job_running_seconds) > 900"
+        for: 15m
+        labels:
+          severity: warning
+          service: ragflow-x
+        annotations:
+          summary: "An async job of this kind has been running for over 15 minutes"
+          description: "The longest-running job of this `kind` has had `rgx_job.started_at` in the past for more than 15 minutes, and has stayed past that line for another 15 (doc/409 T25). The age is measured from the claim, not the enqueue, so a retry's backoff is not counted as running — a `document_sync` pass that is legitimately taking minutes over a large workspace is the expected case, and this alert is for the one that stopped returning. While it holds the kind's slot, `POST /tasks/sync` answers `enqueued: false` and reports the stuck pass' `running_since`: the console's queue page shows that line instead of the button, which is why this alert must not be answered by pressing sync again. Read `GET /api/v1/tasks/jobs?kind=document_sync&status=running` for the row's `key`, `attempts` and `last_heartbeat`; a `last_heartbeat` that is also stale means the requeue loop will eventually recover it (`worker recovered stale running jobs`), a fresh heartbeat on an old claim means the pass is looping rather than dying. The 15-minute full sweep narrows what one pass looks at, so a `document_sync` that fires this after an edit published is looking at a dataset whose settle never closed (`GET /api/v1/datasets/{id}/change-events`) rather than at a large queue."
+          runbook: "doc/user/en/operations-runbook-and-failure-drill-sop.md"
+
       # Report assurance (doc/301 §7.4). Five alerts, one per way a review can stop
       # being an assurance: it fails too often, it runs out of budget, the monthly
       # allowance drifts above its limit, a high finding is left unadjudicated, or the

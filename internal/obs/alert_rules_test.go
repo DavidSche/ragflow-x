@@ -319,6 +319,23 @@ func TestOBS_003_PrometheusAlertRulesMatchOperationalThresholds(t *testing.T) {
 			expression: `max(ragflow_x_freshness_overview_truncated{scope="datasets"}) > 0`,
 			pendingFor: "30m", severity: "warning",
 		},
+		// doc/409 T12: the age of a binding's completeness proof, measured against that
+		// binding's own cadence, and the case where no proof has ever existed.
+		"SourceSnapshotLagHigh": {
+			expression: `max by (tenant_id, binding_id, schedule) (ragflow_x_source_snapshot_lag_ratio) > 2`,
+			pendingFor: "30m", severity: "warning",
+		},
+		"SourceSnapshotNeverComplete": {
+			expression: `max by (tenant_id, binding_id, schedule) (ragflow_x_source_snapshot_never_complete) == 1`,
+			pendingFor: "1h", severity: "critical",
+		},
+		// doc/409 T25: the only number that says a converge pass stopped returning. The
+		// queue depth cannot (it is 1 either way) and the processed counter cannot (it
+		// only counts finishes).
+		"AsyncJobRunningTooLong": {
+			expression: `max by (kind) (ragflow_x_worker_job_running_seconds) > 900`,
+			pendingFor: "15m", severity: "warning",
+		},
 	}
 	expectedRunbook := map[string]string{
 		"CompilationUpstreamStalled":      "doc/operations/runbooks/CompilationUpstreamRecoveryRunbook.md",
@@ -349,6 +366,9 @@ func TestOBS_003_PrometheusAlertRulesMatchOperationalThresholds(t *testing.T) {
 		"ChangeEventReconcileStalled":   "doc/user/en/operations-runbook-and-failure-drill-sop.md",
 		"FreshnessCoverageLow":          "doc/user/en/operations-runbook-and-failure-drill-sop.md",
 		"FreshnessOverviewTruncated":    "doc/user/en/operations-runbook-and-failure-drill-sop.md",
+		// The pass' stuck case is an operator procedure, so it shares the shipped SOP
+		// rather than adding a second dangling runbook target (SC-DOC-003).
+		"AsyncJobRunningTooLong": "doc/user/en/operations-runbook-and-failure-drill-sop.md",
 	}
 	for alert, wantRunbook := range expectedRunbook {
 		rule, exists := rules[alert]
@@ -410,6 +430,29 @@ func TestOBS_003_PrometheusAlertRulesMatchOperationalThresholds(t *testing.T) {
 			}
 			if !strings.Contains(rule.Expr, "tenant_id") {
 				t.Fatalf("alert %q must retain the tenant dimension: %s", alert, rule.Expr)
+			}
+			continue
+		case strings.HasPrefix(alert, "AsyncJob"):
+			// The gauge carries `kind` on purpose: "a pass of this kind is stuck" is the
+			// operational fact, and the tenant label would fan out one series per
+			// customer. Which tenant is a console question (`POST /tasks/sync` now
+			// answers with `running_since`), so an expression that grew `tenant_id`
+			// here would be a different alert than the one the plan wrote.
+			if !strings.Contains(rule.Expr, "kind") {
+				t.Fatalf("alert %q must read the kind dimension: %s", alert, rule.Expr)
+			}
+			if strings.Contains(rule.Expr, "tenant_id") {
+				t.Fatalf("alert %q must not grow a tenant label the metric does not carry: %s", alert, rule.Expr)
+			}
+			continue
+		case strings.HasPrefix(alert, "SourceSnapshot"):
+			// The reading is a binding's own proof, so the operator needs to know which
+			// binding: a tenant-wide "some source is stale" would send them through every
+			// connector in the workspace. `schedule` is kept because it is the yardstick
+			// the ratio was measured against, and reading a ratio without it is how a
+			// 48h-old daily source and a 3-minute-old interval source look alike.
+			if !strings.Contains(rule.Expr, "tenant_id") || !strings.Contains(rule.Expr, "binding_id") {
+				t.Fatalf("alert %q must retain the tenant and binding dimensions: %s", alert, rule.Expr)
 			}
 			continue
 		case strings.HasPrefix(alert, "Freshness"):

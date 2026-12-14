@@ -60,6 +60,14 @@ const (
 
 	// ConnectorRetentionDefaultDays is the default run-history retention (doc/225 §6.2 F4).
 	ConnectorRetentionDefaultDays = 90
+	// ConnectorSnapshotRetentionDefaultDays / ...Keep bound `rgx_source_snapshot`
+	// (doc/409 T26). One row is one table's scan, so the keep floor is per
+	// (binding, object) and not per binding: a table that this run did not scan — a
+	// missing table in the source, or one deferred by the run budget — must not lose
+	// its last completeness proof because a busier table in the same binding wrote
+	// more rows.
+	ConnectorSnapshotRetentionDefaultDays = 30
+	ConnectorSnapshotRetentionDefaultKeep = 20
 	// ConnectorDefaultMaxConcurrent bounds concurrent connector syncs process-wide
 	// (doc/225 §6.2; overridable through connector.max_concurrent).
 	ConnectorDefaultMaxConcurrent = 3
@@ -175,3 +183,27 @@ type ConnectorRun struct {
 
 // TableName is the physical table name.
 func (ConnectorRun) TableName() string { return "rgx_connector_run" }
+
+// ConnectorScheduleCadence answers "how often is this binding supposed to scan" — the
+// yardstick doc/409 T12's snapshot lag is measured against (doc/409 T12, service
+// `RefreshOperationalMetrics`).
+//
+// It is deliberately *not* ConnectorScheduleRunAfter ("when is the next run due"): that one
+// walks a clock and a display offset to a point in time, and reusing it here would let a
+// change to "when the next run is armed" silently change what "late" means on a dashboard.
+// `daily` is 24h because `schedule_value` for a daily binding is a minute-of-day, not a
+// cadence; `manual` has no cadence, and `false` is the honest answer rather than 0 (which
+// would make every manual source infinitely late).
+func ConnectorScheduleCadence(kind string, value int) (time.Duration, bool) {
+	switch kind {
+	case ConnectorScheduleInterval:
+		if value <= 0 {
+			return 0, false
+		}
+		return time.Duration(value) * time.Minute, true
+	case ConnectorScheduleDaily:
+		return 24 * time.Hour, true
+	default: // manual, and any future on-demand kind
+		return 0, false
+	}
+}
