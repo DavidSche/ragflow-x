@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // hookRepo builds a throwaway repository that carries this repository's hook and scanner, so
@@ -47,6 +48,7 @@ func hookRepo(t *testing.T) string {
 		"scripts/secret-scan.sh",
 		"scripts/git-hooks/pre-commit",
 		"scripts/git-hooks/amend-only.sh",
+		"scripts/release-gate/develop-index.sh",
 	} {
 		src := filepath.Join(root, filepath.FromSlash(rel))
 		raw, readErr := os.ReadFile(src)
@@ -136,5 +138,98 @@ func TestPreCommitStillBlocksAStagedToken(t *testing.T) {
 	}
 	if _, statErr := gitIn(t, dir, "rev-parse", "--verify", "-q", "HEAD"); statErr == nil {
 		t.Fatalf("HEAD exists after a blocked commit, so something was recorded anyway")
+	}
+}
+
+// The hook's second guard: doc/develop/README.md §5. No CI row can read that table — /doc/develop/
+// is gitignored, so a clean checkout has no table and s37.develop-index can only answer N/A there.
+// A stale row is therefore invisible until the release run that overlays doc/ onto a clone, which is
+// how the doc/develop/414 document shipped with no row. These are the guard's whole claim, and they
+// are tested by running the shipped hook in a real repository, the same way the amend exception is.
+func TestPreCommitRefusesAStaleDevelopIndex(t *testing.T) {
+	dir := hookRepo(t)
+	requirePython(t)
+
+	base := time.Now()
+	twoRows := "| 编号 | 文档 | 类型 |\n|---|---|---|\n" +
+		"| 300 | [plan](./300-plan.md) | 方案稿 |\n" +
+		"| 301 | [plan](./301-plan.md) | 方案稿 |\n"
+
+	writeTimedFile(t, dir, "doc/develop/300-plan.md", "plan\n", base.Add(-time.Hour))
+	writeTimedFile(t, dir, "doc/develop/301-plan.md", "plan\n", base.Add(-time.Hour))
+	writeTimedFile(t, dir, "doc/develop/README.md", twoRows, base.Add(-30*time.Minute))
+
+	commit := func(msg string) (string, error) {
+		t.Helper()
+		if out, err := gitIn(t, dir, "add", "-A"); err != nil {
+			t.Fatalf("git add: %v\n%s", err, out)
+		}
+		return gitIn(t, dir, "commit", "-q", "-m", msg)
+	}
+
+	// ① in sync: a commit goes through and the guard says nothing at all. It runs on the success
+	// path of every commit, so an update that announced itself here would be switched off.
+	writeTimedFile(t, dir, "code.txt", "first\n", base)
+	out, err := commit("in sync")
+	if err != nil {
+		t.Fatalf("a commit with a fresh index was blocked:\n%s", out)
+	}
+	if strings.Contains(out, "develop index") {
+		t.Fatalf("the guard printed something while the index was in sync:\n%s", out)
+	}
+
+	// ② a document newer than the table with no row — the defect this guard exists for. The hook
+	// repeats the check's own sentence, so the rule still lives in one file.
+	writeTimedFile(t, dir, "doc/develop/302-review.md", "review\n", base.Add(3*time.Minute))
+	out, err = commit("a document with no row")
+	if err == nil {
+		t.Fatalf("a document newer than §5 was committed with no row:\n%s", out)
+	}
+	if !strings.Contains(out, "302 在 disk 上有文档，表里没有行") {
+		t.Fatalf("the commit was refused, but not by the index check:\n%s", out)
+	}
+	if !strings.Contains(out, "§5 is stale") {
+		t.Fatalf("the hook refused without saying how to fix it:\n%s", out)
+	}
+
+	// ③ the row is there but points at a file that is gone: same refusal, one layer later. The
+	// table is written *older* than the document, which is the ordinary case (the doc is edited last).
+	writeTimedFile(t, dir, "doc/develop/README.md",
+		twoRows+"| 302 | [review](./302-review-renamed.md) | 评审意见 |\n", base.Add(time.Minute))
+	out, err = commit("a row pointing at nothing")
+	if err == nil || !strings.Contains(out, "302 的行指向一个不存在的文件") {
+		t.Fatalf("a row with a dangling link was not refused:\n%s", out)
+	}
+
+	// ④ the link fixed: the commit goes through. A reminder that cannot be satisfied is a rule
+	// people route around, so the satisfied direction is part of the test.
+	writeTimedFile(t, dir, "doc/develop/README.md",
+		twoRows+"| 302 | [review](./302-review.md) | 评审意见 |\n", base.Add(2*time.Minute))
+	if out, err = commit("the link fixed"); err != nil {
+		t.Fatalf("a repaired index was still refused:\n%s", out)
+	}
+}
+
+func requirePython(t *testing.T) {
+	t.Helper()
+	for _, bin := range []string{"python3", "python", "py"} {
+		if _, err := exec.LookPath(bin); err == nil {
+			return
+		}
+	}
+	t.Skip("develop-index.sh needs python on PATH to read the table")
+}
+
+func writeTimedFile(t *testing.T, repo, rel, body string, mtime time.Time) {
+	t.Helper()
+	path := filepath.Join(repo, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir for %s: %v", rel, err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatalf("write %s: %v", rel, err)
+	}
+	if err := os.Chtimes(path, mtime, mtime); err != nil {
+		t.Fatalf("set mtime of %s: %v", rel, err)
 	}
 }

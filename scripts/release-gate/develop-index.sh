@@ -20,6 +20,20 @@
 # Usage:
 #   bash scripts/release-gate/develop-index.sh             # <1s
 #   bash scripts/release-gate/develop-index.sh --selftest   # prove it refuses four mutations
+#   bash scripts/release-gate/develop-index.sh --if-stale   # silent unless a doc is newer than §5
+#
+# `--if-stale` is the mode `scripts/git-hooks/pre-commit` calls. A document newer than the table is
+# the moment its row is missing, and only then is the check worth 0.3s on a commit; the hook exists
+# because a stale §5 is otherwise invisible until the release run that carries doc/ (s24.doc-present
+# on a `--from-worktree` clone). That mode answers one of two ways and nothing else:
+#   * "nothing to say" — exit 0, no output (no table here, or every doc is older than the table);
+#   * the same refusal lines the plain mode prints, then exit 1.
+# It never prints PASS: a caller that runs it on the success path would be claiming a check it did
+# not run. A machine with no python reader is likewise "nothing to say" here — the plain mode fails
+# loudly on it, and blocking a commit because this checkout cannot read the table would be a rule
+# people route around with `--no-verify`. And mtime is a reminder, not proof —
+# `touch doc/develop/README.md` silences the hook, so the gate row (s37, run by `doc-present.sh` on a
+# checkout that carries doc/) stays the only proof.
 #
 # DI_README / DI_DIR exist for `--selftest` only.
 set -uo pipefail
@@ -30,6 +44,11 @@ cd "$ROOT" || exit 1
 README="${DI_README:-doc/develop/README.md}"
 DIR="${DI_DIR:-doc/develop}"
 FLOOR=300   # §5 is titled "当前工作"; the band it covers starts at the v0.7 plan (doc/300).
+
+IF_STALE=0
+for arg in "$@"; do
+  [ "$arg" = "--if-stale" ] && IF_STALE=1
+done
 
 say() { printf '%s\n' "$*"; }
 export PYTHONIOENCODING=utf-8
@@ -43,10 +62,15 @@ pick_python() {
   done
   return 1
 }
-PYTHON="$(pick_python)" || { say "develop-index: FAIL — no python on PATH (unreadable is not 'consistent')"; exit 1; }
+PYTHON="$(pick_python)" || {
+  # The hook must not block a commit because this machine cannot read the table — "no reader" is a
+  # fact about the checkout, and the gate row (which has no --if-stale) still fails loudly on it.
+  [ "$IF_STALE" = "1" ] && exit 0
+  say "develop-index: FAIL — no python on PATH (unreadable is not 'consistent')"; exit 1
+}
 
 if [ "${1:-}" = "--selftest" ]; then
-  say "selftest: can this check refuse? (a document with no row, a row pointing at nothing, a duplicate row, a table out of order, and an absent README)"
+  say "selftest: can this check refuse? (a document with no row, a row pointing at nothing, a duplicate row, a table out of order, and an absent README — and does --if-stale stay quiet while the index is in sync?)"
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   fixture() {  # fixture <dir> — a three-row table that does pass
@@ -115,8 +139,61 @@ PY
   fi
   say "ok      an absent index exits 3"
 
+  # ⑥ --if-stale is silent while the index is in sync. The hook runs on every commit, so a mode
+  # that spoke when there is nothing to say would be turned off within a day.
+  d="$tmp/s1"; fixture "$d" >/dev/null
+  "$PYTHON" - "$d/README.md" <<'PY'
+import os,sys,time
+t=time.time()+10
+os.utime(sys.argv[1],(t,t))
+PY
+  out="$(DI_README="$d/README.md" DI_DIR="$d/docs" bash "$0" --if-stale 2>&1)"; rc=$?
+  if [ "$rc" -ne 0 ] || [ -n "$out" ]; then
+    say "SELFTEST FAIL: --if-stale spoke while the index was in sync (exit $rc)"; printf '%s\n' "$out"; exit 1
+  fi
+  say "ok      --if-stale is silent while the index is in sync"
+
+  # ⑦ a document newer than the table is the moment the hook must speak — and it borrows the same
+  # sentence, so the rule still lives in one place.
+  d="$tmp/s2"; fixture "$d" >/dev/null; : > "$d/docs/303-review.md"
+  "$PYTHON" - "$d/docs/303-review.md" "$d/README.md" <<'PY'
+import os,sys
+t=os.path.getmtime(sys.argv[2])+10
+os.utime(sys.argv[1],(t,t))
+PY
+  out="$(DI_README="$d/README.md" DI_DIR="$d/docs" bash "$0" --if-stale 2>&1)"; rc=$?
+  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -qF '303 在 disk 上有文档，表里没有行'; then
+    say "SELFTEST FAIL: --if-stale accepted a document newer than the table"; printf '%s\n' "$out"; exit 1
+  fi
+  say "ok      --if-stale refuses a document newer than the table"
+
   say "SELFTEST OK"
   exit 0
+fi
+
+# --if-stale asks one question first: is any document at or above the floor newer than the table
+# that is supposed to index it? Exit 0 from the probe means "stale, run the real check"; exit 1
+# means "nothing to say here" and the mode ends without a word.
+if [ "$IF_STALE" = "1" ]; then
+  if ! "$PYTHON" - "$README" "$DIR" "$FLOOR" <<'PY'
+import os, re, sys
+readme, dirpath, floor = sys.argv[1], sys.argv[2], int(sys.argv[3])
+if not os.path.isfile(readme):
+    sys.exit(1)                     # no table in this tree: nothing can be stale
+newest = 0.0
+try:
+    for name in os.listdir(dirpath):
+        m = re.match(r'^(\d{3})[-_].*\.md$', name)
+        if not m or int(m.group(1)) < floor:
+            continue
+        newest = max(newest, os.path.getmtime(os.path.join(dirpath, name)))
+except OSError:
+    sys.exit(1)                     # unreadable is not "stale"; the gate decides what that means
+sys.exit(0 if newest > os.path.getmtime(readme) else 1)
+PY
+  then
+    exit 0
+  fi
 fi
 
 if [ ! -f "$README" ]; then
@@ -124,6 +201,7 @@ if [ ! -f "$README" ]; then
   exit 3
 fi
 
+run_check() {
 say "develop index (§5 of $README: every doc ≥ $FLOOR has one row, links resolve, order ascends)"
 "$PYTHON" - "$README" "$DIR" "$FLOOR" <<'PY'
 import io, os, re, sys
@@ -215,3 +293,17 @@ if fails:
 print("develop-index: PASS (%d checks; a row exists, ascends, and points at a file — the summary"
       " cell is prose and is not read)" % oks)
 PY
+}
+
+if [ "$IF_STALE" = "0" ]; then
+  run_check
+  exit $?
+fi
+
+# --if-stale, and a document is newer than the table: run the real check, but speak only when it
+# refuses — a quiet success is what a commit needs, and the gate row is what prints PASS.
+if out="$(run_check)"; then
+  exit 0
+fi
+printf '%s\n' "$out"
+exit 1

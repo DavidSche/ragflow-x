@@ -10,7 +10,24 @@
 
 ## [Unreleased]
 
-（下一个版本还没有在改的东西；改动落地时按 `### 修复（范围：一句话）` 起一行。）
+### 新增（开发文档索引：陈旧时在提交那一刻就被拦住，而不是等到发布前）
+
+`doc/develop/` 被 gitignore，干净检出里没有 §5 那张表，所以 `s37.develop-index` 在 CI 的 preflight
+只能答 N/A——一份新增的工作文档可以一直不入索引，直到发布前 `doc-present.sh` 把本地 `doc/` 覆盖到
+克隆上才红（这就走：`doc/develop/414` 建了，行没补）。钩子就是为这一刻加的。
+
+- **判据只有一份**：`develop-index.sh --if-stale` 先比 mtime——`doc/develop` 里有 ≥300 的 `.md` 比
+  README 新才跑完整检查，同步时纯默 exit 0。这个模式永不打印 PASS：它在提交的成功路径上被调用，
+  印 PASS 就是在宣称一次没做的检查。无参数调用（s37 声明的那条命令）行为一字未变。
+- **钩子只报不判**：`scripts/git-hooks/pre-commit` 在 secret-scan 之后调它，拒绝时原样转述检查自己的
+  FAIL 行，再补一句怎么补（链接写成 `./文件名`、只是 mtime 落后就 `touch doc/develop/README.md`）。
+- **提醒不是证明**：mtime 可以被 `touch` 绕过去，发布前的 s37 仍然唯一。这条写进了两个脚本头，
+  免得下一个人把钩子当成门禁。
+
+读数（2026-12-14）：新建 `doc/develop/415-probe.md` 不补行 → 提交被拒，输出带
+`FAIL 415 在 disk 上有文档，表里没有行`；删掉后同一提交通过且钩子不出声。
+`bash scripts/release-gate/develop-index.sh --selftest` → 8 ok；
+`go test ./internal/engdocs -run TestPreCommit` → 3 pass（§5 的三个方向 + 既有的 amend/token）。
 
 ## [0.7.6] - 2026-12-15
 

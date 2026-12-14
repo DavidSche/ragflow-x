@@ -1,9 +1,18 @@
 #!/bin/sh
 # pre-commit hook: block commits that stage secrets or local-environment
-# fingerprints. Adopt per-clone with:
+# fingerprints, and commits made while the doc/develop index is stale.
+# Adopt per-clone with:
 #   git config core.hooksPath scripts/git-hooks
 # (or install a copy into .git/hooks/pre-commit). Delegates to
 # scripts/secret-scan.sh, which is shared with CI.
+#
+# The second guard — doc/develop/README.md §5 — is here because that table is invisible everywhere
+# else. `/doc/develop/` is gitignored, so a clean checkout has no table to read and s37.develop-index
+# can only answer N/A there; the only run that sees a stale row is the release-gate's doc/ overlay,
+# which is exactly "too late to be useful". A document newer than the table is the moment its row is
+# missing, so the hook asks `develop-index.sh --if-stale` — 0.3s when a doc was touched, silent
+# otherwise — and speaks only when the check refuses. It is a reminder, not a gate: `touch` can
+# silence it, and only s37 proves the table.
 #
 # One exception, and only one: a commit whose index equals HEAD's tree. There is nothing
 # staged for the scan to read, and the tree it records is the one HEAD already holds, which
@@ -33,5 +42,18 @@ status=$?
 if [ $status -ne 0 ]; then
   echo "pre-commit: secret-scan blocked the commit." >&2
   exit $status
+fi
+
+# A stale index is a resolution nobody can read (doc/390 §8: 36 documents lived only in a
+# workspace). Checked here rather than at release time because that is where the cost of the
+# omission is still one line.
+if [ -f doc/develop/README.md ] && [ -f scripts/release-gate/develop-index.sh ]; then
+  if ! doc_index_out="$(bash scripts/release-gate/develop-index.sh --if-stale 2>&1)"; then
+    printf '%s\n' "$doc_index_out" >&2
+    echo "pre-commit: doc/develop/README.md §5 is stale — add the row above (ascending by number, link" >&2
+    echo "            written as ./<file name>) and commit again. If the row is already there and only" >&2
+    echo "            the mtimes disagree: touch doc/develop/README.md" >&2
+    exit 1
+  fi
 fi
 exit 0
