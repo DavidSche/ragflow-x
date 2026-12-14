@@ -70,7 +70,10 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 	api.GET("/health", h.Health)
 	api.GET("/healthz", h.Health)
 	api.GET("/readyz", h.Ready)
-	api.GET("/branding/public", h.PublicBranding)
+	// Stays public (the login page loads it before any session exists), but
+	// resolves identity when a token is present so a signed-in shell gets its own
+	// workspace brand instead of the platform one (doc/414 §5.4).
+	api.GET("/branding/public", middleware.OptionalAuth(h.Service.JWT), h.PublicBranding)
 
 	auth := api.Group("/auth")
 	auth.POST("/login", h.Login)

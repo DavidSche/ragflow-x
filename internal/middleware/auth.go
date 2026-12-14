@@ -90,6 +90,36 @@ func PlatformAdminOnly() gin.HandlerFunc {
 	}
 }
 
+// OptionalAuth resolves identity when a request carries a usable access token
+// and leaves it anonymous otherwise. It never rejects: it is for public routes
+// whose answer depends on who is asking — the workspace brand the login page and
+// the signed-in shell both read (doc/414 §5.4) must not force every role to hold
+// `branding:read`. An expired, malformed or refresh token simply means "not
+// signed in" here, because the anonymous answer is always safe to serve.
+func OptionalAuth(verifier AuthVerifier) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		token, ok := bearerToken(c.GetHeader("Authorization"))
+		if !ok {
+			cookieToken, err := c.Cookie("rgx_access")
+			if err != nil || cookieToken == "" {
+				c.Next()
+				return
+			}
+			token = cookieToken
+		}
+		claims, err := verifier.Parse(token)
+		if err != nil || claims.TokenType == jwt.TokenRefresh {
+			c.Next()
+			return
+		}
+		c.Set(ContextUserID, claims.UserID)
+		c.Set(ContextTenantID, claims.TenantID)
+		c.Set(ContextRole, claims.Role)
+		c.Set(ContextUsername, claims.Username)
+		c.Next()
+	}
+}
+
 func bearerToken(header string) (string, bool) {
 	if !strings.HasPrefix(header, "Bearer ") {
 		return "", false

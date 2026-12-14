@@ -14,9 +14,21 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/pkg/response"
 )
 
-// PublicBranding returns platform branding for unauthenticated pages (login).
+// PublicBranding returns the branding for callers that may not hold
+// `branding:read`: the login page (no session — platform brand) and the signed-in
+// shell (session — its own workspace brand, doc/414 §5.4). The workspace brand is
+// the identity of the page the user already belongs to, not governance data, so
+// the tenant claim is enough; the permission gate stays on GET /branding.
 func (h *Handler) PublicBranding(c *gin.Context) {
-	response.OK(c, h.Service.PublicBranding(c.Request.Context()))
+	// The response now varies by caller, so a shared cache must never reuse it
+	// for another tenant's anonymous page load.
+	c.Header("Cache-Control", "no-store")
+	ctx := c.Request.Context()
+	brand := h.Service.PublicBranding(ctx)
+	if tenantID := c.GetString(middleware.ContextTenantID); tenantID != "" {
+		brand = h.Service.GetBranding(ctx, tenantID)
+	}
+	response.OK(c, brand)
 }
 
 // GetBranding returns the caller's effective tenant branding.
