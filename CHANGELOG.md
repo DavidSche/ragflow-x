@@ -52,6 +52,47 @@
 `bash scripts/release-gate/develop-index.sh --selftest` → 8 ok；
 `go test ./internal/engdocs -run TestPreCommit` → 3 pass（§5 的三个方向 + 既有的 amend/token）。
 
+### 修复（权限面：一次全仓 RBAC 复核的六处发现，每处都有一条会红的测试）
+
+复核方式是机械的：641 条 `accessRules` 里只有 97 条带 `Resolve`，于是按资源逐条问「矩阵说 `（own）` 的资源，
+它的 `:id` 路由凭什么知道自己该收敛到哪个项目」。问题不在某一条规则写错，而在**没有一处集中的判据**——
+少一个 `Resolve` 不会有任何测试变红。这一版把六处差距补上，并且补上那个缺掉的判据。
+
+- **保存一个项目的选择不再解绑别的项目**（`BindProjectDatasets`）：整租户横扫时把其他项目的
+  `project_id` 一并清空，等于「保存一次 A，B 的项目就丢了」。现在只动本次涉及的绑定。
+- **管理员建过团队后不再丢掉自己的租户级权限**（`teamAdminOwnedProjectIDs`）：收敛逻辑先认 `team_admin`
+  再认角色，于是「管理员恰好是某个团队的 owner」被当成普通团队管理员处理。改为先判
+  `platform_admin`/`tenant_admin`（返回全量），再走团队收敛。
+- **数据集的文档子树第一次真的收敛**（F3）：`GET /datasets/:id` 有 `resolveDatasetScope`，它底下的
+  **23 条** `document` 规则一条都没有，于是非本项目的 `business_user` 看不了数据集、却能列出它的文档、
+  读切片、读预览、触发解析。23 条全部补上 `Resolve`，`access.go` 里 document 规则数 23 = 带 `Resolve` 数 23。
+- **`（own）` 必须说出它靠什么实现**（新守卫 `TestOwnResourcesDeclareHowOwnIsEnforced`）：矩阵里每一行
+  `（own）` 都要在 `ownScopeEnforcement` 里登记「靠 resolver 还是靠 handler」，resolver 类资源还必须**每条**
+  `:id` 路由都带 `Resolve`。三个方向都会红：新 `（own）` 没登记、登记为 resolver 却漏了某条路由、登记过期。
+  此前只有一半守卫（`permission_matrix_doc_test.go` 只比 action 字母），所以 `（own）` 可以静默漂移。
+- **团队绑定项目要能管那个项目**（F4）：`SetTeamProjects` 只在租户内校验，于是团队 owner 可以把
+  **自己进不去的项目**绑到自己的团队上，反手获得读权限。现在对「绑定 ∪ 解绑」涉及的每个项目都要
+  `manage project`（租户管理员照旧全量）。
+- **数据集认领与弃养要两头都能管**（F5）：`BindDatasetProject` 是盲写，跨项目认领/弃养只校验租户。
+  现在起止两个项目都要 `manage`，并且被拒绝的认领不会留下半截写入。
+- **撤掉一条永远实现不了的授权**（F6）：`scenario-template`、`eval-set` 是租户级资源（表里没有
+  team/project 列），矩阵却给 `team_admin` 标了 `manage（own）`——「own」无从实现，实际是租户级写权限。
+  按「矩阵与代码取其一为准，且不发明不存在的绑定列」的原则撤成 `R`，矩阵从 462 行/64 资源变为
+  **460 行/64 资源**（启动时 `reconcileBuiltinPermissions` 全量重建，不需要迁移）。
+- **文档列表与文档详情用同一个判据**（降级项，一并修掉）：`GET /logical-documents` 只按租户过滤，而
+  `GET /logical-documents/:id` 走项目解析——名字、来源 URI、数据集 id 从调用者进不去的项目里漏出来。
+  列表现在答详情答的那个问题：可达项目的数据集 **+ 未绑项目的数据集**（后者在 `AuthorizeABAC` 里本来就是
+  租户级，列表藏了它就是另一种不一致）；管理员保留全量视图。
+- **创建助手不再吞掉 owner 写入失败**（降级项）：`handler/chat.go` 里 `_ = SetChatOwner(...)` 且同时
+  改内存里的 `cs.OwnerID`，于是库写失败时接口回 `200`，还印了一个库里不存在的 owner——创建者自己
+  找不到这个助手。现在失败即回滚这次创建并报错，宁可没有这个助手，也不回一个看不见的助手。
+- **团队行与它的 `team_admin` 授权在同一事务里写**（降级项）：两段写会让「团队存在但没人能管它」
+  成为可持久化的状态。
+
+读数（2026-12-14）：`go test ./internal/router/ -run 'Scope|Own'` ok（含三个方向的反证：删掉某条 `Resolve`
+或撤掉收敛赋值，对应测试即红）；`go test ./internal/service/ -run 'Team|Project|Evidence|Knowledge'` ok；
+`go build ./internal/... ./cmd/...`、`go vet ./internal/...` 干净。
+
 ## [0.7.6] - 2026-12-15
 
 ### 新增（新鲜度：工作区的「多久算陈旧」第一次有地方存，而且每一行都说得出自己在用哪一份）
