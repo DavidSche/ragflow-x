@@ -242,20 +242,34 @@ func (s *Service) enforceKnowledgeStrategyTeamAdminProject(
 func (s *Service) teamAdminOwnedProjectIDs(
 	ctx context.Context, tenantID, actorID string,
 ) ([]string, bool, error) {
+	user, err := s.Store.GetUser(ctx, actorID)
+	if err != nil {
+		return nil, false, err
+	}
+	if user != nil {
+		if user.TenantID != tenantID {
+			return nil, false, ErrForbidden
+		}
+		// Admins see the tenant, not a list of owned teams: decide that BEFORE the
+		// role rows, because every team owner is granted the team_admin role row
+		// (CreateTeam, seedTeamAdminOwners) and CreateTeam now defaults the owner to
+		// the caller — so a tenant_admin who ever created a team would otherwise be
+		// read as "scoped, and owns no project" and lose knowledge-strategy,
+		// knowledge-profile, compilation and evidence-snapshot (review F2).
+		// AuthorizeABAC already returns early for admins; this function now agrees.
+		if user.Role == model.RolePlatformAdmin || user.Role == model.RoleTenantAdmin {
+			return nil, false, nil
+		}
+		if user.Status != model.UserStatusActive {
+			return nil, false, ErrForbidden
+		}
+	}
 	roles, err := s.Store.ListRolesByUser(ctx, actorID)
 	if err != nil {
 		return nil, false, err
 	}
 	if !hasRoleID(roles, model.RoleTeamAdmin) {
 		return nil, false, nil
-	}
-	user, err := s.Store.GetUser(ctx, actorID)
-	if err != nil {
-		return nil, false, err
-	}
-	if user == nil || user.Status != model.UserStatusActive || user.TenantID != tenantID ||
-		user.Role == model.RolePlatformAdmin || user.Role == model.RoleTenantAdmin {
-		return nil, false, ErrForbidden
 	}
 	teamIDs, err := s.Store.ListTeamIDsOwnedBy(ctx, actorID)
 	if err != nil {

@@ -222,7 +222,7 @@ func TestKnowledgeStrategyTeamAdminOwnScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.SetTeamProjects(ctx, tenant.ID, team.ID, []string{owned.ID}); err != nil {
+	if err := svc.SetTeamProjects(ctx, tenant.ID, admin.ID, team.ID, []string{owned.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.AddUserToTeam(ctx, tenant.ID, team.ID, member.ID); err != nil {
@@ -1032,5 +1032,62 @@ func TestExecuteKnowledgeStrategyFallsBackOnRetrievalFailure(t *testing.T) {
 	}
 	if !result.FallbackUsed || len(result.Chunks) != 1 || len(stub.requests) != 2 {
 		t.Fatalf("fallback result=%+v requests=%d", result, len(stub.requests))
+	}
+}
+
+// TestKnowledgeStrategyTenantAdminOwningATeamStaysTenantWide locks review F2.
+// Every team owner is granted the team_admin role row (CreateTeam, and the
+// seedTeamAdminOwners backfill on each boot), and CreateTeam now defaults the
+// owner to the caller — so a tenant_admin who created a single team used to be
+// read as "scoped to the projects of their teams", i.e. to nothing, and lost
+// knowledge-strategy / knowledge-profile / compilation / evidence-snapshot for
+// the whole tenant.
+func TestKnowledgeStrategyTenantAdminOwningATeamStaysTenantWide(t *testing.T) {
+	ctx := context.Background()
+	svc := newAuthzSvc(t)
+	tenant, err := svc.CreateTenant(ctx, "Admin Owns Team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := svc.CreateUser(ctx, tenant.ID, "", CreateUserRequest{
+		Username: "tenant-admin-owner", Password: "secret123", Role: model.RoleTenantAdmin,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The trim: the admin is the owner of a team that has no projects.
+	if _, err := svc.CreateTeam(ctx, tenant.ID, "Admin Team", admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	project, err := svc.CreateProject(ctx, tenant.ID, admin.ID, "Project Nobody Bound", "unbound")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataset := createKnowledgeStrategyDatasetNamed(t, svc, tenant.ID, project.ID, "Admin Dataset")
+
+	created, err := svc.CreateKnowledgeStrategy(ctx, tenant.ID, admin.ID, knowledgeStrategyInput(dataset, "semantic"))
+	if err != nil {
+		t.Fatalf("tenant admin owns a team, must still create in any project: %v", err)
+	}
+	items, total, err := svc.ListKnowledgeStrategies(ctx, tenant.ID, admin.ID, repository.KnowledgeStrategyFilter{}, 1, 20)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if total != 1 || len(items) != 1 || items[0].ID != created.ID {
+		t.Fatalf("tenant admin list must be tenant-wide: total=%d items=%+v", total, items)
+	}
+	// The same call for the team's non-admin owner stays scoped: the trim must not
+	// have been fixed by dropping the owned-team rule, only by ordering it.
+	teamOwner, err := svc.CreateUser(ctx, tenant.ID, "", CreateUserRequest{
+		Username: "plain-team-owner", Password: "secret123", Role: model.RoleOperator,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateTeam(ctx, tenant.ID, "Plain Team", teamOwner.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateKnowledgeStrategy(ctx, tenant.ID, teamOwner.ID, knowledgeStrategyInput(dataset, "semantic")); err == nil {
+		t.Fatal("a team owner with no project must not create knowledge strategies tenant-wide")
 	}
 }
