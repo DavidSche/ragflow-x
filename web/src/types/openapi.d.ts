@@ -1667,8 +1667,8 @@ export type paths = {
             cookie?: never;
         };
         /**
-         * PublicBranding returns platform branding for unauthenticated pages (login)
-         * @description PublicBranding returns platform branding for unauthenticated pages (login).。只要求登录，没有额外的 RBAC 规则。成功返回 service.Branding
+         * PublicBranding returns the branding for callers that may not hold `branding:read`: the login page (no session — platform brand) and the signed-in shell (session — its own workspace brand, doc/414 §5.4)
+         * @description PublicBranding returns the branding for callers that may not hold `branding:read`: the login page (no session — platform brand) and the signed-in shell (session — its own workspace brand, doc/414 §5.4). The workspace brand is the identity of the page the user already belongs to, not governance data, so the tenant claim is enough; the permission gate stays on GET /branding.。只要求登录，没有额外的 RBAC 规则。成功返回 service.Branding
          */
         get: operations["publicBranding"];
         put?: never;
@@ -5658,7 +5658,7 @@ export type paths = {
         };
         /**
          * list Logical Documents
-         * @description 需要权限 read:logical-document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.LogicalDocument
+         * @description 需要权限 read:logical-document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.LogicalDocument。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
          */
         get: operations["listLogicalDocuments"];
         put?: never;
@@ -9580,7 +9580,7 @@ export type paths = {
         put?: never;
         /**
          * CreateTeam creates a tenant team; the owner (if any) becomes team_admin
-         * @description CreateTeam creates a tenant team; the owner (if any) becomes team_admin.。需要权限 manage:team（由 accessRules 强制）。请求体类型 teamRequest。成功返回 *model.Team。声明了 3 个业务错误码：40000(400)、40305(403)、40911(409)（括号内是 HTTP 状态）
+         * @description CreateTeam creates a tenant team; the owner (if any) becomes team_admin. When the payload names no owner the caller owns the team: every team must have an owner, otherwise it is invisible to every non-admin list and its name blocks the tenant forever (doc/414 §5.3-1).。需要权限 manage:team（由 accessRules 强制）。请求体类型 teamRequest。成功返回 *model.Team。声明了 4 个业务错误码：40000(400)、40051(400)、40305(403)、40911(409)（括号内是 HTTP 状态）
          */
         post: operations["createTeam"];
         delete?: never;
@@ -45283,6 +45283,24 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.ListLogicalDocumentsEnvelope"];
                 };
             };
+            /** @description 错误码 401 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 403 / 40304 / 40305 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
         };
     };
     createLogicalDocument: {
@@ -59155,7 +59173,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.CreateTeamEnvelope"];
                 };
             };
-            /** @description 错误码 40000 */
+            /** @description 错误码 40000 / 40051 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -59175,6 +59193,15 @@ export interface operations {
             };
             /** @description 错误码 40305 */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 404 */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

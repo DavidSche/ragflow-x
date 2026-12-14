@@ -30073,8 +30073,12 @@ paths:
       - branding
   /api/v1/branding/public:
     get:
-      description: PublicBranding returns platform branding for unauthenticated pages
-        (login).。只要求登录，没有额外的 RBAC 规则。成功返回 service.Branding
+      description: 'PublicBranding returns the branding for callers that may not hold
+        `branding:read`: the login page (no session — platform brand) and the signed-in
+        shell (session — its own workspace brand, doc/414 §5.4). The workspace brand
+        is the identity of the page the user already belongs to, not governance data,
+        so the tenant claim is enough; the permission gate stays on GET /branding.。只要求登录，没有额外的
+        RBAC 规则。成功返回 service.Branding'
       operationId: publicBranding
       x-error-codes: []
       responses:
@@ -30084,8 +30088,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/internal_handler.PublicBrandingEnvelope'
           description: OK
-      summary: PublicBranding returns platform branding for unauthenticated pages
-        (login)
+      summary: 'PublicBranding returns the branding for callers that may not hold
+        `branding:read`: the login page (no session — platform brand) and the signed-in
+        shell (session — its own workspace brand, doc/414 §5.4)'
       tags:
       - branding
   /api/v1/change-events:
@@ -44715,10 +44720,10 @@ paths:
   /api/v1/logical-documents:
     get:
       description: 需要权限 read:logical-document（由 accessRules 强制）。成功返回分页载荷，items 元素类型
-        model.LogicalDocument
+        model.LogicalDocument。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
       operationId: listLogicalDocuments
       x-ragflow-permission: read:logical-document
-      x-error-codes: []
+      x-error-codes: ["40304", "40305"]
       parameters:
       - description: 查询参数 page（默认 1）
         in: query
@@ -44742,6 +44747,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/internal_handler.ListLogicalDocumentsEnvelope'
           description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 401
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 403 / 40304 / 40305
       security:
       - BearerAuth: []
       summary: list Logical Documents
@@ -58125,12 +58142,15 @@ paths:
       tags:
       - team
     post:
-      description: CreateTeam creates a tenant team; the owner (if any) becomes team_admin.。需要权限
-        manage:team（由 accessRules 强制）。请求体类型 teamRequest。成功返回 *model.Team。声明了 3 个业务错误码：40000(400)、40305(403)、40911(409)（括号内是
-        HTTP 状态）
+      description: 'CreateTeam creates a tenant team; the owner (if any) becomes team_admin.
+        When the payload names no owner the caller owns the team: every team must
+        have an owner, otherwise it is invisible to every non-admin list and its name
+        blocks the tenant forever (doc/414 §5.3-1).。需要权限 manage:team（由 accessRules
+        强制）。请求体类型 teamRequest。成功返回 *model.Team。声明了 4 个业务错误码：40000(400)、40051(400)、40305(403)、40911(409)（括号内是
+        HTTP 状态）'
       operationId: createTeam
       x-ragflow-permission: manage:team
-      x-error-codes: ["40000", "40305", "40911"]
+      x-error-codes: ["40000", "40051", "40305", "40911"]
       requestBody:
         content:
           application/json:
@@ -58152,7 +58172,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40000
+          description: 错误码 40000 / 40051
         "401":
           content:
             application/json:
@@ -58165,6 +58185,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
           description: 错误码 40305
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 404
         "409":
           content:
             application/json:

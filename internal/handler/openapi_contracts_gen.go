@@ -7057,8 +7057,8 @@ func contractUploadBrandingLogoEnvelope() {}
 
 // contractPublicBrandingEnvelope documents GET /api/v1/branding/public.
 //
-// @Summary PublicBranding returns platform branding for unauthenticated pages (login)
-// @Description PublicBranding returns platform branding for unauthenticated pages (login).。只要求登录，没有额外的 RBAC 规则。成功返回 service.Branding
+// @Summary PublicBranding returns the branding for callers that may not hold `branding:read`: the login page (no session — platform brand) and the signed-in shell (session — its own workspace brand, doc/414 §5.4)
+// @Description PublicBranding returns the branding for callers that may not hold `branding:read`: the login page (no session — platform brand) and the signed-in shell (session — its own workspace brand, doc/414 §5.4). The workspace brand is the identity of the page the user already belongs to, not governance data, so the tenant claim is enough; the permission gate stays on GET /branding.。只要求登录，没有额外的 RBAC 规则。成功返回 service.Branding
 // @Tags branding
 // @ID publicBranding
 // @Success 200 {object} PublicBrandingEnvelope
@@ -10870,7 +10870,7 @@ func contractUpdateKnowledgeTaskEnvelope() {}
 // contractListLogicalDocumentsEnvelope documents GET /api/v1/logical-documents.
 //
 // @Summary list Logical Documents
-// @Description 需要权限 read:logical-document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.LogicalDocument
+// @Description 需要权限 read:logical-document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.LogicalDocument。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags logical-document
 // @ID listLogicalDocuments
 // @Security BearerAuth
@@ -10878,6 +10878,8 @@ func contractUpdateKnowledgeTaskEnvelope() {}
 // @Param page_size query string false "查询参数 page_size（默认 20）"
 // @Param dataset_id query string false "查询参数 dataset_id"
 // @Success 200 {object} ListLogicalDocumentsEnvelope
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Router /api/v1/logical-documents [get]
 func contractListLogicalDocumentsEnvelope() {}
 
@@ -14874,16 +14876,17 @@ func contractListTeamsEnvelope() {}
 // contractCreateTeamEnvelope documents POST /api/v1/teams.
 //
 // @Summary CreateTeam creates a tenant team; the owner (if any) becomes team_admin
-// @Description CreateTeam creates a tenant team; the owner (if any) becomes team_admin.。需要权限 manage:team（由 accessRules 强制）。请求体类型 teamRequest。成功返回 *model.Team。声明了 3 个业务错误码：40000(400)、40305(403)、40911(409)（括号内是 HTTP 状态）
+// @Description CreateTeam creates a tenant team; the owner (if any) becomes team_admin. When the payload names no owner the caller owns the team: every team must have an owner, otherwise it is invisible to every non-admin list and its name blocks the tenant forever (doc/414 §5.3-1).。需要权限 manage:team（由 accessRules 强制）。请求体类型 teamRequest。成功返回 *model.Team。声明了 4 个业务错误码：40000(400)、40051(400)、40305(403)、40911(409)（括号内是 HTTP 状态）
 // @Tags team
 // @ID createTeam
 // @Security BearerAuth
 // @Accept json
 // @Param body body teamRequest true "请求体（teamRequest）"
 // @Success 200 {object} CreateTeamEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000"
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40051"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40911"
 // @Router /api/v1/teams [post]
 func contractCreateTeamEnvelope() {}
