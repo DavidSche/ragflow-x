@@ -23,6 +23,16 @@
  *   * `policy.configured === false` — no SLA is compared, so no due time is shown, and
  *     the panel says why instead of printing 0 minutes as if it were a threshold.
  *
+ * The policy block also names *which* scope answered (this dataset or the workspace
+ * default), because a threshold on screen is worthless if the reader cannot tell whose
+ * it is: the same panel is read by someone tuning one dataset and by someone who set the
+ * workspace promise, and only one of them is looking at their own edit.
+ *
+ * The SLA reading is a side reading, never a fourth dimension: it is printed next to each
+ * of the three states (constraint `c` keeps them unmerged), `within` is drawn neutral
+ * because a kept promise is not a success verdict, and the "N overdue" count divides by
+ * the rows that were actually measured.
+ *
  * The sources list folds by table (doc/410 §9.4). The fold is display only — see
  * `freshness-groups.ts` for the four rules it obeys — and it disappears when there is
  * nothing to fold (one group), so a single-binding dataset is unchanged. Headings carry
@@ -35,7 +45,7 @@ import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CircleAlert, Clock3, Info, RefreshCw } from "lucide-react";
+import { Clock3, Info, RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import { useDatasetFacts } from "@/lib/dataset-refresh";
 import { groupFreshnessSources } from "./freshness-groups";
@@ -43,13 +53,19 @@ import {
   coverageText,
   isUnmeasured,
   ITEM_DIMENSION_KEYS,
+  policySourceLabelKey,
+  SLA_LABEL_KEYS,
+  slaTone,
+  slaTotals,
   stateTone,
   type DatasetFreshness,
   type DatasetFreshnessPage,
   type DimensionCounters,
+  type DimensionReading,
   type FreshnessDimension,
+  type FreshnessPolicy,
   type FreshnessSourceItem,
-  type StateWithReason,
+  type SLACounts,
 } from "./freshness-types";
 
 const DIMENSION_TITLE_KEYS: Record<FreshnessDimension, string> = {
@@ -88,7 +104,7 @@ export const ACTION_TARGETS: Record<string, (item: FreshnessSourceItem) => strin
   view_status: (item) => `/logical-documents/${encodeURIComponent(item.logical_document_id)}/show`,
 };
 
-const StateBadge = ({ block }: { block: StateWithReason }) => {
+const StateBadge = ({ block }: { block: DimensionReading }) => {
   const t = useTranslate();
   const tone = stateTone(block.state);
   return (
@@ -98,12 +114,105 @@ const StateBadge = ({ block }: { block: StateWithReason }) => {
   );
 };
 
+/**
+ * The promise reading for one dimension. It is a sibling of StateBadge, never a
+ * replacement: a row can be `failed` and `within` (the failure is not lateness), or
+ * `healthy` and `overdue` (nothing is broken, we are just late).
+ */
+const SLABadge = ({ sla }: { sla: DimensionReading["sla"] }) => {
+  const t = useTranslate();
+  if (!sla) return null;
+  const tone = slaTone(sla.state);
+  const overdue =
+    sla.state === "overdue" && sla.overdue_minutes ? ` +${sla.overdue_minutes}m` : "";
+  return (
+    <Badge
+      variant={tone.variant}
+      data-sla={sla.state}
+      data-testid="freshness-sla-badge"
+      title={t(SLA_LABEL_KEYS[sla.state])}
+    >
+      {t(tone.labelKey)}
+      {overdue}
+    </Badge>
+  );
+};
+
+/**
+ * The policy that judges this dataset, with the scope that answered it named out loud.
+ * Four thresholds are printed even when they are empty: "not compared" is a reading, and
+ * a blank line would look like a zero.
+ */
+const PolicyBlock = ({ policy, sla }: { policy: FreshnessPolicy; sla: SLACounts }) => {
+  const t = useTranslate();
+  const unconfigured = !policy.configured;
+  const minutes = (value: number | null | undefined, emptyKey: string) =>
+    value === null || value === undefined ? t(emptyKey) : `${value} min`;
+  return (
+    <div
+      className="rounded-md border bg-muted/30 p-2 text-xs"
+      data-testid="freshness-policy"
+      data-configured={policy.configured}
+      data-source={policy.source}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">{t("datasets.freshness_policy_title")}</span>
+        <Badge variant={unconfigured ? "outline" : "secondary"} data-testid="freshness-policy-source">
+          {t(policySourceLabelKey(policy.source))}
+        </Badge>
+        <span className="text-muted-foreground" data-testid="freshness-policy-overdue">
+          {t("datasets.freshness_sla_overdue_count", {
+            overdue: sla.overdue,
+            measured: sla.measured,
+          })}
+        </span>
+      </div>
+      {unconfigured ? (
+        <div className="mt-1 text-muted-foreground" data-testid="freshness-policy-unconfigured">
+          {policy.basis || t("datasets.freshness_policy_unconfigured")}
+        </div>
+      ) : (
+        <div
+          className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-muted-foreground"
+          data-testid="freshness-policy-thresholds"
+        >
+          <span>
+            {t("datasets.freshness_sync_health")}：
+            {minutes(policy.sync_sla_minutes, "datasets.freshness_policy_not_compared")}
+          </span>
+          <span>
+            {t("datasets.freshness_publication")}：
+            {minutes(policy.publish_sla_minutes, "datasets.freshness_policy_not_compared")}
+          </span>
+          <span>
+            {t("datasets.freshness_policy_check_interval")}：
+            {minutes(policy.check_interval_minutes, "datasets.freshness_policy_stored_only")}
+          </span>
+          <span>
+            {t("datasets.freshness_policy_review_days")}：
+            {policy.content_review_days === null || policy.content_review_days === undefined
+              ? t("datasets.freshness_policy_not_compared")
+              : `${policy.content_review_days} ${t("datasets.freshness_policy_days")}`}
+          </span>
+        </div>
+      )}
+      {policy.updated_by && (
+        <div className="mt-0.5 text-muted-foreground" data-testid="freshness-policy-updated-by">
+          {t("datasets.freshness_policy_updated_by", { who: policy.updated_by })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const DimensionCard = ({
   dimension,
   counters,
+  sla,
 }: {
   dimension: FreshnessDimension;
   counters: DimensionCounters;
+  sla?: SLACounts;
 }) => {
   const t = useTranslate();
   const unmeasured = isUnmeasured(counters);
@@ -126,6 +235,14 @@ const DimensionCard = ({
               </Badge>
             ))}
         </div>
+        {sla && (
+          <div data-testid={`freshness-sla-${dimension}`}>
+            {t("datasets.freshness_sla_dimension", {
+              overdue: sla.overdue,
+              measured: sla.measured,
+            })}
+          </div>
+        )}
         {unmeasured && (
           <div className="flex items-start gap-1" data-testid={`freshness-unmeasured-${dimension}`}>
             <Info className="mt-0.5 size-3 shrink-0" aria-hidden />
@@ -185,12 +302,16 @@ const SourceRow = ({ item }: { item: FreshnessSourceItem }) => {
         <span className="font-medium" data-testid="freshness-source-name">
           {item.name || item.source_key}
         </span>
-        {(["sync_health", "publication", "validity"] as FreshnessDimension[]).map((dimension) => (
-          <span key={dimension} className="flex items-center gap-1">
-            <span className="text-muted-foreground">{t(DIMENSION_TITLE_KEYS[dimension])}</span>
-            <StateBadge block={item[ITEM_DIMENSION_KEYS[dimension]] as StateWithReason} />
-          </span>
-        ))}
+        {(["sync_health", "publication", "validity"] as FreshnessDimension[]).map((dimension) => {
+          const reading = item[ITEM_DIMENSION_KEYS[dimension]] as DimensionReading | undefined;
+          return (
+            <span key={dimension} className="flex items-center gap-1">
+              <span className="text-muted-foreground">{t(DIMENSION_TITLE_KEYS[dimension])}</span>
+              <StateBadge block={reading as DimensionReading} />
+              <SLABadge sla={reading?.sla} />
+            </span>
+          );
+        })}
       </div>
       {item.ledger_failure_reason && (
         <div className="mt-1 text-destructive" data-testid="freshness-ledger-failure">
@@ -199,7 +320,7 @@ const SourceRow = ({ item }: { item: FreshnessSourceItem }) => {
       )}
       <div className="mt-1 space-y-0.5 text-muted-foreground">
         {(["sync_health", "publication", "validity"] as FreshnessDimension[]).map((dimension) => {
-          const block = item[ITEM_DIMENSION_KEYS[dimension]] as StateWithReason;
+          const block = item[ITEM_DIMENSION_KEYS[dimension]] as DimensionReading;
           return block?.reason ? (
             <div key={dimension} data-testid={`freshness-reason-${dimension}`}>
               {t(DIMENSION_TITLE_KEYS[dimension])}：{block.reason}
@@ -401,15 +522,13 @@ export const DatasetFreshnessPanel = () => {
                   key={dimension}
                   dimension={dimension}
                   counters={detail.summary[dimension]}
+                  sla={detail.summary.sla?.[dimension]}
                 />
               ))}
             </div>
 
-            {detail.policy && !detail.policy.configured && (
-              <div className="flex items-start gap-1 text-xs text-muted-foreground" data-testid="freshness-policy-unconfigured">
-                <CircleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
-                <span>{detail.policy.basis || t("datasets.freshness_policy_unconfigured")}</span>
-              </div>
+            {detail.policy && (
+              <PolicyBlock policy={detail.policy} sla={slaTotals(detail.summary.sla)} />
             )}
 
             {detail.unavailable_stages?.length > 0 && (

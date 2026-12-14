@@ -27,10 +27,12 @@ import (
 //   - No single `freshness_state`/`score`. doc/306 §9.2 forbids it: the three
 //     dimensions answer three different questions, and a caller that can sort by
 //     one number will sort by it.
-//   - No invented SLA. P0a's schema has no policy table (§11.5 is P1a), so the
-//     policy block says `configured: false` and every SLA field is null. A
-//     hardcoded `sync_sla_minutes: 60` would turn a product promise nobody made
-//     into a red light nobody can fix.
+//   - No invented SLA. Now that a policy table exists (§11.5, migration 212), the
+//     policy block reports what was actually saved and every field it leaves blank
+//     stays null. A hardcoded `sync_sla_minutes: 60` would turn a product promise
+//     nobody made into a red light nobody can fix — so an unconfigured workspace
+//     still reads `configured: false`, with `unmeasured` on every due time rather
+//     than a made-up deadline.
 
 // freshnessSourceLimit bounds how many sources one projection reads. The limit is
 // reported as `scanned`/`total`/`truncated` rather than silently applied: a
@@ -42,26 +44,20 @@ const freshnessSourceLimit = 200
 const freshnessDatasetLimit = 200
 
 // FreshnessPolicyView is the effective policy the three dimensions were judged
-// against. In P0a nothing is configured, and the view says so instead of
-// pretending a default is a commitment.
+// against: the dataset override on top of the workspace default, field by field.
+// `source` names the scope that answered at least one field, so a reader can tell
+// "my dataset is special" from "everyone inherits this"; `unconfigured` means no
+// threshold is compared at all, which is a real answer and not an error.
 type FreshnessPolicyView struct {
-	Configured           bool   `json:"configured"`
-	Source               string `json:"source"`
-	SyncSLAMinutes       *int   `json:"sync_sla_minutes"`
-	PublishSLAMinutes    *int   `json:"publish_sla_minutes"`
-	CheckIntervalMinutes *int   `json:"check_interval_minutes"`
-	ContentReviewDays    *int   `json:"content_review_days"`
-	Basis                string `json:"basis"`
-}
-
-func freshnessPolicyView() FreshnessPolicyView {
-	return FreshnessPolicyView{
-		Configured: false,
-		Source:     "unconfigured",
-		Basis: "no freshness policy storage exists in P0a (doc/306 §11.5 is P1a), " +
-			"so Sync Health is judged against each connector's own schedule and " +
-			"Publication/Validity carry no SLA yet",
-	}
+	Configured           bool       `json:"configured"`
+	Source               string     `json:"source"`
+	SyncSLAMinutes       *int       `json:"sync_sla_minutes"`
+	PublishSLAMinutes    *int       `json:"publish_sla_minutes"`
+	CheckIntervalMinutes *int       `json:"check_interval_minutes"`
+	ContentReviewDays    *int       `json:"content_review_days"`
+	UpdatedBy            string     `json:"updated_by,omitempty"`
+	UpdatedAt            *time.Time `json:"updated_at,omitempty"`
+	Basis                string     `json:"basis"`
 }
 
 // SyncHealthCounts counts one dimension over the scanned sources. `Observed` is
@@ -157,14 +153,34 @@ func FreshnessActionRoutes() map[string]string {
 	}
 }
 
-// DatasetFreshnessSummary is the three counters side by side, never merged.
+// FreshnessSLACounts counts one dimension's promise readings. `Measured` is the
+// denominator of any "N overdue" sentence: a workspace with no policy has zero
+// measured rows, and printing "0 of 0 overdue" as a green light is exactly the
+// reading this struct exists to prevent.
+type FreshnessSLACounts struct {
+	Measured   int `json:"measured"`
+	Within     int `json:"within"`
+	Overdue    int `json:"overdue"`
+	Unmeasured int `json:"unmeasured"`
+}
+
+// FreshnessSLASummary keeps the three readings apart, like everything else here.
+type FreshnessSLASummary struct {
+	SyncHealth  FreshnessSLACounts `json:"sync_health"`
+	Publication FreshnessSLACounts `json:"publication"`
+	Validity    FreshnessSLACounts `json:"validity"`
+}
+
+// DatasetFreshnessSummary is the three counters side by side, never merged, plus
+// the per-dimension promise readings for the same rows.
 type DatasetFreshnessSummary struct {
-	TotalSources int               `json:"total_sources"`
-	Scanned      int               `json:"scanned"`
-	Truncated    bool              `json:"truncated"`
-	SyncHealth   SyncHealthCounts  `json:"sync_health"`
-	Publication  PublicationCounts `json:"publication"`
-	Validity     ValidityCounts    `json:"validity"`
+	TotalSources int                 `json:"total_sources"`
+	Scanned      int                 `json:"scanned"`
+	Truncated    bool                `json:"truncated"`
+	SyncHealth   SyncHealthCounts    `json:"sync_health"`
+	Publication  PublicationCounts   `json:"publication"`
+	Validity     ValidityCounts      `json:"validity"`
+	SLA          FreshnessSLASummary `json:"sla"`
 }
 
 // WorstFreshness is the worst state present per dimension, kept per dimension for
@@ -216,14 +232,18 @@ type FreshnessSourceFilter struct {
 
 // GetDatasetFreshness is `GET /api/v1/datasets/:id/freshness`.
 func (s *Service) GetDatasetFreshness(ctx context.Context, tenantID, datasetID string) (*DatasetFreshness, error) {
-	index, err := s.buildFreshnessIndex(ctx, tenantID, datasetID, freshnessSourceLimit)
+	policy, err := s.freshnessPolicyForDataset(ctx, tenantID, datasetID)
+	if err != nil {
+		return nil, err
+	}
+	index, err := s.buildFreshnessIndex(ctx, tenantID, datasetID, freshnessSourceLimit, policy)
 	if err != nil {
 		return nil, err
 	}
 	out := &DatasetFreshness{
 		DatasetID:      index.datasetID,
 		Name:           index.name,
-		Policy:         freshnessPolicyView(),
+		Policy:         policy,
 		Worst:          WorstFreshness{},
 		LastCheckedAt:  index.lastCheckedAt,
 		NeedsAttention: []FreshnessSourceItem{},
@@ -232,7 +252,6 @@ func (s *Service) GetDatasetFreshness(ctx context.Context, tenantID, datasetID s
 			"indexed_at: the ledger records verification, not the engine's parse completion",
 			"binding_to_document_identity: no source_key↔logical_document mapping yet (P1a), so Sync Health is judged per dataset",
 			"publish_attempts: joined per logical document, so a source with no logical document shows the ledger verdict only",
-			"freshness_policy: no policy table in P0a, so no SLA is compared and no due_at is guessed",
 		},
 	}
 	out.Summary.TotalSources = index.total
@@ -267,7 +286,11 @@ func (s *Service) GetDatasetFreshness(ctx context.Context, tenantID, datasetID s
 
 // ListDatasetFreshnessSources is `GET /api/v1/datasets/:id/freshness/sources`.
 func (s *Service) ListDatasetFreshnessSources(ctx context.Context, tenantID, datasetID string, filter FreshnessSourceFilter) ([]FreshnessSourceItem, int64, error) {
-	index, err := s.buildFreshnessIndex(ctx, tenantID, datasetID, freshnessSourceLimit)
+	policy, err := s.freshnessPolicyForDataset(ctx, tenantID, datasetID)
+	if err != nil {
+		return nil, 0, err
+	}
+	index, err := s.buildFreshnessIndex(ctx, tenantID, datasetID, freshnessSourceLimit, policy)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -318,18 +341,20 @@ type DatasetFreshnessRow struct {
 	ReviewDue              int                     `json:"review_due"`
 	Expired                int                     `json:"expired"`
 	OldestContentDays      *int                    `json:"oldest_content_days"`
+	Policy                 FreshnessPolicyView     `json:"policy"`
 	Summary                DatasetFreshnessSummary `json:"summary"`
 }
 
 type FreshnessTotals struct {
-	Datasets          int               `json:"datasets"`
-	TotalSources      int               `json:"total_sources"`
-	Scanned           int               `json:"scanned"`
-	Truncated         bool              `json:"truncated"`
-	SyncHealth        SyncHealthCounts  `json:"sync_health"`
-	Publication       PublicationCounts `json:"publication"`
-	Validity          ValidityCounts    `json:"validity"`
-	OldestContentDays *int              `json:"oldest_content_days"`
+	Datasets          int                 `json:"datasets"`
+	TotalSources      int                 `json:"total_sources"`
+	Scanned           int                 `json:"scanned"`
+	Truncated         bool                `json:"truncated"`
+	SyncHealth        SyncHealthCounts    `json:"sync_health"`
+	Publication       PublicationCounts   `json:"publication"`
+	Validity          ValidityCounts      `json:"validity"`
+	SLA               FreshnessSLASummary `json:"sla"`
+	OldestContentDays *int                `json:"oldest_content_days"`
 }
 
 // KnowledgeFreshnessOverview is `GET /api/v1/knowledge-freshness/overview`.
@@ -351,8 +376,11 @@ func (s *Service) GetKnowledgeFreshnessOverview(ctx context.Context, tenantID st
 		Datasets: []DatasetFreshnessRow{},
 		Unavailable: []string{
 			"binding_to_document_identity: Sync Health is judged per dataset until P1a's source identity map lands",
-			"freshness_policy: no SLA is compared in P0a, so `failed/pending/review_due/expired` are state counts, not breach counts",
 		},
+	}
+	policyResolver, err := s.freshnessPolicyResolverFor(ctx, tenantID)
+	if err != nil {
+		return nil, err
 	}
 	truncated := false
 	if len(links) > freshnessDatasetLimit {
@@ -361,7 +389,8 @@ func (s *Service) GetKnowledgeFreshnessOverview(ctx context.Context, tenantID st
 	}
 	out.Totals.Truncated = truncated
 	for _, link := range links {
-		index, err := s.buildFreshnessIndex(ctx, tenantID, link.ID, freshnessSourceLimit)
+		policy := policyResolver.viewFor(link.ID)
+		index, err := s.buildFreshnessIndex(ctx, tenantID, link.ID, freshnessSourceLimit, policy)
 		if err != nil {
 			return nil, err
 		}
@@ -371,6 +400,7 @@ func (s *Service) GetKnowledgeFreshnessOverview(ctx context.Context, tenantID st
 			TotalSources: index.total,
 			Scanned:      len(index.sources),
 			Truncated:    index.truncated,
+			Policy:       policy,
 		}
 		for i := range index.sources {
 			countSource(&row.Summary, index.sources[i])
@@ -416,6 +446,18 @@ func (s *Service) GetKnowledgeFreshnessOverview(ctx context.Context, tenantID st
 		out.Totals.SyncHealth.Total += row.Summary.SyncHealth.Total
 		out.Totals.Publication.Total += row.Summary.Publication.Total
 		out.Totals.Validity.Total += row.Summary.Validity.Total
+		out.Totals.SLA.SyncHealth.Measured += row.Summary.SLA.SyncHealth.Measured
+		out.Totals.SLA.SyncHealth.Within += row.Summary.SLA.SyncHealth.Within
+		out.Totals.SLA.SyncHealth.Overdue += row.Summary.SLA.SyncHealth.Overdue
+		out.Totals.SLA.SyncHealth.Unmeasured += row.Summary.SLA.SyncHealth.Unmeasured
+		out.Totals.SLA.Publication.Measured += row.Summary.SLA.Publication.Measured
+		out.Totals.SLA.Publication.Within += row.Summary.SLA.Publication.Within
+		out.Totals.SLA.Publication.Overdue += row.Summary.SLA.Publication.Overdue
+		out.Totals.SLA.Publication.Unmeasured += row.Summary.SLA.Publication.Unmeasured
+		out.Totals.SLA.Validity.Measured += row.Summary.SLA.Validity.Measured
+		out.Totals.SLA.Validity.Within += row.Summary.SLA.Validity.Within
+		out.Totals.SLA.Validity.Overdue += row.Summary.SLA.Validity.Overdue
+		out.Totals.SLA.Validity.Unmeasured += row.Summary.SLA.Validity.Unmeasured
 	}
 	finalizeSyncCounts(&out.Totals.SyncHealth)
 	finalizePublicationCounts(&out.Totals.Publication)
@@ -425,7 +467,7 @@ func (s *Service) GetKnowledgeFreshnessOverview(ctx context.Context, tenantID st
 
 // buildFreshnessIndex reads one dataset's sources. `limit` is a parameter rather
 // than the constant so the truncation rule itself can be tested with two rows.
-func (s *Service) buildFreshnessIndex(ctx context.Context, tenantID, datasetID string, limit int) (*freshnessIndex, error) {
+func (s *Service) buildFreshnessIndex(ctx context.Context, tenantID, datasetID string, limit int, policy FreshnessPolicyView) (*freshnessIndex, error) {
 	link, err := s.Store.GetDatasetLink(ctx, tenantID, datasetID)
 	if err != nil {
 		return nil, err
@@ -518,7 +560,7 @@ func (s *Service) buildFreshnessIndex(ctx context.Context, tenantID, datasetID s
 
 	for _, key := range keys {
 		ledger := latestByKey[key]
-		index.sources = append(index.sources, s.freshnessSourceItem(ledger, versions[key], attempts, index, now))
+		index.sources = append(index.sources, s.freshnessSourceItem(ledger, versions[key], attempts, index, policy, now))
 	}
 	sort.SliceStable(index.sources, func(i, j int) bool {
 		ri, rj := freshnessRank(index.sources[i]), freshnessRank(index.sources[j])
@@ -547,6 +589,7 @@ func (s *Service) freshnessSourceItem(
 	version *model.DocumentVersion,
 	attempts map[string]model.VersionPublishAttempt,
 	index *freshnessIndex,
+	policy FreshnessPolicyView,
 	now time.Time,
 ) FreshnessSourceItem {
 	item := FreshnessSourceItem{
@@ -591,7 +634,16 @@ func (s *Service) freshnessSourceItem(
 	item.PublicationState.State, item.PublicationState.Reason = evaluatePublicationFreshness(
 		publicationInputOf(shim, &ledger, activeExists, now),
 	)
-	item.Validity.State, item.Validity.Reason = evaluateContentValidity(validityInputOf(now))
+	// The review clock is the one validity input a policy can supply: "review this
+	// copy every N days" starts when the revision reached a reader. Without a window
+	// the evaluator still answers `unknown` rather than inventing one, and the SLA
+	// reading below says `unmeasured` for the same reason.
+	reviewDueAt := dueAtFromDays(item.Timeline.PublishedAt, policy.ContentReviewDays)
+	item.Validity.State, item.Validity.Reason = evaluateContentValidity(validityInput{
+		ReviewDueAt: reviewDueAt,
+		Now:         now,
+	})
+	applyFreshnessSLA(&item, policy, now)
 
 	item.Timeline.ContentAgeDays = daysSince(item.Timeline.VerifiedAt, item.Timeline.ObservedAt, now)
 	fillLags(&item.Timeline)
@@ -645,6 +697,7 @@ func countSource(summary *DatasetFreshnessSummary, item FreshnessSourceItem) {
 	default:
 		summary.Validity.Unknown++
 	}
+	countSLA(&summary.SLA, item)
 }
 
 func finalizeSyncCounts(c *SyncHealthCounts) {

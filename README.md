@@ -11,7 +11,7 @@
 [English](./README.md) | [简体中文](./README.zh-CN.md)
 
 [![license](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](./LICENSE)
-[![version](https://img.shields.io/badge/version-v0.7.5-green.svg)](./CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-v0.7.6-green.svg)](./CHANGELOG.md)
 [![Discord](https://img.shields.io/badge/Discord-community-blueviolet?logo=discord&logoColor=white)](https://discord.gg/fnc8Ds9nj)
 ![backend](https://img.shields.io/badge/backend-Go%20%2B%20Gin-informational.svg)
 ![frontend](https://img.shields.io/badge/frontend-React%20%2B%20shadcn--admin--kit-blueviolet.svg)
@@ -82,8 +82,11 @@ operations, scenario templates, reports, and a unified conversation experience.
 - **Audit chain.** 27-column audit rows with a sha256 hash chain, external anchors, and
   verify/repair/CSV-export endpoints; exports are sanitised against spreadsheet formula injection.
 - **Approvals.** 16 object types × 17 actions, with cross-tenant writes requiring the approval
-  capability. Approval is per-tenant policy and opt-in — with no policy configured a submission is
-  accepted as-is, which is why the platform states it this way instead of claiming a universal gate.
+  capability. Approval is opt-in on two levels: the platform switch `RGX_APPROVAL_ENABLED` is off by
+  default (with it off the approval menu does not appear at all), and a tenant policy must be enabled
+  and match. With no policy configured a submission is accepted as-is, which is why the platform
+  states it this way instead of claiming a universal gate; the policy page says so above its table
+  and offers a ready-to-save recommended policy.
 - **Gates and freshness.** 12 document-level publication gates and 11 release/compilation gates.
   Freshness is three independent dimensions — sync health, publication freshness, content validity —
   each answering one of six states, with no merged score: "the connector is dead" and "the document

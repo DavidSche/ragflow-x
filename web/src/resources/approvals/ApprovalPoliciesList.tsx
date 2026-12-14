@@ -20,7 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Plus, Trash2 } from "lucide-react";
+import { Info, Plus, Sparkles, Trash2 } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
 import { NumericRangeField } from "@/components/NumericRangeField";
 import { clampInteger } from "@/lib/numeric";
@@ -36,6 +36,7 @@ import {
   type ApprovalPolicyRecord,
   type ApprovalPolicyStep,
 } from "./approval-types";
+import { recommendedPolicy } from "./recommended-policy";
 
 const defaultPolicy: ApprovalPolicyRecord = {
   object_type: "dataset",
@@ -576,6 +577,42 @@ const CreatePolicyButton = () => {
   );
 };
 
+// doc/412 G9 — 空表读起来像「还没配好」，其实是「现在什么都不拦」。把这句话写在
+// 表上方，并给一份点开就能改的起点，比在文档里解释有效。
+const PolicyOptInNotice = () => {
+  const t = useTranslate();
+  const { canAccess } = useCanAccess({ resource: "approval-policy", action: "manage" });
+  const [open, setOpen] = useState(false);
+  return (
+    <section
+      data-testid="policy-opt-in-notice"
+      className="mb-4 flex flex-col gap-3 rounded-md border border-dashed p-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between"
+    >
+      <p className="flex items-start gap-2">
+        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <span>{t("approvals.policies.opt_in_notice")}</span>
+      </p>
+      {canAccess && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="shrink-0"
+          onClick={() => setOpen(true)}
+        >
+          <Sparkles className="size-4" /> {t("approvals.policies.use_recommended")}
+        </Button>
+      )}
+      {open && (
+        <PolicyDialog
+          open
+          initial={recommendedPolicy(t("approvals.policies.recommended_step_name"))}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </section>
+  );
+};
+
 const EditPolicyCell = () => {
   const record = useRecordContext<ApprovalPolicyRecord>();
   const { canAccess } = useCanAccess({ resource: "approval-policy", action: "manage" });
@@ -597,6 +634,7 @@ export const ApprovalPoliciesList = () => {
   return (
     <List perPage={50} actions={<CreatePolicyButton />}>
       <ListLoadingBar />
+      <PolicyOptInNotice />
       <DataTable empty={t("approvals.policies.empty")}>
         <DataTable.Col source="object_type" label={t("approvals.object_type")} />
         <DataTable.Col source="action" label={t("approvals.action")} />

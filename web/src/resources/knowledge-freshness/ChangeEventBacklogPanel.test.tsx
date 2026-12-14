@@ -63,6 +63,7 @@ const feedItem = (overrides: Partial<TenantChangeEventItem> = {}): TenantChangeE
   last_seen_at: "2026-12-01T10:00:00Z",
   next_retry_at: null,
   can_requeue: true,
+  can_dismiss: true,
   dataset_id: "ds-1",
   dataset_name: "handbook",
   ...overrides,

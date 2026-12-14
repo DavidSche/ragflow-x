@@ -116,6 +116,12 @@ type Store interface {
 	// several objects, and a mapping row is versioned and previewed independently of
 	// the binding's schedule and credential.
 	SourceMappingRepo
+	// FreshnessPolicyRepo owns the workspace's freshness promise and its per-dataset
+	// overrides (doc/306 §11.5, G4 in doc/412). It is its own interface because
+	// precedence between the two scopes is decided one level up, in the service that
+	// reads both rows — a repository that resolved would be a second place the rule
+	// is written down.
+	FreshnessPolicyRepo
 	TrialRunRepo
 }
 
@@ -170,6 +176,11 @@ type DatasetRepo interface {
 	ListDatasetLinksForScopePage(ctx context.Context, scopeAll bool, tenantIDs []string, filter DatasetFilter, page, pageSize int) ([]model.DatasetLink, int64, error)
 	DeleteDatasetLink(ctx context.Context, id string) error
 	ListAllDatasetLinks(ctx context.Context, filter DatasetFilter) ([]model.DatasetLink, error)
+	// ListUnsettledDatasetIDs returns the tenant's datasets that still have work
+	// the converge pass can move (open parse task / ledger parsing / unsettled
+	// change event). See converge_scope.go for why the pass narrows to these and
+	// why a full sweep still has to run periodically.
+	ListUnsettledDatasetIDs(ctx context.Context, tenantID string) ([]string, error)
 	// CountDatasetSharedUsage reports which chats/search apps/releases already
 	// consume a dataset, so a capability check can warn before a repair.
 	CountDatasetSharedUsage(ctx context.Context, tenantID, datasetID string) (DatasetUsage, error)

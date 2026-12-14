@@ -265,6 +265,8 @@ func (s *Service) connectorSettings() (config.Connector, chan struct{}) {
 			MaxConcurrent:             model.ConnectorDefaultMaxConcurrent,
 			RunTimeoutSec:             model.ConnectorDefaultRunTimeoutSec,
 			RetentionDays:             model.ConnectorRetentionDefaultDays,
+			SnapshotRetentionDays:     model.ConnectorSnapshotRetentionDefaultDays,
+			SnapshotRetentionKeep:     model.ConnectorSnapshotRetentionDefaultKeep,
 			PreviewLimit:              20,
 			MaxObjectMB:               25,
 			TableProbeTimeoutMs:       5000,

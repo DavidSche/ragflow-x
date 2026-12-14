@@ -1,12 +1,13 @@
 /**
- * The workspace page composition (doc/344, doc/345).
+ * The workspace page composition (doc/344, doc/345, G4).
  *
- * Three subjects on one screen and three reads behind them: the freshness board's numbers all
- * come from `row.summary[dimension]` (doc/331), the queue panel's from `GET /change-events`, and
- * the findings panel's from `GET /change-events/orphans`. This test guards the composition —
- * that all three are mounted and that none is answered by another's endpoint — which is the only
- * way the split can silently regress (one panel reading another's payload would still render,
- * with `undefined`s in place of numbers).
+ * Four subjects on one screen and four reads behind them: the freshness board's numbers all
+ * come from `row.summary[dimension]` (doc/331), the policy card's from
+ * `GET /knowledge-freshness/policy`, the queue panel's from `GET /change-events`, and the
+ * findings panel's from `GET /change-events/orphans`. This test guards the composition — that
+ * all four are mounted and that none is answered by another's endpoint — which is the only way
+ * the split can silently regress (one panel reading another's payload would still render, with
+ * `undefined`s in place of numbers).
  *
  * The three URLs are also deliberately *not* prefixes of each other in a way that makes a typo
  * harmless: `/change-events` and `/change-events/orphans` are two different questions about the
@@ -24,6 +25,9 @@ const translate = (key: string) => key;
 vi.mock("ra-core", () => ({
   useNotify: () => mocks.notify,
   useTranslate: () => translate,
+  // The policy card is the only writer on this page and gates both its read and its buttons on
+  // these answers; the composition test is about endpoints, so it runs as a workspace admin.
+  useCanAccess: () => ({ canAccess: true, isPending: false }),
   useCreatePath: () => ({ resource, id, type }: { resource: string; id: string; type: string }) =>
     `/${resource}/${id}/${type}`,
 }));
@@ -42,6 +46,24 @@ beforeEach(() => {
   mocks.apiGet.mockImplementation((url: string) => {
     if (url === "/knowledge-freshness/overview") {
       return Promise.resolve({ data: { data: { datasets: [], totals: undefined } } });
+    }
+    if (url === "/knowledge-freshness/policy") {
+      return Promise.resolve({
+        data: {
+          data: {
+            tenant: {
+              configured: false,
+              source: "unconfigured",
+              sync_sla_minutes: null,
+              publish_sla_minutes: null,
+              check_interval_minutes: null,
+              content_review_days: null,
+              basis: "no freshness policy saved for this workspace",
+            },
+            overrides: [],
+          },
+        },
+      });
     }
     if (url === "/change-events") {
       return Promise.resolve({
@@ -76,22 +98,24 @@ beforeEach(() => {
 });
 
 describe("KnowledgeFreshnessPage", () => {
-  it("mounts all three surfaces and gives each its own endpoint", async () => {
+  it("mounts all four surfaces and gives each its own endpoint", async () => {
     render(
       <MemoryRouter>
         <KnowledgeFreshnessPage />
       </MemoryRouter>,
     );
-    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(4));
     expect(mocks.apiGet.mock.calls.map((call) => call[0]).sort()).toEqual([
       "/change-events",
       "/change-events/orphans",
       "/knowledge-freshness/overview",
+      "/knowledge-freshness/policy",
     ]);
     expect(await screen.findByTestId("knowledge-freshness-board")).toBeInTheDocument();
     expect(await screen.findByTestId("change-event-backlog")).toBeInTheDocument();
     expect(await screen.findByTestId("change-event-backlog-empty")).toBeInTheDocument();
     expect(await screen.findByTestId("change-event-orphans")).toBeInTheDocument();
+    expect(await screen.findByTestId("freshness-policy-card")).toBeInTheDocument();
     // The findings panel read *its* endpoint: an empty list plus a non-empty denominator is the
     // one shape that proves it was answered by the reconcile read and not by the queue read.
     expect(await screen.findByTestId("change-event-orphans-empty")).toHaveTextContent(

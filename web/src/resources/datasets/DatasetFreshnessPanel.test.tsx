@@ -72,9 +72,24 @@ const source = (overrides: Partial<FreshnessSourceItem> = {}): FreshnessSourceIt
     end_to_end_lag_seconds: 90000,
     content_age_days: 6,
   },
-  sync_health: { state: "unknown", reason: "no enabled connector feeds this dataset" },
-  publication_freshness: { state: "failed", reason: "the last publish of this document failed" },
-  content_validity: { state: "unknown", reason: "no validity window is recorded" },
+  // Every dimension carries its promise reading, even with no policy saved: the server answers
+  // `unmeasured` there, and the panel must print that rather than omitting the badge (an absent
+  // badge and "no promise applies" look identical on screen but mean different things).
+  sync_health: {
+    state: "unknown",
+    reason: "no enabled connector feeds this dataset",
+    sla: { state: "unmeasured" },
+  },
+  publication_freshness: {
+    state: "failed",
+    reason: "the last publish of this document failed",
+    sla: { state: "unmeasured" },
+  },
+  content_validity: {
+    state: "unknown",
+    reason: "no validity window is recorded",
+    sla: { state: "unmeasured" },
+  },
   active_revision: null,
   latest_observed_fingerprint: "f1",
   active_fingerprint: "",
@@ -261,6 +276,85 @@ describe("DatasetFreshnessPanel", () => {
     );
     // A 0-minute SLA would read as a threshold; there is none, so no due time is printed.
     expect(screen.queryByText(/SLA/)).not.toBeInTheDocument();
+  });
+
+  it("prints the promise beside each state and says whose promise it is", async () => {
+    // The row is `failed` on publication and `overdue` beside it: two different readings of the
+    // same dimension. Collapsing them (a single "bad" badge, or hiding the SLA because the state
+    // already looks bad) would lose exactly the question an operator asks next — "is it broken,
+    // or are we late?".
+    mockLoad(
+      detail({
+        policy: {
+          configured: true,
+          source: "dataset",
+          sync_sla_minutes: null,
+          publish_sla_minutes: 60,
+          check_interval_minutes: 120,
+          content_review_days: 30,
+          basis: "",
+          updated_by: "admin",
+        },
+        summary: {
+          ...detail().summary,
+          sla: {
+            sync_health: { measured: 0, within: 0, overdue: 0, unmeasured: 3 },
+            publication: { measured: 3, within: 2, overdue: 1, unmeasured: 0 },
+            validity: { measured: 3, within: 3, overdue: 0, unmeasured: 0 },
+          },
+        },
+      }),
+      [
+        source({
+          publication_freshness: {
+            state: "failed",
+            reason: "the last publish of this document failed",
+            sla: { state: "overdue", overdue_minutes: 90 },
+          },
+          content_validity: {
+            state: "valid",
+            reason: "",
+            sla: { state: "within" },
+          },
+        }),
+      ],
+    );
+    renderPanel();
+
+    await waitFor(() => expect(screen.getByTestId("freshness-source-row")).toBeInTheDocument());
+    const slaBadges = screen.getAllByTestId("freshness-sla-badge");
+    expect(slaBadges.map((badge) => badge.getAttribute("data-sla"))).toEqual([
+      "unmeasured",
+      "overdue",
+      "within",
+    ]);
+    // `within` must not borrow the success tone: a kept promise is not a healthy state.
+    const within = slaBadges.find((badge) => badge.getAttribute("data-sla") === "within");
+    expect(within?.className).not.toContain("bg-primary");
+    expect(within?.textContent).toContain("datasets.freshness_sla_within");
+    // The overdue badge carries the size of the lateness, not just the word.
+    const overdue = slaBadges.find((badge) => badge.getAttribute("data-sla") === "overdue");
+    expect(overdue?.textContent).toContain("+90m");
+
+    // The block names the scope that answered and the denominator of its count.
+    const policy = screen.getByTestId("freshness-policy");
+    expect(policy.getAttribute("data-source")).toBe("dataset");
+    expect(policy.getAttribute("data-configured")).toBe("true");
+    expect(screen.getByTestId("freshness-policy-source").textContent).toBe(
+      "datasets.freshness_policy_source_dataset",
+    );
+    expect(screen.getByTestId("freshness-policy-overdue").textContent).toBe(
+      "datasets.freshness_sla_overdue_count",
+    );
+    // Four thresholds, and the one that is empty says so instead of printing 0.
+    const thresholds = screen.getByTestId("freshness-policy-thresholds").textContent ?? "";
+    expect(thresholds).toContain("datasets.freshness_policy_not_compared");
+    expect(thresholds).toContain("60 min");
+    // The tenant's translate mock drops interpolation, so the assertion is that the line exists
+    // at all — its absence is the regression (a promise with no author is an unattributable one).
+    expect(screen.getByTestId("freshness-policy-updated-by").textContent).toBe(
+      "datasets.freshness_policy_updated_by",
+    );
   });
 
   it("folds the sources by table, with the untabled rows last", async () => {

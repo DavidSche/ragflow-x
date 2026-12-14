@@ -166,6 +166,52 @@ test("every control the thumb has to find is a thumb-sized target", async ({ pag
   ).toEqual([]);
 });
 
+// doc/412 G1 / G2：手机上的两件事，一件是入口，一件是语义。
+//
+// 头部的主题按钮与语言按钮在窄屏都是 `hidden sm:inline-flex`，于是 ≤639px 的屏幕上
+// 既换不了主题也换不了语言——两个按钮消失了，替换入口从来没做过。它们现在收在头像
+// 菜单里。断言走的是"点得到、点了有反应"，不是类名：类名证明不了拇指能碰到。
+//
+// 语言那一路顺带把 G2 钉住：`index.html` 写死 `lang="zh"`，读屏软件与浏览器的翻译
+// 都按中文处理，切到英文后根元素必须跟着改口。
+test("the phone can still switch the theme and the language", async ({ page }) => {
+  await mockBackend(page);
+  await page.goto("/#/conversation-center?kind=chat");
+  await expect(page.getByTestId("conversation-sidebar-trigger")).toBeVisible();
+
+  // 头部那两个按钮在这一屏不存在：先证明"缺"，再证明换个地方找得到。
+  await expect(page.getByLabel("切换主题")).toBeHidden();
+  await expect(page.getByLabel(/切换语言/)).toBeHidden();
+
+  await page.getByTestId("user-menu-trigger").click();
+  const theme = page.getByTestId("mobile-preferences-theme");
+  await expect(theme).toBeVisible();
+  await expect(theme).toContainText("主题");
+  await expect(page.getByTestId("mobile-preferences-language")).toBeVisible();
+
+  // 选一个和系统默认不同的主题：根元素的 class 是它的唯一读数。
+  await theme.click();
+  await clickWhenStill(page, page.getByRole("menuitem", { name: "深色", exact: true }));
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.className))
+    .toContain("dark");
+
+  // 语言：入口在同一个菜单里，切完界面换口、根元素的 `lang` 也换口。
+  // 选完主题菜单自己收起（Radix 的默认行为），语言在同一条菜单里，重新打开。
+  await expect(page.getByTestId("mobile-preferences-theme")).toBeHidden();
+  await page.getByTestId("user-menu-trigger").click();
+  await expect(page.getByTestId("mobile-preferences-theme")).toBeVisible();
+  await page.getByTestId("mobile-preferences-language").click();
+  await clickWhenStill(page, page.getByRole("menuitem", { name: "English", exact: true }));
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.lang))
+    .toBe("en");
+  await expect(page.getByTestId("user-menu-trigger")).toHaveAttribute(
+    "aria-label",
+    "Account menu",
+  );
+});
+
 test("a zoomed-in phone still gets the model, not an iOS-zoomed viewport", async ({ page }) => {
   // iOS Safari auto-zooms any focused field whose font is under 16px, and then
   // leaves the page zoomed after blur — the "everything is huge" phone bug. The

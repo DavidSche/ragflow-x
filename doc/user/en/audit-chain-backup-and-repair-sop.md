@@ -1,6 +1,6 @@
 # Audit-Chain Backup and Repair SOP
 
-> Applies to: RAGFlow-X v0.7.5 (schema migration v211 and later) | Updated: 2026-12-13
+> Applies to: RAGFlow-X v0.7.6 (schema migration v214 and later) | Updated: 2026-12-14
 
 ## Scope
 

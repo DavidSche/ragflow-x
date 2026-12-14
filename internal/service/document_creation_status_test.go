@@ -158,6 +158,9 @@ func TestAnAlreadyPublishedRevisionIsNotReEnabledByTheScanner(t *testing.T) {
 		}
 	}
 
+	// The document went offline out of band, so no ledger state or task says "walk me":
+	// only the full sweep can notice (doc/409 T25 §7).
+	forceFullConverge(svc)
 	if err := svc.SyncTaskProgress(ctx, tenantID); err != nil {
 		t.Fatalf("scan: %v", err)
 	}

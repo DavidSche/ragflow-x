@@ -24,6 +24,11 @@ type ConnectorRepo interface {
 	// rows whose ownership key predates the unique index (doc/227 C2.3).
 	ListConnectorsForDataset(ctx context.Context, tenantID, datasetID string) ([]model.Connector, error)
 	ListEnabledConnectorsForTenant(ctx context.Context, tenantIDs []string) ([]model.Connector, error)
+	// ListEnabledConnectorSchedules returns every enabled binding's cadence, the
+	// yardstick the snapshot lag reading is measured against (doc/409 T12). It is a
+	// projection rather than ListEnabledConnectorsForTenant because the metrics
+	// refresher runs for the whole instance and has no tenant roster to pass.
+	ListEnabledConnectorSchedules(ctx context.Context) ([]ConnectorSchedule, error)
 	UpdateConnector(ctx context.Context, c *model.Connector) (bool, error)
 	SetConnectorEnabled(ctx context.Context, tenantID, id string, disabled bool) (bool, error)
 	SetConnectorCursor(ctx context.Context, tenantID, id string, cursorJSON string, lastRunAt *time.Time, lastRunStatus, status string) (bool, error)

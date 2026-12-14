@@ -8,7 +8,7 @@
 [English](./README.md) | [简体中文](./README.zh-CN.md)
 
 [![license](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](./LICENSE)
-[![version](https://img.shields.io/badge/version-v0.7.5-green.svg)](./CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-v0.7.6-green.svg)](./CHANGELOG.md)
 [![Discord](https://img.shields.io/badge/Discord-社区讨论-blueviolet?logo=discord&logoColor=white)](https://discord.gg/fnc8Ds9nj)
 ![backend](https://img.shields.io/badge/backend-Go%20%2B%20Gin-informational.svg)
 ![frontend](https://img.shields.io/badge/frontend-React%20%2B%20shadcn--admin--kit-blueviolet.svg)
@@ -63,8 +63,9 @@ RAGFlow 始终是唯一的执行面（解析、切片、检索、模型推理、
   求值侧强制「写蕴含读」；未登记进规则表的受保护路由一律默认拒绝。
 - **审计链。** 27 列审计行 + sha256 哈希链 + 外部锚，配套校验 / 修复 / CSV 导出端点；导出做过表格公式
   注入净化。
-- **审批。** 16 类对象 × 17 个动作，跨租户写需要审批能力。审批是**按租户策略 opt-in** 的：没有配置策略时
-  提交直接放行——产品就这么写，而不是声称有一道全量关卡。
+- **审批。** 16 类对象 × 17 个动作，跨租户写需要审批能力。审批是**两级 opt-in** 的：平台级
+  `RGX_APPROVAL_ENABLED` 默认关（关着时审批菜单整个不出现），租户级策略也要各自启用并命中；没有配置策略时
+  提交直接放行——产品就这么写，而不是声称有一道全量关卡。策略页在表上方明说这件事，并给一份可直接保存的推荐策略。
 - **门禁与新鲜度。** 12 条文档级发布门禁与 11 条发布 / 编译门禁。新鲜度是三个互不合并的维度——同步健康、
   发布新鲜度、正文有效期——各自回答六种状态之一，没有合并分数：「连接器死了」和「文档旧了」的处置完全
   相反。缺数据答 `unknown`；任一端未观测时滞后是 `null` 而不是 `0`。

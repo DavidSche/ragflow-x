@@ -4,6 +4,7 @@ import {
   useAuthProvider,
   useGetIdentity,
   useLogout,
+  useTranslate,
   UserMenuContext,
 } from "ra-core";
 import { LogOut } from "lucide-react";
@@ -35,12 +36,9 @@ export function UserMenu({ children }: UserMenuProps) {
   const authProvider = useAuthProvider();
   const { data: identity } = useGetIdentity();
   const logout = useLogout();
+  const translate = useTranslate();
 
   const [open, setOpen] = useState(false);
-
-  const handleToggleOpen = useCallback(() => {
-    setOpen((prevOpen) => !prevOpen);
-  }, []);
 
   const handleClose = useCallback(() => {
     setOpen(false);
@@ -50,11 +48,16 @@ export function UserMenu({ children }: UserMenuProps) {
 
   return (
     <UserMenuContext.Provider value={{ onClose: handleClose }}>
-      <DropdownMenu open={open} onOpenChange={handleToggleOpen}>
+      {/* 受控打开：`onOpenChange` 必须照 radix 的请求（选完一项、按 Esc、点外面）
+          改写状态。原先是"翻一下"，于是每一条关闭请求都变成了再打开一次——
+          菜单在手机上关不上，而 doc/412 G1 之后手机要靠它换主题与语言。 */}
+      <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
             className="relative h-8 w-8 ml-2 rounded-full"
+            aria-label={translate("common.account_menu")}
+            data-testid="user-menu-trigger"
           >
             <Avatar className="h-8 w-8">
               <AvatarImage src={identity?.avatar} role="presentation" />

@@ -146,3 +146,158 @@ func TestDatasetFreshnessRoutes(t *testing.T) {
 		t.Fatalf("overview lost the failed source: %+v", overview.Data.Totals.Publication)
 	}
 }
+
+// The policy endpoints are the only writes on the freshness surface, so what they
+// must never do is the assertion here: report a promise nobody made, or let a
+// workspace admin's clear silently delete every dataset's own override.
+func TestFreshnessPolicyRoutes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	store := repository.NewStore(openHandlerTestDB(t))
+	svc := service.New(store, ragflow.NewMock(), nil, "test-encryption-key")
+	tenant, err := svc.CreateTenant(t.Context(), "freshness-policy-routes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataset, err := svc.CreateDataset(t.Context(), tenant.ID, "Policy Dataset")
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := gin.New()
+	group := router.Group("/api/v1", func(c *gin.Context) {
+		c.Set("handler", New(svc))
+		c.Set(middleware.ContextTenantID, tenant.ID)
+		c.Set(middleware.ContextUserID, "admin")
+		c.Next()
+	})
+	RegisterFreshnessRoutes(group)
+
+	call := func(t *testing.T, method, path, body string) (int, []byte) {
+		t.Helper()
+		var reader *strings.Reader
+		if body == "" {
+			reader = strings.NewReader("")
+		} else {
+			reader = strings.NewReader(body)
+		}
+		request := httptest.NewRequest(method, path, reader)
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		return recorder.Code, recorder.Body.Bytes()
+	}
+	type settingsBody struct {
+		Data service.FreshnessPolicySettings `json:"data"`
+	}
+	type policyBody struct {
+		Data service.FreshnessPolicyView `json:"data"`
+	}
+
+	// Nothing saved yet: the settings payload must not invent four thresholds.
+	code, body := call(t, http.MethodGet, "/api/v1/knowledge-freshness/policy", "")
+	if code != http.StatusOK {
+		t.Fatalf("read settings: code=%d body=%s", code, body)
+	}
+	var settings settingsBody
+	if err := json.Unmarshal(body, &settings); err != nil {
+		t.Fatal(err)
+	}
+	if settings.Data.Tenant.Configured || len(settings.Data.Overrides) != 0 {
+		t.Fatalf("settings = %+v, want nothing configured", settings.Data)
+	}
+
+	// A zero-minute threshold is refused with the field named, because `0` reads as
+	// "must be observed continuously" rather than "not compared".
+	code, body = call(t, http.MethodPut, "/api/v1/knowledge-freshness/policy", `{"sync_sla_minutes":0}`)
+	if code != http.StatusBadRequest {
+		t.Fatalf("zero-minute sync SLA: code=%d body=%s, want 400", code, body)
+	}
+	if !strings.Contains(string(body), `"code":41198`) || !strings.Contains(string(body), "sync_sla_minutes") {
+		t.Fatalf("the refusal must carry 41198 and the field name: %s", body)
+	}
+
+	code, body = call(t, http.MethodPut, "/api/v1/knowledge-freshness/policy", `{"sync_sla_minutes":120}`)
+	if code != http.StatusOK {
+		t.Fatalf("save default: code=%d body=%s", code, body)
+	}
+	if err := json.Unmarshal(body, &settings); err != nil {
+		t.Fatal(err)
+	}
+	if !settings.Data.Tenant.Configured || settings.Data.Tenant.Source != model.FreshnessScopeTenant {
+		t.Fatalf("saved default = %+v, want configured at tenant scope", settings.Data.Tenant)
+	}
+
+	// The dataset override wins on its own field and inherits the rest.
+	code, body = call(t, http.MethodPut, "/api/v1/datasets/"+dataset.ID+"/freshness/policy", `{"publish_sla_minutes":240}`)
+	if code != http.StatusOK {
+		t.Fatalf("save override: code=%d body=%s", code, body)
+	}
+	var view policyBody
+	if err := json.Unmarshal(body, &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.Data.Source != model.FreshnessScopeDataset {
+		t.Fatalf("override view = %+v, want the dataset scope to answer", view.Data)
+	}
+	if view.Data.SyncSLAMinutes == nil || *view.Data.SyncSLAMinutes != 120 {
+		t.Fatalf("the override did not inherit the default's sync SLA: %+v", view.Data)
+	}
+	if view.Data.PublishSLAMinutes == nil || *view.Data.PublishSLAMinutes != 240 {
+		t.Fatalf("the override's own field did not win: %+v", view.Data)
+	}
+
+	// The read endpoint answers the same resolved view, not the row.
+	code, body = call(t, http.MethodGet, "/api/v1/datasets/"+dataset.ID+"/freshness/policy", "")
+	if code != http.StatusOK {
+		t.Fatalf("read override: code=%d body=%s", code, body)
+	}
+	if err := json.Unmarshal(body, &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.Data.Source != model.FreshnessScopeDataset || view.Data.UpdatedBy != "admin" {
+		t.Fatalf("read override = %+v, want the dataset scope last touched by admin", view.Data)
+	}
+
+	// Clearing the workspace default keeps the override: the two promises are
+	// deleted separately, by two different people.
+	code, body = call(t, http.MethodDelete, "/api/v1/knowledge-freshness/policy", "")
+	if code != http.StatusOK {
+		t.Fatalf("clear default: code=%d body=%s", code, body)
+	}
+	if err := json.Unmarshal(body, &settings); err != nil {
+		t.Fatal(err)
+	}
+	if settings.Data.Tenant.Configured {
+		t.Fatalf("default after clear = %+v, want unconfigured", settings.Data.Tenant)
+	}
+	if len(settings.Data.Overrides) != 1 {
+		t.Fatalf("overrides after clearing the default = %d, want 1", len(settings.Data.Overrides))
+	}
+	if settings.Data.Overrides[0].Policy.SyncSLAMinutes != nil {
+		t.Fatalf("the override must stop inheriting a deleted default: %+v", settings.Data.Overrides[0].Policy)
+	}
+
+	// Clearing the override leaves nothing compared, which is `unconfigured` —
+	// never a green reading.
+	code, body = call(t, http.MethodDelete, "/api/v1/datasets/"+dataset.ID+"/freshness/policy", "")
+	if code != http.StatusOK {
+		t.Fatalf("clear override: code=%d body=%s", code, body)
+	}
+	if err := json.Unmarshal(body, &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.Data.Configured {
+		t.Fatalf("view after clearing both = %+v, want unconfigured", view.Data)
+	}
+
+	// A dataset the caller cannot see is a 404 on both the read and the write.
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		payload := ""
+		if method == http.MethodPut {
+			payload = `{"sync_sla_minutes":60}`
+		}
+		code, body = call(t, method, "/api/v1/datasets/ds-missing/freshness/policy", payload)
+		if code != http.StatusNotFound {
+			t.Fatalf("%s on a missing dataset: code=%d body=%s, want 404", method, code, body)
+		}
+	}
+}

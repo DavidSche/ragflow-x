@@ -299,7 +299,7 @@ func TestDatasetFreshnessTruncatesAndSaysSo(t *testing.T) {
 	f.addSource(t, "a-one", model.IncrementalStateActive, strings.Repeat("1", 64), true)
 	f.addSource(t, "b-two", model.IncrementalStateActive, strings.Repeat("2", 64), true)
 
-	limited, err := f.svc.buildFreshnessIndex(f.ctx, f.tenant.ID, f.dataset.ID, 1)
+	limited, err := f.svc.buildFreshnessIndex(f.ctx, f.tenant.ID, f.dataset.ID, 1, f.noPolicy())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +310,7 @@ func TestDatasetFreshnessTruncatesAndSaysSo(t *testing.T) {
 		t.Fatalf("truncation must be deterministic, got %q", limited.sources[0].SourceKey)
 	}
 	// Control: with a sufficient limit nothing is dropped and `truncated` is false.
-	full, err := f.svc.buildFreshnessIndex(f.ctx, f.tenant.ID, f.dataset.ID, 10)
+	full, err := f.svc.buildFreshnessIndex(f.ctx, f.tenant.ID, f.dataset.ID, 10, f.noPolicy())
 	if err != nil {
 		t.Fatal(err)
 	}

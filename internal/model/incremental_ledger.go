@@ -14,6 +14,24 @@ const (
 	IncrementalTombstoneObservation = 7 * 24 * time.Hour
 )
 
+// IncrementalUnsettledStates are the ledger states the converge pass can still
+// move on its own (doc/409 T25's dirty set).
+//
+// `parsing` is the engine not having landed the revision yet. `needs_review` is
+// the other direction: the pass put the revision there because a verification
+// failed (a document disabled behind the scanner's back, a key-count mismatch),
+// and only a later pass can clear it. Leaving it out of the set means a
+// quarantined revision waits for the next full sweep — the one thing the
+// narrowed pass is not allowed to make slower.
+//
+// It is deliberately not "every state that is not terminal": `failed` is a
+// verdict a pass reached and a person has to change (the ledger records why),
+// and re-walking it every minute would turn one broken source into permanent
+// work with no reader.
+func IncrementalUnsettledStates() []string {
+	return []string{IncrementalStateParsing, IncrementalStateNeedsReview}
+}
+
 // IncrementalStateDeleted is the terminal state of a source whose RAGFlow
 // document is confirmed gone because a human deleted it.
 //

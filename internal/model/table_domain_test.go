@@ -73,16 +73,29 @@ var tableDomains = []tableDomain{
 		},
 	},
 	{
+		// doc/306 P0a/P0b's policy table, released by G4 (doc/412): the workspace
+		// default plus per-dataset overrides. Released means live — the reservation
+		// below covers only the three prefixes that still have no table, because a
+		// release that also un-reserved the neighbours would keep the isolation rule
+		// unenforceable for exactly the tables nobody has thought about yet.
+		Domain:        "knowledge-freshness",
+		TablePrefixes: []string{"rgx_freshness_"},
+		Files: []string{
+			"internal/service/freshness*.go",
+			"internal/service/source_*.go",
+			"internal/repository/freshness*.go",
+		},
+	},
+	{
 		// doc/306 P0a/P0b. These prefixes are reserved *now* so the tables cannot
 		// be introduced under a name that already looks like someone else's.
-		Domain: "knowledge-freshness",
+		Domain: "knowledge-freshness-reserved",
 		// `rgx_source_` is NOT available: `rgx_source_routing_rule` already belongs
 		// to the routing domain, and a reservation that collides with a live table is
 		// not a reservation — the reserved-empty test below is what found it.
 		TablePrefixes: []string{
 			"rgx_fresh_source_",
 			"rgx_source_change_",
-			"rgx_freshness_",
 			"rgx_knowledge_audit_",
 		},
 		Files: []string{

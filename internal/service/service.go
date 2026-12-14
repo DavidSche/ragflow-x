@@ -125,6 +125,17 @@ type Service struct {
 	// Service, never a package variable, so two instances cannot share a cadence.
 	chatCitationAuditSweepMu sync.Mutex
 	chatCitationAuditSweptAt time.Time
+	// convergeFullSweepMu/-At throttle the converge pass's full sweep (doc/409
+	// T25). A pass normally walks only the tenant's unsettled datasets; this
+	// stamp is what brings the skipped ones back, because work that only a full
+	// pass can see — a superseded revision left to settle after its edit was
+	// published — leaves all three "unsettled" signals quiet. Bounded staleness,
+	// not lost work. Same shape and same reason as the citation sweep above: one
+	// stamp per Service, never a package variable, so two Service instances in
+	// one process cannot share a cadence.
+	convergeFullSweepMu     sync.Mutex
+	convergeFullSweptAt     time.Time
+	convergeFullSweepWindow time.Duration
 	// connectorRegistry holds the built-in data-source providers (doc/225 §8).
 	connectorRegistry *connectorpkg.Registry
 	// connectorMu guards connectorConfig/connectorSem; the semaphore enforces the
@@ -176,6 +187,7 @@ func New(store repository.Store, ragClient ragflow.Client, jm *jwt.Manager, encr
 	svc.capabilities = newCapabilityRegistry()
 	svc.connectorRegistry = connectorpkg.NewRegistry()
 	svc.defaultCapabilities = newDefaultModelCapabilityRegistry()
+	svc.convergeFullSweepWindow = convergeFullSweepDefaultWindow
 	return svc
 }
 

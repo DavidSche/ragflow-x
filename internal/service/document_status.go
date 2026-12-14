@@ -51,6 +51,21 @@ type DocumentStatusDimension struct {
 	// DueAt is set only for dimensions that have a policy bound to them, so the
 	// caller can say "overdue since" without recomputing the policy.
 	DueAt *time.Time `json:"due_at,omitempty"`
+	// SLA is the promise reading beside the state, never folded into it: "state is
+	// `failed`" and "the deadline has not passed yet" are both true at once. Nil
+	// means this surface does not judge the dimension against a policy at all
+	// (the per-document projection has no dataset policy in hand), which is not the
+	// same answer as `within`.
+	SLA *FreshnessSLAVerdict `json:"sla,omitempty"`
+}
+
+// FreshnessSLAVerdict is one dimension's reading of the configured threshold:
+// `within`, `overdue` (with how far past the deadline), or `unmeasured` (no
+// threshold, no anchor, or an `unknown` state). It is a bypass judgment on one
+// dimension — doc/306 §11.5 — and never a fourth freshness dimension.
+type FreshnessSLAVerdict struct {
+	State          string `json:"state"`
+	OverdueMinutes *int   `json:"overdue_minutes,omitempty"`
 }
 
 // DocumentStatusRuns keeps the scan side separate from the publication side
@@ -270,6 +285,11 @@ func evaluateContentValidity(in validityInput) (string, string) {
 		// doc/306 line 2009: never invent a validity window from created_at or
 		// source_updated_at. Empty means unknown, and unknown is a real answer.
 		return model.ContentValidityUnknown, "no validity window or review date is recorded for this revision"
+	}
+	if in.ValidFrom == nil && in.ValidUntil == nil {
+		// Only the review clock is configured. Saying "inside the validity window"
+		// here would claim a window nobody set.
+		return model.ContentValidityValid, "no validity window is recorded and the review date has not arrived"
 	}
 	return model.ContentValidityValid, "now is inside the validity window and before the review date"
 }

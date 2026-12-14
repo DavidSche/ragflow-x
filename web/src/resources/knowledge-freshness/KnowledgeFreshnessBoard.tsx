@@ -9,6 +9,12 @@
  * `review_due`, `expired`). They are deliberately NOT what this page renders: a table cell
  * called "failed" that mixes a failed publish with a failed sync is exactly the collapsed
  * view doc/319 §R-01 is about. Every number below comes from `row.summary[dimension]`.
+ *
+ * The promise reading (`row.sla`, `totals.sla`) follows the same rule: it is printed per
+ * dimension and never as one score, `within` stays neutral, and "0 overdue" is only shown
+ * beside the number of rows that could be measured at all. Each row also names the scope
+ * whose policy judges it, so a reader can tell "the workspace default" from "this dataset
+ * tightened it" without leaving the page.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useCreatePath, useNotify, useTranslate } from "ra-core";
@@ -21,10 +27,13 @@ import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import {
   coverageText,
   isUnmeasured,
+  policySourceLabelKey,
+  slaTotals,
   stateTone,
   type DimensionCounters,
   type FreshnessDimension,
   type KnowledgeFreshnessOverview,
+  type SLACounts,
 } from "../datasets/freshness-types";
 
 const DIMENSION_TITLE_KEYS: Record<FreshnessDimension, string> = {
@@ -72,6 +81,7 @@ export const KnowledgeFreshnessBoard = () => {
 
   const totals = data?.totals;
   const datasets = data?.datasets ?? [];
+  const promise = slaTotals(totals?.sla);
 
   return (
     <div className="space-y-3" data-testid="knowledge-freshness-board">
@@ -82,6 +92,19 @@ export const KnowledgeFreshnessBoard = () => {
           <span className="text-xs text-muted-foreground">
             {t("datasets.freshness_center_subtitle")}
           </span>
+          {totals && (
+            <span
+              className="text-xs text-muted-foreground"
+              data-testid="freshness-center-sla"
+              data-overdue={promise.overdue}
+              data-measured={promise.measured}
+            >
+              {t("datasets.freshness_sla_summary", {
+                overdue: promise.overdue,
+                measured: promise.measured,
+              })}
+            </span>
+          )}
         </div>
         <button
           type="button"
@@ -114,6 +137,9 @@ export const KnowledgeFreshnessBoard = () => {
           <div className="grid gap-2 md:grid-cols-3">
             {DIMENSIONS.map((dimension) => {
               const counters = totals[dimension] as DimensionCounters;
+              const dimensionSLA = (totals.sla?.[dimension] ?? undefined) as
+                | SLACounts
+                | undefined;
               return (
                 <Card
                   key={dimension}
@@ -137,6 +163,14 @@ export const KnowledgeFreshnessBoard = () => {
                           </Badge>
                         ))}
                     </div>
+                    {dimensionSLA && (
+                      <div data-testid={`freshness-center-sla-${dimension}`}>
+                        {t("datasets.freshness_sla_dimension", {
+                          overdue: dimensionSLA.overdue,
+                          measured: dimensionSLA.measured,
+                        })}
+                      </div>
+                    )}
                     {isUnmeasured(counters) && (
                       <div data-testid={`freshness-center-unmeasured-${dimension}`}>
                         {t(DIMENSION_HINT_KEYS[dimension])}
@@ -164,6 +198,16 @@ export const KnowledgeFreshnessBoard = () => {
                 <span className="text-muted-foreground">
                   {t("datasets.freshness_sources")} {row.total_sources}
                 </span>
+                {row.policy && (
+                  <Badge
+                    variant={row.policy.configured ? "secondary" : "outline"}
+                    data-testid="freshness-center-policy"
+                    data-source={row.policy.source}
+                    title={row.policy.basis || undefined}
+                  >
+                    {t(policySourceLabelKey(row.policy.source))}
+                  </Badge>
+                )}
                 {DIMENSIONS.map((dimension) => {
                   const counters = (row.summary?.[dimension] ?? {
                     total: 0,
@@ -171,12 +215,22 @@ export const KnowledgeFreshnessBoard = () => {
                     coverage_pct: 0,
                     unknown: 0,
                   }) as DimensionCounters;
+                  const rowSLA = row.sla?.[dimension];
                   return (
                     <span key={dimension} data-testid={`freshness-center-row-${dimension}`}>
                       <span className="text-muted-foreground">
                         {t(DIMENSION_TITLE_KEYS[dimension])}
                       </span>{" "}
                       {coverageText(counters)}
+                      {rowSLA && (
+                        <span data-testid={`freshness-center-row-sla-${dimension}`}>
+                          {" · "}
+                          {t("datasets.freshness_sla_dimension", {
+                            overdue: rowSLA.overdue,
+                            measured: rowSLA.measured,
+                          })}
+                        </span>
+                      )}
                     </span>
                   );
                 })}

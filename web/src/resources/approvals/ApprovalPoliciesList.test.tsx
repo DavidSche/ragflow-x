@@ -148,6 +148,50 @@ describe("ApprovalPoliciesList", () => {
   });
 });
 
+// doc/412 G9 — 一条策略都没有的时候，界面必须自己说出来「现在什么都不拦」，
+// 并且给一份点开就能存的起点，而不是只留一张空表。
+describe("opt-in notice", () => {
+  it("states what an empty policy list means", () => {
+    render(<ApprovalPoliciesList />);
+    const notice = screen.getByTestId("policy-opt-in-notice");
+    expect(notice.textContent).toContain("approvals.policies.opt_in_notice");
+    expect(notice.textContent).toContain("approvals.policies.use_recommended");
+  });
+
+  it("pre-fills a policy that already passes validation and is enabled", async () => {
+    const post = vi.fn().mockResolvedValue({ data: { code: 0 } });
+    const get = vi.fn(() => Promise.resolve({ data: { code: 0, data: { items: [] } } }));
+    const { api } = (await import("../../lib/api")) as any;
+    api.get = get;
+    api.post = post;
+
+    render(<ApprovalPoliciesList />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /approvals\.policies\.use_recommended/ }),
+    );
+    expect(screen.getByTestId("dialog")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "ra.action.save" }));
+    await vi.waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        "/approval-policies",
+        expect.objectContaining({
+          object_type: "dataset",
+          action: "delete",
+          enabled: true,
+          steps: [
+            expect.objectContaining({
+              name: "approvals.policies.recommended_step_name",
+              approver_type: "role",
+              approver_value: "tenant_admin",
+            }),
+          ],
+        }),
+      ),
+    );
+  });
+});
+
 describe("PolicyDialog", () => {
   it("opens dialog when create button is clicked", async () => {
     render(<ApprovalPoliciesList />);

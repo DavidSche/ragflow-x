@@ -31,6 +31,36 @@ export interface StateWithReason<S extends string = string> {
   reason: string;
 }
 
+/**
+ * The SLA reading that sits *beside* a state, never instead of it.
+ *
+ * `within` only means "the clock has not passed the promise" — it is not a success
+ * colour and it never overrides a `failed`/`blocked` state. `unmeasured` means no
+ * promise applies (nothing configured, or no anchor to measure from) and is drawn as
+ * neutral as `unknown`. A fourth dimension does not exist: this is a side reading of
+ * one of the three, and `overdue_minutes` is present only when `overdue`.
+ */
+export type SLAState = "within" | "overdue" | "unmeasured";
+
+export interface SLAVerdict {
+  state: SLAState;
+  overdue_minutes?: number;
+}
+
+export interface SLACounts {
+  measured: number;
+  within: number;
+  overdue: number;
+  unmeasured: number;
+}
+
+export type SLASummary = Record<FreshnessDimension, SLACounts>;
+
+/** One dimension of one row: its state, its reason, and the promise reading beside it. */
+export interface DimensionReading<S extends string = string> extends StateWithReason<S> {
+  sla?: SLAVerdict | null;
+}
+
 /** Per-dimension counters. `observed` = total - unknown; `coverage_pct` is derived per dimension. */
 export interface DimensionCounters {
   total: number;
@@ -47,10 +77,17 @@ export interface FreshnessSummary {
   sync_health: DimensionCounters;
   publication: DimensionCounters;
   validity: DimensionCounters;
+  /**
+   * Per-dimension promise readings for the same rows. `measured` is the denominator of
+   * "N overdue": with no policy saved every count is 0, which is "we compare nothing",
+   * not "nothing is late".
+   */
+  sla?: SLASummary;
 }
 
 export interface FreshnessPolicy {
   configured: boolean;
+  /** Which scope answered: `dataset`, `tenant`, or `unconfigured`. */
   source: string;
   sync_sla_minutes: number | null;
   publish_sla_minutes: number | null;
@@ -58,6 +95,31 @@ export interface FreshnessPolicy {
   content_review_days: number | null;
   /** Why the policy is unconfigured. Shown verbatim when `configured` is false. */
   basis: string;
+  /** Who last wrote the scope that answered, and when. Absent when nothing is saved. */
+  updated_by?: string;
+  updated_at?: string | null;
+}
+
+/** The effective policy of one dataset, plus the row it pins versus what it inherits. */
+export interface FreshnessDatasetOverride {
+  dataset_id: string;
+  name: string;
+  policy: FreshnessPolicy;
+  /** Only the thresholds this dataset pins; `null` here means "inherits the default". */
+  own: FreshnessThresholds;
+}
+
+/** The four nullable thresholds, as written. `null` = inherit (override) / not compared (default). */
+export interface FreshnessThresholds {
+  sync_sla_minutes: number | null;
+  publish_sla_minutes: number | null;
+  check_interval_minutes: number | null;
+  content_review_days: number | null;
+}
+
+export interface FreshnessPolicySettings {
+  tenant: FreshnessPolicy;
+  overrides: FreshnessDatasetOverride[];
 }
 
 export interface SourceTimeline {
@@ -93,9 +155,9 @@ export interface FreshnessSourceItem {
   ledger_state: string;
   ledger_failure_reason: string;
   timeline: SourceTimeline;
-  sync_health: StateWithReason<SyncHealthState>;
-  publication_freshness: StateWithReason<PublicationFreshnessState>;
-  content_validity: StateWithReason<ContentValidityState>;
+  sync_health: DimensionReading<SyncHealthState>;
+  publication_freshness: DimensionReading<PublicationFreshnessState>;
+  content_validity: DimensionReading<ContentValidityState>;
   active_revision: number | null;
   latest_observed_fingerprint: string;
   active_fingerprint: string;
@@ -145,6 +207,9 @@ export interface OverviewDatasetRow {
   expired: number;
   oldest_content_days: number | null;
   summary: FreshnessSummary;
+  /** The promise this dataset is judged against, and whether it is its own or inherited. */
+  policy?: FreshnessPolicy;
+  sla?: SLASummary;
 }
 
 export interface KnowledgeFreshnessOverview {
@@ -201,6 +266,59 @@ export function stateTone(state: string): StateTone {
       // Unknown vocabulary: still `unknown`, and the raw state is shown beside the label
       // by the component so a backend addition is visible instead of silently greyed.
       return { variant: "outline", labelKey: key, unknown: true };
+  }
+}
+
+/**
+ * SLA_LABEL_KEYS maps the three promise readings to their labels. There is no fourth
+ * state, and no wording that turns `within` into "healthy": a row can be `failed` and
+ * `within` at the same time, which is exactly why the reading is printed beside the
+ * state instead of replacing it.
+ */
+export const SLA_LABEL_KEYS: Record<SLAState, string> = {
+  within: "datasets.freshness_sla_within",
+  overdue: "datasets.freshness_sla_overdue",
+  unmeasured: "datasets.freshness_sla_unmeasured",
+};
+
+/**
+ * slaTone keeps `within` deliberately neutral. Only `overdue` is drawn as a problem,
+ * because a promise kept says nothing about the state it was kept for.
+ */
+export function slaTone(state: SLAState | undefined): StateTone {
+  if (state === "overdue") {
+    return { variant: "destructive", labelKey: SLA_LABEL_KEYS.overdue, unknown: false };
+  }
+  if (state === "within") {
+    return { variant: "outline", labelKey: SLA_LABEL_KEYS.within, unknown: false };
+  }
+  return { variant: "outline", labelKey: SLA_LABEL_KEYS.unmeasured, unknown: true };
+}
+
+/** Sums the three promise readings into one "N overdue of M measured" reading. */
+export function slaTotals(sla: SLASummary | undefined): SLACounts {
+  const sum: SLACounts = { measured: 0, within: 0, overdue: 0, unmeasured: 0 };
+  if (!sla) return sum;
+  for (const dimension of FRESHNESS_DIMENSIONS) {
+    const counts = sla[dimension];
+    if (!counts) continue;
+    sum.measured += counts.measured ?? 0;
+    sum.within += counts.within ?? 0;
+    sum.overdue += counts.overdue ?? 0;
+    sum.unmeasured += counts.unmeasured ?? 0;
+  }
+  return sum;
+}
+
+/** i18n key naming the scope that answered a policy, so a panel never says "policy" alone. */
+export function policySourceLabelKey(source: string): string {
+  switch (source) {
+    case "dataset":
+      return "datasets.freshness_policy_source_dataset";
+    case "tenant":
+      return "datasets.freshness_policy_source_tenant";
+    default:
+      return "datasets.freshness_policy_source_unconfigured";
   }
 }
 

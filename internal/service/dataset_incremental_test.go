@@ -412,8 +412,11 @@ func TestFailedDisableIsRetriedUntilTheOldRevisionIsOffline(t *testing.T) {
 		t.Fatal("the recorder must not have recorded a disable that failed")
 	}
 
-	// The retry is the whole point: the next scan of the same dataset pays the debt.
+	// The retry is the whole point: the next scan of the same dataset pays the debt. That
+	// debt is engine-side, so the superseded row still reads `active` and no unsettled
+	// signal points at the dataset — the full sweep is what revisits it (doc/409 T25 §7).
 	delete(recorder.failDisable, active.ID)
+	forceFullConverge(svc)
 	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
 		t.Fatalf("retry the disable: %v", err)
 	}

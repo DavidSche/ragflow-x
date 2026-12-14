@@ -21,12 +21,26 @@ import { mockBackend } from "./support/backend-mock";
 
 const CONVERSATION = "/#/conversation-center?kind=chat";
 
-/** Wait until a worker controls this page — otherwise a reload is not answered by the shell. */
+/**
+ * Wait until our worker controls this page — otherwise a reload is not answered by the shell.
+ *
+ * `waitForFunction` does not wait for an async predicate: it receives the Promise the function
+ * returned, which is truthy, so it passes on the first poll. This helper did exactly that until
+ * 2026-12-14, so all four tests raced the worker's `install` — under twelve parallel workers the
+ * page was still uncontrolled with an empty shell cache (0 entries) while the helper had already
+ * returned, which is the `[]` this file reported. `navigator.serviceWorker.controller` is set by
+ * `clients.claim()` at the end of `activate`, i.e. after `cache.addAll`, so it is a synchronous
+ * proof that the precache ran; the cache is counted as a second, independent reading.
+ */
 async function waitForController(page: Page) {
-  await page.waitForFunction(async () => {
-    const reg = await navigator.serviceWorker.getRegistration();
-    return !!reg?.active && reg.active.state === "activated" && !!navigator.serviceWorker.controller;
-  }, undefined, { timeout: 30_000 });
+  await page.waitForFunction(
+    () => !!navigator.serviceWorker.controller?.scriptURL.endsWith("/sw.js"),
+    undefined,
+    { timeout: 30_000 },
+  );
+  await expect
+    .poll(async () => page.evaluate(async () => (await caches.keys()).length), { timeout: 30_000 })
+    .toBeGreaterThan(0);
 }
 
 async function cacheEntries(page: Page): Promise<string[]> {

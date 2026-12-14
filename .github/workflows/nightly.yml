@@ -22,7 +22,14 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16-alpine
+        # Paired with the runner's bundled pg_dump/pg_restore (18.x on ubuntu-26).
+        # 18.x writes `SET transaction_timeout = 0;` (a PG17+ GUC) into the
+        # release-rollback archive; a 17 server understands it, a 16 server
+        # rejects it under --exit-on-error and the whole nightly job goes red
+        # before any other quality step runs. ci.yml and integration.yml were
+        # paired in 2c48b2a; this file kept the initial 16 and stayed red for
+        # twelve consecutive nights (doc/283 §8).
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres

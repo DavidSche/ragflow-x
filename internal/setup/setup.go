@@ -870,6 +870,12 @@ func (m *Manager) buildEngine(cfg *config.Config, sec *secretstore.Secrets) (htt
 	if _, err := svc.ScheduleConnectorRetention(context.Background(), ""); err != nil {
 		logger.Warn("schedule connector run retention", "error", err)
 	}
+	// doc/409 T26: arm the source-snapshot evidence purge (default on, 30 days /
+	// 20 rows per table). Separate from the run-history purge above because the two
+	// tables have different keep rules.
+	if _, err := svc.ScheduleConnectorSnapshotRetention(context.Background(), ""); err != nil {
+		logger.Warn("schedule connector snapshot retention", "error", err)
+	}
 	svc.BootstrapConnectorSchedules(context.Background())
 	// WS7 T7.0: backfill builtin scenario templates for existing tenants. The
 	// bootstrap is idempotent and never blocks startup.

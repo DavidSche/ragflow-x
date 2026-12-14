@@ -37,13 +37,17 @@ func (h *Handler) SyncTasks(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	inserted, err := h.Service.EnqueueDocumentSync(ctx, tenantID)
+	out, err := h.Service.EnqueueDocumentSync(ctx, tenantID)
 	if err != nil {
 		response.Err(c, err)
 		return
 	}
 	h.RecordAudit(ctx, &model.AuditLog{TenantID: tenantID, UserID: userID, Action: "task.sync", Resource: "task", ResourceID: tenantID, IP: c.ClientIP(), TraceID: c.GetString("request_id")})
-	response.OK(c, SyncTasksResponse{Enqueued: inserted})
+	response.OK(c, SyncTasksResponse{
+		Enqueued:          out.Enqueued,
+		RunningSince:      out.RunningSince,
+		RunningForSeconds: out.RunningForSeconds,
+	})
 }
 
 // DeleteTasks batch-deletes terminal task history records.

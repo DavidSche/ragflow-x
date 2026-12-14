@@ -102,6 +102,7 @@ RAGFlow-X 是企业私有环境的 AI/RAG 控制面。产品语义使用 **工�
 | evidence-snapshot | R | R | R | - | - | R |
 | outbox-event | R E | R E | R | - | - | - |
 | knowledge-lifecycle | R M | R M | R | - | - | R |
+| freshness-policy | R M | R M | - | - | - | - |
 | eval-set | R M E | R M E | R M E | - | - | R M（own） |
 | release-governance | R M E | R M E | R E | - | - | R E |
 | report | R M E D（own） | R M E D（own） | R E D（own） | R E D（own） | - | R E D（own） |
@@ -187,6 +188,23 @@ RAGFlow-X 是企业私有环境的 AI/RAG 控制面。产品语义使用 **工�
 
 内置角色无父角色，不向上继承。存量库中的历史通配权限会在启动 reconcile 时删除。
 
+## 5.1 源侧 ACL 三态（继承 / 公开 / 受限）
+
+上一节的三态管的是**本产品自己的角色**怎么配权限；源侧 ACL 管的是**源系统**怎么说这条文档谁能读。两者不重叠，
+也不能互相替换：源侧 ACL 只会**收窄**，永远不能把一个不是数据集成员的账号放进来。
+
+| 模式 | 含义 | 读不到时 |
+|---|---|---|
+| `inherit`（继承） | 按源侧 ACL 逐个主体放行，拒绝优先 | 拒绝：证明不了就不给读 |
+| `public`（公开） | 源方声明公开，且登记了可复核的证据 | 没有证据就不算公开 |
+| `restricted`（受限） | 只有数据集成员能读 | 本来就不读源侧 ACL |
+
+- `restricted` 是缺省：连接器没有登记 ACL 时，行为与升级前完全相同（数据集成员可读）。
+- 两条兜底：历史空值读作 `restricted`；无法识别的值按最严处理并**拒绝**，不会悄悄退化成"一切正常"。
+- 一个数据集里混用多个连接器时取**最严**：只要有一个连接器声明 `inherit`，该数据集下还没有 ACL 记录的文档也读不到。
+- 被 ACL 挡下的分块会在审计里带原因（`acl_no_projection`、`acl_stale`、`acl_denied`、`acl_public_without_evidence` 等），不是静默丢。
+- 不存在 `none`：一个"忽略 ACL"的档位无法与"没读到 ACL"区分，因此不提供。
+
 ## 6. 导航与权限联动
 
 - 前端通过 `/auth/me` 返回的生效权限集动态显隐菜单，未映射或未授权资源默认不可见。
@@ -230,4 +248,4 @@ RGX_BASE=https://<你的平台地址> RGX_VERIFY_PASS=*** python t27_chat_only_r
 - 权威矩阵：`internal/db/migrate.go: BuiltinPermissionMatrix()`。
 - 回归：启动后内置角色权限被整体替换，禁止历史 `* / *` 残留；幂等回归见 `internal/db/migrate_p0_test.go: TestP0_DBMIG_001_MigrationAndBuiltinRoleReconciliationAreIdempotent`。
 - 内置角色目录（六个角色、名称、作用域、描述）由 `internal/service/role_test.go: TestBuiltinRoleCatalogMatchesDoc30` 守护；权限目录由 `PermissionCatalog()` 聚合，前端角色权限 UI 只展示目录内的 `(资源, 动作)`。
-- 文档同步状态（v0.7.4 / 迁移 211 口径）：矩阵收敛后共 **458 行 / 63 个资源 / 读权倒挂 0**；`viewer` 只保留 14 个业务资源只读，`trial-run` 自迁移 160 起是独立资源（`read`/`execute`），`business_user ⊇ viewer` 与 `team_admin ⊇ business_user` 两条超集边由 `role_lattice.go` 与测试守护。本表同时已同步 `ragflow-sync` 拆分、Answer Delivery 权限映射、Fact Guard 运行时 API 复用授权、最新最小权限矩阵，以及 M-B 治理/记忆/编译新增资源（`compilation`/`context-decision`/`document-governance`/`knowledge-profile`/`memory-content`/`memory-forget`/`memory-operation`/`memory-policy`/`memory-write`/`query-template`/`user-clearance`）与版本评审运行 `execute` 权限、`evidence-snapshot` 团队只读（2026-10-22）。新增 `model-default` 平台级资源：`platform_admin` 可读可写，`tenant_admin` 只读（doc/269）。新增 `scenario-template-baseline` 平台级资源：仅 `platform_admin` 读/管，工作区经 catalog 消费基线、经 `fork` 生成自己的 `scenario-template` 行（doc/276）。
+- 文档同步状态（v0.7.6 / 迁移 212 口径）：矩阵收敛后共 **462 行 / 64 个资源 / 读权倒挂 0**；`viewer` 只保留 14 个业务资源只读，`trial-run` 自迁移 160 起是独立资源（`read`/`execute`），`business_user ⊇ viewer` 与 `team_admin ⊇ business_user` 两条超集边由 `role_lattice.go` 与测试守护。本表同时已同步 `ragflow-sync` 拆分、Answer Delivery 权限映射、Fact Guard 运行时 API 复用授权、最新最小权限矩阵，以及 M-B 治理/记忆/编译新增资源（`compilation`/`context-decision`/`document-governance`/`knowledge-profile`/`memory-content`/`memory-forget`/`memory-operation`/`memory-policy`/`memory-write`/`query-template`/`user-clearance`）与版本评审运行 `execute` 权限、`evidence-snapshot` 团队只读（2026-10-22）。新增 `model-default` 平台级资源：`platform_admin` 可读可写，`tenant_admin` 只读（doc/269）。新增 `scenario-template-baseline` 平台级资源：仅 `platform_admin` 读/管，工作区经 catalog 消费基线、经 `fork` 生成自己的 `scenario-template` 行（doc/276）。

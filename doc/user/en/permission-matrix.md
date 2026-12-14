@@ -145,6 +145,7 @@ The grid is the same matrix as the Chinese reference (`doc/user/zh-CN/permission
 | evidence-snapshot | R | R | R | - | - | R |
 | outbox-event | R E | R E | R | - | - | - |
 | knowledge-lifecycle | R M | R M | R | - | - | R |
+| freshness-policy | R M | R M | - | - | - | - |
 | eval-set | R M E | R M E | R M E | - | - | R M(own) |
 | release-governance | R M E | R M E | R E | - | - | R E |
 | report | R M E D(own) | R M E D(own) | R E D(own) | R E D(own) | - | R E D(own) |
@@ -251,6 +252,29 @@ Each `(resource, action)` can be configured as:
 Built-in roles have no parent role. Historical wildcard permissions are removed
 during startup reconciliation.
 
+### Source-side ACL: three modes
+
+The three-state table above is about *this product's own roles*. A source-side ACL is about what the
+*source system* says, and the two never substitute for each other: a source ACL can only narrow, it
+can never admit an account that is not a dataset member.
+
+| Mode | What it means | When the ACL cannot be read |
+|---|---|---|
+| `inherit` | Allow per principal from the source ACL; deny wins | Denied — cannot prove it, do not serve it |
+| `public` | The source declared it public and reviewable evidence was recorded | No evidence, not public |
+| `restricted` | Dataset members only | The ACL is not read at all |
+
+- `restricted` is the default: a connector that registered no ACL behaves exactly as it did before
+  the upgrade (dataset members can read).
+- Two backstops: a historical empty value reads as `restricted`, and an unrecognised value is treated
+  as the strictest mode and denied — it never quietly degrades to "nothing is wrong".
+- Several connectors in one dataset resolve to the **strictest** one: if a single connector declares
+  `inherit`, documents in that dataset with no ACL row yet are unreadable too.
+- Chunks the ACL dropped carry a reason in the audit row (`acl_no_projection`, `acl_stale`,
+  `acl_denied`, `acl_public_without_evidence`, …) instead of disappearing silently.
+- `none` does not exist: a mode that means "ignore the ACL" cannot be told apart from "we failed to
+  read the ACL", so the product does not offer one.
+
 ## Navigation mapping
 
 The UI derives navigation from effective permissions returned by `/auth/me`.
@@ -287,7 +311,7 @@ had already reached the latest schema version. Startup reconciliation replaces
 the built-in matrix with current explicit grants and prevents stale wildcard
 permissions from remaining active.
 
-As of v0.7.4 (schema 211) the matrix holds **458 rows across 63 resources with
+As of v0.7.6 (schema 212) the matrix holds **462 rows across 64 resources with
 zero read-privilege inversions**. `viewer` keeps read-only access to 14 business
 resources, `trial-run` has been its own resource (`read`/`execute`) since
 migration 160, and the superset edges `business_user ⊇ viewer` and
