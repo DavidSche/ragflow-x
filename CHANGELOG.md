@@ -10,89 +10,6 @@
 
 ## [Unreleased]
 
-### 修复（项目创建后对团队管理员不可见：列表、详情与写操作现在共用同一个「项目作用域」）
-
-用户主诉是「新建的项目没显示，再新建就报名称已存在」，实测根因是 `POST /projects` 只写项目行、
-不建立归属，而列表按成员/团队收敛、详情再走一遍 ABAC，于是同一个人先被列表藏起来、再被详情
-`403` 拦住，`PUT` 反而 `200`（`doc/develop/414`）。
-
-- **创建即归属**：`CreateProject` 增加 `creatorID`，项目行与创建者的成员行在同一事务内写入
-  （`repository.CreateProjectWithMember`）。拆开写会留下「创建者自己都看不到的项目」，正是现场。
-- **一个作用域，三条路径**：`projectScopeIDs`/`projectAccessible` 成为列表、ABAC、`AuthorizeProject`
-  的唯一判定——直接项目成员、绑定团队的成员、绑定团队的 owner 三者之一（工作区管理员全量）。
-  此前按角色分支（`team_admin` 只看 owned team），既造出「列表看得到、详情 403」，也把「作为他人
-  团队项目的直接成员」的团队管理员彻底锁在外面。
-- **写路由跟读路由对齐**：`PUT/DELETE /projects/:id` 与成员、数据集、团队绑定路由补上项目解析，
-  handler 改走 `AuthorizeProject`，消除「能改不能看」。
-- **团队必须有 owner**：`CreateTeam` 空 owner 返回 `400/40051`，owner 不属于本租户返回 `404`（否则
-  接下来的 `team_admin` 授权会跨租户生效）；HTTP 层未传 `owner_id` 时默认取调用者，前端调用不变。
-- **租户品牌对任何角色可见**：`/branding/public` 挂 `OptionalAuth`，带会话返回调用者工作区品牌、
-  匿名仍返回平台品牌，响应一律 `Cache-Control: no-store`。矩阵不放宽：`GET /branding` 仍要
-  `branding:read`，`PUT /branding` 仍只给工作区管理员。
-- 新增错误码 `40051`；`permission-matrix`（中/英）、`specification/11`、`specification/12` 与
-  user-guide 同批更新。回归：`go build ./internal/... ./cmd/...`、`go vet ./internal/...`、
-  `go test -p 1 ./internal/{service,handler,middleware,repository,router}` 全绿。
-
-### 新增（开发文档索引：陈旧时在提交那一刻就被拦住，而不是等到发布前）
-
-`doc/develop/` 被 gitignore，干净检出里没有 §5 那张表，所以 `s37.develop-index` 在 CI 的 preflight
-只能答 N/A——一份新增的工作文档可以一直不入索引，直到发布前 `doc-present.sh` 把本地 `doc/` 覆盖到
-克隆上才红（这就走：`doc/develop/414` 建了，行没补）。钩子就是为这一刻加的。
-
-- **判据只有一份**：`develop-index.sh --if-stale` 先比 mtime——`doc/develop` 里有 ≥300 的 `.md` 比
-  README 新才跑完整检查，同步时纯默 exit 0。这个模式永不打印 PASS：它在提交的成功路径上被调用，
-  印 PASS 就是在宣称一次没做的检查。无参数调用（s37 声明的那条命令）行为一字未变。
-- **钩子只报不判**：`scripts/git-hooks/pre-commit` 在 secret-scan 之后调它，拒绝时原样转述检查自己的
-  FAIL 行，再补一句怎么补（链接写成 `./文件名`、只是 mtime 落后就 `touch doc/develop/README.md`）。
-- **提醒不是证明**：mtime 可以被 `touch` 绕过去，发布前的 s37 仍然唯一。这条写进了两个脚本头，
-  免得下一个人把钩子当成门禁。
-
-读数（2026-12-14）：新建 `doc/develop/415-probe.md` 不补行 → 提交被拒，输出带
-`FAIL 415 在 disk 上有文档，表里没有行`；删掉后同一提交通过且钩子不出声。
-`bash scripts/release-gate/develop-index.sh --selftest` → 8 ok；
-`go test ./internal/engdocs -run TestPreCommit` → 3 pass（§5 的三个方向 + 既有的 amend/token）。
-
-### 修复（权限面：一次全仓 RBAC 复核的六处发现，每处都有一条会红的测试）
-
-复核方式是机械的：641 条 `accessRules` 里只有 97 条带 `Resolve`，于是按资源逐条问「矩阵说 `（own）` 的资源，
-它的 `:id` 路由凭什么知道自己该收敛到哪个项目」。问题不在某一条规则写错，而在**没有一处集中的判据**——
-少一个 `Resolve` 不会有任何测试变红。这一版把六处差距补上，并且补上那个缺掉的判据。
-
-- **保存一个项目的选择不再解绑别的项目**（`BindProjectDatasets`）：整租户横扫时把其他项目的
-  `project_id` 一并清空，等于「保存一次 A，B 的项目就丢了」。现在只动本次涉及的绑定。
-- **管理员建过团队后不再丢掉自己的租户级权限**（`teamAdminOwnedProjectIDs`）：收敛逻辑先认 `team_admin`
-  再认角色，于是「管理员恰好是某个团队的 owner」被当成普通团队管理员处理。改为先判
-  `platform_admin`/`tenant_admin`（返回全量），再走团队收敛。
-- **数据集的文档子树第一次真的收敛**（F3）：`GET /datasets/:id` 有 `resolveDatasetScope`，它底下的
-  **23 条** `document` 规则一条都没有，于是非本项目的 `business_user` 看不了数据集、却能列出它的文档、
-  读切片、读预览、触发解析。23 条全部补上 `Resolve`，`access.go` 里 document 规则数 23 = 带 `Resolve` 数 23。
-- **`（own）` 必须说出它靠什么实现**（新守卫 `TestOwnResourcesDeclareHowOwnIsEnforced`）：矩阵里每一行
-  `（own）` 都要在 `ownScopeEnforcement` 里登记「靠 resolver 还是靠 handler」，resolver 类资源还必须**每条**
-  `:id` 路由都带 `Resolve`。三个方向都会红：新 `（own）` 没登记、登记为 resolver 却漏了某条路由、登记过期。
-  此前只有一半守卫（`permission_matrix_doc_test.go` 只比 action 字母），所以 `（own）` 可以静默漂移。
-- **团队绑定项目要能管那个项目**（F4）：`SetTeamProjects` 只在租户内校验，于是团队 owner 可以把
-  **自己进不去的项目**绑到自己的团队上，反手获得读权限。现在对「绑定 ∪ 解绑」涉及的每个项目都要
-  `manage project`（租户管理员照旧全量）。
-- **数据集认领与弃养要两头都能管**（F5）：`BindDatasetProject` 是盲写，跨项目认领/弃养只校验租户。
-  现在起止两个项目都要 `manage`，并且被拒绝的认领不会留下半截写入。
-- **撤掉一条永远实现不了的授权**（F6）：`scenario-template`、`eval-set` 是租户级资源（表里没有
-  team/project 列），矩阵却给 `team_admin` 标了 `manage（own）`——「own」无从实现，实际是租户级写权限。
-  按「矩阵与代码取其一为准，且不发明不存在的绑定列」的原则撤成 `R`，矩阵从 462 行/64 资源变为
-  **460 行/64 资源**（启动时 `reconcileBuiltinPermissions` 全量重建，不需要迁移）。
-- **文档列表与文档详情用同一个判据**（降级项，一并修掉）：`GET /logical-documents` 只按租户过滤，而
-  `GET /logical-documents/:id` 走项目解析——名字、来源 URI、数据集 id 从调用者进不去的项目里漏出来。
-  列表现在答详情答的那个问题：可达项目的数据集 **+ 未绑项目的数据集**（后者在 `AuthorizeABAC` 里本来就是
-  租户级，列表藏了它就是另一种不一致）；管理员保留全量视图。
-- **创建助手不再吞掉 owner 写入失败**（降级项）：`handler/chat.go` 里 `_ = SetChatOwner(...)` 且同时
-  改内存里的 `cs.OwnerID`，于是库写失败时接口回 `200`，还印了一个库里不存在的 owner——创建者自己
-  找不到这个助手。现在失败即回滚这次创建并报错，宁可没有这个助手，也不回一个看不见的助手。
-- **团队行与它的 `team_admin` 授权在同一事务里写**（降级项）：两段写会让「团队存在但没人能管它」
-  成为可持久化的状态。
-
-读数（2026-12-14）：`go test ./internal/router/ -run 'Scope|Own'` ok（含三个方向的反证：删掉某条 `Resolve`
-或撤掉收敛赋值，对应测试即红）；`go test ./internal/service/ -run 'Team|Project|Evidence|Knowledge'` ok；
-`go build ./internal/... ./cmd/...`、`go vet ./internal/...` 干净。
-
 ## [0.7.6] - 2026-12-15
 
 ### 新增（新鲜度：工作区的「多久算陈旧」第一次有地方存，而且每一行都说得出自己在用哪一份）
@@ -434,7 +351,88 @@ compilation kind`，平台此前把它归到「未验证但放行」，等于放
 组合根本不存在，于是 drill 在 0.02 秒里报「前置不满足」——把环境缺口当成了契约失败。现在按名字选
 （优先 `gpustack-local` 的登记），失败信息会列出引擎上真实注册的模型。
 
+### 修复（项目创建后对团队管理员不可见：列表、详情与写操作现在共用同一个「项目作用域」）
 
+用户主诉是「新建的项目没显示，再新建就报名称已存在」，实测根因是 `POST /projects` 只写项目行、
+不建立归属，而列表按成员/团队收敛、详情再走一遍 ABAC，于是同一个人先被列表藏起来、再被详情
+`403` 拦住，`PUT` 反而 `200`（`doc/develop/414`）。
+
+- **创建即归属**：`CreateProject` 增加 `creatorID`，项目行与创建者的成员行在同一事务内写入
+  （`repository.CreateProjectWithMember`）。拆开写会留下「创建者自己都看不到的项目」，正是现场。
+- **一个作用域，三条路径**：`projectScopeIDs`/`projectAccessible` 成为列表、ABAC、`AuthorizeProject`
+  的唯一判定——直接项目成员、绑定团队的成员、绑定团队的 owner 三者之一（工作区管理员全量）。
+  此前按角色分支（`team_admin` 只看 owned team），既造出「列表看得到、详情 403」，也把「作为他人
+  团队项目的直接成员」的团队管理员彻底锁在外面。
+- **写路由跟读路由对齐**：`PUT/DELETE /projects/:id` 与成员、数据集、团队绑定路由补上项目解析，
+  handler 改走 `AuthorizeProject`，消除「能改不能看」。
+- **团队必须有 owner**：`CreateTeam` 空 owner 返回 `400/40051`，owner 不属于本租户返回 `404`（否则
+  接下来的 `team_admin` 授权会跨租户生效）；HTTP 层未传 `owner_id` 时默认取调用者，前端调用不变。
+- **租户品牌对任何角色可见**：`/branding/public` 挂 `OptionalAuth`，带会话返回调用者工作区品牌、
+  匿名仍返回平台品牌，响应一律 `Cache-Control: no-store`。矩阵不放宽：`GET /branding` 仍要
+  `branding:read`，`PUT /branding` 仍只给工作区管理员。
+- 新增错误码 `40051`；`permission-matrix`（中/英）、`specification/11`、`specification/12` 与
+  user-guide 同批更新。回归：`go build ./internal/... ./cmd/...`、`go vet ./internal/...`、
+  `go test -p 1 ./internal/{service,handler,middleware,repository,router}` 全绿。
+
+### 新增（开发文档索引：陈旧时在提交那一刻就被拦住，而不是等到发布前）
+
+`doc/develop/` 被 gitignore，干净检出里没有 §5 那张表，所以 `s37.develop-index` 在 CI 的 preflight
+只能答 N/A——一份新增的工作文档可以一直不入索引，直到发布前 `doc-present.sh` 把本地 `doc/` 覆盖到
+克隆上才红（这就走：`doc/develop/414` 建了，行没补）。钩子就是为这一刻加的。
+
+- **判据只有一份**：`develop-index.sh --if-stale` 先比 mtime——`doc/develop` 里有 ≥300 的 `.md` 比
+  README 新才跑完整检查，同步时纯默 exit 0。这个模式永不打印 PASS：它在提交的成功路径上被调用，
+  印 PASS 就是在宣称一次没做的检查。无参数调用（s37 声明的那条命令）行为一字未变。
+- **钩子只报不判**：`scripts/git-hooks/pre-commit` 在 secret-scan 之后调它，拒绝时原样转述检查自己的
+  FAIL 行，再补一句怎么补（链接写成 `./文件名`、只是 mtime 落后就 `touch doc/develop/README.md`）。
+- **提醒不是证明**：mtime 可以被 `touch` 绕过去，发布前的 s37 仍然唯一。这条写进了两个脚本头，
+  免得下一个人把钩子当成门禁。
+
+读数（2026-12-14）：新建 `doc/develop/415-probe.md` 不补行 → 提交被拒，输出带
+`FAIL 415 在 disk 上有文档，表里没有行`；删掉后同一提交通过且钩子不出声。
+`bash scripts/release-gate/develop-index.sh --selftest` → 8 ok；
+`go test ./internal/engdocs -run TestPreCommit` → 3 pass（§5 的三个方向 + 既有的 amend/token）。
+
+### 修复（权限面：一次全仓 RBAC 复核的六处发现，每处都有一条会红的测试）
+
+复核方式是机械的：641 条 `accessRules` 里只有 97 条带 `Resolve`，于是按资源逐条问「矩阵说 `（own）` 的资源，
+它的 `:id` 路由凭什么知道自己该收敛到哪个项目」。问题不在某一条规则写错，而在**没有一处集中的判据**——
+少一个 `Resolve` 不会有任何测试变红。这一版把六处差距补上，并且补上那个缺掉的判据。
+
+- **保存一个项目的选择不再解绑别的项目**（`BindProjectDatasets`）：整租户横扫时把其他项目的
+  `project_id` 一并清空，等于「保存一次 A，B 的项目就丢了」。现在只动本次涉及的绑定。
+- **管理员建过团队后不再丢掉自己的租户级权限**（`teamAdminOwnedProjectIDs`）：收敛逻辑先认 `team_admin`
+  再认角色，于是「管理员恰好是某个团队的 owner」被当成普通团队管理员处理。改为先判
+  `platform_admin`/`tenant_admin`（返回全量），再走团队收敛。
+- **数据集的文档子树第一次真的收敛**（F3）：`GET /datasets/:id` 有 `resolveDatasetScope`，它底下的
+  **23 条** `document` 规则一条都没有，于是非本项目的 `business_user` 看不了数据集、却能列出它的文档、
+  读切片、读预览、触发解析。23 条全部补上 `Resolve`，`access.go` 里 document 规则数 23 = 带 `Resolve` 数 23。
+- **`（own）` 必须说出它靠什么实现**（新守卫 `TestOwnResourcesDeclareHowOwnIsEnforced`）：矩阵里每一行
+  `（own）` 都要在 `ownScopeEnforcement` 里登记「靠 resolver 还是靠 handler」，resolver 类资源还必须**每条**
+  `:id` 路由都带 `Resolve`。三个方向都会红：新 `（own）` 没登记、登记为 resolver 却漏了某条路由、登记过期。
+  此前只有一半守卫（`permission_matrix_doc_test.go` 只比 action 字母），所以 `（own）` 可以静默漂移。
+- **团队绑定项目要能管那个项目**（F4）：`SetTeamProjects` 只在租户内校验，于是团队 owner 可以把
+  **自己进不去的项目**绑到自己的团队上，反手获得读权限。现在对「绑定 ∪ 解绑」涉及的每个项目都要
+  `manage project`（租户管理员照旧全量）。
+- **数据集认领与弃养要两头都能管**（F5）：`BindDatasetProject` 是盲写，跨项目认领/弃养只校验租户。
+  现在起止两个项目都要 `manage`，并且被拒绝的认领不会留下半截写入。
+- **撤掉一条永远实现不了的授权**（F6）：`scenario-template`、`eval-set` 是租户级资源（表里没有
+  team/project 列），矩阵却给 `team_admin` 标了 `manage（own）`——「own」无从实现，实际是租户级写权限。
+  按「矩阵与代码取其一为准，且不发明不存在的绑定列」的原则撤成 `R`，矩阵从 462 行/64 资源变为
+  **460 行/64 资源**（启动时 `reconcileBuiltinPermissions` 全量重建，不需要迁移）。
+- **文档列表与文档详情用同一个判据**（降级项，一并修掉）：`GET /logical-documents` 只按租户过滤，而
+  `GET /logical-documents/:id` 走项目解析——名字、来源 URI、数据集 id 从调用者进不去的项目里漏出来。
+  列表现在答详情答的那个问题：可达项目的数据集 **+ 未绑项目的数据集**（后者在 `AuthorizeABAC` 里本来就是
+  租户级，列表藏了它就是另一种不一致）；管理员保留全量视图。
+- **创建助手不再吞掉 owner 写入失败**（降级项）：`handler/chat.go` 里 `_ = SetChatOwner(...)` 且同时
+  改内存里的 `cs.OwnerID`，于是库写失败时接口回 `200`，还印了一个库里不存在的 owner——创建者自己
+  找不到这个助手。现在失败即回滚这次创建并报错，宁可没有这个助手，也不回一个看不见的助手。
+- **团队行与它的 `team_admin` 授权在同一事务里写**（降级项）：两段写会让「团队存在但没人能管它」
+  成为可持久化的状态。
+
+读数（2026-12-14）：`go test ./internal/router/ -run 'Scope|Own'` ok（含三个方向的反证：删掉某条 `Resolve`
+或撤掉收敛赋值，对应测试即红）；`go test ./internal/service/ -run 'Team|Project|Evidence|Knowledge'` ok；
+`go build ./internal/... ./cmd/...`、`go vet ./internal/...` 干净。
 
 ## [0.7.5] - 2026-12-13
 
