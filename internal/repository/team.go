@@ -11,6 +11,9 @@ import (
 // TeamRepo persists tenant-scoped teams.
 type TeamRepo interface {
 	CreateTeam(ctx context.Context, t *model.Team) error
+	// CreateTeamWithOwnerRole creates the team and its owner's team_admin
+	// grant atomically, so no team can exist without anyone able to manage it.
+	CreateTeamWithOwnerRole(ctx context.Context, t *model.Team, ownerRoleID string) error
 	GetTeam(ctx context.Context, tenantID, id string) (*model.Team, error)
 	GetTeamByName(ctx context.Context, tenantID, name, excludeID string) (*model.Team, error)
 	ListTeams(ctx context.Context, tenantID string, filter TeamFilter) ([]model.Team, error)
@@ -20,6 +23,28 @@ type TeamRepo interface {
 
 func (s *store) CreateTeam(ctx context.Context, t *model.Team) error {
 	return s.WithContext(ctx).Create(t).Error
+}
+
+// CreateTeamWithOwnerRole writes the team row and grants its owner the team_admin
+// role in one transaction. Two separate writes can persist a team nobody can
+// manage: the row exists, its owner holds no team_admin, and no retry from the UI
+// repairs it — only a manual role grant does.
+func (s *store) CreateTeamWithOwnerRole(ctx context.Context, t *model.Team, ownerRoleID string) error {
+	return s.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(t).Error; err != nil {
+			return err
+		}
+		var n int64
+		if err := tx.Model(&model.UserRole{}).
+			Where("user_id = ? AND role_id = ?", t.OwnerID, ownerRoleID).
+			Count(&n).Error; err != nil {
+			return err
+		}
+		if n > 0 {
+			return nil
+		}
+		return tx.Create(&model.UserRole{UserID: t.OwnerID, RoleID: ownerRoleID}).Error
+	})
 }
 
 func (s *store) GetTeam(ctx context.Context, tenantID, id string) (*model.Team, error) {

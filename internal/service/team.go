@@ -46,10 +46,9 @@ func (s *Service) CreateTeam(ctx context.Context, tenantID, name, ownerID string
 		return nil, displayNameConflict("team")
 	}
 	t := &model.Team{ID: id.New(), TenantID: tenantID, Name: name, OwnerID: ownerID}
-	if err := s.Store.CreateTeam(ctx, t); err != nil {
-		return nil, err
-	}
-	if err := s.Store.AssignUserRole(ctx, ownerID, model.RoleTeamAdmin); err != nil {
+	// One transaction: a team row whose owner never got team_admin is a team
+	// nobody can manage, and nothing in the UI repairs it.
+	if err := s.Store.CreateTeamWithOwnerRole(ctx, t, model.RoleTeamAdmin); err != nil {
 		return nil, err
 	}
 	return t, nil
