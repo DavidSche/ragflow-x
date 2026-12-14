@@ -61,7 +61,7 @@ func TestLiveAssistantReleaseGoldenPathWithRAGFlowV1RC1(t *testing.T) {
 			t.Logf("cleanup live dataset %s: %v", dataset.RAGFlowDatasetID, err)
 		}
 	})
-	project, err := svc.CreateProject(ctx, tenant.ID, "Live Release Project "+suffix, "disposable AssistantRelease drill")
+	project, err := svc.CreateProject(ctx, tenant.ID, "", "Live Release Project "+suffix, "disposable AssistantRelease drill")
 	if err != nil {
 		t.Fatalf("create project: %v", err)
 	}

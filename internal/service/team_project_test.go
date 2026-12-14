@@ -17,11 +17,11 @@ func TestP0_PROJ_001_TeamProjectBindingMembershipDerivation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p1, err := svc.CreateProject(ctx, ta.ID, "P1", "team-bound")
+	p1, err := svc.CreateProject(ctx, ta.ID, "", "P1", "team-bound")
 	if err != nil {
 		t.Fatal(err)
 	}
-	p2, err := svc.CreateProject(ctx, ta.ID, "P2", "unbound")
+	p2, err := svc.CreateProject(ctx, ta.ID, "", "P2", "unbound")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,15 +69,15 @@ func TestP0_PROJ_001_TeamProjectBindingMembershipDerivation(t *testing.T) {
 		t.Fatalf("outsider should see nothing: %+v err=%v", outsiderList, err)
 	}
 
-	mem1, err := svc.projectMember(ctx, member.ID, p1.ID)
+	mem1, err := svc.projectAccessible(ctx, ta.ID, member.ID, p1.ID)
 	if err != nil || !mem1 {
 		t.Fatalf("member should access p1 via team: %v err=%v", mem1, err)
 	}
-	mem2, err := svc.projectMember(ctx, member.ID, p2.ID)
+	mem2, err := svc.projectAccessible(ctx, ta.ID, member.ID, p2.ID)
 	if err != nil || mem2 {
 		t.Fatalf("member must not access unbound p2: %v err=%v", mem2, err)
 	}
-	if oo, _ := svc.projectMember(ctx, outsider.ID, p1.ID); oo {
+	if oo, _ := svc.projectAccessible(ctx, ta.ID, outsider.ID, p1.ID); oo {
 		t.Fatal("outsider must not access p1")
 	}
 
@@ -99,7 +99,7 @@ func TestP0_PROJ_001_TeamProjectBindingMembershipDerivation(t *testing.T) {
 	if err := svc.SetTeamProjects(ctx, ta.ID, team.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	if m1, _ := svc.projectMember(ctx, member.ID, p1.ID); m1 {
+	if m1, _ := svc.projectAccessible(ctx, ta.ID, member.ID, p1.ID); m1 {
 		t.Fatal("member should lose access to p1 after unbinding")
 	}
 }

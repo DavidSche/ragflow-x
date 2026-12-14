@@ -73,7 +73,7 @@ func newAgentInstantiationFixture(t *testing.T, key string) *agentInstantiationF
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := svc.CreateProject(ctx, tenant.ID, actorID(t, svc), "canvas project")
+	project, err := svc.CreateProject(ctx, tenant.ID, actorID(t, svc), "canvas project", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestAgentInstantiationKeepsAuthoredDatasets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := svc.CreateProject(ctx, tenant.ID, actorID(t, svc), "authored project")
+	project, err := svc.CreateProject(ctx, tenant.ID, actorID(t, svc), "authored project", "")
 	if err != nil {
 		t.Fatal(err)
 	}

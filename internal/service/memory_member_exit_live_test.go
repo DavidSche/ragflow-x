@@ -217,7 +217,7 @@ func newLiveProjectSharedMemoryFixture(
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := svc.CreateProject(ctx, tenant.ID, "live-member-exit-"+scenario, "MEM-008 member exit live drill")
+	project, err := svc.CreateProject(ctx, tenant.ID, "", "live-member-exit-"+scenario, "MEM-008 member exit live drill")
 	if err != nil {
 		t.Fatal(err)
 	}

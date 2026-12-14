@@ -32,7 +32,7 @@ func newProjectSharedMemoryFixture(t *testing.T, name string) (*Service, *ragflo
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := svc.CreateProject(ctx, tenant.ID, name+"-project", "consent governance")
+	project, err := svc.CreateProject(ctx, tenant.ID, admin.ID, name+"-project", "consent governance")
 	if err != nil {
 		t.Fatal(err)
 	}

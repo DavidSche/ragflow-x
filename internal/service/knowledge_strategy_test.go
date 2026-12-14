@@ -214,11 +214,11 @@ func TestKnowledgeStrategyTeamAdminOwnScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := svc.CreateProject(ctx, tenant.ID, "Other Project", "unbound")
+	other, err := svc.CreateProject(ctx, tenant.ID, admin.ID, "Other Project", "unbound")
 	if err != nil {
 		t.Fatal(err)
 	}
-	owned, err := svc.CreateProject(ctx, tenant.ID, "Owned Project", "bound")
+	owned, err := svc.CreateProject(ctx, tenant.ID, admin.ID, "Owned Project", "bound")
 	if err != nil {
 		t.Fatal(err)
 	}

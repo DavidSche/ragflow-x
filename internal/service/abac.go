@@ -25,26 +25,17 @@ func (s *Service) AuthorizeABAC(ctx context.Context, actorID, action, resource s
 	}
 	if projectID != "" && ac.user.TenantID == objectTenantID {
 		if ac.user.Role != model.RoleTenantAdmin {
-			roles, err := s.Store.ListRolesByUser(ctx, actorID)
+			// One project scope for every resource and every route class: direct
+			// membership, membership in a bound team, or administration of a bound
+			// team. The role used to decide the answer (team_admin only saw owned
+			// teams), so a project could be listed, then refused on open, and a
+			// member who happened to administer a team was locked out (doc/414 §3.4).
+			accessible, err := s.projectAccessible(ctx, objectTenantID, actorID, projectID)
 			if err != nil {
 				return err
 			}
-			if hasRoleID(roles, model.RoleTeamAdmin) {
-				ownedBound, err := s.isProjectBoundToOwnedTeam(ctx, objectTenantID, actorID, projectID)
-				if err != nil {
-					return err
-				}
-				if !ownedBound {
-					return ErrForbidden
-				}
-			} else {
-				member, err := s.projectMember(ctx, actorID, projectID)
-				if err != nil {
-					return err
-				}
-				if !member && ownerID != actorID {
-					return ErrForbidden
-				}
+			if !accessible && ownerID != actorID {
+				return ErrForbidden
 			}
 		}
 	}

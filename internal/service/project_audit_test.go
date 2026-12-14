@@ -26,7 +26,7 @@ func TestP0_PROJ_001_AuthorizeProjectABAC(t *testing.T) {
 	opOther, _ := svc.CreateUser(ctx, ta.ID, "", CreateUserRequest{Username: "opOther", Password: "secret123", Role: "operator"})
 	foreign, _ := svc.CreateUser(ctx, tb.ID, "", CreateUserRequest{Username: "foreign", Password: "secret123", Role: "tenant_admin"})
 
-	proj, err := svc.CreateProject(ctx, ta.ID, "P1", "")
+	proj, err := svc.CreateProject(ctx, ta.ID, "", "P1", "")
 	if err != nil {
 		t.Fatal(err)
 	}

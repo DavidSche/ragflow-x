@@ -321,7 +321,7 @@ func TestP0_PROJ_001_ProjectLifecycleMemberBoundaryAndAudit(t *testing.T) {
 		t.Fatalf("duplicate project error code = %d, want 40911", code)
 	}
 
-	if _, err := app.svc.CreateProject(ctx, tenantA.ID, "Hidden Project", ""); err != nil {
+	if _, err := app.svc.CreateProject(ctx, tenantA.ID, "", "Hidden Project", ""); err != nil {
 		t.Fatal(err)
 	}
 	resp, payload = app.doAuth(t, http.MethodGet, "/api/v1/projects?page=1&page_size=100", adminToken, nil)

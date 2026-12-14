@@ -39,7 +39,7 @@ func newReleaseFixture(t *testing.T, name string) (*Service, releaseFixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := svc.CreateProject(context.Background(), tenant.ID, name+"-project", "canonical release fixture")
+	project, err := svc.CreateProject(context.Background(), tenant.ID, "", name+"-project", "canonical release fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +392,7 @@ func (r *targetUpdateRecorder) UpdateSearchApp(ctx context.Context, searchAppID 
 func createTargetApplyRelease(t *testing.T, svc *Service, fixture releaseFixture, name, targetID, targetType, desired string) *model.AssistantRelease {
 	t.Helper()
 	evidenceID, gateID, approvalID := createReleaseEvidenceFixture(t, svc, fixture.tenantID, name)
-	project, err := svc.CreateProject(context.Background(), fixture.tenantID, name+"-project", "provider target apply")
+	project, err := svc.CreateProject(context.Background(), fixture.tenantID, "", name+"-project", "provider target apply")
 	if err != nil {
 		t.Fatal(err)
 	}

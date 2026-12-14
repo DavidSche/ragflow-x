@@ -10,10 +10,15 @@ import (
 // ProjectRepo persists projects (knowledge domains) and their members.
 type ProjectRepo interface {
 	CreateProject(ctx context.Context, p *model.Project) error
+	// CreateProjectWithMember inserts the project and its creator's membership in
+	// one transaction: a project whose creator is not a member is invisible to
+	// every non-admin path (doc/414 §3).
+	CreateProjectWithMember(ctx context.Context, p *model.Project, userID string) error
 	GetProject(ctx context.Context, tenantID, id string) (*model.Project, error)
 	GetProjectByName(ctx context.Context, tenantID, name, excludeID string) (*model.Project, error)
 	ListProjects(ctx context.Context, tenantID string) ([]model.Project, error)
 	ListProjectsByMember(ctx context.Context, tenantID, userID string) ([]model.Project, error)
+	ListProjectIDsByMember(ctx context.Context, tenantID, userID string) ([]string, error)
 	ListProjectsByIDs(ctx context.Context, tenantID string, ids []string) ([]model.Project, error)
 	DeleteProject(ctx context.Context, tenantID, id string) error
 	UpdateProject(ctx context.Context, p *model.Project) error
@@ -25,6 +30,18 @@ type ProjectRepo interface {
 
 func (s *store) CreateProject(ctx context.Context, p *model.Project) error {
 	return s.WithContext(ctx).Create(p).Error
+}
+
+// CreateProjectWithMember creates the project and its creator's membership
+// atomically. Splitting the two writes would let a failure leave a project that
+// its own creator cannot see, which is exactly the state doc/414 §3 reports.
+func (s *store) CreateProjectWithMember(ctx context.Context, p *model.Project, userID string) error {
+	return s.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(p).Error; err != nil {
+			return err
+		}
+		return tx.Create(&model.ProjectMember{UserID: userID, ProjectID: p.ID}).Error
+	})
 }
 
 func (s *store) GetProject(ctx context.Context, tenantID, id string) (*model.Project, error) {
@@ -65,8 +82,18 @@ func (s *store) ListProjectsByMember(ctx context.Context, tenantID, userID strin
 		Order("rgx_project.created_at DESC").Scan(&list).Error
 	return list, err
 }
-func (s *store) DeleteProject(ctx context.Context, tenantID, id string) error {
-	return s.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&model.Project{}).Error
+
+// ListProjectIDsByMember is the id-only form of ListProjectsByMember, used where
+// only the visible-id set matters (project scope resolution).
+func (s *store) ListProjectIDsByMember(ctx context.Context, tenantID, userID string) ([]string, error) {
+	var ids []string
+	err := s.WithContext(ctx).Model(&model.Project{}).
+		Joins("JOIN rgx_project_member ON rgx_project_member.project_id = rgx_project.id").
+		Where("rgx_project.tenant_id = ? AND rgx_project_member.user_id = ?", tenantID, userID).
+		Pluck("rgx_project.id", &ids).Error
+	return ids, err
+}
+func (s *store) DeleteProject(ctx context.Context, tenantID, id string) error {	return s.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&model.Project{}).Error
 }
 func (s *store) UpdateProject(ctx context.Context, p *model.Project) error {
 	return s.WithContext(ctx).Model(&model.Project{}).

@@ -367,7 +367,7 @@ func TestInstantiateScenarioTemplateReplaysOnSameKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := svc.CreateProject(ctx, tenant.ID, actorID(t, svc), "inst project")
+	project, err := svc.CreateProject(ctx, tenant.ID, actorID(t, svc), "inst project", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,7 +413,7 @@ func TestInstantiateSearchScenarioTemplateHappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := svc.CreateProject(ctx, tenant.ID, actorID(t, svc), "search project")
+	project, err := svc.CreateProject(ctx, tenant.ID, actorID(t, svc), "search project", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -487,7 +487,7 @@ func TestInstantiateScenarioTemplateRejectsConcurrentRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := svc.CreateProject(ctx, tenant.ID, actorID(t, svc), "concurrent project")
+	project, err := svc.CreateProject(ctx, tenant.ID, actorID(t, svc), "concurrent project", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +531,7 @@ func TestInstantiateScenarioTemplateResumesAfterFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := svc.CreateProject(ctx, tenant.ID, actorID(t, svc), "resume project")
+	project, err := svc.CreateProject(ctx, tenant.ID, actorID(t, svc), "resume project", "")
 	if err != nil {
 		t.Fatal(err)
 	}

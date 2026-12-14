@@ -227,11 +227,11 @@ func TestEvidenceSnapshotTeamAdminOwnScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ownedProject, err := svc.CreateProject(ctx, tenant.ID, "Owned Project", "test")
+	ownedProject, err := svc.CreateProject(ctx, tenant.ID, "", "Owned Project", "test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherProject, err := svc.CreateProject(ctx, tenant.ID, "Other Project", "test")
+	otherProject, err := svc.CreateProject(ctx, tenant.ID, "", "Other Project", "test")
 	if err != nil {
 		t.Fatal(err)
 	}

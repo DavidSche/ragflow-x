@@ -57,8 +57,8 @@ func TestP0_PROJ_001_TeamAdminBoundProjectManage(t *testing.T) {
 	ta, _ := svc.CreateTenant(ctx, "TenantA")
 	owner, _ := svc.CreateUser(ctx, ta.ID, "", CreateUserRequest{Username: "owner", Password: "secret123", Role: model.RoleOperator})
 	team, _ := svc.CreateTeam(ctx, ta.ID, "TeamA", owner.ID)
-	p1, _ := svc.CreateProject(ctx, ta.ID, "P1", "bound")
-	p2, _ := svc.CreateProject(ctx, ta.ID, "P2", "unbound")
+	p1, _ := svc.CreateProject(ctx, ta.ID, "", "P1", "bound")
+	p2, _ := svc.CreateProject(ctx, ta.ID, "", "P2", "unbound")
 	memberOnly, _ := svc.CreateUser(ctx, ta.ID, "", CreateUserRequest{Username: "member-only", Password: "secret123", Role: model.RoleOperator})
 	if err := svc.SetTeamProjects(ctx, ta.ID, team.ID, []string{p1.ID}); err != nil {
 		t.Fatal(err)

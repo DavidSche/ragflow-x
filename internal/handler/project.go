@@ -42,7 +42,7 @@ func (h *Handler) CreateProject(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	p, err := h.Service.CreateProject(ctx, tenantID, req.Name, req.Description)
+	p, err := h.Service.CreateProject(ctx, tenantID, actor, req.Name, req.Description)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -79,11 +79,11 @@ func (h *Handler) UpdateProject(c *gin.Context) {
 	ctx := c.Request.Context()
 	tenantID := c.GetString(middleware.ContextTenantID)
 	actor := c.GetString(middleware.ContextUserID)
-	if err := h.Service.AuthorizeObject(ctx, actor, "manage", "project", tenantID, ""); err != nil {
+	projectID := c.Param("id")
+	if err := h.Service.AuthorizeProject(ctx, actor, "manage", "project", tenantID, projectID); err != nil {
 		response.Err(c, err)
 		return
 	}
-	projectID := c.Param("id")
 	p, err := h.Service.UpdateProject(ctx, tenantID, projectID, req.Name, req.Description)
 	if err != nil {
 		response.Err(c, err)
@@ -98,11 +98,13 @@ func (h *Handler) DeleteProject(c *gin.Context) {
 	ctx := c.Request.Context()
 	tenantID := c.GetString(middleware.ContextTenantID)
 	actor := c.GetString(middleware.ContextUserID)
-	if err := h.Service.AuthorizeObject(ctx, actor, "manage", "project", tenantID, ""); err != nil {
+	id := c.Param("id")
+	// Writes carry the same object scope as reads (doc/414 §3.4/§6.2): a caller
+	// that cannot open the project must not be able to rename or delete it.
+	if err := h.Service.AuthorizeProject(ctx, actor, "manage", "project", tenantID, id); err != nil {
 		response.Err(c, err)
 		return
 	}
-	id := c.Param("id")
 	if err := h.Service.DeleteProject(ctx, tenantID, id); err != nil {
 		response.Err(c, err)
 		return
@@ -137,11 +139,11 @@ func (h *Handler) AddProjectUser(c *gin.Context) {
 	ctx := c.Request.Context()
 	tenantID := c.GetString(middleware.ContextTenantID)
 	actor := c.GetString(middleware.ContextUserID)
-	if err := h.Service.AuthorizeObject(ctx, actor, "manage", "project", tenantID, ""); err != nil {
+	projectID := c.Param("id")
+	if err := h.Service.AuthorizeProject(ctx, actor, "manage", "project", tenantID, projectID); err != nil {
 		response.Err(c, err)
 		return
 	}
-	projectID := c.Param("id")
 	if err := h.Service.AddProjectUser(ctx, tenantID, projectID, req.UserID); err != nil {
 		response.Err(c, err)
 		return
@@ -155,12 +157,12 @@ func (h *Handler) RemoveProjectUser(c *gin.Context) {
 	ctx := c.Request.Context()
 	tenantID := c.GetString(middleware.ContextTenantID)
 	actor := c.GetString(middleware.ContextUserID)
-	if err := h.Service.AuthorizeObject(ctx, actor, "manage", "project", tenantID, ""); err != nil {
+	projectID := c.Param("id")
+	memberID := c.Param("userId")
+	if err := h.Service.AuthorizeProject(ctx, actor, "manage", "project", tenantID, projectID); err != nil {
 		response.Err(c, err)
 		return
 	}
-	projectID := c.Param("id")
-	memberID := c.Param("userId")
 	if err := h.Service.RemoveProjectUser(ctx, tenantID, projectID, memberID); err != nil {
 		response.Err(c, err)
 		return
@@ -202,11 +204,11 @@ func (h *Handler) BindProjectDatasets(c *gin.Context) {
 	ctx := c.Request.Context()
 	tenantID := c.GetString(middleware.ContextTenantID)
 	actor := c.GetString(middleware.ContextUserID)
-	if err := h.Service.AuthorizeObject(ctx, actor, "manage", "project", tenantID, ""); err != nil {
+	projectID := c.Param("id")
+	if err := h.Service.AuthorizeProject(ctx, actor, "manage", "project", tenantID, projectID); err != nil {
 		response.Err(c, err)
 		return
 	}
-	projectID := c.Param("id")
 	if err := h.Service.BindProjectDatasets(ctx, tenantID, projectID, req.IDs); err != nil {
 		response.Err(c, err)
 		return
@@ -243,11 +245,11 @@ func (h *Handler) BindProjectTeams(c *gin.Context) {
 	ctx := c.Request.Context()
 	tenantID := c.GetString(middleware.ContextTenantID)
 	actor := c.GetString(middleware.ContextUserID)
-	if err := h.Service.AuthorizeObject(ctx, actor, "manage", "project", tenantID, ""); err != nil {
+	projectID := c.Param("id")
+	if err := h.Service.AuthorizeProject(ctx, actor, "manage", "project", tenantID, projectID); err != nil {
 		response.Err(c, err)
 		return
 	}
-	projectID := c.Param("id")
 	if err := h.Service.BindProjectTeams(ctx, tenantID, projectID, req.IDs); err != nil {
 		response.Err(c, err)
 		return

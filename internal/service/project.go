@@ -11,8 +11,13 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
 
-// CreateProject creates a tenant-scoped knowledge domain.
-func (s *Service) CreateProject(ctx context.Context, tenantID, name, description string) (*model.Project, error) {
+// CreateProject creates a tenant-scoped knowledge domain and binds the creator to
+// it. The membership is part of creation on purpose: project visibility is
+// "direct member, member of a bound team, or administrator of a bound team", so a
+// project created without a membership row is invisible to the very user who
+// created it (doc/414 §3, 方案 A). An empty creatorID means a system-created
+// project, which stays visible to tenant administrators only.
+func (s *Service) CreateProject(ctx context.Context, tenantID, creatorID, name, description string) (*model.Project, error) {
 	name, err := normalizeDisplayName(name, "project name is required", 40070)
 	if err != nil {
 		return nil, err
@@ -25,7 +30,13 @@ func (s *Service) CreateProject(ctx context.Context, tenantID, name, description
 		return nil, displayNameConflict("project")
 	}
 	p := &model.Project{ID: id.New(), TenantID: tenantID, Name: name, Description: description}
-	if err := s.Store.CreateProject(ctx, p); err != nil {
+	if creatorID == "" {
+		if err := s.Store.CreateProject(ctx, p); err != nil {
+			return nil, err
+		}
+		return p, nil
+	}
+	if err := s.Store.CreateProjectWithMember(ctx, p, creatorID); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -72,35 +83,19 @@ func (s *Service) UpdateProject(ctx context.Context, tenantID, id, name, descrip
 }
 
 // ListProjects returns the tenant's projects. Non-admin callers only see the
-// projects they are a member of, so project metadata is not disclosed.
+// projects inside their project scope, so project metadata is not disclosed.
 func (s *Service) ListProjects(ctx context.Context, tenantID, userID, role string) ([]model.Project, error) {
 	if role == model.RolePlatformAdmin || role == model.RoleTenantAdmin {
 		return s.Store.ListProjects(ctx, tenantID)
 	}
-	direct, err := s.Store.ListProjectsByMember(ctx, tenantID, userID)
+	ids, err := s.projectScopeIDs(ctx, tenantID, userID)
 	if err != nil {
 		return nil, err
 	}
-	var bound, owned []model.Project
-	if teamIDs, err := s.Store.ListUserTeamIDs(ctx, userID); err != nil {
-		return nil, err
-	} else if pids, err := s.Store.ListProjectIDsBoundToTeams(ctx, teamIDs); err != nil {
-		return nil, err
-	} else if len(pids) > 0 {
-		if bound, err = s.Store.ListProjectsByIDs(ctx, tenantID, pids); err != nil {
-			return nil, err
-		}
+	if len(ids) == 0 {
+		return []model.Project{}, nil
 	}
-	if ownedTeamIDs, err := s.Store.ListTeamIDsOwnedBy(ctx, userID); err != nil {
-		return nil, err
-	} else if pids, err := s.Store.ListProjectIDsBoundToTeams(ctx, ownedTeamIDs); err != nil {
-		return nil, err
-	} else if len(pids) > 0 {
-		if owned, err = s.Store.ListProjectsByIDs(ctx, tenantID, pids); err != nil {
-			return nil, err
-		}
-	}
-	return mergeProjects(direct, bound, owned), nil
+	return s.Store.ListProjectsByIDs(ctx, tenantID, ids)
 }
 
 // DeleteProject removes a tenant project.
@@ -229,66 +224,81 @@ func (s *Service) AuthorizeProject(ctx context.Context, userID, action, resource
 	if ac.user.Role == model.RoleTenantAdmin {
 		return nil
 	}
+	accessible, err := s.projectAccessible(ctx, tenantID, userID, projectID)
 	if err != nil {
 		return err
 	}
-	isMember, err := s.projectMember(ctx, userID, projectID)
-	if err != nil {
-		return err
-	}
-	if !isMember {
+	if !accessible {
 		return ErrForbidden
 	}
 	return nil
 }
 
-// projectMember reports whether the user is a project member through direct
-// membership OR membership in a team that is bound to the project.
-func (s *Service) projectMember(ctx context.Context, userID, projectID string) (bool, error) {
-	ok, err := s.Store.IsProjectMember(ctx, userID, projectID)
-	if err != nil || ok {
-		return ok, err
-	}
-	teamIDs, err := s.Store.ListUserTeamIDs(ctx, userID)
+// projectScopeIDs returns every project id inside the caller's project scope:
+// projects the caller is a direct member of, projects bound to a team the caller
+// belongs to, and projects bound to a team the caller administers.
+func (s *Service) projectScopeIDs(ctx context.Context, tenantID, userID string) ([]string, error) {
+	direct, err := s.Store.ListProjectIDsByMember(ctx, tenantID, userID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return s.Store.IsProjectBoundToTeams(ctx, projectID, teamIDs)
-}
-
-// isProjectBoundToOwnedTeam reports whether the project is authorized to a
-// team the user administers (owner boundary for team_admin).
-func (s *Service) isProjectBoundToOwnedTeam(ctx context.Context, tenantID, userID, projectID string) (bool, error) {
-	teamIDs, err := s.Store.ListTeamIDsOwnedBy(ctx, userID)
+	bound, err := s.projectIDsBoundToTeamsOf(ctx, userID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	tenantTeamIDs := make([]string, 0, len(teamIDs))
-	for _, teamID := range teamIDs {
-		team, err := s.Store.GetTeam(ctx, tenantID, teamID)
-		if err != nil {
-			return false, err
-		}
-		if team != nil {
-			tenantTeamIDs = append(tenantTeamIDs, team.ID)
-		}
+	owned, err := s.projectIDsBoundToOwnedTeamsOf(ctx, userID)
+	if err != nil {
+		return nil, err
 	}
-	return s.Store.IsProjectBoundToTeams(ctx, projectID, tenantTeamIDs)
-}
-
-func mergeProjects(parts ...[]model.Project) []model.Project {
-	seen := map[string]bool{}
-	out := make([]model.Project, 0)
-	for _, part := range parts {
-		for _, p := range part {
-			if seen[p.ID] {
+	seen := make(map[string]bool, len(direct)+len(bound)+len(owned))
+	ids := make([]string, 0, len(direct)+len(bound)+len(owned))
+	for _, part := range [][]string{direct, bound, owned} {
+		for _, id := range part {
+			if seen[id] {
 				continue
 			}
-			seen[p.ID] = true
-			out = append(out, p)
+			seen[id] = true
+			ids = append(ids, id)
 		}
 	}
-	return out
+	return ids, nil
+}
+
+// projectAccessible is the boolean form of projectScopeIDs. It is the single
+// definition of "this project is mine", shared by the list, the middleware's
+// ABAC check on GET /projects/:id and the write routes, so a project can no
+// longer be listed and then refused on open.
+func (s *Service) projectAccessible(ctx context.Context, tenantID, userID, projectID string) (bool, error) {
+	ids, err := s.projectScopeIDs(ctx, tenantID, userID)
+	if err != nil {
+		return false, err
+	}
+	for _, id := range ids {
+		if id == projectID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// projectIDsBoundToTeamsOf returns the projects bound to any team the user is a
+// member of.
+func (s *Service) projectIDsBoundToTeamsOf(ctx context.Context, userID string) ([]string, error) {
+	teamIDs, err := s.Store.ListUserTeamIDs(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.Store.ListProjectIDsBoundToTeams(ctx, teamIDs)
+}
+
+// projectIDsBoundToOwnedTeamsOf returns the projects bound to any team the user
+// administers (the owner boundary team_admin is scoped by).
+func (s *Service) projectIDsBoundToOwnedTeamsOf(ctx context.Context, userID string) ([]string, error) {
+	teamIDs, err := s.Store.ListTeamIDsOwnedBy(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.Store.ListProjectIDsBoundToTeams(ctx, teamIDs)
 }
 
 func mergeUsers(parts ...[]model.User) []model.User {

@@ -19,7 +19,6 @@ type TeamProjectRepo interface {
 	ListProjectIDsBoundToTeams(ctx context.Context, teamIDs []string) ([]string, error)
 	ListTeamIDsByProject(ctx context.Context, projectID string) ([]string, error)
 	SetProjectTeams(ctx context.Context, tenantID, projectID string, teamIDs []string) error
-	IsProjectBoundToTeams(ctx context.Context, projectID string, teamIDs []string) (bool, error)
 	ListProjectUsersViaTeams(ctx context.Context, projectID string) ([]model.User, error)
 	DeleteTeamProjectsByProject(ctx context.Context, projectID string) error
 	DeleteTeamProjectsByTeam(ctx context.Context, teamID string) error
@@ -151,16 +150,6 @@ func (s *store) TeamProjectCounts(ctx context.Context, teamIDs []string) (map[st
 	}
 	return out, nil
 }
-func (s *store) IsProjectBoundToTeams(ctx context.Context, projectID string, teamIDs []string) (bool, error) {
-	if len(teamIDs) == 0 {
-		return false, nil
-	}
-	var n int64
-	err := s.WithContext(ctx).Model(&model.TeamProject{}).
-		Where("project_id = ? AND team_id IN ?", projectID, teamIDs).Count(&n).Error
-	return n > 0, err
-}
-
 func (s *store) ListProjectUsersViaTeams(ctx context.Context, projectID string) ([]model.User, error) {
 	var users []model.User
 	err := s.WithContext(ctx).Model(&model.User{}).

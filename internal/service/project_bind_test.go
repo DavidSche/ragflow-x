@@ -15,11 +15,15 @@ func TestProjectBindingManagement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := svc.CreateProject(ctx, ta.ID, "P1", "domain")
+	p, err := svc.CreateProject(ctx, ta.ID, "", "P1", "domain")
 	if err != nil {
 		t.Fatal(err)
 	}
-	team, err := svc.CreateTeam(ctx, ta.ID, "TeamA", "")
+	owner, err := svc.CreateUser(ctx, ta.ID, "", CreateUserRequest{Username: "bind-owner", Password: "secret123", Role: model.RoleOperator})
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := svc.CreateTeam(ctx, ta.ID, "TeamA", owner.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

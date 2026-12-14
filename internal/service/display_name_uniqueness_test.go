@@ -75,18 +75,24 @@ func TestDisplayNameValidationAndUniqueness(t *testing.T) {
 		t.Fatal("expected duplicate email to fail")
 	}
 
-	if _, err := svc.CreateProject(ctx, tenant.ID, "Ops Project", ""); err != nil {
+	if _, err := svc.CreateProject(ctx, tenant.ID, "", "Ops Project", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.CreateProject(ctx, tenant.ID, " ops project ", ""); err == nil {
+	if _, err := svc.CreateProject(ctx, tenant.ID, "", " ops project ", ""); err == nil {
 		t.Fatal("expected duplicate project name to fail")
 	} else {
 		assertDisplayNameConflict(t, err, "project")
 	}
-	if _, err := svc.CreateTeam(ctx, tenant.ID, "Ops Team", ""); err != nil {
+	owner, err := svc.CreateUser(ctx, tenant.ID, "", CreateUserRequest{
+		Username: "ops-owner", Password: "secret123", Role: model.RoleOperator,
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.CreateTeam(ctx, tenant.ID, "ops team", ""); err == nil {
+	if _, err := svc.CreateTeam(ctx, tenant.ID, "Ops Team", owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateTeam(ctx, tenant.ID, "ops team", owner.ID); err == nil {
 		t.Fatal("expected duplicate team name to fail")
 	} else {
 		assertDisplayNameConflict(t, err, "team")
