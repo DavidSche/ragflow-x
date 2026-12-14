@@ -158,6 +158,24 @@ The grid is the same matrix as the Chinese reference (`doc/user/zh-CN/permission
 report). It never widens a cross-workspace write: that still needs governance authorization, the
 target-workspace check and the approval path.
 
+`project` is the one row where `(own)` is a *scope*, not an ownership boundary: every resource
+resolved through a project (project itself, dataset, chunk, memory) answers list, read, update and
+delete from the same scope — a direct project member, a member of a team bound to the project, or
+the administrator of such a team; workspace administrators keep the whole workspace. The scope used
+to be chosen by role (`team_admin` only saw owned teams), which produced "listed, then 403 on open"
+and "team administrator cannot see the project it just created"; it is now one predicate
+(`doc/develop/414`).
+
+Creating a project binds the creator as a member, so a new project is immediately visible in the
+list and the detail page without creating a team first. Teams require an owner (`POST /teams`
+defaults `owner_id` to the caller; the service rejects an ownerless team with `40051`) — an
+ownerless team is invisible to every non-admin caller and still reserves its name.
+
+A workspace brand is readable without `branding:read`: `GET /branding/public` returns the calling
+workspace's name and logo when a session is present (anonymous callers keep the platform brand), so
+displaying the brand and being allowed to change it stay separate permissions — `PUT /branding` is
+still administrator-only.
+
 `memory-write` and `memory-forget` are action-only resources — they intentionally carry no `read`
 grant, because there is no enumerable list of writes or forgets to view (results are read through
 `memory-operation`), so their cells start at `M` / `E`. Compound governance actions

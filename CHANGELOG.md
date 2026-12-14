@@ -10,6 +10,29 @@
 
 ## [Unreleased]
 
+### 修复（项目创建后对团队管理员不可见：列表、详情与写操作现在共用同一个「项目作用域」）
+
+用户主诉是「新建的项目没显示，再新建就报名称已存在」，实测根因是 `POST /projects` 只写项目行、
+不建立归属，而列表按成员/团队收敛、详情再走一遍 ABAC，于是同一个人先被列表藏起来、再被详情
+`403` 拦住，`PUT` 反而 `200`（`doc/develop/414`）。
+
+- **创建即归属**：`CreateProject` 增加 `creatorID`，项目行与创建者的成员行在同一事务内写入
+  （`repository.CreateProjectWithMember`）。拆开写会留下「创建者自己都看不到的项目」，正是现场。
+- **一个作用域，三条路径**：`projectScopeIDs`/`projectAccessible` 成为列表、ABAC、`AuthorizeProject`
+  的唯一判定——直接项目成员、绑定团队的成员、绑定团队的 owner 三者之一（工作区管理员全量）。
+  此前按角色分支（`team_admin` 只看 owned team），既造出「列表看得到、详情 403」，也把「作为他人
+  团队项目的直接成员」的团队管理员彻底锁在外面。
+- **写路由跟读路由对齐**：`PUT/DELETE /projects/:id` 与成员、数据集、团队绑定路由补上项目解析，
+  handler 改走 `AuthorizeProject`，消除「能改不能看」。
+- **团队必须有 owner**：`CreateTeam` 空 owner 返回 `400/40051`，owner 不属于本租户返回 `404`（否则
+  接下来的 `team_admin` 授权会跨租户生效）；HTTP 层未传 `owner_id` 时默认取调用者，前端调用不变。
+- **租户品牌对任何角色可见**：`/branding/public` 挂 `OptionalAuth`，带会话返回调用者工作区品牌、
+  匿名仍返回平台品牌，响应一律 `Cache-Control: no-store`。矩阵不放宽：`GET /branding` 仍要
+  `branding:read`，`PUT /branding` 仍只给工作区管理员。
+- 新增错误码 `40051`；`permission-matrix`（中/英）、`specification/11`、`specification/12` 与
+  user-guide 同批更新。回归：`go build ./internal/... ./cmd/...`、`go vet ./internal/...`、
+  `go test -p 1 ./internal/{service,handler,middleware,repository,router}` 全绿。
+
 ### 新增（开发文档索引：陈旧时在提交那一刻就被拦住，而不是等到发布前）
 
 `doc/develop/` 被 gitignore，干净检出里没有 §5 那张表，所以 `s37.develop-index` 在 CI 的 preflight

@@ -117,6 +117,12 @@ RAGFlow-X 是企业私有环境的 AI/RAG 控制面。产品语义使用 **工�
 
 > `team_admin` 的 `own` 表示仅在调用者是团队 owner 时生效。跨工作区写不因角色自动放行；仍需治理授权、目标工作区校验和审批通道。
 
+> `project` 那一行的 `own` 是**作用域**而不是「所有者」：凡按项目解析的资源（`project`/`dataset`/`chunk`/记忆等），列表、详情、更新、删除用同一个判定——直接项目成员、绑定团队的成员、绑定团队的 owner 三者之一，工作区管理员看全量。此前按角色分支（`team_admin` 只看 owned 团队）导致「列表看得到、详情 403」和「团队管理员看不到自己刚建的项目」，现统一为一个作用域（`doc/develop/414`）。
+
+> 项目创建即归属：`POST /projects` 会把调用者写成项目成员，因此新建的项目立刻能在列表和详情里看到，不需要先建团队再绑定。团队务必指定负责人（`POST /teams` 不传 `owner_id` 时默认取调用者）；无负责人的团队对任何非管理员都不可见，服务端会以 `40051` 拒绝。
+
+> 租户品牌对**没有** `branding:read` 的角色也可读：`GET /branding/public` 在带会话时返回调用者工作区的名称与 Logo（匿名会话仍返回平台品牌），页面展示与权限授予是两件事，`PUT /branding` 仍只给工作区管理员。
+
 > `knowledge-strategy` 的 `team_admin own` 已通过 dataset→project→owned team ABAC 生效：对象路由按 dataset 解析 project，创建/更新/列表在服务层收敛到 owned team 绑定项目；成员关系本身不放行，无 owned project 时列表为空且创建拒绝。
 
 > `evidence-snapshot` 的 `team_admin own` 通过 Evidence Snapshot Dataset → DatasetLink.Project → Owned Team 解析链生效；快照任一 DatasetID 越界或投影不完整时拒绝，列表在 SQL 分页前收敛。成员关系本身不放行，无可用 Dataset 时列表为空。
