@@ -44,6 +44,7 @@ type Observability struct {
 	jobProcessedTotal *prometheus.CounterVec
 	jobQueueDepth     prometheus.Gauge
 	jobFailed         prometheus.Gauge
+	jobRunning        *jobRunningMetrics
 
 	retentionRunTotal    prometheus.Counter
 	retentionPurgedTotal *prometheus.CounterVec
@@ -150,6 +151,7 @@ type Observability struct {
 	connectorCredentialFailed prometheus.Counter
 	connectorActive           prometheus.Gauge
 	connectorRunsPruned       *prometheus.CounterVec
+	connectorSnapshotsPruned  prometheus.Counter
 	connectorScanPages        *prometheus.CounterVec
 	connectorScanRows         *prometheus.CounterVec
 	connectorScanSeconds      *prometheus.HistogramVec
@@ -157,6 +159,10 @@ type Observability struct {
 	// freshness bundles the DB-derived gauges and the change-event counters
 	// (doc/306 P0a 指标 + P0b queue readings); nil when metrics are disabled.
 	freshness *freshnessMetrics
+	// sourceSnapshot is the same replacement-published family for the scan-proof
+	// table (doc/409 T12): where the last scan landed and how old the newest
+	// complete proof is.
+	sourceSnapshot *sourceSnapshotMetrics
 
 	metricsEnabled bool
 
@@ -378,6 +384,14 @@ func New(cfg config.Observability) *Observability {
 			Name: "runs_pruned_total",
 			Help: "Connector run-history rows pruned by the retention janitor per provider.",
 		}, []string{"provider"})
+		// Completess proofs pruned by the snapshot retention worker (doc/409 T26).
+		// Unlabelled: the per-tenant split lives in the `source_snapshot.prune`
+		// audit record, and a tenant label on a counter would only add cardinality.
+		o.connectorSnapshotsPruned = prometheus.NewCounter(prometheus.CounterOpts{
+			Namespace: namespace, Subsystem: "connector",
+			Name: "snapshots_pruned_total",
+			Help: "Source-snapshot evidence rows pruned by the retention worker.",
+		})
 		// doc/408 §7「观测：查询耗时」: the run counters said "one run happened",
 		// not "how much did it cost". Pages/rows are what a source's `page_size`
 		// tuning is judged on, and the histogram answers "is the scan bounded by
@@ -607,6 +621,7 @@ func New(cfg config.Observability) *Observability {
 			o.resourceSyncItemsTotal, o.resourceSyncStaleRunsTotal,
 			o.connectorRunsTotal, o.connectorRunDuration, o.connectorSyncItemsTotal,
 			o.connectorCredentialFailed, o.connectorActive, o.connectorRunsPruned,
+			o.connectorSnapshotsPruned,
 			o.connectorScanPages, o.connectorScanRows, o.connectorScanSeconds,
 			o.memorySearchAuthorizedFilterTotal, o.contextPreModelAuthTotal,
 			o.memoryPrincipalMappingTotal, o.memoryUnauthorizedDispatchTotal,
@@ -627,6 +642,8 @@ func New(cfg config.Observability) *Observability {
 			o.gatewayBillingReconcileFindingsTotal, o.gatewayBillingReconcileTokensTotal,
 			o.meteringWriteFailure, o.meteringUnsettled, o.meteringRecovered, o.meteringSweepLastSuccess)
 		o.freshness = newFreshnessMetrics(registry, namespace)
+		o.sourceSnapshot = newSourceSnapshotMetrics(registry, namespace)
+		o.jobRunning = newJobRunningMetrics(registry, namespace)
 	}
 
 	o.setupTracer(cfg)
@@ -1214,6 +1231,14 @@ func (o *Observability) AddConnectorRunsPruned(provider string, count int64) {
 		return
 	}
 	o.connectorRunsPruned.WithLabelValues(provider).Add(float64(count))
+}
+
+// AddConnectorSnapshotsPruned records snapshot-evidence deletions.
+func (o *Observability) AddConnectorSnapshotsPruned(count int64) {
+	if !o.metricsEnabled || o.connectorSnapshotsPruned == nil || count <= 0 {
+		return
+	}
+	o.connectorSnapshotsPruned.Add(float64(count))
 }
 
 // RecordConnectorScan records how much one run read from its source. Pages and

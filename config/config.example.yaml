@@ -119,6 +119,15 @@ connector:
   # the source's pool or the parse queue, and a bigger number would only be a
   # promise the deployment cannot keep.
   max_parallel_tables: 1              # (RGX_CONNECTOR_MAX_PARALLEL_TABLES) tables per run at once, max 8
+  # `rgx_source_snapshot` keeps one row per table per scan — the completeness proof the
+  # deletion gate reads. The daily prune deletes a row only when it is *both* older than
+  # snapshot_retention_days and outside the newest snapshot_retention_keep rows of its
+  # (binding, table) group, so every table always keeps its latest proof and a table that
+  # this run did not scan (missing in the source, or deferred by max_docs_per_run) keeps
+  # its own. Each purge writes one `source_snapshot.prune` audit record per affected
+  # tenant and increments ragflow_x_connector_snapshots_pruned_total.
+  snapshot_retention_days: 30         # (RGX_CONNECTOR_SNAPSHOT_RETENTION_DAYS) evidence older than this is prunable
+  snapshot_retention_keep: 20         # (RGX_CONNECTOR_SNAPSHOT_RETENTION_KEEP) newest rows kept per table, never pruned
 
 # Controlled auto routing. M2.5 must pass before auto_low_risk becomes active.
 conversation_routing:

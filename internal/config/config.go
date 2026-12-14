@@ -374,6 +374,15 @@ type Connector struct {
 	PreviewLimit  int `yaml:"preview_limit"`
 	MaxObjectMB   int `yaml:"max_object_mb"`
 
+	// SnapshotRetention* bound `rgx_source_snapshot` (doc/409 T26). The table keeps
+	// one row per table per scan; without a prune it grows with the number of runs
+	// forever, and the only reader ("was the last scan complete?") never looks past
+	// the newest rows. Keep is per (binding, object) — see
+	// model.ConnectorSnapshotRetentionDefaultKeep for why the binding alone is not
+	// the right group.
+	SnapshotRetentionDays int `yaml:"snapshot_retention_days"`
+	SnapshotRetentionKeep int `yaml:"snapshot_retention_keep"`
+
 	// Table-mapping probes (doc/410 §7.2, §8.8). Saving a mapping runs two probes
 	// whose cost depends on the table: below `table_probe_full_scan_max_rows` the
 	// whole table is read so uniqueness can be *proven*, above it a bounded sample
@@ -617,6 +626,11 @@ func Load(path string) (*Config, error) {
 	return cfg, nil
 }
 
+// Defaults returns the shipped configuration before any file or env override. It
+// exists so tests can assert the policy a deployment gets when it configures
+// nothing, without reading a yaml file.
+func Defaults() *Config { return defaults() }
+
 func defaults() *Config {
 	return &Config{
 		// read_timeout is an absolute deadline for the whole request, body
@@ -704,6 +718,7 @@ func defaults() *Config {
 		},
 		Connector: Connector{
 			MaxConcurrent: 3, RunTimeoutSec: 1800, RetentionDays: 90, PreviewLimit: 20, MaxObjectMB: 25,
+			SnapshotRetentionDays: 30, SnapshotRetentionKeep: 20,
 			ChangeEventIntervalSec: 15, ChangeEventLeaseSec: 90, ChangeEventReconcileSec: 3600,
 			TableProbeTimeoutMs: 5000, TableProbeFullScanMaxRows: 50000, TableProbeSampleRows: 50000,
 			MaxDocsPerRun:     50000,
@@ -894,6 +909,8 @@ func applyEnv(cfg *Config) {
 	setInt(&cfg.Connector.MaxConcurrent, "RGX_CONNECTOR_MAX_CONCURRENT")
 	setInt(&cfg.Connector.RunTimeoutSec, "RGX_CONNECTOR_RUN_TIMEOUT_SEC")
 	setInt(&cfg.Connector.RetentionDays, "RGX_CONNECTOR_RETENTION_DAYS")
+	setInt(&cfg.Connector.SnapshotRetentionDays, "RGX_CONNECTOR_SNAPSHOT_RETENTION_DAYS")
+	setInt(&cfg.Connector.SnapshotRetentionKeep, "RGX_CONNECTOR_SNAPSHOT_RETENTION_KEEP")
 	setInt(&cfg.Connector.PreviewLimit, "RGX_CONNECTOR_PREVIEW_LIMIT")
 	setInt(&cfg.Connector.MaxObjectMB, "RGX_CONNECTOR_MAX_OBJECT_MB")
 	setInt(&cfg.Connector.TableProbeTimeoutMs, "RGX_CONNECTOR_TABLE_PROBE_TIMEOUT_MS")

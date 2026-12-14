@@ -387,7 +387,8 @@ func refreshOperationalMetrics(ctx context.Context, s *service.Service, interval
 		return
 	}
 	logger.Debug("metrics refresh", "tenants", report.Tenants, "queue_series", report.QueueSeries,
-		"freshness_series", report.FreshnessSeries, "truncated", report.Truncated)
+		"freshness_series", report.FreshnessSeries, "snapshot_series", report.SnapshotSeries,
+		"truncated", report.Truncated)
 	if report.Truncated {
 		logger.Warn("freshness metrics are a lower bound: the dataset cap was hit",
 			"tenants", report.Tenants)
