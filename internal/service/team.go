@@ -238,8 +238,18 @@ func (s *Service) ListTeamProjects(ctx context.Context, tenantID, teamID string)
 }
 
 // SetTeamProjects replaces a team's bound projects. Every project must belong
-// to the same tenant before it can be authorized to a team.
-func (s *Service) SetTeamProjects(ctx context.Context, tenantID, teamID string, projectIDs []string) error {
+// to the same tenant before it can be authorized to a team, and the caller must
+// hold `manage project` on every project the binding changes — the same ruler
+// the reverse door (PUT /projects/:id/teams) already applies.
+//
+// Binding is a project grant, not a team detail: project scope (abac.go) is the
+// union of direct membership, bound-team membership and bound-team ownership, so
+// binding a project hands its content to every member of the team. Without the
+// check a team owner could bind any project in the tenant — one they cannot even
+// read — and then read/write it through their own team (review F4). Removal is
+// checked too: unbinding a project the caller does not manage would revoke
+// another team's access.
+func (s *Service) SetTeamProjects(ctx context.Context, tenantID, actorID, teamID string, projectIDs []string) error {
 	if _, err := s.requireTeam(ctx, tenantID, teamID); err != nil {
 		return err
 	}
@@ -251,6 +261,20 @@ func (s *Service) SetTeamProjects(ctx context.Context, tenantID, teamID string, 
 		}
 		if len(projects) != len(ids) {
 			return httperr.BadRequest(40060, "one or more projects not found in tenant")
+		}
+	}
+	bound, err := s.Store.ListTeamProjects(ctx, tenantID, teamID)
+	if err != nil {
+		return err
+	}
+	touched := make([]string, 0, len(bound)+len(ids))
+	for _, p := range bound {
+		touched = append(touched, p.ID)
+	}
+	touched = append(touched, ids...)
+	for _, projectID := range uniqueStrings(touched) {
+		if err := s.AuthorizeProject(ctx, actorID, "manage", "project", tenantID, projectID); err != nil {
+			return err
 		}
 	}
 	return s.Store.SetTeamProjects(ctx, tenantID, teamID, ids)

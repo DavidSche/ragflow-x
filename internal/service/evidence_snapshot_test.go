@@ -217,6 +217,12 @@ func TestEvidenceSnapshotTeamAdminOwnScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	admin, err := svc.CreateUser(ctx, tenant.ID, "", CreateUserRequest{
+		Username: "evidence-tenant-admin", Password: "secret123", Role: model.RoleTenantAdmin,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	owner, err := svc.CreateUser(ctx, tenant.ID, "", CreateUserRequest{
 		Username: "evidence-team-owner", Password: "secret123", Role: model.RoleOperator,
 	})
@@ -235,7 +241,7 @@ func TestEvidenceSnapshotTeamAdminOwnScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = svc.SetTeamProjects(ctx, tenant.ID, team.ID, []string{ownedProject.ID}); err != nil {
+	if err = svc.SetTeamProjects(ctx, tenant.ID, admin.ID, team.ID, []string{ownedProject.ID}); err != nil {
 		t.Fatal(err)
 	}
 	datasetIDs := map[string]string{}

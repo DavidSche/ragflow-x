@@ -335,7 +335,7 @@ func (h *Handler) BindDatasetProject(c *gin.Context) {
 	if h.approvalHoldForTenant(c, tenantID, crossTenant, model.ApprovalObjectDataset, model.ApprovalActionUpdate, datasetID, map[string]any{"project_id": req.ProjectID}) {
 		return
 	}
-	if err := h.Service.BindDatasetProject(ctx, tenantID, datasetID, req.ProjectID); err != nil {
+	if err := h.Service.BindDatasetProject(ctx, tenantID, userID, datasetID, req.ProjectID); err != nil {
 		response.Err(c, err)
 		return
 	}

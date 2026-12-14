@@ -26,6 +26,7 @@ func TestP0_PROJ_001_TeamProjectBindingMembershipDerivation(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	admin, _ := svc.CreateUser(ctx, ta.ID, "", CreateUserRequest{Username: "binding-admin", Password: "secret123", Role: model.RoleTenantAdmin})
 	member, _ := svc.CreateUser(ctx, ta.ID, "", CreateUserRequest{Username: "member", Password: "secret123", Role: model.RoleOperator})
 	outsider, _ := svc.CreateUser(ctx, ta.ID, "", CreateUserRequest{Username: "outsider", Password: "secret123", Role: model.RoleOperator})
 
@@ -44,7 +45,7 @@ func TestP0_PROJ_001_TeamProjectBindingMembershipDerivation(t *testing.T) {
 	}
 
 	// Bind team to p1.
-	if err := svc.SetTeamProjects(ctx, ta.ID, team.ID, []string{p1.ID}); err != nil {
+	if err := svc.SetTeamProjects(ctx, ta.ID, admin.ID, team.ID, []string{p1.ID}); err != nil {
 		t.Fatal(err)
 	}
 	bound, err := svc.ListTeamProjects(ctx, ta.ID, team.ID)
@@ -96,7 +97,7 @@ func TestP0_PROJ_001_TeamProjectBindingMembershipDerivation(t *testing.T) {
 	}
 
 	// Unbind -> member loses access to p1 once more.
-	if err := svc.SetTeamProjects(ctx, ta.ID, team.ID, nil); err != nil {
+	if err := svc.SetTeamProjects(ctx, ta.ID, admin.ID, team.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	if m1, _ := svc.projectAccessible(ctx, ta.ID, member.ID, p1.ID); m1 {

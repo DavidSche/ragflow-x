@@ -178,17 +178,42 @@ func (s *Service) ListProjectUsers(ctx context.Context, tenantID, projectID stri
 	return mergeUsers(direct, viaTeams), nil
 }
 
-// BindDatasetProject assigns a dataset to a tenant project.
-func (s *Service) BindDatasetProject(ctx context.Context, tenantID, datasetID, projectID string) error {
-	if projectID == "" {
-		return s.Store.SetDatasetProject(ctx, tenantID, datasetID, "")
-	}
-	p, err := s.Store.GetProject(ctx, tenantID, projectID)
+// BindDatasetProject moves a dataset into a tenant project ("" unbinds it).
+//
+// The caller needs `manage project` on both ends of the move, not just the
+// tenant-level `dataset:manage` the route already demands: re-pointing a dataset
+// out of a project takes its documents away from that project's members, and
+// re-pointing it into a project hands them over. Before this check a team_admin
+// (who holds `dataset:manage` with own scope) could claim a dataset belonging to
+// another project, or orphan it, with one request (review F5). The reverse door
+// (PUT /projects/:id/datasets) has always demanded `manage project`.
+//
+// A dataset that belongs to no project may be claimed by any `dataset:manage`
+// holder: nothing is taken from anyone, the move only narrows who can see it.
+func (s *Service) BindDatasetProject(ctx context.Context, tenantID, actorID, datasetID, projectID string) error {
+	link, err := s.Store.GetDatasetLink(ctx, tenantID, datasetID)
 	if err != nil {
 		return err
 	}
-	if p == nil {
-		return httperr.NotFound("project not found")
+	if link == nil {
+		return httperr.NotFound("dataset not found")
+	}
+	if projectID != "" {
+		p, err := s.Store.GetProject(ctx, tenantID, projectID)
+		if err != nil {
+			return err
+		}
+		if p == nil {
+			return httperr.NotFound("project not found")
+		}
+	}
+	for _, pid := range uniqueStrings([]string{link.ProjectID, projectID}) {
+		if pid == link.ProjectID && pid == projectID {
+			continue
+		}
+		if err := s.AuthorizeProject(ctx, actorID, "manage", "project", tenantID, pid); err != nil {
+			return err
+		}
 	}
 	return s.Store.SetDatasetProject(ctx, tenantID, datasetID, projectID)
 }

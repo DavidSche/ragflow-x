@@ -56,7 +56,7 @@ func TestP0_PROJ_001_AuthorizeProjectABAC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.BindDatasetProject(ctx, ta.ID, ds.ID, proj.ID); err != nil {
+	if err := svc.BindDatasetProject(ctx, ta.ID, adminA.ID, ds.ID, proj.ID); err != nil {
 		t.Fatalf("bind dataset: %v", err)
 	}
 }

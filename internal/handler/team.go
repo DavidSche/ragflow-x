@@ -216,7 +216,7 @@ func (h *Handler) BindTeamProjects(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	if err := h.Service.SetTeamProjects(ctx, tenantID, teamID, req.ProjectIDs); err != nil {
+	if err := h.Service.SetTeamProjects(ctx, tenantID, userID, teamID, req.ProjectIDs); err != nil {
 		response.Err(c, err)
 		return
 	}

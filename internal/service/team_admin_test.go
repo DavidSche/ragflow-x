@@ -55,12 +55,13 @@ func TestP0_PROJ_001_TeamAdminBoundProjectManage(t *testing.T) {
 	svc := newAuthzSvc(t)
 
 	ta, _ := svc.CreateTenant(ctx, "TenantA")
+	admin, _ := svc.CreateUser(ctx, ta.ID, "", CreateUserRequest{Username: "binding-admin", Password: "secret123", Role: model.RoleTenantAdmin})
 	owner, _ := svc.CreateUser(ctx, ta.ID, "", CreateUserRequest{Username: "owner", Password: "secret123", Role: model.RoleOperator})
 	team, _ := svc.CreateTeam(ctx, ta.ID, "TeamA", owner.ID)
 	p1, _ := svc.CreateProject(ctx, ta.ID, "", "P1", "bound")
 	p2, _ := svc.CreateProject(ctx, ta.ID, "", "P2", "unbound")
 	memberOnly, _ := svc.CreateUser(ctx, ta.ID, "", CreateUserRequest{Username: "member-only", Password: "secret123", Role: model.RoleOperator})
-	if err := svc.SetTeamProjects(ctx, ta.ID, team.ID, []string{p1.ID}); err != nil {
+	if err := svc.SetTeamProjects(ctx, ta.ID, admin.ID, team.ID, []string{p1.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.AddUserToTeam(ctx, ta.ID, team.ID, memberOnly.ID); err != nil {
