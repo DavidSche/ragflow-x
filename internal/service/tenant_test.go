@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"testing"
+
+	"github.com/ragflow-x/ragflow-x/internal/model"
 )
 
 func TestTenantDeleteRules(t *testing.T) {
@@ -20,7 +22,13 @@ func TestTenantDeleteRules(t *testing.T) {
 
 	// tenant with children cannot be deleted without force
 	t1, _ := svc.CreateTenant(ctx, "T1")
-	_, _ = svc.CreateTeam(ctx, t1.ID, "dev", "")
+	owner, err := svc.CreateUser(ctx, t1.ID, "", CreateUserRequest{Username: "t1-owner", Password: "secret123", Role: model.RoleOperator})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateTeam(ctx, t1.ID, "dev", owner.ID); err != nil {
+		t.Fatal(err)
+	}
 	if err := svc.DeleteTenant(ctx, admin.ID, SystemTenantID, t1.ID, false); err == nil {
 		t.Fatal("tenant with teams should require force")
 	}

@@ -54,7 +54,10 @@ func (h *Handler) GetTeam(c *gin.Context) {
 	response.OK(c, team)
 }
 
-// CreateTeam creates a tenant team; the owner (if any) becomes team_admin.
+// CreateTeam creates a tenant team; the owner (if any) becomes team_admin. When
+// the payload names no owner the caller owns the team: every team must have an
+// owner, otherwise it is invisible to every non-admin list and its name blocks
+// the tenant forever (doc/414 §5.3-1).
 func (h *Handler) CreateTeam(c *gin.Context) {
 	var req teamRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -68,7 +71,11 @@ func (h *Handler) CreateTeam(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	t, err := h.Service.CreateTeam(ctx, tenantID, req.Name, req.OwnerID)
+	ownerID := req.OwnerID
+	if ownerID == "" {
+		ownerID = userID
+	}
+	t, err := h.Service.CreateTeam(ctx, tenantID, req.Name, ownerID)
 	if err != nil {
 		response.Err(c, err)
 		return

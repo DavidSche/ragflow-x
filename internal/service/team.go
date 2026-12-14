@@ -23,6 +23,21 @@ func (s *Service) CreateTeam(ctx context.Context, tenantID, name, ownerID string
 	if err != nil {
 		return nil, err
 	}
+	// doc/414 §5.3-1: ListTeams keeps only owned and joined teams for non-admin
+	// callers, so an ownerless team is created invisible to everyone and its name
+	// blocks the tenant forever. Refuse the payload instead of writing that row.
+	if ownerID == "" {
+		return nil, httperr.BadRequest(40051, "team owner is required")
+	}
+	// The owner is granted team_admin below, so it must be a user of this tenant:
+	// a foreign id would hand an outside user a role in this workspace.
+	owner, err := s.Store.GetUser(ctx, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	if owner == nil || owner.TenantID != tenantID {
+		return nil, httperr.NotFound("user not found")
+	}
 	existing, err := s.Store.GetTeamByName(ctx, tenantID, name, "")
 	if err != nil {
 		return nil, err
@@ -34,10 +49,8 @@ func (s *Service) CreateTeam(ctx context.Context, tenantID, name, ownerID string
 	if err := s.Store.CreateTeam(ctx, t); err != nil {
 		return nil, err
 	}
-	if ownerID != "" {
-		if err := s.Store.AssignUserRole(ctx, ownerID, model.RoleTeamAdmin); err != nil {
-			return nil, err
-		}
+	if err := s.Store.AssignUserRole(ctx, ownerID, model.RoleTeamAdmin); err != nil {
+		return nil, err
 	}
 	return t, nil
 }
