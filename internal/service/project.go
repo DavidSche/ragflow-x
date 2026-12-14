@@ -373,6 +373,14 @@ func (s *Service) BindProjectDatasets(ctx context.Context, tenantID, projectID s
 		return err
 	}
 	for _, l := range links {
+		// Touch only what this save can decide: the datasets it selected, and the
+		// ones already bound to this project that it no longer selects. A dataset
+		// bound to ANOTHER project is outside this project's selection — clearing it
+		// here would unbind a neighbour's dataset every time somebody saved this
+		// project's page (review F1: one click emptied the whole tenant's bindings).
+		if l.ProjectID != "" && l.ProjectID != projectID {
+			continue
+		}
 		desired := ""
 		if selected[l.ID] {
 			desired = projectID

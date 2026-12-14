@@ -107,3 +107,63 @@ func containsUser(users []model.User, id string) bool {
 	}
 	return false
 }
+
+// TestBindProjectDatasetsLeavesOtherProjectsAlone locks review F1: saving one
+// project's selection used to write project_id="" on every tenant dataset the
+// selection did not name, including datasets bound to a different project. One
+// operator opening project P2 and pressing save unbound P1's whole library.
+func TestBindProjectDatasetsLeavesOtherProjectsAlone(t *testing.T) {
+	ctx := context.Background()
+	svc := newAuthzSvc(t)
+
+	ta, err := svc.CreateTenant(ctx, "TenantA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p1, err := svc.CreateProject(ctx, ta.ID, "", "P1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, err := svc.CreateProject(ctx, ta.ID, "", "P2", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"ds-1", "ds-2", "ds-3"} {
+		if err := svc.Store.CreateDatasetLink(ctx, &model.DatasetLink{
+			ID: id, TenantID: ta.ID, RAGFlowDatasetID: "rf-" + id, Name: id,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.BindProjectDatasets(ctx, ta.ID, p1.ID, []string{"ds-1", "ds-2"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// P2 saves a selection that names only its own dataset.
+	if err := svc.BindProjectDatasets(ctx, ta.ID, p2.ID, []string{"ds-3"}); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"ds-1": p1.ID, "ds-2": p1.ID, "ds-3": p2.ID} {
+		link, err := svc.Store.GetDatasetLink(ctx, ta.ID, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if link.ProjectID != want {
+			t.Errorf("%s belongs to %q, got %q — saving another project must not move it", id, want, link.ProjectID)
+		}
+	}
+
+	// P2 saves an empty selection: it may only drop its OWN dataset.
+	if err := svc.BindProjectDatasets(ctx, ta.ID, p2.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"ds-1": p1.ID, "ds-2": p1.ID, "ds-3": ""} {
+		link, err := svc.Store.GetDatasetLink(ctx, ta.ID, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if link.ProjectID != want {
+			t.Errorf("after P2 saved an empty selection, %s = %q, want %q", id, link.ProjectID, want)
+		}
+	}
+}
