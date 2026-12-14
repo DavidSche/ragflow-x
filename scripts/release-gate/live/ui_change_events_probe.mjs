@@ -11,11 +11,13 @@
 //
 // The rules it re-checks on screen, each of which a "nicer" UI would break:
 //   a. the dataset panel opens on the *unfinished* queue, dead letters included;
-//   b. the requeue button appears exactly where the backend said `can_requeue` — the client
-//      never decides for itself who may press what;
+//   b. each verdict button appears exactly where the backend said it may (`can_requeue`,
+//      `can_dismiss`) — the client never decides for itself who may press what. The two are
+//      separate fields on purpose (doc/411 T28): they agree today, and a probe that read one
+//      boolean for both buttons would keep passing on the day they stop agreeing;
 //   c. the reason box is not a confirmation box: submit stays disabled until the reason is
 //      non-blank, because a requeue with no stated reason is indistinguishable in the audit
-//      log from an unattended retry;
+//      log from an unattended retry. The dismiss box is the same box with another word;
 //   d. `null` revision prints the "unassociated" sentence, never `0` and never `-`;
 //   e. truncation is shown, and it says so instead of inventing a total;
 //   f. the workspace headline counts and the per-dataset rows come from one payload, and the
@@ -71,6 +73,23 @@ export function verdictRequeueGate(rows) {
     };
   }
   return { kind: "pass", detail: `${rows.length} row(s) agree (${rows.filter((r) => r.button).length} button(s))` };
+}
+
+/** (b) The dismiss button's gate is the payload's `can_dismiss`, row by row. */
+export function verdictDismissGate(rows) {
+  const wrong = rows.filter((row) => row.dismissButton !== row.canDismiss);
+  if (wrong.length) {
+    return {
+      kind: "fail",
+      detail: wrong
+        .map((row) => `${row.key}: status=${row.status} can_dismiss=${row.canDismiss} button=${row.dismissButton}`)
+        .join(" | "),
+    };
+  }
+  return {
+    kind: "pass",
+    detail: `${rows.length} row(s) agree (${rows.filter((r) => r.dismissButton).length} button(s))`,
+  };
 }
 
 /** (d) A revision the ledger never associated is a sentence, not a zero. */
@@ -243,6 +262,19 @@ function selftest() {
   ]), "fail");
   expect("missing button on a dead letter", verdictRequeueGate([
     { key: "a#1", status: "failed", canRequeue: true, button: false },
+  ]), "fail");
+  expect("dismiss gate agrees", verdictDismissGate([
+    { key: "a#1", status: "failed", canDismiss: true, dismissButton: true },
+    { key: "b#1", status: "staged", canDismiss: false, dismissButton: false },
+  ]), "pass");
+  // The defect this pair exists for: one boolean read for both buttons. Both rows below pass
+  // `verdictRequeueGate` has nothing to do with it — a panel answering dismiss from
+  // `can_requeue` renders the wrong press on both.
+  expect("dismiss offered where only requeue was allowed", verdictDismissGate([
+    { key: "a#1", status: "failed", canDismiss: false, dismissButton: true },
+  ]), "fail");
+  expect("no dismiss on a dismissable dead letter", verdictDismissGate([
+    { key: "a#1", status: "failed", canDismiss: true, dismissButton: false },
   ]), "fail");
   expect("revision repeats the number", verdictRevision([{ key: "a#1", revision: 7, text: "版本 7" }]), "fail");
   expect("revision 7 printed as 7", verdictRevision([{ key: "a#1", revision: 7, text: "7" }]), "pass");
@@ -436,6 +468,7 @@ if (panelVisible) {
         `${(node.querySelector("[data-testid='change-events-seq']")?.textContent ?? "").replace(/[^0-9]/g, "")}`,
       revisionText: node.querySelector("[data-testid='change-events-revision']")?.textContent ?? "",
       button: Boolean(node.querySelector("[data-testid='change-events-requeue']")),
+      dismissButton: Boolean(node.querySelector("[data-testid='change-events-dismiss']")),
     })),
   );
   apply("the default view holds only unfinished events (dead letters included)", verdictDefaultView(domRows.map((row) => row.status)));
@@ -456,6 +489,15 @@ if (panelVisible) {
             status: row.status,
             canRequeue: Boolean((listing.items ?? [])[index]?.can_requeue),
             button: row.button,
+          })))
+        : skip("no row on this dataset: the button has nothing to gate"));
+    apply("the dismiss button is the backend's answer too, from its own field",
+      domRows.length
+        ? verdictDismissGate(domRows.map((row, index) => ({
+            key: row.key,
+            status: row.status,
+            canDismiss: Boolean((listing.items ?? [])[index]?.can_dismiss),
+            dismissButton: row.dismissButton,
           })))
         : skip("no row on this dataset: the button has nothing to gate"));
     apply("a null revision is a sentence, not a zero", verdictRevision(domRows.map((row, index) => ({
@@ -493,6 +535,46 @@ if (panelVisible) {
         kind: blankDisabled && filledEnabled ? "pass" : "fail",
         detail: `blank disabled=${blankDisabled} filled enabled=${filledEnabled}`,
       });
+    }
+  }
+
+  // (b/c, second verdict) The dismiss press must reach a box with the same blank rule, and this
+  // probe must never send it: dismissing is terminal and irreversible (doc/411 T28), so a probe
+  // that clicked submit would bury a real dead letter as a side effect of measuring a screen.
+  if ((await requeueRow.count()) === 0) {
+    apply("the dismiss box is reachable and refuses a blank reason", skip("no dead letter on this dataset"));
+  } else {
+    const dismissVisible = await requeueRow.getByTestId("change-events-dismiss").isVisible().catch(() => false);
+    if (!dismissVisible) {
+      apply("the dismiss box is reachable and refuses a blank reason", {
+        kind: "fail",
+        detail: "no 终止 button on a failed row — this bundle predates doc/411 T28, or the row overrode can_dismiss",
+      });
+    } else {
+      await requeueRow.getByTestId("change-events-dismiss").click({ timeout: 5000 }).catch(() => {});
+      const dismissFormVisible = await page.getByTestId("change-events-dismiss-form").first().isVisible().catch(() => false);
+      if (!dismissFormVisible) {
+        apply("the dismiss box is reachable and refuses a blank reason", {
+          kind: "fail",
+          detail: "pressing 终止 on a dead letter opened no form",
+        });
+      } else {
+        // One box at a time: the requeue form must not still be on screen beside it.
+        const requeueStillOpen = await page.getByTestId("change-events-requeue-form").first().isVisible().catch(() => false);
+        await page.getByTestId("change-events-dismiss-reason").fill("    ");
+        await shot("dismiss-form-blank");
+        const blankDisabled = await page.getByTestId("change-events-dismiss-submit").isDisabled();
+        await page.getByTestId("change-events-dismiss-reason").fill("live 探针：只验证按钮门，不提交");
+        const dismissFilledEnabled = await page.getByTestId("change-events-dismiss-submit").isEnabled();
+        await page.getByTestId("change-events-dismiss-cancel").click({ timeout: 5000 }).catch(() => {});
+        const closedAfterCancel = (await page.getByTestId("change-events-dismiss-form").count()) === 0;
+        apply("the dismiss box is reachable and refuses a blank reason", {
+          kind: blankDisabled && dismissFilledEnabled && !requeueStillOpen && closedAfterCancel ? "pass" : "fail",
+          detail:
+            `blank disabled=${blankDisabled} filled enabled=${dismissFilledEnabled}` +
+            ` requeue form still open=${requeueStillOpen} closed after cancel=${closedAfterCancel}`,
+        });
+      }
     }
   }
 }

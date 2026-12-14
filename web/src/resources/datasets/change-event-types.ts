@@ -4,11 +4,14 @@
  * The payloads mirror `internal/service/change_event_ops.go` verbatim. Two rules this file
  * exists to keep true, because a panel that gets either of them wrong still looks correct:
  *
- * 1. **`can_requeue` is a reading, not a derivation.** The backend owns the definition of
- *    "this event can be handed back" (`model.ChangeEvent.CanBeRequeued`). If the console
- *    re-derived it from `status === "failed"`, the two definitions would be equal until the
- *    day they are not — and the failure mode is a button whose press answers 409/46002. The
- *    helper below therefore refuses to invent the answer: `requeueable()` reads the field.
+ * 1. **`can_requeue` / `can_dismiss` are readings, not derivations.** The backend owns the
+ *    definition of "this event can be handed back" (`model.ChangeEvent.CanBeRequeued`) and of
+ *    "this event can be closed for good" (`CanBeDismissed`). If the console re-derived them
+ *    from `status === "failed"`, the two definitions would be equal until the day they are
+ *    not — and the failure mode is a button whose press answers 409/46002 (or 409/46003). The
+ *    helpers below therefore refuse to invent the answer: `requeueable()` / `dismissable()`
+ *    read the fields, and they are two fields rather than one because the row carries two
+ *    different presses.
  * 2. **`ledger_revision: null` means "not associated", not revision 0.** Deletes of a key
  *    that was never uploaded, `acl_update` events, and rows written before migration 196 all
  *    have no revision. Drawing that as `rev 0` would claim the event announced a revision
@@ -65,6 +68,8 @@ export interface ChangeEventSummary {
   next_retry_at: string | null;
   /** The backend's answer to "may this be handed back". Never re-derive it. */
   can_requeue: boolean;
+  /** The backend's answer to "may this be closed for good". A separate field, not a copy. */
+  can_dismiss: boolean;
 }
 
 /** One page of the queue, mirroring `service.ChangeEventListing`. */
@@ -123,6 +128,30 @@ export function changeEventOpLabelKey(op: string): string {
  */
 export function requeueable(item: Pick<ChangeEventSummary, "can_requeue">): boolean {
   return item.can_requeue === true;
+}
+
+/** The second verdict's gate, read the same way (doc/411 T28).
+ *
+ * It is a named function for the same reason as `requeueable`, and it is *not*
+ * `requeueable` renamed: today the server's two answers agree, but "may be retried" and
+ * "may be ended" are decisions a later release can separate (a `failed` event whose dataset
+ * is gone is dismissable and not requeueable). Reading the field is what keeps this panel
+ * honest across that day. */
+export function dismissable(item: Pick<ChangeEventSummary, "can_dismiss">): boolean {
+  return item.can_dismiss === true;
+}
+
+/**
+ * The label key for a recorded `ignored_reason`, falling back to the raw token.
+ *
+ * The set is closed in Go (`model.ChangeIgnoredReasons()`), and this is the same
+ * unknown-passes-through rule as the status badge: a bundle older than the backend renders the
+ * token rather than a key. It matters most for `dismissed`, because that row is the *result of a
+ * press in this panel* — printing `dismissed` in a Chinese screen right after the operator
+ * clicked 「终止」 reads like the request failed.
+ */
+export function changeEventIgnoredReasonLabelKey(reason: string): string {
+  return `datasets.change_events_ignored_reason_${reason}`;
 }
 
 /** The revision number, verbatim — and 「未关联」 (null) rather than `rev 0`.

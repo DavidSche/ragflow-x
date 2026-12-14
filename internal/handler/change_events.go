@@ -2,12 +2,12 @@ package handler
 
 // The change-event queue's operator surface (doc/306 P0b, doc/develop/342).
 //
-// Two endpoints and no third: reading the queue and handing one dead letter back. A
-// delete/discard endpoint would be a third, and it is deliberately absent — the queue's
-// terminal state (`ignored`) already means "this change will not be published", so an
-// operator who wants to bury a dead letter edits the sentence they will read (the reason)
-// rather than removing the evidence. Adding `discard` here without that reason field
-// would make the audit trail shorter than the intent.
+// Three endpoints: reading the queue, handing one dead letter back, and closing one for
+// good (doc/411 T28). The third is a *decision*, not a delete: it writes the queue's own
+// terminal state (`ignored` + `ignored_reason = dismissed`), because a row that a person
+// ended is evidence, and removing it would delete the record of what the source said. That
+// is also why it carries the same required `reason` field as the requeue — a discard with no
+// sentence would make the audit trail shorter than the intent.
 
 import (
 	"strconv"
@@ -46,18 +46,18 @@ func listDatasetChangeEvents(c *gin.Context) {
 	response.OK(c, listing)
 }
 
-// requeueChangeEventRequest is the requeue's whole request: the sentence a person types
-// before restarting a change.
+// changeEventReasonRequest is the whole request of both queue verdicts: the sentence a
+// person types before they restart a change, or before they close it for good.
 //
 // `binding:"required"` and the service's own trim-and-refuse are deliberately both here:
 // the binding produces the 400 the console shows on an empty field, and the service check
 // keeps the rule true for any other caller (the queue is also reachable from tests and
 // scripts). A rule enforced only in a handler is a rule about one transport.
-type requeueChangeEventRequest struct {
+type changeEventReasonRequest struct {
 	Reason string `json:"reason" binding:"required"`
 }
 
-// requeueDatasetChangeEvent is the one write: `failed → pending`.
+// requeueDatasetChangeEvent is the first of the two verdicts: `failed → pending`.
 //
 // It answers 200 with the row as it now stands (`can_requeue: false`, `attempts: 0`)
 // instead of 204, because the useful information after a requeue is what the queue looks
@@ -66,7 +66,7 @@ type requeueChangeEventRequest struct {
 func requeueDatasetChangeEvent(c *gin.Context) {
 	tenantID := c.GetString(middleware.ContextTenantID)
 	userID := c.GetString(middleware.ContextUserID)
-	var payload requeueChangeEventRequest
+	var payload changeEventReasonRequest
 	if err := c.ShouldBindJSON(&payload); err != nil {
 		response.Fail(c, 400, 40000, "invalid request body: reason is required")
 		return
@@ -81,9 +81,34 @@ func requeueDatasetChangeEvent(c *gin.Context) {
 	response.OK(c, item)
 }
 
+// dismissDatasetChangeEvent is the second verdict: `failed → ignored` (doc/411 T28).
+//
+// It answers 200 with the row as it now stands (`status: ignored`,
+// `ignored_reason: dismissed`, both `can_*` false) for the same reason the requeue does: the
+// useful information after a verdict is what the row says now, and a client that has to
+// re-read to learn that shows the pre-verdict row in the meantime.
+func dismissDatasetChangeEvent(c *gin.Context) {
+	tenantID := c.GetString(middleware.ContextTenantID)
+	userID := c.GetString(middleware.ContextUserID)
+	var payload changeEventReasonRequest
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		response.Fail(c, 400, 40000, "invalid request body: reason is required")
+		return
+	}
+	item, err := handlerFrom(c).Service.DismissDatasetChangeEvent(
+		c.Request.Context(), tenantID, c.Param("id"), userID, c.Param("event_id"), payload.Reason,
+	)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, item)
+}
+
 func RegisterChangeEventRoutes(group *gin.RouterGroup) {
 	group.GET("/datasets/:id/change-events", listDatasetChangeEvents)
 	group.POST("/datasets/:id/change-events/:event_id/requeue", requeueDatasetChangeEvent)
+	group.POST("/datasets/:id/change-events/:event_id/dismiss", dismissDatasetChangeEvent)
 	// The workspace read is a separate path, not a `dataset_id`-less variant of the one
 	// above: it answers a different question ("where is somebody waiting", doc/develop/344)
 	// with a different default filter, and a shared path would have to decide which of the

@@ -85,12 +85,13 @@ func parseCodeConstants(codesGo string) map[string]int {
 	return out
 }
 
-// codeRegistryFiles are the files a code number may be written in. Two bands, two files:
-// codes.go holds 411xx (request-precondition) and knowledge.go holds 46xxx
-// (knowledge-freshness, opened by doc/develop/342). Keeping the list here rather than
-// globbing `*.go` is deliberate — a new band must be added to the list, so opening a band
-// makes a reader look at this gate instead of silently widening it.
-var codeRegistryFiles = []string{"codes.go", "knowledge.go"}
+// codeRegistryFiles are the files a code number may be written in. One band, one file:
+// codes.go holds 411xx (request-precondition), knowledge.go holds 46xxx
+// (knowledge-freshness, opened by doc/develop/342) and document_lifecycle.go holds 412xx
+// (document revision lifecycle, opened by doc/411 M1 / N-02). Keeping the list here rather
+// than globbing `*.go` is deliberate — a new band must be added to the list, so opening a
+// band makes a reader look at this gate instead of silently widening it.
+var codeRegistryFiles = []string{"codes.go", "knowledge.go", "document_lifecycle.go"}
 
 // loadCodeConstants reads the declared numbers out of the registry files. A construction
 // site that uses a name this parser cannot resolve is an error, not a silent skip: an

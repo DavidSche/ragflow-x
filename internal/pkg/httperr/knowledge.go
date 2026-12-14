@@ -35,6 +35,14 @@ const (
 	// as an action) or it is terminal (`published`/`ignored`, so a second attempt cannot
 	// improve it).
 	CodeChangeEventNotRequeueable = 46002
+
+	// CodeChangeEventNotDismissable: an operator asked to close a change event for good, and
+	// the event is not in `failed`. Same one-sentence answer as 46002 and a different code on
+	// purpose: the console's recovery differs (a requeue refusal means "look at it again", a
+	// dismiss refusal means "this one is still moving — wait for it or stop its dataset"),
+	// and the two buttons sit next to each other on the same row. One code would tell an
+	// operator that the press they just made was the *other* press.
+	CodeChangeEventNotDismissable = 46003
 )
 
 // KnowledgeDeclared is the knowledge band's registry: one row per code, one meaning per
@@ -44,4 +52,5 @@ const (
 // false or unenforceable.
 var KnowledgeDeclared = []Declaration{
 	{CodeChangeEventNotRequeueable, "change_event_not_requeueable", "变更事件不是失败态，只有失败态的事件可以重新入队"},
+	{CodeChangeEventNotDismissable, "change_event_not_dismissable", "变更事件不是失败态，只有失败态的事件可以人工终止"},
 }

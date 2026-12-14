@@ -148,7 +148,11 @@ const (
 	ChangeIgnoredReverted = "reverted"
 	// ChangeIgnoredExpired: age or retry budget ran out.
 	ChangeIgnoredExpired = "expired"
-	// ChangeIgnoredDismissed: an operator closed it.
+	// ChangeIgnoredDismissed: an operator closed it (`POST …/change-events/:id/dismiss`,
+	// doc/411 T28). This is the one reason a person writes, and it is the answer to a dead
+	// letter whose `last_error` will never change: the Worker already retried it five times,
+	// a requeue would fail the same way, and without this reason the row's only exit is a
+	// database console.
 	ChangeIgnoredDismissed = "dismissed"
 )
 
@@ -253,6 +257,17 @@ func (e ChangeEvent) Stream() string { return ChangeStreamOf(e.Op) }
 // eligibility: the repository's CAS predicate and the API's `can_requeue` both read it,
 // so an operator can never be offered an action the write path refuses.
 func (e ChangeEvent) CanBeRequeued() bool { return e.Status == ChangeEventFailed }
+
+// CanBeDismissed reports whether an operator may close this event for good instead of
+// retrying it.
+//
+// Today the eligible set is the same one as requeue, and that is not an accident to be
+// collapsed: they are two different decisions about the same row ("try again" vs. "stop"),
+// so the API's `can_dismiss` and `can_requeue` are separate fields derived here rather than
+// one field the console reads twice. Deriving it from `CanBeRequeued` says why they agree
+// (only `failed` is a state where a person's judgement is the missing input) without
+// copying the predicate to a second place that could drift from it.
+func (e ChangeEvent) CanBeDismissed() bool { return e.CanBeRequeued() }
 
 // SourceEventHead is the per-(tenant, dataset, source key) sequence anchor and the
 // per-stream pointer to the one open event.

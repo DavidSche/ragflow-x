@@ -80,10 +80,11 @@ func TestEveryDeclaredCodeHasAProducer(t *testing.T) {
 	}
 
 	var orphans []string
-	// Both registries: the precondition block and the knowledge band answer different
-	// questions but the same rule applies, and a second closed set that no guard read
-	// would be a place codes could hide.
-	for _, d := range append(append([]Declaration{}, Declared...), KnowledgeDeclared...) {
+	// Every registry: the precondition block, the knowledge band and the document
+	// lifecycle band answer different questions but the same rule applies, and a closed
+	// set that no guard read would be a place codes could hide.
+	registries := append(append(append([]Declaration{}, Declared...), KnowledgeDeclared...), DocumentLifecycleDeclared...)
+	for _, d := range registries {
 		ident, ok := constants[d.Code]
 		if !ok {
 			orphans = append(orphans, "code "+itoa(d.Code)+" ("+d.Name+") has no Go constant")
@@ -158,18 +159,17 @@ func TestKnowledgeBandOpensOnlyWithAProducerAndACode(t *testing.T) {
 // directions, so this reader cannot silently skip a declaration.
 func constantsByCode(t *testing.T) map[int]string {
 	t.Helper()
-	// Two files, one map: "one code, one number" holds across the bands, and a duplicate
-	// number between codes.go and knowledge.go must fail here rather than let the producer
+	// One map over every band file: "one code, one number" holds across the bands, and a
+	// duplicate number between two of them must fail here rather than let the producer
 	// guard credit one band with the other band's call site.
-	src, err := os.ReadFile("codes.go")
-	if err != nil {
-		t.Fatalf("read codes.go: %v", err)
+	var src []byte
+	for _, name := range []string{"codes.go", "knowledge.go", "document_lifecycle.go"} {
+		body, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		src = append(src, body...)
 	}
-	knowledge, err := os.ReadFile("knowledge.go")
-	if err != nil {
-		t.Fatalf("read knowledge.go: %v", err)
-	}
-	src = append(src, knowledge...)
 	constRe := regexp.MustCompile(`(?m)^\s*(Code[A-Za-z]+)\s*=\s*(\d+)\s*(?://.*)?$`)
 	constants := map[int]string{}
 	for _, m := range constRe.FindAllStringSubmatch(string(src), -1) {

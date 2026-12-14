@@ -34,6 +34,7 @@ type OperationalMetricsReport struct {
 	Tenants         int
 	QueueSeries     int
 	FreshnessSeries int
+	SnapshotSeries  int
 	Truncated       bool
 }
 
@@ -72,6 +73,16 @@ func (s *Service) RefreshOperationalMetrics(ctx context.Context, now time.Time) 
 	obs.Get().ReplaceFreshness(sources, coverage, truncated)
 	report.FreshnessSeries = len(sources)
 	report.Truncated = truncated
+
+	// Third section, third replacement: the two pictures above are already published and
+	// stay valid when this read fails, so the snapshot family keeps its previous values
+	// instead of being emptied by a half-read tick.
+	snapshots, err := s.sourceSnapshotReadings(ctx, now)
+	if err != nil {
+		return report, err
+	}
+	obs.Get().ReplaceSourceSnapshotReadings(snapshots, model.SnapshotStatuses())
+	report.SnapshotSeries = len(snapshots)
 	return report, nil
 }
 

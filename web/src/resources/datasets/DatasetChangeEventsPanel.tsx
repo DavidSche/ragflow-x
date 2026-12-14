@@ -1,9 +1,10 @@
 /**
  * DatasetChangeEventsPanel – the operator surface of the change-event queue (doc/342, doc/306 P0b).
  *
- * Reads one endpoint and, for a dead letter, writes one:
+ * Reads one endpoint and, for a dead letter, offers its two verdicts:
  *   GET  /datasets/:id/change-events?status=…&limit=…
  *   POST /datasets/:id/change-events/:event_id/requeue   { reason }
+ *   POST /datasets/:id/change-events/:event_id/dismiss   { reason }
  *
  * Why this panel exists at all: doc/342 gave the queue a *hand* (the requeue endpoint) and a
  * *code* (46002), but the only way to use either was curl. A dead letter showed up in the
@@ -12,21 +13,21 @@
  *
  * Six rules, each with a test in DatasetChangeEventsPanel.test.tsx:
  *
- *   a. the button comes from `can_requeue`, never from `status`. The backend owns the definition
- *      (`model.ChangeEvent.CanBeRequeued`); a console that re-derived it would agree with the
- *      server until the day it silently stops agreeing, and the symptom is a button that answers
- *      409/46002.
+ *   a. each button comes from its own field (`can_requeue`, `can_dismiss`), never from `status`.
+ *      The backend owns the definitions (`model.ChangeEvent.CanBeRequeued` / `CanBeDismissed`);
+ *      a console that re-derived them would agree with the server until the day it silently
+ *      stops agreeing, and the symptom is a button that answers 409/46002 (or 46003).
  *   b. the reason box is not a confirm dialog. "重投？[确定][取消]" would satisfy the API (`reason`
  *      is required) by sending nothing worth reading. The audit row needs the sentence a person
  *      knows and the Worker did not; so the control is a text field, and submit stays disabled
  *      until it has one.
- *   c. after a successful requeue the row is replaced **from the POST response**, and nothing is
+ *   c. after a successful verdict the row is replaced **from the POST response**, and nothing is
  *      re-read. That 200-with-row (instead of 204) was a deliberate backend decision; a panel
  *      that refetches anyway would leave the operator looking at the pre-requeue row for the
  *      length of one request — exactly the window the response was meant to close.
- *   d. 46002 is the one exception, and it *is* a re-read: the event moved while this request was
- *      in flight, so the row we hold is stale by definition. The server's own sentence says
- *      「刷新后查看当前状态」; the panel therefore refreshes.
+ *   d. 46002 and 46003 are the exceptions, and they *are* re-reads: the event moved while this
+ *      request was in flight, so the row we hold is stale by definition. The server's own
+ *      sentence says 「刷新后查看当前状态」; the panel therefore refreshes.
  *   e. the button's gate is the route's gate (`execute` on `document`, internal/router/access.go).
  *      While the permission answer is pending there is no button — a control that appears and
  *      then disappears, or one that 403s, teaches the operator to distrust the screen.
@@ -34,10 +35,12 @@
  *      `ledger_revision: null` is 「未关联」 rather than `rev 0` (a nil association is a delete of
  *      a never-uploaded key or a pre-migration-196 row — not a revision that exists).
  *
- * Deliberately absent: bulk requeue (every requeue owes its own sentence; a bulk one would have
- * to invent one sentence for N unrelated causes), discard (the queue has no delete — a dead
- * letter is buried by a decision that does not exist yet, doc/342 §3), and any timer that retries
- * on its own (that is the Worker's job, and it already did it five times).
+ * Deliberately absent: bulk verdicts (every verdict owes its own sentence; a bulk one would have
+ * to invent one sentence for N unrelated causes), a *delete* (doc/342 §3 said a dead letter is
+ * buried by a decision that did not exist yet — T28 built that decision as a terminal verdict,
+ * `failed → ignored`, not as a row disappearing, because the row is the evidence of what the
+ * source said), and any timer that retries on its own (that is the Worker's job, and it already
+ * did it five times).
  */
 import { useCallback, useEffect, useState } from "react";
 import { useCanAccess, useNotify, useRecordContext, useTranslate } from "ra-core";
@@ -53,9 +56,11 @@ import {
   CHANGE_EVENT_STATUSES,
   type ChangeEventListing,
   type ChangeEventSummary,
+  changeEventIgnoredReasonLabelKey,
   changeEventOpLabelKey,
   changeEventStatusLabelKey,
   changeEventStatusTone,
+  dismissable,
   ledgerRevisionText,
   requeueable,
 } from "./change-event-types";
@@ -82,73 +87,116 @@ const StatusBadge = ({ status }: { status: string }) => {
   );
 };
 
-const RequeueForm = ({
+/**
+ * The two verdicts on one dead letter, as data.
+ *
+ * They are one component below because they are one interaction — a sentence, a submit, a
+ * refusal that means "the row moved" — and two hand-written copies would drift in exactly the
+ * places that matter (the disabled-until-a-reason rule, the refusal handling). What differs is
+ * this table and nothing else, so a third verdict would be a row here rather than a third form.
+ *
+ * `refusedCode` is per verdict on purpose: 46002 and 46003 are two different sentences in
+ * `src/lib/errors.ts`, because the two buttons sit side by side and a shared code would tell the
+ * operator their press was the other press.
+ */
+const VERDICT_SPEC = {
+  requeue: {
+    path: "requeue",
+    refusedCode: 46002,
+    buttonKey: "datasets.change_events_requeue",
+    submitKey: "datasets.change_events_requeue_submit",
+    cancelKey: "datasets.change_events_requeue_cancel",
+    successKey: "datasets.change_events_requeued",
+    failureKey: "datasets.change_events_requeue_failed",
+    reasonLabelKey: "datasets.change_events_reason_label",
+    reasonPlaceholderKey: "datasets.change_events_reason_placeholder",
+    hintKey: "datasets.change_events_reason_hint",
+  },
+  dismiss: {
+    path: "dismiss",
+    refusedCode: 46003,
+    buttonKey: "datasets.change_events_dismiss",
+    submitKey: "datasets.change_events_dismiss_submit",
+    cancelKey: "datasets.change_events_dismiss_cancel",
+    successKey: "datasets.change_events_dismissed",
+    failureKey: "datasets.change_events_dismiss_failed",
+    reasonLabelKey: "datasets.change_events_dismiss_reason_label",
+    reasonPlaceholderKey: "datasets.change_events_dismiss_reason_placeholder",
+    hintKey: "datasets.change_events_dismiss_hint",
+  },
+} as const;
+
+type Verdict = keyof typeof VERDICT_SPEC;
+
+const VerdictForm = ({
+  verdict,
   datasetId,
   item,
   onDone,
   onRefused,
+  onCancel,
 }: {
+  verdict: Verdict;
   datasetId: string;
   item: ChangeEventSummary;
   onDone: (updated: ChangeEventSummary) => void;
   onRefused: () => void;
+  onCancel: () => void;
 }) => {
+  const spec = VERDICT_SPEC[verdict];
   const t = useTranslate();
   const notify = useNotify();
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Every testid of one verdict shares one prefix, so the live probe that certifies this panel
+  // finds the whole interaction under one name. `-reason` is part of the family deliberately: it
+  // was once `change-events-reason`, and a probe spent its whole timeout waiting for a testid
+  // nothing rendered while the box was on screen.
+  const testId = `change-events-${verdict}`;
 
   const submit = async () => {
     const trimmed = reason.trim();
-    // The server refuses an empty reason too (400/40000). This check is not a duplicate of
-    // that rule, it is the reason the rule is never exercised from here: a form that lets you
-    // send a request it already knows is invalid teaches the operator the refusal by round trip.
+    // The server refuses an empty reason too (400/40000). This check is not a duplicate of that
+    // rule, it is the reason the rule is never exercised from here: a form that lets you send a
+    // request it already knows is invalid teaches the operator the refusal by round trip.
     if (!trimmed || submitting) return;
     setSubmitting(true);
     try {
       const updated = await unwrap(
         api.post<ApiEnvelope<ChangeEventSummary>>(
-          `/datasets/${encodeURIComponent(datasetId)}/change-events/${encodeURIComponent(item.id)}/requeue`,
+          `/datasets/${encodeURIComponent(datasetId)}/change-events/${encodeURIComponent(item.id)}/${spec.path}`,
           { reason: trimmed },
         ),
       );
-      notify(t("datasets.change_events_requeued"), { type: "success" });
+      notify(t(spec.successKey), { type: "success" });
       onDone(updated);
     } catch (error) {
-      // 46002 means "it is no longer failed" — the row on screen is now wrong, and the mapped
-      // sentence tells the operator to refresh. Refreshing for them is the only useful answer.
-      if (error instanceof ApiError && error.code === 46002) {
+      // 46002/46003 mean "it is no longer failed" — the row on screen is now wrong, and the
+      // mapped sentence tells the operator to refresh. Refreshing for them is the helpful answer.
+      if (error instanceof ApiError && error.code === spec.refusedCode) {
         notify(error.displayMessage, { type: "error" });
         onRefused();
         return;
       }
-      notify(
-        error instanceof ApiError ? error.displayMessage : t("datasets.change_events_requeue_failed"),
-        { type: "error" },
-      );
+      notify(error instanceof ApiError ? error.displayMessage : t(spec.failureKey), { type: "error" });
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="mt-1 space-y-1" data-testid="change-events-requeue-form">
-      <label className="text-xs text-muted-foreground" htmlFor={`requeue-reason-${item.id}`}>
-        {t("datasets.change_events_reason_label")}
+    <div className="mt-1 space-y-1" data-testid={`${testId}-form`}>
+      <label className="text-xs text-muted-foreground" htmlFor={`${testId}-reason-${item.id}`}>
+        {t(spec.reasonLabelKey)}
       </label>
       <Textarea
-        id={`requeue-reason-${item.id}`}
+        id={`${testId}-reason-${item.id}`}
         value={reason}
         rows={2}
         className="text-xs"
-        placeholder={t("datasets.change_events_reason_placeholder")}
+        placeholder={t(spec.reasonPlaceholderKey)}
         onChange={(event) => setReason(event.target.value)}
-        // One name for the whole interaction: the probe that certifies this panel drives
-        // `change-events-requeue-reason`, and this field was the only member of the family
-        // called something else (`change-events-reason`). A live gate then spent its timeout
-        // waiting for a testid nothing rendered — a red that read like "the reason box is
-        // missing" while the box was on screen the whole time.
-        data-testid="change-events-requeue-reason"
+        data-testid={`${testId}-reason`}
       />
       <div className="flex items-center gap-2">
         <Button
@@ -156,20 +204,20 @@ const RequeueForm = ({
           size="sm"
           disabled={!reason.trim() || submitting}
           onClick={() => void submit()}
-          data-testid="change-events-requeue-submit"
+          data-testid={`${testId}-submit`}
         >
-          {t("datasets.change_events_requeue_submit")}
+          {t(spec.submitKey)}
         </Button>
         <Button
           type="button"
           size="sm"
           variant="ghost"
-          onClick={onRefused}
-          data-testid="change-events-requeue-cancel"
+          onClick={onCancel}
+          data-testid={`${testId}-cancel`}
         >
-          {t("datasets.change_events_requeue_cancel")}
+          {t(spec.cancelKey)}
         </Button>
-        <span className="text-xs text-muted-foreground">{t("datasets.change_events_reason_hint")}</span>
+        <span className="text-xs text-muted-foreground">{t(spec.hintKey)}</span>
       </div>
     </div>
   );
@@ -183,18 +231,20 @@ const RequeueForm = ({
 const EventRow = ({
   datasetId,
   item,
-  canRequeue,
+  canAct,
   onUpdated,
   onRefused,
 }: {
   datasetId: string;
   item: ChangeEventSummary;
-  canRequeue: boolean;
+  canAct: boolean;
   onUpdated: (updated: ChangeEventSummary) => void;
   onRefused: () => void;
 }) => {
   const t = useTranslate();
-  const [open, setOpen] = useState(false);
+  // One box at a time: the two verdicts are opposite answers to the same question, and two open
+  // reason fields would invite one sentence submitted twice.
+  const [open, setOpen] = useState<Verdict | null>(null);
   const revision = ledgerRevisionText(item);
   return (
     <div className="rounded-md border p-2 text-xs" data-testid="change-events-row" data-status={item.status}>
@@ -234,15 +284,29 @@ const EventRow = ({
             {t("datasets.change_events_observations", { count: item.observation_count })}
           </span>
         )}
-        {canRequeue && requeueable(item) && !open && (
+        {canAct && requeueable(item) && open !== "requeue" && (
           <Button
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => setOpen(true)}
+            onClick={() => setOpen("requeue")}
             data-testid="change-events-requeue"
           >
-            {t("datasets.change_events_requeue")}
+            {t(VERDICT_SPEC.requeue.buttonKey)}
+          </Button>
+        )}
+        {canAct && dismissable(item) && open !== "dismiss" && (
+          // Quiet on purpose: requeue is the recovery, dismiss is the end. A destructive-looking
+          // button next to a recovery one makes ending look like the easier press.
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="text-muted-foreground"
+            onClick={() => setOpen("dismiss")}
+            data-testid="change-events-dismiss"
+          >
+            {t(VERDICT_SPEC.dismiss.buttonKey)}
           </Button>
         )}
       </div>
@@ -253,21 +317,23 @@ const EventRow = ({
       )}
       {item.ignored_reason && (
         <div className="mt-1 text-muted-foreground" data-testid="change-events-ignored-reason">
-          {item.ignored_reason}
+          {t(changeEventIgnoredReasonLabelKey(item.ignored_reason), { _: item.ignored_reason })}
         </div>
       )}
       {open && (
-        <RequeueForm
+        <VerdictForm
+          verdict={open}
           datasetId={datasetId}
           item={item}
           onDone={(updated) => {
-            setOpen(false);
+            setOpen(null);
             onUpdated(updated);
           }}
           onRefused={() => {
-            setOpen(false);
+            setOpen(null);
             onRefused();
           }}
+          onCancel={() => setOpen(null)}
         />
       )}
     </div>
@@ -389,7 +455,11 @@ export const DatasetChangeEventsPanel = () => {
   }
 
   const items = listing?.items ?? [];
-  const mayRequeue = canAccess === true && !isPending;
+  // One permission for both verdicts: the two routes behind them are the same access rule
+  // (`execute` on `document`, internal/router/access.go), so one answer gates two buttons. A
+  // second hook here would ask the same question twice and could render a row with one press
+  // and not the other.
+  const mayDecide = canAccess === true && !isPending;
 
   return (
     <Card data-testid="change-events-panel">
@@ -410,7 +480,7 @@ export const DatasetChangeEventsPanel = () => {
                 key={item.id}
                 datasetId={datasetId ?? ""}
                 item={item}
-                canRequeue={mayRequeue}
+                canAct={mayDecide}
                 onUpdated={replaceRow}
                 onRefused={() => setReloadTick((tick) => tick + 1)}
               />

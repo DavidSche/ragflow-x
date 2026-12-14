@@ -4,9 +4,11 @@
  * Each test below exists because the panel could be written the other way and still look
  * right on screen:
  *
- *  * `can_requeue` vs `status === "failed"` — only a counterfactual pair (a `failed` row that
- *    is NOT requeueable, and a non-failed row that IS) can tell the two implementations apart;
- *    a fixture where the field and the status always agree passes both.
+ *  * `can_requeue` / `can_dismiss` vs `status === "failed"` — only a counterfactual pair (a
+ *    `failed` row that is NOT requeueable, and a non-failed row that IS) can tell the two
+ *    implementations apart; a fixture where the field and the status always agree passes both.
+ *    The dismiss field gets its own pair, disagreeing with `can_requeue` in both rows
+ *    (doc/411 T28), so a panel that read one boolean for both buttons is red.
  *  * "replace from the response" vs "refetch" — the panel is asserted to issue exactly one GET,
  *    so a refetch (the tempting, simpler implementation) turns the test red.
  *  * "46002 means re-read" — the refusal path is the only place a second GET is correct.
@@ -78,6 +80,7 @@ const row = (overrides: Partial<ChangeEventSummary> = {}): ChangeEventSummary =>
   last_seen_at: "2026-12-01T10:00:00Z",
   next_retry_at: null,
   can_requeue: true,
+  can_dismiss: true,
   ...overrides,
 });
 
@@ -220,6 +223,109 @@ describe("DatasetChangeEventsPanel", () => {
     );
   });
 
+  // doc/411 T28's rule a, for the second verdict. The pair is the only fixture that separates
+  // the two implementations: `can_dismiss` disagrees with both `status` and `can_requeue` in
+  // each row, so a panel reading either of those instead shows the wrong button on both.
+  it("offers dismiss from can_dismiss, not from can_requeue or the status string", async () => {
+    respondGet(
+      listing([
+        row({ id: "e1", source_key: "requeueable-not-dismissable.md", can_requeue: true, can_dismiss: false }),
+        row({ id: "e2", source_key: "dismissable-not-requeueable.md", can_requeue: false, can_dismiss: true }),
+      ]),
+    );
+
+    render(<DatasetChangeEventsPanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("change-events-row")).toHaveLength(2));
+    expect(within(rowOf("requeueable-not-dismissable.md")).queryByTestId("change-events-dismiss")).toBeNull();
+    expect(within(rowOf("dismissable-not-requeueable.md")).getByTestId("change-events-dismiss")).toBeTruthy();
+  });
+
+  it("replaces the row from the dismiss response and does not re-read the queue", async () => {
+    const user = userEvent.setup();
+    respondGet(listing([row()]));
+    respondPost(
+      row({
+        status: "ignored",
+        ignored_reason: "dismissed",
+        last_error: "",
+        can_requeue: false,
+        can_dismiss: false,
+      }),
+    );
+
+    render(<DatasetChangeEventsPanel />);
+    await waitFor(() => expect(screen.getByTestId("change-events-dismiss")).toBeTruthy());
+
+    await user.click(screen.getByTestId("change-events-dismiss"));
+    await user.type(screen.getByTestId("change-events-dismiss-reason"), " 源已删除 ");
+    await user.click(screen.getByTestId("change-events-dismiss-submit"));
+
+    await waitFor(() =>
+      expect(within(rowOf("connector:1:docs/a.md")).getByText("datasets.change_events_status_ignored")).toBeTruthy(),
+    );
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      "/datasets/dataset-1/change-events/event-1/dismiss",
+      { reason: "源已删除" },
+    );
+    // One read, ever — same reason as the requeue: the POST response is the new row.
+    expect(mocks.apiGet).toHaveBeenCalledTimes(1);
+    // Both presses are gone from the row now, and the verdict it carries is printed.
+    expect(within(rowOf("connector:1:docs/a.md")).queryByTestId("change-events-requeue")).toBeNull();
+    expect(within(rowOf("connector:1:docs/a.md")).queryByTestId("change-events-dismiss")).toBeNull();
+    // The verdict is printed as a sentence, through the closed-set label map: the token
+    // `dismissed` in a Chinese screen right after the operator pressed 终止 reads like a failure.
+    expect(within(rowOf("connector:1:docs/a.md")).getByTestId("change-events-ignored-reason").textContent).toBe(
+      "datasets.change_events_ignored_reason_dismissed",
+    );
+    expect(mocks.notify).toHaveBeenCalledWith("datasets.change_events_dismissed", { type: "success" });
+  });
+
+  // Rule d, second verdict: 46003 is a re-read too, and it must arrive with its own sentence —
+  // a panel that treated it like 46002 would say "cannot requeue" after a dismiss press.
+  it("re-reads the queue when the dismiss is refused with 46003", async () => {
+    const user = userEvent.setup();
+    respondGet(listing([row()]));
+    mocks.apiPost.mockRejectedValue(
+      new ApiError(409, 46003, "not failed", "该变更事件不是失败态，不能终止，请刷新后查看当前状态"),
+    );
+
+    render(<DatasetChangeEventsPanel />);
+    await waitFor(() => expect(screen.getByTestId("change-events-dismiss")).toBeTruthy());
+
+    await user.click(screen.getByTestId("change-events-dismiss"));
+    await user.type(screen.getByTestId("change-events-dismiss-reason"), "算了");
+    await user.click(screen.getByTestId("change-events-dismiss-submit"));
+
+    await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(2));
+    expect(mocks.notify).toHaveBeenCalledWith("该变更事件不是失败态，不能终止，请刷新后查看当前状态", {
+      type: "error",
+    });
+  });
+
+  // Two opposite answers to one question: opening the second box must close the first, or the
+  // operator can submit the same sentence to both walls.
+  it("keeps one verdict box open at a time", async () => {
+    const user = userEvent.setup();
+    respondGet(listing([row()]));
+
+    render(<DatasetChangeEventsPanel />);
+    await waitFor(() => expect(screen.getByTestId("change-events-requeue")).toBeTruthy());
+
+    await user.click(screen.getByTestId("change-events-requeue"));
+    expect(screen.getByTestId("change-events-requeue-form")).toBeTruthy();
+
+    await user.click(screen.getByTestId("change-events-dismiss"));
+    expect(screen.queryByTestId("change-events-requeue-form")).toBeNull();
+    expect(screen.getByTestId("change-events-dismiss-form")).toBeTruthy();
+
+    // Cancelling closes it without a request — a box is not a verdict.
+    await user.click(screen.getByTestId("change-events-dismiss-cancel"));
+    expect(screen.queryByTestId("change-events-dismiss-form")).toBeNull();
+    expect(mocks.apiPost).not.toHaveBeenCalled();
+    expect(mocks.apiGet).toHaveBeenCalledTimes(1);
+  });
+
   it("does not offer the action at all when the caller cannot execute documents", async () => {
     mocks.canAccess = false;
     respondGet(listing([row({ can_requeue: true })]));
@@ -230,6 +336,7 @@ describe("DatasetChangeEventsPanel", () => {
     // Read stays: the queue is a read (read/dataset). Only the write button is gated.
     expect(screen.getByTestId("change-events-source-key").textContent).toBe("connector:1:docs/a.md");
     expect(screen.queryByTestId("change-events-requeue")).toBeNull();
+    expect(screen.queryByTestId("change-events-dismiss")).toBeNull();
   });
 
   it("says 'nothing is waiting' in words, and reports truncation", async () => {

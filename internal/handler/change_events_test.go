@@ -140,6 +140,31 @@ func TestChangeEventRoutes(t *testing.T) {
 		t.Fatalf("refusal code = %v, want %d", payload["code"], httperr.CodeChangeEventNotRequeueable)
 	}
 
+	// The second verdict carries its own code (46003) for the same row: two buttons sit next
+	// to each other here, and a shared code would tell the operator that the press they made
+	// was the other press.
+	code, payload = call(t, http.MethodPost,
+		"/api/v1/datasets/"+dataset.ID+"/change-events/"+queued+"/dismiss", `{"reason":"never mind"}`)
+	if code != http.StatusConflict {
+		t.Fatalf("dismiss of a pending event = %d: %v", code, payload)
+	}
+	if got, _ := payload["code"].(float64); int(got) != httperr.CodeChangeEventNotDismissable {
+		t.Fatalf("dismiss refusal code = %v, want %d", payload["code"], httperr.CodeChangeEventNotDismissable)
+	}
+
+	// Same two guard shapes as the requeue: no sentence, no press; and an id the surface will
+	// not act on is not confirmed to exist.
+	code, payload = call(t, http.MethodPost,
+		"/api/v1/datasets/"+dataset.ID+"/change-events/"+queued+"/dismiss", `{}`)
+	if code != http.StatusBadRequest {
+		t.Fatalf("dismiss without a reason = %d: %v", code, payload)
+	}
+	code, payload = call(t, http.MethodPost,
+		"/api/v1/datasets/"+dataset.ID+"/change-events/missing/dismiss", `{"reason":"never mind"}`)
+	if code != http.StatusNotFound {
+		t.Fatalf("dismiss of an unknown event = %d: %v", code, payload)
+	}
+
 	// The same event via the other tenant's scope: 404, and no confirmation that the id
 	// exists. (Also proves the handler passes the caller's tenant through rather than
 	// trusting the dataset id.)
