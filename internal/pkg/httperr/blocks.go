@@ -58,6 +58,12 @@ var Blocks = []Block{
 		Doc:     "internal/pkg/httperr/codes.go",
 	},
 	{
+		Min: 41200, Max: 41299,
+		Owner:   "document-lifecycle",
+		Purpose: "document revision lifecycle (doc/306 §8.6): whether a revision may go back online, and the citation acknowledgement that decision needs",
+		Doc:     "doc/specification/16_判定、审批与发布的责任边界规范.md",
+	},
+	{
 		Min: 42000, Max: 42999,
 		Owner:   "gateway",
 		Purpose: "upstream/gateway conditions and quota: 422xx upstream failure, 429xx rate and allowance",

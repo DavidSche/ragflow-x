@@ -356,7 +356,7 @@ components:
         updated_at:
           type: string
         version:
-          0.7.5
+          0.7.6
       type: object
     github_com_ragflow-x_ragflow-x_internal_model.ApprovalStep:
       properties:
@@ -2786,6 +2786,14 @@ components:
         result:
           type: string
         run_after:
+          type: string
+        started_at:
+          description: |-
+            StartedAt is when the attempt that is running *now* began: Claim sets it,
+            Retry and crash recovery clear it again. Nil therefore means "not running",
+            and a reader that needs "how long has this pass been going" must fall back
+            to CreatedAt (the enqueue time, one poll interval before the claim) rather
+            than to UpdatedAt (which is the last heartbeat while the job runs).
           type: string
         status:
           type: string
@@ -5265,6 +5273,18 @@ components:
             "which reason, decided by whom, when" in SQL, and a blob would make the
             reason set unenforceable at the boundary.
           type: string
+        citations:
+          description: |-
+            Citations and CitationsAcknowledged are the citation reading the requester saw
+            when the intent was recorded (N-02). They live on the attempt because the reading
+            is part of *why* the request was accepted: a rollback that retires a revision 20
+            saved answers still cite is a decision, and the decision's evidence has to survive
+            the dialog that showed it. Zero citations with `false` is "nobody counted yet or
+            nothing cited it"; zero citations with `true` is "the survey said zero and the
+            requester confirmed that number", which is a different fact.
+          type: integer
+        citations_acknowledged:
+          type: boolean
         claim_expires_at:
           type: string
         claimed_at:
@@ -5289,6 +5309,13 @@ components:
             index occupied.
           type: string
         id:
+          type: string
+        kind:
+          description: |-
+            Kind is what the request asked for (see `VersionPublishKinds`). Defaulted to
+            `publish`, not left nullable: every attempt written before migration 213 could only
+            have been an ordinary publish, so the default is the truth about those rows rather
+            than a guess — and an empty string must not become a fourth, unnamed kind.
           type: string
         last_error:
           type: string
@@ -6937,6 +6964,8 @@ components:
       properties:
         attempts:
           type: integer
+        can_dismiss:
+          type: boolean
         can_requeue:
           type: boolean
         id:
@@ -7825,6 +7854,8 @@ components:
           type: integer
         pending:
           type: integer
+        policy:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyView'
         publication_coverage_pct:
           type: number
         review_due:
@@ -7848,6 +7879,8 @@ components:
           $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.PublicationCounts'
         scanned:
           type: integer
+        sla:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLASummary'
         sync_health:
           $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.SyncHealthCounts'
         total_sources:
@@ -8199,6 +8232,14 @@ components:
           type: string
         reason:
           type: string
+        sla:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLAVerdict'
+          description: |-
+            SLA is the promise reading beside the state, never folded into it: "state is
+            `failed`" and "the deadline has not passed yet" are both true at once. Nil
+            means this surface does not judge the dimension against a policy at all
+            (the per-document projection has no dataset policy in hand), which is not the
+            same answer as `within`.
         state:
           type: string
       type: object
@@ -8573,6 +8614,44 @@ components:
             type: integer
           type: object
       type: object
+    github_com_ragflow-x_ragflow-x_internal_service.FreshnessDatasetOverride:
+      properties:
+        dataset_id:
+          type: string
+        name:
+          type: string
+        own:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyInput'
+          description: |-
+            Own is the row as saved — the fields this dataset pins, and nothing else.
+            Without it an editor cannot tell "inherits 120" from "pins 120", and the
+            first save would turn every inherited threshold into a pin.
+        policy:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyView'
+          description: 'Policy is the effective view: what this dataset is judged
+            against right now.'
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyInput:
+      properties:
+        check_interval_minutes:
+          type: integer
+        content_review_days:
+          type: integer
+        publish_sla_minutes:
+          type: integer
+        sync_sla_minutes:
+          type: integer
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicySettings:
+      properties:
+        overrides:
+          items:
+            $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessDatasetOverride'
+          type: array
+          uniqueItems: false
+        tenant:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyView'
+      type: object
     github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyView:
       properties:
         basis:
@@ -8589,6 +8668,37 @@ components:
           type: string
         sync_sla_minutes:
           type: integer
+        updated_at:
+          type: string
+        updated_by:
+          type: string
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLACounts:
+      properties:
+        measured:
+          type: integer
+        overdue:
+          type: integer
+        unmeasured:
+          type: integer
+        within:
+          type: integer
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLASummary:
+      properties:
+        publication:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLACounts'
+        sync_health:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLACounts'
+        validity:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLACounts'
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLAVerdict:
+      properties:
+        overdue_minutes:
+          type: integer
+        state:
+          type: string
       type: object
     github_com_ragflow-x_ragflow-x_internal_service.FreshnessSourceItem:
       properties:
@@ -8652,6 +8762,8 @@ components:
           $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.PublicationCounts'
         scanned:
           type: integer
+        sla:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLASummary'
         sync_health:
           $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.SyncHealthCounts'
         total_sources:
@@ -9585,6 +9697,18 @@ components:
           type: string
         can_resolve:
           type: boolean
+        citations:
+          description: |-
+            Citations and CitationsAcknowledged are the citation reading the requester saw
+            when the intent was recorded (N-02). They live on the attempt because the reading
+            is part of *why* the request was accepted: a rollback that retires a revision 20
+            saved answers still cite is a decision, and the decision's evidence has to survive
+            the dialog that showed it. Zero citations with `false` is "nobody counted yet or
+            nothing cited it"; zero citations with `true` is "the survey said zero and the
+            requester confirmed that number", which is a different fact.
+          type: integer
+        citations_acknowledged:
+          type: boolean
         claim_expires_at:
           type: string
         claimed_at:
@@ -9611,6 +9735,13 @@ components:
             index occupied.
           type: string
         id:
+          type: string
+        kind:
+          description: |-
+            Kind is what the request asked for (see `VersionPublishKinds`). Defaulted to
+            `publish`, not left nullable: every attempt written before migration 213 could only
+            have been an ordinary publish, so the default is the truth about those rows rather
+            than a guess — and an empty string must not become a fourth, unnamed kind.
           type: string
         last_error:
           type: string
@@ -9815,6 +9946,12 @@ components:
         id:
           type: string
         indexed_at:
+          type: string
+        intent_kind:
+          description: |-
+            IntentKind is what the waiting intent asked for (`publish` / `rollback`). It is
+            empty when nothing is waiting, and the client renders no chip then — an "unknown"
+            chip would be a fourth kind the domain does not have.
           type: string
         knowledge_model_version:
           type: integer
@@ -11651,6 +11788,20 @@ components:
         superseded_version:
           type: integer
       type: object
+    github_com_ragflow-x_ragflow-x_internal_service.RollbackDocumentVersionInput:
+      properties:
+        citations:
+          type: integer
+        citations_acknowledged:
+          type: boolean
+        reason:
+          type: string
+        version_id:
+          type: string
+      required:
+      - reason
+      - version_id
+      type: object
     github_com_ragflow-x_ragflow-x_internal_service.RotateEnterpriseConnectionCredentialRequest:
       properties:
         credential_policy_version:
@@ -13010,6 +13161,8 @@ components:
       properties:
         attempts:
           type: integer
+        can_dismiss:
+          type: boolean
         can_requeue:
           type: boolean
         dataset_id:
@@ -16364,6 +16517,28 @@ components:
           type: integer
         data:
           $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.ScenarioTemplateAsset'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.FreshnessPolicyEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyView'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.FreshnessPolicySettingsEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicySettings'
         message:
           type: string
         trace_id:
@@ -21330,6 +21505,17 @@ components:
         trace_id:
           type: string
       type: object
+    internal_handler.RollbackLogicalDocumentVersionEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.VersionPublishResult'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
     internal_handler.RollbackPromptPolicyEnvelope:
       properties:
         code:
@@ -22001,6 +22187,10 @@ components:
       properties:
         enqueued:
           type: boolean
+        running_for_seconds:
+          type: integer
+        running_since:
+          type: string
       type: object
     internal_handler.SystemConfigApplyEnvelope:
       properties:
@@ -23384,6 +23574,13 @@ components:
         status:
           type: string
       type: object
+    internal_handler.changeEventReasonRequest:
+      properties:
+        reason:
+          type: string
+      required:
+      - reason
+      type: object
     internal_handler.chatPayload:
       properties:
         dataset_ids:
@@ -23761,13 +23958,6 @@ components:
             type: string
           type: array
           uniqueItems: false
-        reason:
-          type: string
-      required:
-      - reason
-      type: object
-    internal_handler.requeueChangeEventRequest:
-      properties:
         reason:
           type: string
       required:
@@ -34879,6 +35069,70 @@ paths:
       summary: 列出数据集的变更事件队列（只读）
       tags:
       - dataset
+  /api/v1/datasets/{id}/change-events/{event_id}/dismiss:
+    post:
+      description: 'doc/411 T28 的第二个裁决：`failed → ignored`，`ignored_reason = dismissed`。重投是「再试一次」，终止是「到此为止」，两条路对同一条行给出相反的答案，所以原因必填、且与重投同一个文本框纪律——Worker
+        已经重试满 5 次，由人宣布放弃的那一行必须说出为什么，否则审计行里它和一次无人问津的超时清理无法区分。只有失败态可以终止（其余状态 409 + 46003，错误码与
+        46002 不同：两个按钮并排，同一个码会让人以为自己按的是另一个）。终止走的是队列既有的终态写入（清 `open_dedupe_key`、释放流槽、清租约与
+        `next_retry_at`），没有第二条「关闭这一行」的写路径——第二条写路径正是漏掉释放流槽的那种缺陷。因此 `last_error` 会被清空：行上的
+        `ignored_reason=dismissed` 说明是人关的，人写的那句话记在审计行（`dataset.change_event.dismissed`，detail
+        带 `reason` 与 `change_event_id`）里。事件不删除：`?status=ignored` 仍读得到它，证据不随裁决消失。不可逆——重新入队只接受
+        `failed`。返回 200 与终止后的事件（`status: ignored`，两个 `can_*` 均为 false）。'
+      operationId: dismissDatasetChangeEvent
+      x-ragflow-permission: execute:document
+      x-error-codes: ["40000", "46003"]
+      parameters:
+      - description: 数据集 ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - description: 变更事件 ID
+        in: path
+        name: event_id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/internal_handler.changeEventReasonRequest'
+              description: 终止原因（写进审计行）
+              summary: body
+        description: 终止原因（写进审计行）
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.ChangeEventEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40000（缺少 reason）
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 数据集或事件不存在（含事件属于别的工作区/数据集）
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 事件不是失败态，不能终止（业务码 46003）
+      security:
+      - BearerAuth: []
+      summary: 人工终止一条死信变更事件
+      tags:
+      - dataset
   /api/v1/datasets/{id}/change-events/{event_id}/requeue:
     post:
       description: doc/306 P0b 唯一的队列写操作：`failed → pending`，把重试预算清零、清掉租约与 claim 时间，但保留
@@ -34907,7 +35161,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/internal_handler.requeueChangeEventRequest'
+              $ref: '#/components/schemas/internal_handler.changeEventReasonRequest'
               description: 重投原因（写进审计行）
               summary: body
         description: 重投原因（写进审计行）
@@ -36806,8 +37060,9 @@ paths:
       - document
   /api/v1/datasets/{id}/freshness:
     get:
-      description: doc/306 P0a：三个维度分别计数、分别给覆盖率，不合成单一分数，也不提供 `freshness_state`。没有配置策略表时
-        `policy.configured` 为 false，SLA 字段一律 null——编一个默认 SLA 就是把没人做过的承诺变成没人能修的告警。`needs_attention`
+      description: doc/306 P0a：三个维度分别计数、分别给覆盖率，不合成单一分数，也不提供 `freshness_state`。`policy`
+        是本数据集实际被判定的那一份（数据集覆盖优先、缺的字段继承工作区默认），`source` 说明是哪一层给了阈值；一个字都没配时 `policy.configured`
+        为 false、四个阈值与所有 `due_at` 一律 null——编一个默认 SLA 就是把没人做过的承诺变成没人能修的告警。`needs_attention`
         列出已经 failed/blocked 的来源（静默过期清单），`scanned/total/truncated` 如实报告本次读到多少来源。
       operationId: getDatasetFreshness
       x-ragflow-permission: read:dataset
@@ -36841,6 +37096,133 @@ paths:
       security:
       - BearerAuth: []
       summary: 读取数据集的新鲜度汇总（只读）
+      tags:
+      - dataset
+  /api/v1/datasets/{id}/freshness/policy:
+    delete:
+      description: '删掉这一条覆盖，数据集回到工作区默认值；如果默认值也没配，生效视图就是 `configured: false`（不比任何阈值），而不是「全部合格」。返回清除后的生效视图。'
+      operationId: clearDatasetFreshnessPolicy
+      x-ragflow-permission: manage:dataset
+      x-error-codes: []
+      parameters:
+      - description: 数据集 ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.FreshnessPolicyEnvelope'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 数据集不存在或不可见
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 清除策略失败
+      security:
+      - BearerAuth: []
+      summary: 清除某个数据集的新鲜度覆盖
+      tags:
+      - dataset
+    get:
+      description: 与 `GET /datasets/{id}/freshness` 里的 `policy` 块是同一个解析结果：数据集覆盖优先，缺的字段继承工作区默认，`source`
+        说明是哪一层答的（`dataset` / `tenant` / `unconfigured`），`basis` 是一句给操作员看的口径说明。单独开这个读端点是因为策略编辑面不需要把
+        200 行来源一起拉下来。
+      operationId: getDatasetFreshnessPolicy
+      x-ragflow-permission: read:dataset
+      x-error-codes: []
+      parameters:
+      - description: 数据集 ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.FreshnessPolicyEnvelope'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 数据集不存在或不可见
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 读取策略失败
+      security:
+      - BearerAuth: []
+      summary: 读取某个数据集生效的新鲜度策略（只读）
+      tags:
+      - dataset
+    put:
+      description: 只有这里提交的字段会覆盖工作区默认值，其余字段继续继承；四项全空等于删掉这条覆盖（回到继承）。阈值校验与工作区默认相同（错误码
+        41198）。返回解析后的生效视图，因此调用方看到的是「这个数据集以后按什么判定」，而不只是自己刚写的这一行。
+      operationId: saveDatasetFreshnessPolicy
+      x-ragflow-permission: manage:dataset
+      x-error-codes: ["41198"]
+      parameters:
+      - description: 数据集 ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyInput'
+              description: 四项可空的阈值（空 = 继承）
+              summary: body
+        description: 四项可空的阈值（空 = 继承）
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.FreshnessPolicyEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41198（阈值为 0、负数或超出上限）
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 数据集不存在或不可见
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 写入策略失败
+      security:
+      - BearerAuth: []
+      summary: 写入某个数据集的新鲜度覆盖
       tags:
       - dataset
   /api/v1/datasets/{id}/freshness/sources:
@@ -42209,7 +42591,8 @@ paths:
   /api/v1/knowledge-freshness/overview:
     get:
       description: doc/306 P0a：每个数据集一行，三组覆盖率分开给，`failed/pending/review_due/expired`
-        是按维度统计的状态数而不是违约数（P0a 没有 SLA）。只读本地数据集与账本，不向引擎取数据集列表——引擎正是可能已经过期的那一环。
+        是按维度统计的状态数而不是违约数。`summary.sla` 另外给出三个维度各自的 `measured/within/overdue/unmeasured`——「N
+        行超期」的分母是 measured，不是总行数：没有配置策略时 measured 为 0，不能读成「零行超期」。只读本地数据集与账本，不向引擎取数据集列表——引擎正是可能已经过期的那一环。
       operationId: getKnowledgeFreshnessOverview
       x-ragflow-permission: read:dataset
       x-error-codes: []
@@ -42229,6 +42612,96 @@ paths:
       security:
       - BearerAuth: []
       summary: 读取工作区的更新中心总览（只读）
+      tags:
+      - dataset
+  /api/v1/knowledge-freshness/policy:
+    delete:
+      description: 只删工作区默认值，数据集的覆盖行全部保留：删掉「整个工作区的承诺」和删掉「每个数据集自己的承诺」不是同一件事，后者需要逐条确认，不该由一个请求顺手完成。清除后各数据集回到「自己不配就不比」，返回与
+        GET 相同的设置视图。
+      operationId: clearKnowledgeFreshnessPolicy
+      x-ragflow-permission: manage:freshness-policy
+      x-error-codes: []
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.FreshnessPolicySettingsEnvelope'
+          description: OK
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 清除策略失败
+      security:
+      - BearerAuth: []
+      summary: 清除工作区的新鲜度默认值
+      tags:
+      - dataset
+    get:
+      description: doc/306 §11.5 / doc/412 G4：`tenant` 是工作区默认值（不带任何数据集解析，回答「新建数据集会继承什么」），`overrides`
+        是每个存了覆盖的数据集一行，`policy` 已经是解析后的生效视图（覆盖优先、缺的字段继承默认），`source` 说明是哪一层答的。两层都留空的字段含义是「不比」，不是
+        0 分钟：`configured` 为 false 时四个阈值全为 null。工作区默认只有租户管理员可读写；数据集的覆盖走该数据集的 `manage`。
+      operationId: getKnowledgeFreshnessPolicy
+      x-ragflow-permission: read:freshness-policy
+      x-error-codes: []
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.FreshnessPolicySettingsEnvelope'
+          description: OK
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 读取策略失败
+      security:
+      - BearerAuth: []
+      summary: 读取工作区的新鲜度策略：默认值 + 每个数据集的覆盖（只读）
+      tags:
+      - dataset
+    put:
+      description: '四个字段都可空，空的含义是「不比」。阈值必须是正整数：0 或负数会被拒（错误码 41198），因为 `sync_sla_minutes:
+        0` 读起来是「必须持续观测」，那不是一个能被满足的承诺；上界分别是 525600 分钟与 3650 天。四项全空等于清除这条默认值（按删除处理），否则会留下一条
+        `configured: true` 却一项都不比的假读数。保存后返回与 GET 相同的设置视图，调用方不需要再读一次。'
+      operationId: saveKnowledgeFreshnessPolicy
+      x-ragflow-permission: manage:freshness-policy
+      x-error-codes: ["41198"]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyInput'
+              description: 四项可空的阈值
+              summary: body
+        description: 四项可空的阈值
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.FreshnessPolicySettingsEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41198（阈值为 0、负数或超出上限）
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 写入策略失败
+      security:
+      - BearerAuth: []
+      summary: 写入工作区的新鲜度默认值
       tags:
       - dataset
   /api/v1/knowledge-impact-reports:
@@ -44750,6 +45223,74 @@ paths:
       security:
       - BearerAuth: []
       summary: restore Logical Document Version
+      tags:
+      - logical-document
+  /api/v1/logical-documents/{id}/rollback:
+    post:
+      description: doc/306 §8.6 / doc/411 M1 N-02：回滚与 supersede 是同一个发布门禁，只是意图不同——目标修订必须是已上过线的
+        `superseded`，成功后 `effective_from` 重绑到当前时刻、`superseded_at` 清空，因为回滚之后再显示「已于一周前被取代」就是两个互相矛盾的答案。两种拒绝不是错误而是另一个门：`citations_acknowledged=false`
+        或确认的计数（`citations`）小于当前读数时返回 41201——要下线的是**当前在线**的那个修订，它的引用数会在确认之后继续增长，所以确认是对「一个数字」的确认，不是一个永久豁免；该修订对应的源已被扫描移除时返回
+        41202——那种情况只能到「已移除源」面板在观察期内恢复，时间线上的按钮不得成为绕过观察期的第二个入口。`archived` 修订拒绝（引擎文档已随保留期清理）。门禁拦住时与
+        supersede 一样返回 202 与意图 Location，意图上带着 `kind=rollback` 与当时的引用读数，审批者据此重跑同一条检查。
+      operationId: rollbackLogicalDocumentVersion
+      x-ragflow-permission: execute:logical-document
+      x-error-codes: ["40090", "40995", "40997", "41201", "41202"]
+      parameters:
+      - description: 逻辑文档 ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.RollbackDocumentVersionInput'
+              description: 目标修订、原因与确认过的引用读数
+              summary: body
+        description: 目标修订、原因与确认过的引用读数
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.RollbackLogicalDocumentVersionEnvelope'
+          description: 旧修订已重新上线
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.PublishIntentEnvelope'
+          description: 发布门禁拦住，意图已登记（Location 指向决策端点）
+          headers:
+            Location:
+              description: 被拦住的发布意图的资源路径
+              schema:
+                type: string
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40090（理由为空或超长）
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 逻辑文档或修订不存在，或修订不属于该文档
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40995（目标修订不是可回滚的状态，或已经是当前在线修订）/ 41201（引用未确认或读数已过期）/ 41202（该源已被扫描移除）/
+            40997（该文档已有未决的发布意图）
+      security:
+      - BearerAuth: []
+      summary: 回滚：把读者曾经拿到的旧修订重新上线
       tags:
       - logical-document
   /api/v1/logical-documents/{id}/status:

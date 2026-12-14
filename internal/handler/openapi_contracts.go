@@ -289,6 +289,23 @@ type KnowledgeFreshnessOverviewEnvelope struct {
 	Data service.KnowledgeFreshnessOverview `json:"data"`
 }
 
+// FreshnessPolicySettingsEnvelope is the success envelope for
+// GET/PUT/DELETE /api/v1/knowledge-freshness/policy: the workspace default plus
+// every dataset that overrides it. The default is resolved without any dataset, so
+// "what will a new dataset inherit" is answerable from this payload alone.
+type FreshnessPolicySettingsEnvelope struct {
+	EnvelopeMeta
+	Data service.FreshnessPolicySettings `json:"data"`
+}
+
+// FreshnessPolicyEnvelope is the success envelope for the per-dataset policy
+// endpoints and carries the *effective* view: the dataset's own fields plus the
+// ones it inherits, with `source` naming the scope that answered.
+type FreshnessPolicyEnvelope struct {
+	EnvelopeMeta
+	Data service.FreshnessPolicyView `json:"data"`
+}
+
 // ChangeEventListingEnvelope is the success envelope for
 // GET /api/v1/datasets/{id}/change-events. It wraps a newest-first window rather than a
 // `response.Page`, because the queue has no stable ordering to page through: rows enter
@@ -299,9 +316,15 @@ type ChangeEventListingEnvelope struct {
 	Data service.ChangeEventListing `json:"data"`
 }
 
-// ChangeEventEnvelope is the success envelope for
-// POST /api/v1/datasets/{id}/change-events/{event_id}/requeue: the event as it stands
-// after the transition (`status: pending`, `attempts: 0`, `can_requeue: false`).
+// ChangeEventEnvelope is the success envelope for both verdicts on one event —
+// POST /api/v1/datasets/{id}/change-events/{event_id}/requeue and …/dismiss: the event as it
+// stands after the transition, because the useful information after a verdict is what the
+// row says now, not a 204 the client has to follow with a read.
+//
+// The two shapes are the same object on purpose: a requeue answers `status: pending`,
+// `attempts: 0`, and a dismissal answers `status: ignored`, `ignored_reason: dismissed`,
+// with both `can_requeue` and `can_dismiss` false in either case — one row type, two
+// verdicts, and the console replaces the row it already has with this payload.
 type ChangeEventEnvelope struct {
 	EnvelopeMeta
 	Data service.ChangeEventSummary `json:"data"`
@@ -718,6 +741,15 @@ type SupersedeLogicalDocumentVersionEnvelope struct {
 type PublishQueueEnvelope struct {
 	EnvelopeMeta
 	Data service.PublishQueue `json:"data"`
+}
+
+// RollbackLogicalDocumentVersionEnvelope is the 200 payload of POST
+// /api/v1/logical-documents/{id}/rollback: the revision that is online again. The 202
+// payload of the same route is `PublishIntentEnvelope`, exactly like `supersede` — one
+// route, two honest answers, and the status code is what tells them apart.
+type RollbackLogicalDocumentVersionEnvelope struct {
+	EnvelopeMeta
+	Data *service.VersionPublishResult `json:"data"`
 }
 
 // PublishIntentEnvelope is the 202 payload of POST

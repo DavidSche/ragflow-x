@@ -127,6 +127,35 @@ func restoreLogicalDocumentVersion(c *gin.Context) {
 	response.OK(c, item)
 }
 
+// rollbackLogicalDocumentVersion is the timeline's door onto the publish path (M1 /
+// N-02). It answers like `supersede`: 200 when the old revision is online again, 202 +
+// the intent's own Location when the gate refused and the request is now waiting for a
+// decision. The two refusals that are neither are 409/41201 (the citation reading is
+// unconfirmed or stale) and 409/41202 (the revision's source was removed by a scan, so
+// its door is the removed-sources panel).
+func rollbackLogicalDocumentVersion(c *gin.Context) {
+	tenantID, userID := releaseGovernanceContext(c)
+	input, ok := bind[service.RollbackDocumentVersionInput](c)
+	if !ok {
+		return
+	}
+	outcome, err := handlerFrom(c).Service.RollbackDocumentVersion(
+		c.Request.Context(), tenantID, userID, c.Param("id"), input,
+	)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	if outcome.Intent != nil {
+		response.AcceptedAt(c,
+			"/api/v1/logical-documents/"+c.Param("id")+"/publish-intents/"+outcome.Intent.ID,
+			*outcome.Intent,
+		)
+		return
+	}
+	response.OK(c, outcome.Published)
+}
+
 func listLogicalDocumentPublishAttempts(c *gin.Context) {
 	tenantID := c.GetString(middleware.ContextTenantID)
 	page, pageSize := pageParams(c)
@@ -201,6 +230,7 @@ func RegisterLogicalDocumentRoutes(group *gin.RouterGroup) {
 	group.GET("/logical-documents/:id/versions/:fromId/diff/:toId", getLogicalDocumentVersionDiff)
 	group.POST("/logical-documents/:id/supersede", supersedeLogicalDocumentVersion)
 	group.POST("/logical-documents/:id/restore", restoreLogicalDocumentVersion)
+	group.POST("/logical-documents/:id/rollback", rollbackLogicalDocumentVersion)
 	group.GET("/logical-documents/:id/publish-attempts", listLogicalDocumentPublishAttempts)
 	group.GET("/logical-documents/:id/status", getLogicalDocumentStatus)
 	group.GET("/logical-documents/:id/citation-impact", getLogicalDocumentCitationImpact)

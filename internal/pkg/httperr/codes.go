@@ -171,6 +171,11 @@ const (
 	// fixed by looking at RAGFlow again, not by pressing the other button.
 	CodePublishAttemptNotResolvable  = 41196 // the attempt is not a held row; nothing may be released
 	CodePublishAttemptEngineMismatch = 41197 // the engine does not prove the outcome the release declared
+	// Freshness policy (41198, G4). A saved threshold that compares nothing is worse
+	// than a missing one: `0` would read as "continuously observed", so zero, negative
+	// and absurd values are refused at the edge with the field name, instead of being
+	// stored and turning into a red light nobody can satisfy.
+	CodeFreshnessPolicyInvalid = 41198 // a freshness threshold is zero, negative or out of range
 )
 
 // Declaration documents one code: what it means and who may emit it.
@@ -230,4 +235,5 @@ var Declared = []Declaration{
 	{CodePublishIntentNotOpen, "publish_intent_not_open", "该发布意图不是阻塞态（已执行、已失败或被更新的意图取代）"},
 	{CodePublishAttemptNotResolvable, "publish_attempt_not_resolvable", "该发布尝试不在等待人工释放的状态（被拦住的意图走决策端点，在飞的留下由对账器处理）"},
 	{CodePublishAttemptEngineMismatch, "publish_attempt_engine_mismatch", "引擎实际状态不支持你声明的结论（请重新核对 RAGFlow 元数据与启用位）"},
+	{CodeFreshnessPolicyInvalid, "freshness_policy_invalid", "新鲜度阈值不能是 0 或负数，也不能超过上限（「不比」的唯一写法是留空）"},
 }

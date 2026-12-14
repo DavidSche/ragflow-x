@@ -161,6 +161,26 @@ func contractGetLogicalDocumentCitationImpact() {}
 // @Router /api/v1/logical-documents/{id}/versions/{fromId}/diff/{toId} [get]
 func contractGetLogicalDocumentVersionDiff() {}
 
+// contractRollbackLogicalDocumentVersion documents POST /api/v1/logical-documents/{id}/rollback.
+//
+// @Summary 回滚：把读者曾经拿到的旧修订重新上线
+// @Description doc/306 §8.6 / doc/411 M1 N-02：回滚与 supersede 是同一个发布门禁，只是意图不同——目标修订必须是已上过线的 `superseded`，成功后 `effective_from` 重绑到当前时刻、`superseded_at` 清空，因为回滚之后再显示「已于一周前被取代」就是两个互相矛盾的答案。两种拒绝不是错误而是另一个门：`citations_acknowledged=false` 或确认的计数（`citations`）小于当前读数时返回 41201——要下线的是**当前在线**的那个修订，它的引用数会在确认之后继续增长，所以确认是对「一个数字」的确认，不是一个永久豁免；该修订对应的源已被扫描移除时返回 41202——那种情况只能到「已移除源」面板在观察期内恢复，时间线上的按钮不得成为绕过观察期的第二个入口。`archived` 修订拒绝（引擎文档已随保留期清理）。门禁拦住时与 supersede 一样返回 202 与意图 Location，意图上带着 `kind=rollback` 与当时的引用读数，审批者据此重跑同一条检查。
+// @Tags logical-document
+// @ID rollbackLogicalDocumentVersion
+// @Accept json
+// @Produce json
+// @Param id path string true "逻辑文档 ID"
+// @Param body body service.RollbackDocumentVersionInput true "目标修订、原因与确认过的引用读数"
+// @Success 200 {object} RollbackLogicalDocumentVersionEnvelope "旧修订已重新上线"
+// @Success 202 {object} PublishIntentEnvelope "发布门禁拦住，意图已登记（Location 指向决策端点）"
+// @Header 202 {string} Location "被拦住的发布意图的资源路径"
+// @Failure 400 {object} docs.Envelope "错误码 40090（理由为空或超长）"
+// @Failure 404 {object} docs.Envelope "逻辑文档或修订不存在，或修订不属于该文档"
+// @Failure 409 {object} docs.Envelope "错误码 40995（目标修订不是可回滚的状态，或已经是当前在线修订）/ 41201（引用未确认或读数已过期）/ 41202（该源已被扫描移除）/ 40997（该文档已有未决的发布意图）"
+// @Security BearerAuth
+// @Router /api/v1/logical-documents/{id}/rollback [post]
+func contractRollbackLogicalDocumentVersion() {}
+
 // contractGetLogicalDocumentStatus documents GET /api/v1/logical-documents/{id}/status.
 //
 // @Summary 读取逻辑文档的新鲜度投影（只读）
@@ -179,7 +199,7 @@ func contractGetLogicalDocumentStatus() {}
 // contractGetDatasetFreshness documents GET /api/v1/datasets/{id}/freshness.
 //
 // @Summary 读取数据集的新鲜度汇总（只读）
-// @Description doc/306 P0a：三个维度分别计数、分别给覆盖率，不合成单一分数，也不提供 `freshness_state`。没有配置策略表时 `policy.configured` 为 false，SLA 字段一律 null——编一个默认 SLA 就是把没人做过的承诺变成没人能修的告警。`needs_attention` 列出已经 failed/blocked 的来源（静默过期清单），`scanned/total/truncated` 如实报告本次读到多少来源。
+// @Description doc/306 P0a：三个维度分别计数、分别给覆盖率，不合成单一分数，也不提供 `freshness_state`。`policy` 是本数据集实际被判定的那一份（数据集覆盖优先、缺的字段继承工作区默认），`source` 说明是哪一层给了阈值；一个字都没配时 `policy.configured` 为 false、四个阈值与所有 `due_at` 一律 null——编一个默认 SLA 就是把没人做过的承诺变成没人能修的告警。`needs_attention` 列出已经 failed/blocked 的来源（静默过期清单），`scanned/total/truncated` 如实报告本次读到多少来源。
 // @Tags dataset
 // @ID getDatasetFreshness
 // @Produce json
@@ -214,7 +234,7 @@ func contractListDatasetFreshnessSources() {}
 // contractGetKnowledgeFreshnessOverview documents GET /api/v1/knowledge-freshness/overview.
 //
 // @Summary 读取工作区的更新中心总览（只读）
-// @Description doc/306 P0a：每个数据集一行，三组覆盖率分开给，`failed/pending/review_due/expired` 是按维度统计的状态数而不是违约数（P0a 没有 SLA）。只读本地数据集与账本，不向引擎取数据集列表——引擎正是可能已经过期的那一环。
+// @Description doc/306 P0a：每个数据集一行，三组覆盖率分开给，`failed/pending/review_due/expired` 是按维度统计的状态数而不是违约数。`summary.sla` 另外给出三个维度各自的 `measured/within/overdue/unmeasured`——「N 行超期」的分母是 measured，不是总行数：没有配置策略时 measured 为 0，不能读成「零行超期」。只读本地数据集与账本，不向引擎取数据集列表——引擎正是可能已经过期的那一环。
 // @Tags dataset
 // @ID getKnowledgeFreshnessOverview
 // @Produce json
@@ -223,6 +243,96 @@ func contractListDatasetFreshnessSources() {}
 // @Security BearerAuth
 // @Router /api/v1/knowledge-freshness/overview [get]
 func contractGetKnowledgeFreshnessOverview() {}
+
+// contractGetKnowledgeFreshnessPolicy documents GET /api/v1/knowledge-freshness/policy.
+//
+// @Summary 读取工作区的新鲜度策略：默认值 + 每个数据集的覆盖（只读）
+// @Description doc/306 §11.5 / doc/412 G4：`tenant` 是工作区默认值（不带任何数据集解析，回答「新建数据集会继承什么」），`overrides` 是每个存了覆盖的数据集一行，`policy` 已经是解析后的生效视图（覆盖优先、缺的字段继承默认），`source` 说明是哪一层答的。两层都留空的字段含义是「不比」，不是 0 分钟：`configured` 为 false 时四个阈值全为 null。工作区默认只有租户管理员可读写；数据集的覆盖走该数据集的 `manage`。
+// @Tags dataset
+// @ID getKnowledgeFreshnessPolicy
+// @Produce json
+// @Success 200 {object} FreshnessPolicySettingsEnvelope
+// @Failure 500 {object} docs.Envelope "读取策略失败"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-freshness/policy [get]
+func contractGetKnowledgeFreshnessPolicy() {}
+
+// contractSaveKnowledgeFreshnessPolicy documents PUT /api/v1/knowledge-freshness/policy.
+//
+// @Summary 写入工作区的新鲜度默认值
+// @Description 四个字段都可空，空的含义是「不比」。阈值必须是正整数：0 或负数会被拒（错误码 41198），因为 `sync_sla_minutes: 0` 读起来是「必须持续观测」，那不是一个能被满足的承诺；上界分别是 525600 分钟与 3650 天。四项全空等于清除这条默认值（按删除处理），否则会留下一条 `configured: true` 却一项都不比的假读数。保存后返回与 GET 相同的设置视图，调用方不需要再读一次。
+// @Tags dataset
+// @ID saveKnowledgeFreshnessPolicy
+// @Accept json
+// @Produce json
+// @Param body body service.FreshnessPolicyInput true "四项可空的阈值"
+// @Success 200 {object} FreshnessPolicySettingsEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 41198（阈值为 0、负数或超出上限）"
+// @Failure 500 {object} docs.Envelope "写入策略失败"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-freshness/policy [put]
+func contractSaveKnowledgeFreshnessPolicy() {}
+
+// contractClearKnowledgeFreshnessPolicy documents DELETE /api/v1/knowledge-freshness/policy.
+//
+// @Summary 清除工作区的新鲜度默认值
+// @Description 只删工作区默认值，数据集的覆盖行全部保留：删掉「整个工作区的承诺」和删掉「每个数据集自己的承诺」不是同一件事，后者需要逐条确认，不该由一个请求顺手完成。清除后各数据集回到「自己不配就不比」，返回与 GET 相同的设置视图。
+// @Tags dataset
+// @ID clearKnowledgeFreshnessPolicy
+// @Produce json
+// @Success 200 {object} FreshnessPolicySettingsEnvelope
+// @Failure 500 {object} docs.Envelope "清除策略失败"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-freshness/policy [delete]
+func contractClearKnowledgeFreshnessPolicy() {}
+
+// contractGetDatasetFreshnessPolicy documents GET /api/v1/datasets/{id}/freshness/policy.
+//
+// @Summary 读取某个数据集生效的新鲜度策略（只读）
+// @Description 与 `GET /datasets/{id}/freshness` 里的 `policy` 块是同一个解析结果：数据集覆盖优先，缺的字段继承工作区默认，`source` 说明是哪一层答的（`dataset` / `tenant` / `unconfigured`），`basis` 是一句给操作员看的口径说明。单独开这个读端点是因为策略编辑面不需要把 200 行来源一起拉下来。
+// @Tags dataset
+// @ID getDatasetFreshnessPolicy
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Success 200 {object} FreshnessPolicyEnvelope
+// @Failure 404 {object} docs.Envelope "数据集不存在或不可见"
+// @Failure 500 {object} docs.Envelope "读取策略失败"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/freshness/policy [get]
+func contractGetDatasetFreshnessPolicy() {}
+
+// contractSaveDatasetFreshnessPolicy documents PUT /api/v1/datasets/{id}/freshness/policy.
+//
+// @Summary 写入某个数据集的新鲜度覆盖
+// @Description 只有这里提交的字段会覆盖工作区默认值，其余字段继续继承；四项全空等于删掉这条覆盖（回到继承）。阈值校验与工作区默认相同（错误码 41198）。返回解析后的生效视图，因此调用方看到的是「这个数据集以后按什么判定」，而不只是自己刚写的这一行。
+// @Tags dataset
+// @ID saveDatasetFreshnessPolicy
+// @Accept json
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param body body service.FreshnessPolicyInput true "四项可空的阈值（空 = 继承）"
+// @Success 200 {object} FreshnessPolicyEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 41198（阈值为 0、负数或超出上限）"
+// @Failure 404 {object} docs.Envelope "数据集不存在或不可见"
+// @Failure 500 {object} docs.Envelope "写入策略失败"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/freshness/policy [put]
+func contractSaveDatasetFreshnessPolicy() {}
+
+// contractClearDatasetFreshnessPolicy documents DELETE /api/v1/datasets/{id}/freshness/policy.
+//
+// @Summary 清除某个数据集的新鲜度覆盖
+// @Description 删掉这一条覆盖，数据集回到工作区默认值；如果默认值也没配，生效视图就是 `configured: false`（不比任何阈值），而不是「全部合格」。返回清除后的生效视图。
+// @Tags dataset
+// @ID clearDatasetFreshnessPolicy
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Success 200 {object} FreshnessPolicyEnvelope
+// @Failure 404 {object} docs.Envelope "数据集不存在或不可见"
+// @Failure 500 {object} docs.Envelope "清除策略失败"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/freshness/policy [delete]
+func contractClearDatasetFreshnessPolicy() {}
 
 // contractListDatasetChangeEvents documents GET /api/v1/datasets/{id}/change-events.
 //
@@ -251,7 +361,7 @@ func contractListDatasetChangeEvents() {}
 // @Produce json
 // @Param id path string true "数据集 ID"
 // @Param event_id path string true "变更事件 ID"
-// @Param body body requeueChangeEventRequest true "重投原因（写进审计行）"
+// @Param body body changeEventReasonRequest true "重投原因（写进审计行）"
 // @Accept json
 // @Success 200 {object} ChangeEventEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000（缺少 reason）"
@@ -261,6 +371,25 @@ func contractListDatasetChangeEvents() {}
 // @Security BearerAuth
 // @Router /api/v1/datasets/{id}/change-events/{event_id}/requeue [post]
 func contractRequeueDatasetChangeEvent() {}
+
+// contractDismissDatasetChangeEvent documents POST /api/v1/datasets/{id}/change-events/{event_id}/dismiss.
+//
+// @Summary 人工终止一条死信变更事件
+// @Description doc/411 T28 的第二个裁决：`failed → ignored`，`ignored_reason = dismissed`。重投是「再试一次」，终止是「到此为止」，两条路对同一条行给出相反的答案，所以原因必填、且与重投同一个文本框纪律——Worker 已经重试满 5 次，由人宣布放弃的那一行必须说出为什么，否则审计行里它和一次无人问津的超时清理无法区分。只有失败态可以终止（其余状态 409 + 46003，错误码与 46002 不同：两个按钮并排，同一个码会让人以为自己按的是另一个）。终止走的是队列既有的终态写入（清 `open_dedupe_key`、释放流槽、清租约与 `next_retry_at`），没有第二条「关闭这一行」的写路径——第二条写路径正是漏掉释放流槽的那种缺陷。因此 `last_error` 会被清空：行上的 `ignored_reason=dismissed` 说明是人关的，人写的那句话记在审计行（`dataset.change_event.dismissed`，detail 带 `reason` 与 `change_event_id`）里。事件不删除：`?status=ignored` 仍读得到它，证据不随裁决消失。不可逆——重新入队只接受 `failed`。返回 200 与终止后的事件（`status: ignored`，两个 `can_*` 均为 false）。
+// @Tags dataset
+// @ID dismissDatasetChangeEvent
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param event_id path string true "变更事件 ID"
+// @Param body body changeEventReasonRequest true "终止原因（写进审计行）"
+// @Accept json
+// @Success 200 {object} ChangeEventEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40000（缺少 reason）"
+// @Failure 404 {object} docs.Envelope "数据集或事件不存在（含事件属于别的工作区/数据集）"
+// @Failure 409 {object} docs.Envelope "事件不是失败态，不能终止（业务码 46003）"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/change-events/{event_id}/dismiss [post]
+func contractDismissDatasetChangeEvent() {}
 
 // contractListTenantChangeEvents documents GET /api/v1/change-events.
 //

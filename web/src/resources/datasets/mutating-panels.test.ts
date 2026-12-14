@@ -4,6 +4,11 @@
  * source of every panel on the page and refuses a file that performs a mutating call without either
  * announcing what it moved or writing down why it moves nothing another panel prints.
  *
+ * "On the page" includes `resources/logical-documents`: the version timeline and its rollback form
+ * (doc/411 M1 / N-02) are mounted under the dataset's document view, and a rollback moves
+ * `publication` — the fact the publish queue and the document status card read. A scan that stopped
+ * at this directory would have let that write ship unannounced.
+ *
  * Three rules, each of which a real defect would otherwise pass:
  *
  *  a. every mutating panel announces, or is listed in `SILENT` with a reason. A file cannot join the
@@ -45,17 +50,24 @@ const SILENT: Record<string, string> = {
     "compilation runs: the knowledge model has no reader on this page (§8.4 #12 is `skipped` for the same reason)",
   "PublishAttemptReleaseForm.tsx":
     "the release itself announces `publish_settled` (doc/379) — the form is the button, the parent is the announcer",
+  "RollbackVersionForm.tsx":
+    "the rollback itself announces `version_rollback` (doc/411) — the form is the button, the timeline is the announcer",
   "PublishQueuePanel.tsx":
     "the queue is the actor: a publish decision re-reads itself, and it is the only `publication` reader that acts",
   "RetrievalTestPanel.tsx":
     "the POST is a query (retrieval test), not a mutation: it returns an answer and writes nothing",
 };
 
+/** Every directory whose panels are mounted on the dataset page. Filenames are unique across them. */
+const PANEL_DIRS = [HERE, path.join(HERE, "..", "logical-documents")];
+
 function panelSources(): { name: string; source: string }[] {
-  return fs
-    .readdirSync(HERE)
-    .filter((name) => name.endsWith(".tsx") && !name.endsWith(".test.tsx"))
-    .map((name) => ({ name, source: fs.readFileSync(path.join(HERE, name), "utf8") }));
+  return PANEL_DIRS.flatMap((dir) =>
+    fs
+      .readdirSync(dir)
+      .filter((name) => name.endsWith(".tsx") && !name.endsWith(".test.tsx"))
+      .map((name) => ({ name, source: fs.readFileSync(path.join(dir, name), "utf8") })),
+  );
 }
 
 function announcedMutations(source: string): string[] {

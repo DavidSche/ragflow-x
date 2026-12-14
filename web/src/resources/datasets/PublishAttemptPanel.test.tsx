@@ -187,6 +187,60 @@ describe("PublishAttemptPanel", () => {
     expect(new Set(["applied", "not_applied", "unknown"].map((phase) => `datasets.publish_attempt_phase_${phase}`)).size).toBe(3);
   });
 
+  it("says which action a blocked intent waits for, and carries its citation reading", async () => {
+    // N-02: approving an intent approves *that* action. A queue that printed only "blocked" would
+    // let a rollback — one that retires a revision saved answers still quote — be approved as if
+    // it were an ordinary publish, so the kind and the reading the requester confirmed are shown.
+    respondGet(
+      payload([
+        attempt({ id: "a1", document_name: "rolled-back.md", state: "blocked", kind: "rollback", citations: 4, citations_acknowledged: true }),
+        attempt({ id: "a2", document_name: "ordinary.md", state: "blocked", kind: "publish" }),
+        // A payload from before migration 213: the column did not exist, and those rows could
+        // only have been publishes, so no kind badge appears rather than an invented one.
+        attempt({ id: "a3", document_name: "old-row.md", state: "blocked", kind: undefined }),
+      ]),
+    );
+    render(<PublishAttemptPanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-attempt-row")).toHaveLength(3));
+
+    const rollbackRow = rowOf("rolled-back.md");
+    expect(within(rollbackRow).getByTestId("publish-attempt-kind").dataset.kind).toBe("rollback");
+    const reading = within(rollbackRow).getByTestId("publish-attempt-rollback-citations");
+    expect(reading.dataset.acknowledged).toBe("true");
+    expect(reading.textContent).toBe(
+      "datasets.publish_attempt_rollback_citationsdatasets.publish_attempt_rollback_acknowledged",
+    );
+
+    // An ordinary publish is the common case: it gets no badge and no citation line.
+    const publishRow = rowOf("ordinary.md");
+    expect(within(publishRow).queryByTestId("publish-attempt-kind")).not.toBeInTheDocument();
+    expect(within(publishRow).queryByTestId("publish-attempt-rollback-citations")).not.toBeInTheDocument();
+
+    const oldRow = rowOf("old-row.md");
+    expect(within(oldRow).queryByTestId("publish-attempt-kind")).not.toBeInTheDocument();
+  });
+
+  it("prints an unacknowledged rollback reading as unacknowledged", async () => {
+    // Zero citations needs no confirmation (N-02), and `citations_acknowledged=false` beside a
+    // zero is "nobody counted / nothing cited" — a different fact from "a human confirmed zero".
+    respondGet(
+      payload([
+        attempt({ id: "a1", document_name: "quiet.md", state: "blocked", kind: "rollback", citations: 0, citations_acknowledged: false }),
+        attempt({ id: "a2", document_name: "declined.md", state: "blocked", kind: "rollback", citations: 7, citations_acknowledged: false }),
+      ]),
+    );
+    render(<PublishAttemptPanel />);
+
+    await waitFor(() => expect(screen.getAllByTestId("publish-attempt-row")).toHaveLength(2));
+    expect(
+      within(rowOf("quiet.md")).getByTestId("publish-attempt-rollback-citations").textContent,
+    ).toBe("datasets.publish_attempt_rollback_no_citations");
+    const declined = within(rowOf("declined.md")).getByTestId("publish-attempt-rollback-citations");
+    expect(declined.dataset.acknowledged).toBe("false");
+    expect(declined.textContent).toContain("datasets.publish_attempt_rollback_unacknowledged");
+  });
+
   it("takes the waiting badge and the refusal sentence from the server, not from the state", async () => {
     respondGet(
       payload([

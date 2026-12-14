@@ -2992,6 +2992,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/datasets/{id}/change-events/{event_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 人工终止一条死信变更事件
+         * @description doc/411 T28 的第二个裁决：`failed → ignored`，`ignored_reason = dismissed`。重投是「再试一次」，终止是「到此为止」，两条路对同一条行给出相反的答案，所以原因必填、且与重投同一个文本框纪律——Worker 已经重试满 5 次，由人宣布放弃的那一行必须说出为什么，否则审计行里它和一次无人问津的超时清理无法区分。只有失败态可以终止（其余状态 409 + 46003，错误码与 46002 不同：两个按钮并排，同一个码会让人以为自己按的是另一个）。终止走的是队列既有的终态写入（清 `open_dedupe_key`、释放流槽、清租约与 `next_retry_at`），没有第二条「关闭这一行」的写路径——第二条写路径正是漏掉释放流槽的那种缺陷。因此 `last_error` 会被清空：行上的 `ignored_reason=dismissed` 说明是人关的，人写的那句话记在审计行（`dataset.change_event.dismissed`，detail 带 `reason` 与 `change_event_id`）里。事件不删除：`?status=ignored` 仍读得到它，证据不随裁决消失。不可逆——重新入队只接受 `failed`。返回 200 与终止后的事件（`status: ignored`，两个 `can_*` 均为 false）。
+         */
+        post: operations["dismissDatasetChangeEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/datasets/{id}/change-events/{event_id}/requeue": {
         parameters: {
             query?: never;
@@ -3377,12 +3397,40 @@ export type paths = {
         };
         /**
          * 读取数据集的新鲜度汇总（只读）
-         * @description doc/306 P0a：三个维度分别计数、分别给覆盖率，不合成单一分数，也不提供 `freshness_state`。没有配置策略表时 `policy.configured` 为 false，SLA 字段一律 null——编一个默认 SLA 就是把没人做过的承诺变成没人能修的告警。`needs_attention` 列出已经 failed/blocked 的来源（静默过期清单），`scanned/total/truncated` 如实报告本次读到多少来源。
+         * @description doc/306 P0a：三个维度分别计数、分别给覆盖率，不合成单一分数，也不提供 `freshness_state`。`policy` 是本数据集实际被判定的那一份（数据集覆盖优先、缺的字段继承工作区默认），`source` 说明是哪一层给了阈值；一个字都没配时 `policy.configured` 为 false、四个阈值与所有 `due_at` 一律 null——编一个默认 SLA 就是把没人做过的承诺变成没人能修的告警。`needs_attention` 列出已经 failed/blocked 的来源（静默过期清单），`scanned/total/truncated` 如实报告本次读到多少来源。
          */
         get: operations["getDatasetFreshness"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{id}/freshness/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取某个数据集生效的新鲜度策略（只读）
+         * @description 与 `GET /datasets/{id}/freshness` 里的 `policy` 块是同一个解析结果：数据集覆盖优先，缺的字段继承工作区默认，`source` 说明是哪一层答的（`dataset` / `tenant` / `unconfigured`），`basis` 是一句给操作员看的口径说明。单独开这个读端点是因为策略编辑面不需要把 200 行来源一起拉下来。
+         */
+        get: operations["getDatasetFreshnessPolicy"];
+        /**
+         * 写入某个数据集的新鲜度覆盖
+         * @description 只有这里提交的字段会覆盖工作区默认值，其余字段继续继承；四项全空等于删掉这条覆盖（回到继承）。阈值校验与工作区默认相同（错误码 41198）。返回解析后的生效视图，因此调用方看到的是「这个数据集以后按什么判定」，而不只是自己刚写的这一行。
+         */
+        put: operations["saveDatasetFreshnessPolicy"];
+        post?: never;
+        /**
+         * 清除某个数据集的新鲜度覆盖
+         * @description 删掉这一条覆盖，数据集回到工作区默认值；如果默认值也没配，生效视图就是 `configured: false`（不比任何阈值），而不是「全部合格」。返回清除后的生效视图。
+         */
+        delete: operations["clearDatasetFreshnessPolicy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4938,12 +4986,40 @@ export type paths = {
         };
         /**
          * 读取工作区的更新中心总览（只读）
-         * @description doc/306 P0a：每个数据集一行，三组覆盖率分开给，`failed/pending/review_due/expired` 是按维度统计的状态数而不是违约数（P0a 没有 SLA）。只读本地数据集与账本，不向引擎取数据集列表——引擎正是可能已经过期的那一环。
+         * @description doc/306 P0a：每个数据集一行，三组覆盖率分开给，`failed/pending/review_due/expired` 是按维度统计的状态数而不是违约数。`summary.sla` 另外给出三个维度各自的 `measured/within/overdue/unmeasured`——「N 行超期」的分母是 measured，不是总行数：没有配置策略时 measured 为 0，不能读成「零行超期」。只读本地数据集与账本，不向引擎取数据集列表——引擎正是可能已经过期的那一环。
          */
         get: operations["getKnowledgeFreshnessOverview"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-freshness/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取工作区的新鲜度策略：默认值 + 每个数据集的覆盖（只读）
+         * @description doc/306 §11.5 / doc/412 G4：`tenant` 是工作区默认值（不带任何数据集解析，回答「新建数据集会继承什么」），`overrides` 是每个存了覆盖的数据集一行，`policy` 已经是解析后的生效视图（覆盖优先、缺的字段继承默认），`source` 说明是哪一层答的。两层都留空的字段含义是「不比」，不是 0 分钟：`configured` 为 false 时四个阈值全为 null。工作区默认只有租户管理员可读写；数据集的覆盖走该数据集的 `manage`。
+         */
+        get: operations["getKnowledgeFreshnessPolicy"];
+        /**
+         * 写入工作区的新鲜度默认值
+         * @description 四个字段都可空，空的含义是「不比」。阈值必须是正整数：0 或负数会被拒（错误码 41198），因为 `sync_sla_minutes: 0` 读起来是「必须持续观测」，那不是一个能被满足的承诺；上界分别是 525600 分钟与 3650 天。四项全空等于清除这条默认值（按删除处理），否则会留下一条 `configured: true` 却一项都不比的假读数。保存后返回与 GET 相同的设置视图，调用方不需要再读一次。
+         */
+        put: operations["saveKnowledgeFreshnessPolicy"];
+        post?: never;
+        /**
+         * 清除工作区的新鲜度默认值
+         * @description 只删工作区默认值，数据集的覆盖行全部保留：删掉「整个工作区的承诺」和删掉「每个数据集自己的承诺」不是同一件事，后者需要逐条确认，不该由一个请求顺手完成。清除后各数据集回到「自己不配就不比」，返回与 GET 相同的设置视图。
+         */
+        delete: operations["clearKnowledgeFreshnessPolicy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5723,6 +5799,26 @@ export type paths = {
          * @description 需要权限 execute:logical-document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.VersionPublishResult。声明了 7 个业务错误码：40090(400)、40995(409)、40997(409)、41194(409)、50208(502)、50330(502)、50331(502)（括号内是 HTTP 状态）
          */
         post: operations["restoreLogicalDocumentVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logical-documents/{id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 回滚：把读者曾经拿到的旧修订重新上线
+         * @description doc/306 §8.6 / doc/411 M1 N-02：回滚与 supersede 是同一个发布门禁，只是意图不同——目标修订必须是已上过线的 `superseded`，成功后 `effective_from` 重绑到当前时刻、`superseded_at` 清空，因为回滚之后再显示「已于一周前被取代」就是两个互相矛盾的答案。两种拒绝不是错误而是另一个门：`citations_acknowledged=false` 或确认的计数（`citations`）小于当前读数时返回 41201——要下线的是**当前在线**的那个修订，它的引用数会在确认之后继续增长，所以确认是对「一个数字」的确认，不是一个永久豁免；该修订对应的源已被扫描移除时返回 41202——那种情况只能到「已移除源」面板在观察期内恢复，时间线上的按钮不得成为绕过观察期的第二个入口。`archived` 修订拒绝（引擎文档已随保留期清理）。门禁拦住时与 supersede 一样返回 202 与意图 Location，意图上带着 `kind=rollback` 与当时的引用读数，审批者据此重跑同一条检查。
+         */
+        post: operations["rollbackLogicalDocumentVersion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12131,6 +12227,14 @@ export type components = {
             payload?: string;
             result?: string;
             run_after?: string;
+            /**
+             * @description StartedAt is when the attempt that is running *now* began: Claim sets it,
+             *     Retry and crash recovery clear it again. Nil therefore means "not running",
+             *     and a reader that needs "how long has this pass been going" must fall back
+             *     to CreatedAt (the enqueue time, one poll interval before the claim) rather
+             *     than to UpdatedAt (which is the last heartbeat while the job runs).
+             */
+            started_at?: string;
             status?: string;
             tenant_id?: string;
             updated_at?: string;
@@ -13545,6 +13649,17 @@ export type components = {
              *     reason set unenforceable at the boundary.
              */
             blocked_reason?: string;
+            /**
+             * @description Citations and CitationsAcknowledged are the citation reading the requester saw
+             *     when the intent was recorded (N-02). They live on the attempt because the reading
+             *     is part of *why* the request was accepted: a rollback that retires a revision 20
+             *     saved answers still cite is a decision, and the decision's evidence has to survive
+             *     the dialog that showed it. Zero citations with `false` is "nobody counted yet or
+             *     nothing cited it"; zero citations with `true` is "the survey said zero and the
+             *     requester confirmed that number", which is a different fact.
+             */
+            citations?: number;
+            citations_acknowledged?: boolean;
             claim_expires_at?: string;
             claimed_at?: string;
             created_at?: string;
@@ -13563,6 +13678,13 @@ export type components = {
              */
             engine_phase?: string;
             id?: string;
+            /**
+             * @description Kind is what the request asked for (see `VersionPublishKinds`). Defaulted to
+             *     `publish`, not left nullable: every attempt written before migration 213 could only
+             *     have been an ordinary publish, so the default is the truth about those rows rather
+             *     than a guess — and an empty string must not become a fourth, unnamed kind.
+             */
+            kind?: string;
             last_error?: string;
             logical_document_id?: string;
             new_version_id?: string;
@@ -14433,6 +14555,7 @@ export type components = {
         };
         "github_com_ragflow-x_ragflow-x_internal_service.ChangeEventSummary": {
             attempts?: number;
+            can_dismiss?: boolean;
             can_requeue?: boolean;
             id?: string;
             ignored_reason?: string;
@@ -14927,6 +15050,7 @@ export type components = {
             name?: string;
             oldest_content_days?: number;
             pending?: number;
+            policy?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyView"];
             publication_coverage_pct?: number;
             review_due?: number;
             scanned?: number;
@@ -14939,6 +15063,7 @@ export type components = {
         "github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshnessSummary": {
             publication?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.PublicationCounts"];
             scanned?: number;
+            sla?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLASummary"];
             sync_health?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.SyncHealthCounts"];
             total_sources?: number;
             truncated?: boolean;
@@ -15154,6 +15279,14 @@ export type components = {
              */
             due_at?: string;
             reason?: string;
+            /**
+             * @description SLA is the promise reading beside the state, never folded into it: "state is
+             *     `failed`" and "the deadline has not passed yet" are both true at once. Nil
+             *     means this surface does not judge the dimension against a policy at all
+             *     (the per-document projection has no dataset policy in hand), which is not the
+             *     same answer as `within`.
+             */
+            sla?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLAVerdict"];
             state?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.DocumentStatusPublication": {
@@ -15340,6 +15473,28 @@ export type components = {
                 [key: string]: number;
             };
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.FreshnessDatasetOverride": {
+            dataset_id?: string;
+            name?: string;
+            /**
+             * @description Own is the row as saved — the fields this dataset pins, and nothing else.
+             *     Without it an editor cannot tell "inherits 120" from "pins 120", and the
+             *     first save would turn every inherited threshold into a pin.
+             */
+            own?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyInput"];
+            /** @description Policy is the effective view: what this dataset is judged against right now. */
+            policy?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyView"];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyInput": {
+            check_interval_minutes?: number;
+            content_review_days?: number;
+            publish_sla_minutes?: number;
+            sync_sla_minutes?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicySettings": {
+            overrides?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessDatasetOverride"][];
+            tenant?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyView"];
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyView": {
             basis?: string;
             check_interval_minutes?: number;
@@ -15348,6 +15503,23 @@ export type components = {
             publish_sla_minutes?: number;
             source?: string;
             sync_sla_minutes?: number;
+            updated_at?: string;
+            updated_by?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLACounts": {
+            measured?: number;
+            overdue?: number;
+            unmeasured?: number;
+            within?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLASummary": {
+            publication?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLACounts"];
+            sync_health?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLACounts"];
+            validity?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLACounts"];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLAVerdict": {
+            overdue_minutes?: number;
+            state?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.FreshnessSourceItem": {
             acl_status?: string;
@@ -15383,6 +15555,7 @@ export type components = {
             oldest_content_days?: number;
             publication?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.PublicationCounts"];
             scanned?: number;
+            sla?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessSLASummary"];
             sync_health?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.SyncHealthCounts"];
             total_sources?: number;
             truncated?: boolean;
@@ -15914,6 +16087,17 @@ export type components = {
              */
             blocked_reason?: string;
             can_resolve?: boolean;
+            /**
+             * @description Citations and CitationsAcknowledged are the citation reading the requester saw
+             *     when the intent was recorded (N-02). They live on the attempt because the reading
+             *     is part of *why* the request was accepted: a rollback that retires a revision 20
+             *     saved answers still cite is a decision, and the decision's evidence has to survive
+             *     the dialog that showed it. Zero citations with `false` is "nobody counted yet or
+             *     nothing cited it"; zero citations with `true` is "the survey said zero and the
+             *     requester confirmed that number", which is a different fact.
+             */
+            citations?: number;
+            citations_acknowledged?: boolean;
             claim_expires_at?: string;
             claimed_at?: string;
             created_at?: string;
@@ -15933,6 +16117,13 @@ export type components = {
              */
             engine_phase?: string;
             id?: string;
+            /**
+             * @description Kind is what the request asked for (see `VersionPublishKinds`). Defaulted to
+             *     `publish`, not left nullable: every attempt written before migration 213 could only
+             *     have been an ordinary publish, so the default is the truth about those rows rather
+             *     than a guess — and an empty string must not become a fourth, unnamed kind.
+             */
+            kind?: string;
             last_error?: string;
             logical_document_id?: string;
             new_version_id?: string;
@@ -16061,6 +16252,12 @@ export type components = {
             gate_waits?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.DocumentGateWaitCount"][];
             id?: string;
             indexed_at?: string;
+            /**
+             * @description IntentKind is what the waiting intent asked for (`publish` / `rollback`). It is
+             *     empty when nothing is waiting, and the client renders no chip then — an "unknown"
+             *     chip would be a fourth kind the domain does not have.
+             */
+            intent_kind?: string;
             knowledge_model_version?: number;
             last_source_event_id?: string;
             logical_document_id?: string;
@@ -17291,6 +17488,12 @@ export type components = {
             superseded_section_id?: string;
             superseded_version?: number;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.RollbackDocumentVersionInput": {
+            citations?: number;
+            citations_acknowledged?: boolean;
+            reason: string;
+            version_id: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.RotateEnterpriseConnectionCredentialRequest": {
             credential_policy_version?: string;
             credential_ref?: string;
@@ -18012,6 +18215,7 @@ export type components = {
         };
         "github_com_ragflow-x_ragflow-x_internal_service.TenantChangeEventItem": {
             attempts?: number;
+            can_dismiss?: boolean;
             can_requeue?: boolean;
             dataset_id?: string;
             dataset_name?: string;
@@ -18744,6 +18948,9 @@ export type components = {
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ChangeEventListing"];
             message?: string;
             trace_id?: string;
+        };
+        "internal_handler.changeEventReasonRequest": {
+            reason: string;
         };
         "internal_handler.ChatChunkEnvelope": {
             code?: number;
@@ -19935,6 +20142,18 @@ export type components = {
         "internal_handler.ForkScenarioTemplateEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ScenarioTemplateAsset"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.FreshnessPolicyEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyView"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.FreshnessPolicySettingsEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicySettings"];
             message?: string;
             trace_id?: string;
         };
@@ -22367,9 +22586,6 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
-        "internal_handler.requeueChangeEventRequest": {
-            reason: string;
-        };
         "internal_handler.ResolveResourceSyncConflictEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ResourceBinding"];
@@ -22536,6 +22752,12 @@ export type components = {
         "internal_handler.RollbackAssistantReleaseEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ReleaseOperation"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.RollbackLogicalDocumentVersionEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.VersionPublishResult"];
             message?: string;
             trace_id?: string;
         };
@@ -22944,6 +23166,8 @@ export type components = {
         };
         "internal_handler.SyncTasksResponse": {
             enqueued?: boolean;
+            running_for_seconds?: number;
+            running_since?: string;
         };
         "internal_handler.SystemConfigApplyEnvelope": {
             code?: number;
@@ -35297,6 +35521,63 @@ export interface operations {
             };
         };
     };
+    dismissDatasetChangeEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 变更事件 ID */
+                event_id: string;
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 终止原因（写进审计行） */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.changeEventReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ChangeEventEnvelope"];
+                };
+            };
+            /** @description 错误码 40000（缺少 reason） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 数据集或事件不存在（含事件属于别的工作区/数据集） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 事件不是失败态，不能终止（业务码 46003） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     requeueDatasetChangeEvent: {
         parameters: {
             query?: never;
@@ -35312,7 +35593,7 @@ export interface operations {
         /** @description 重投原因（写进审计行） */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["internal_handler.requeueChangeEventRequest"];
+                "application/json": components["schemas"]["internal_handler.changeEventReasonRequest"];
             };
         };
         responses: {
@@ -37291,6 +37572,143 @@ export interface operations {
                 };
             };
             /** @description 读取投影失败 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getDatasetFreshnessPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.FreshnessPolicyEnvelope"];
+                };
+            };
+            /** @description 数据集不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 读取策略失败 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    saveDatasetFreshnessPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 四项可空的阈值（空 = 继承） */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.FreshnessPolicyEnvelope"];
+                };
+            };
+            /** @description 错误码 41198（阈值为 0、负数或超出上限） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 数据集不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 写入策略失败 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    clearDatasetFreshnessPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.FreshnessPolicyEnvelope"];
+                };
+            };
+            /** @description 数据集不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 清除策略失败 */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -42741,6 +43159,107 @@ export interface operations {
             };
         };
     };
+    getKnowledgeFreshnessPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.FreshnessPolicySettingsEnvelope"];
+                };
+            };
+            /** @description 读取策略失败 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    saveKnowledgeFreshnessPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 四项可空的阈值 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessPolicyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.FreshnessPolicySettingsEnvelope"];
+                };
+            };
+            /** @description 错误码 41198（阈值为 0、负数或超出上限） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 写入策略失败 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    clearKnowledgeFreshnessPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.FreshnessPolicySettingsEnvelope"];
+                };
+            };
+            /** @description 清除策略失败 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     listKnowledgeImpactReports: {
         parameters: {
             query?: {
@@ -45234,6 +45753,72 @@ export interface operations {
             };
             /** @description 错误码 50208 / 50330 / 50331 */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    rollbackLogicalDocumentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 逻辑文档 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 目标修订、原因与确认过的引用读数 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.RollbackDocumentVersionInput"];
+            };
+        };
+        responses: {
+            /** @description 旧修订已重新上线 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.RollbackLogicalDocumentVersionEnvelope"];
+                };
+            };
+            /** @description 发布门禁拦住，意图已登记（Location 指向决策端点） */
+            202: {
+                headers: {
+                    /** @description 被拦住的发布意图的资源路径 */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.PublishIntentEnvelope"];
+                };
+            };
+            /** @description 错误码 40090（理由为空或超长） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 逻辑文档或修订不存在，或修订不属于该文档 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 40995（目标修订不是可回滚的状态，或已经是当前在线修订）/ 41201（引用未确认或读数已过期）/ 41202（该源已被扫描移除）/ 40997（该文档已有未决的发布意图） */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

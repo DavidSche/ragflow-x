@@ -516,6 +516,44 @@ func IsVersionPublishStep(phase string) bool {
 	return false
 }
 
+// Publish intent kinds: what the request behind an attempt asked for (M1 / N-02).
+//
+// One column, three values, because the three are the same coordination record with
+// different publish semantics and different audit verbs:
+//
+//   - `publish` is a revision that has never been online (a staging revision going
+//     live, or a superseding one).
+//   - `rollback` is a revision readers *used* to get, brought back because the one
+//     after it was wrong (doc/306 §8.6). It rebinds `effective_from` to now and clears
+//     `superseded_at`: the same reactivation a restore performs, with the citation
+//     reading recorded on the request. The timeline is its door.
+//   - `restore` is a removed source coming back inside its observation window, whose
+//     door is the removed-sources panel and `planIncrementalRestore`'s window check.
+//
+// `rollback` and `restore` therefore share a *mechanism* (reactivation) and must not
+// share a *door* (N-02 decision, doc/specification/16 §10): rolling a tombstoned
+// revision back from the timeline would bypass the window the restore gate enforces.
+const (
+	VersionPublishKindPublish  = "publish"
+	VersionPublishKindRollback = "rollback"
+	VersionPublishKindRestore  = "restore"
+)
+
+// VersionPublishKinds is the closed set every writer validates against.
+func VersionPublishKinds() []string {
+	return []string{VersionPublishKindPublish, VersionPublishKindRollback, VersionPublishKindRestore}
+}
+
+// IsVersionPublishKind reports membership in the set above.
+func IsVersionPublishKind(kind string) bool {
+	for _, candidate := range VersionPublishKinds() {
+		if candidate == kind {
+			return true
+		}
+	}
+	return false
+}
+
 // PublishBlockedReasonOverridable reports whether a human decision may release the
 // intent. Only the review stage is a decision waiting for an approver; a stage that
 // is still parsing, a parse that produced nothing, or an ACL that is stale is not
@@ -562,6 +600,30 @@ type VersionPublishAttempt struct {
 	// because it both lies about the publish failing and keeps the open-attempt
 	// index occupied.
 	EnginePhase string `gorm:"column:engine_phase;size:40;not null;default:''" json:"engine_phase,omitempty"`
+	// Kind is what the request asked for (see `VersionPublishKinds`). Defaulted to
+	// `publish`, not left nullable: every attempt written before migration 213 could only
+	// have been an ordinary publish, so the default is the truth about those rows rather
+	// than a guess — and an empty string must not become a fourth, unnamed kind.
+	Kind string `gorm:"column:intent_kind;size:16;not null;default:'publish'" json:"kind"`
+	// Citations and CitationsAcknowledged are the citation reading the requester saw
+	// when the intent was recorded (N-02). They live on the attempt because the reading
+	// is part of *why* the request was accepted: a rollback that retires a revision 20
+	// saved answers still cite is a decision, and the decision's evidence has to survive
+	// the dialog that showed it. Zero citations with `false` is "nobody counted yet or
+	// nothing cited it"; zero citations with `true` is "the survey said zero and the
+	// requester confirmed that number", which is a different fact.
+	Citations             int64 `gorm:"column:citations;not null;default:0" json:"citations,omitempty"`
+	CitationsAcknowledged bool  `gorm:"column:citations_acknowledged;not null;default:false" json:"citations_acknowledged,omitempty"`
+}
+
+// IntentKind is `kind` with the pre-213 default applied. Readers use this instead of
+// the raw column so an attempt written before the column existed reads as an ordinary
+// publish, which is the only kind that could create one.
+func (a VersionPublishAttempt) IntentKind() string {
+	if a.Kind == "" {
+		return VersionPublishKindPublish
+	}
+	return a.Kind
 }
 
 func (VersionPublishAttempt) TableName() string { return "rgx_version_publish_attempt" }

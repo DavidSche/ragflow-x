@@ -37,6 +37,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"sort"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
@@ -178,4 +179,31 @@ func (s *Service) chatNameForImpact(ctx context.Context, tenantID, chatID string
 		return ""
 	}
 	return chat.Name
+}
+
+// revisionCitationCount is the single-revision reading the rollback gate re-takes
+// (M1 / N-02): how many saved citations point at the engine document this revision was
+// published under.
+//
+// It counts the same way `InspectLogicalDocumentCitationImpact` counts — by
+// `ragflow_document_id`, not by the ledger's `revision` column — because the dialog that
+// asks the operator to confirm a number and the gate that refuses on it must be reading
+// the same number. Two bases would make a confirmed rollback refuse on a document whose
+// ledger had gaps, and the operator would be told to confirm a figure they just confirmed.
+//
+// A revision that never reached the engine (no `ragflow_document_id`) has no citations:
+// nothing could have cited it, so the answer is zero rather than an error.
+func (s *Service) revisionCitationCount(ctx context.Context, tenantID string, version *model.DocumentVersion) (int64, error) {
+	if version.RAGFlowDocumentID == "" {
+		return 0, nil
+	}
+	rows, err := s.Store.SumCitationImpactByDocument(ctx, tenantID, []string{version.RAGFlowDocumentID})
+	if err != nil {
+		return 0, fmt.Errorf("count citations of revision %d: %w", version.Version, err)
+	}
+	var citations int64
+	for _, row := range rows {
+		citations += row.Citations
+	}
+	return citations, nil
 }

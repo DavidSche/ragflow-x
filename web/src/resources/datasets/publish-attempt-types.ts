@@ -179,6 +179,31 @@ export interface PublishAttemptItem {
   can_resolve?: boolean;
   /** Why a release would be refused (`41196`), verbatim — the sentence names the right exit. */
   resolve_refusal?: string;
+  /**
+   * What the requester asked for (`model.VersionPublishKinds`, N-02). A blocked intent is one
+   * action waiting for a decision, so an approver who sees only "blocked" cannot tell a rollback
+   * from a publish — and approving is approving *that* action. Absent on a payload from before
+   * migration 213, which is the truth: those rows could only have been ordinary publishes.
+   */
+  kind?: string;
+  /** The citation reading the requester saw, carried so the decision survives its dialog (N-02). */
+  citations?: number;
+  citations_acknowledged?: boolean;
+}
+
+/**
+ * The kind, as the closed set this console knows. Unknown values stay unknown rather than being
+ * folded into `publish`: a fourth kind the backend invents must print verbatim, not disguise
+ * itself as the common case.
+ */
+export function attemptIntentKind(item: Pick<PublishAttemptItem, "kind">): string {
+  const kind = (item.kind ?? "").trim();
+  return kind === "" ? "publish" : kind;
+}
+
+/** Only a rollback changes which revision is live, so only it carries the citation reading. */
+export function attemptIsRollback(item: Pick<PublishAttemptItem, "kind">): boolean {
+  return attemptIntentKind(item) === "rollback";
 }
 
 /**

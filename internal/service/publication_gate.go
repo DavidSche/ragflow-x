@@ -47,8 +47,12 @@ type PublishQueueItem struct {
 	BlockedDetail   string `json:"blocked_detail,omitempty"`
 	PublishIntentID string `json:"publish_intent_id,omitempty"`
 	PublishIntentBy string `json:"publish_intent_requested_by,omitempty"`
-	CanPublish      bool   `json:"can_publish"`
-	CanDecide       bool   `json:"can_decide"`
+	// IntentKind is what the waiting intent asked for (`publish` / `rollback`). It is
+	// empty when nothing is waiting, and the client renders no chip then — an "unknown"
+	// chip would be a fourth kind the domain does not have.
+	IntentKind string `json:"intent_kind,omitempty"`
+	CanPublish bool   `json:"can_publish"`
+	CanDecide  bool   `json:"can_decide"`
 	// StageMoving is "a worker will advance this row on its own" (doc/383) — the one
 	// reading a console needs in order to decide whether to keep re-reading the queue.
 	// Computed here, from `model.DocumentStageIsMoving`, and never re-derived on the
@@ -603,6 +607,11 @@ func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID stri
 		if hasIntent {
 			item.PublishIntentID = intent.ID
 			item.PublishIntentBy = intent.RequestedBy
+			// M1/N-02: a `rollback` attempt waiting in this queue is not a first
+			// publication, and the approver has to see that before saying yes — the two
+			// take different paths through `publishDocumentVersion`, and approving the
+			// wrong one silently publishes the old revision as if it were new.
+			item.IntentKind = intent.IntentKind()
 		}
 		if intent.State == model.VersionPublishBlocked {
 			item.CanDecide = model.PublishBlockedReasonOverridable(intent.BlockedReason)
@@ -756,6 +765,28 @@ func (s *Service) logicalDocumentNames(ctx context.Context, tenantID string, doc
 // place where "the gate refused" is decided and exactly one place that writes the
 // intent row — the P1a review's rule against a second publish path.
 func (s *Service) RequestDocumentVersionPublish(ctx context.Context, tenantID, userID, logicalDocumentID string, input SupersedeDocumentVersionInput) (*PublishOutcome, error) {
+	return s.requestDocumentVersionPublish(ctx, tenantID, userID, logicalDocumentID, input, publishRequest{kind: model.VersionPublishKindPublish})
+}
+
+// publishRequest is what the caller asked for, as opposed to what the revision is.
+//
+// It travels with the request into the blocked-intent row so that whoever approves it
+// later performs the same publish (see `VersionPublishKinds`): a rollback approved from
+// the queue must rebind `effective_from` and clear `superseded_at`, exactly like a
+// restore, or the library would end up saying "old revision online" while the engine
+// still serves the new one. The citation fields travel with it for the same reason —
+// they are the evidence the request was accepted on, and the approval has to be able to
+// check that the evidence has not moved under it.
+type publishRequest struct {
+	kind                  string
+	citations             int64
+	citationsAcknowledged bool
+}
+
+// requestDocumentVersionPublish is the gate itself, parameterised by what was asked for.
+// Every write path goes through here: an ordinary publish, a rollback from the revision
+// timeline, and the approval that settles a blocked intent.
+func (s *Service) requestDocumentVersionPublish(ctx context.Context, tenantID, userID, logicalDocumentID string, input SupersedeDocumentVersionInput, request publishRequest) (*PublishOutcome, error) {
 	reason := strings.TrimSpace(input.Reason)
 	if reason == "" || len(reason) > 512 {
 		return nil, httperr.BadRequest(40090, "reason must contain 1 to 512 characters")
@@ -811,9 +842,9 @@ func (s *Service) RequestDocumentVersionPublish(ctx context.Context, tenantID, u
 		return nil, err
 	}
 	if verdict.Blocked {
-		return s.recordBlockedPublishIntent(ctx, tenantID, userID, logical, version, verdict, reason)
+		return s.recordBlockedPublishIntent(ctx, tenantID, userID, logical, version, verdict, reason, request)
 	}
-	published, err := s.publishDocumentVersion(ctx, tenantID, userID, logicalDocumentID, input, "document_version.publish", "")
+	published, err := s.publishDocumentVersion(ctx, tenantID, userID, logicalDocumentID, input, request.kind, "")
 	if err != nil {
 		return nil, err
 	}
@@ -831,6 +862,7 @@ func (s *Service) recordBlockedPublishIntent(
 	version *model.DocumentVersion,
 	verdict publicationVerdict,
 	reason string,
+	request publishRequest,
 ) (*PublishOutcome, error) {
 	now := time.Now().UTC()
 	attempt := &model.VersionPublishAttempt{
@@ -839,6 +871,7 @@ func (s *Service) recordBlockedPublishIntent(
 		SourceStatus:  version.Status,
 		BlockedReason: verdict.Reason, BlockedDetail: truncatePublishError(fmt.Errorf("%s", verdict.Detail)),
 		RequestedBy: userID, CreatedAt: now, UpdatedAt: now,
+		Kind: request.kind, Citations: request.citations, CitationsAcknowledged: request.citationsAcknowledged,
 	}
 	err := s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
 		if err := tx.CreateVersionPublishAttempt(ctx, attempt); err != nil {
@@ -846,12 +879,13 @@ func (s *Service) recordBlockedPublishIntent(
 		}
 		return tx.CreateAudit(ctx, &model.AuditLog{
 			ID: id.New(), TenantID: tenantID, ActorTenantID: tenantID, TargetTenantID: tenantID,
-			UserID: userID, Action: "document_version.publish.blocked", Resource: "document-version",
+			UserID: userID, Action: publishKindAuditAction(request.kind) + ".blocked", Resource: "document-version",
 			ResourceID: version.ID, At: now,
 			DetailJSON: encodeAuditDetail(map[string]interface{}{
 				"logical_document_id": logical.ID, "version": version.Version,
 				"publish_attempt_id": attempt.ID, "blocked_reason": verdict.Reason,
 				"blocked_detail": verdict.Detail, "reason": reason,
+				"intent_kind": request.kind, "citations": request.citations,
 			}),
 			Result: "BLOCKED", AuthorizationDecision: "ALLOW", AuthorizationPolicyVersion: "explicit-rbac-v1",
 		})
@@ -897,9 +931,10 @@ func (s *Service) DecidePublishIntent(ctx context.Context, tenantID, userID, log
 		return nil, httperr.New(409, httperr.CodePublishIntentNotOpen, "this publish intent is not blocked; there is nothing to decide")
 	}
 	now := time.Now().UTC()
+	kind := intent.IntentKind()
 	if decision == PublishDecisionReject {
 		if err := s.closePublishIntent(ctx, tenantID, userID, intent, model.VersionPublishFailed,
-			"rejected by "+userID+": "+reason, "document_version.publish.rejected", now); err != nil {
+			"rejected by "+userID+": "+reason, publishKindAuditAction(kind)+".rejected", now); err != nil {
 			return nil, err
 		}
 		intent.State = model.VersionPublishFailed
@@ -955,14 +990,36 @@ func (s *Service) DecidePublishIntent(ctx context.Context, tenantID, userID, log
 		return nil, err
 	}
 	gate := publicationGateReport(version, evidence)
+	// A rollback waiting in the queue must still be safe to approve days later: the
+	// citation reading it was accepted on is re-taken against *this* revision before the
+	// old one goes offline, and a count that grew since then is a stale confirmation, not
+	// a licence. Rejecting, publishing a first revision, and every other kind skip this —
+	// only a rollback retires a revision people may already be quoting.
+	if kind == model.VersionPublishKindRollback {
+		// The revision going offline cannot have changed while this intent waited: an open
+		// intent is the document's publish lock (the partial unique index allows one, and
+		// every publish refuses while it exists). So this re-asks the requester's own
+		// question, and "the count grew" means new answers started quoting a revision the
+		// operator agreed to retire at a smaller number — a stale confirmation, refused with
+		// 41201 so they re-read it instead of this path widening the waiver.
+		active, err := s.Store.GetActiveDocumentVersion(ctx, tenantID, logical.ID)
+		if err != nil {
+			return nil, err
+		}
+		if active != nil {
+			if err := s.rollbackCitationRefusal(ctx, tenantID, active, intent.Citations, intent.CitationsAcknowledged); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if err := s.closePublishIntent(ctx, tenantID, userID, intent, model.VersionPublishFailed,
-		"approved by "+userID+": "+reason, "document_version.publish.approved", now); err != nil {
+		"approved by "+userID+": "+reason, publishKindAuditAction(kind)+".approved", now); err != nil {
 		return nil, err
 	}
 	published, err := s.publishDocumentVersion(ctx, tenantID, userID, logical.ID, SupersedeDocumentVersionInput{
 		VersionID: intent.NewVersionID,
 		Reason:    "approved publish intent " + intent.ID + ": " + reason,
-	}, "document_version.publish", intent.ID)
+	}, kind, intent.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -1013,4 +1070,55 @@ func isPublishDecision(value string) bool {
 		}
 	}
 	return false
+}
+
+// publishKindAuditAction maps a request kind onto its audit verb
+// (`document_version.publish` / `.rollback` / `.restore`).
+//
+// One mapping, read by the publish path, the blocked-intent writer and the decision
+// path, because the audit trail's whole value here is that "who asked for this and what
+// did they ask for" stays one sentence. The derived verbs the reconciler and the
+// approval add (`.reconciled`, `.approved`, `.blocked`, `.rejected`) are suffixes on
+// this, not a second vocabulary.
+func publishKindAuditAction(kind string) string {
+	return "document_version." + kind
+}
+
+// rollbackCitationRefusal is the shared half of N-02's citation gate: it re-reads how
+// many saved answers point at the revision about to go offline and refuses when the
+// confirmation no longer covers that number.
+//
+// It is called twice on purpose — once by the timeline rollback that takes the operator's
+// confirmation, once by the approval that settles a blocked rollback days later. The
+// second call is what makes the confirmation a fact about the moment instead of a claim
+// about a moment: citations accumulate while a request waits, and "I confirmed 3" must
+// not authorise retiring a revision that 40 answers now quote.
+func (s *Service) rollbackCitationRefusal(ctx context.Context, tenantID string, version *model.DocumentVersion, surveyed int64, acknowledged bool) error {
+	citations, err := s.revisionCitationCount(ctx, tenantID, version)
+	if err != nil {
+		return err
+	}
+	if citedRevisionRemovalAcknowledged(citations, surveyed, acknowledged) {
+		return nil
+	}
+	return httperr.New(409, httperr.CodeDocumentRollbackCitationsUnacknowledged, fmt.Sprintf(
+		"revision %d is still cited by %d saved answers; re-read the count and confirm the rollback",
+		version.Version, citations,
+	))
+}
+
+// citedRevisionRemovalAcknowledged decides whether a confirmed rollback may proceed, as a
+// pure function so the rule is testable without a database.
+//
+// The acknowledgement is about a *number the operator saw*, not about the revision: a
+// count that has since grown means someone cited something the operator never agreed to
+// take away, so the confirmation is stale and has to be asked again. A count that shrank
+// is covered — the operator accepted more than what is there now. Treating `acknowledged`
+// alone as the licence would make the checkbox a permanent waiver for that revision.
+//
+// Zero citations is the one case that needs no confirmation: the dialog had nothing to
+// warn about, so demanding a checkbox nobody was shown would turn an honest API client's
+// request into a 41201 with no action that could satisfy it.
+func citedRevisionRemovalAcknowledged(citations, surveyed int64, acknowledged bool) bool {
+	return citations == 0 || (acknowledged && citations <= surveyed)
 }

@@ -47,6 +47,21 @@ type SupersedeDocumentVersionInput struct {
 	Reason    string `json:"reason" binding:"required"`
 }
 
+// RollbackDocumentVersionInput is a rollback request: which revision to bring back,
+// why, and the citation reading the requester confirmed (M1 / N-02).
+//
+// The citation pair is part of the *request*, not the revision: it is what the operator
+// was shown in the dialog. `Citations` is the number that dialog printed and
+// `CitationsAcknowledged` is whether they accepted it — the gate compares the count it
+// re-reads against the number they saw, so a confirmation cannot be silently reused for
+// a count that grew afterwards.
+type RollbackDocumentVersionInput struct {
+	VersionID             string `json:"version_id" binding:"required"`
+	Reason                string `json:"reason" binding:"required"`
+	Citations             int64  `json:"citations"`
+	CitationsAcknowledged bool   `json:"citations_acknowledged"`
+}
+
 type VersionPublishResult struct {
 	LogicalDocumentID         string    `json:"logical_document_id"`
 	PreviousVersion           *int64    `json:"previous_version"`
@@ -384,7 +399,7 @@ func (s *Service) RestoreDocumentVersion(ctx context.Context, tenantID, userID, 
 	if verdict.Blocked {
 		return nil, httperr.New(409, 41194, "document version is blocked: "+verdict.Reason+"; drop the blocking intent or finish the work first")
 	}
-	published, err := s.publishDocumentVersion(ctx, tenantID, userID, logicalDocumentID, input, "document_version.restore", "")
+	published, err := s.publishDocumentVersion(ctx, tenantID, userID, logicalDocumentID, input, model.VersionPublishKindRestore, "")
 	if err != nil {
 		return nil, err
 	}
@@ -400,13 +415,105 @@ func (s *Service) RestoreDocumentVersion(ctx context.Context, tenantID, userID, 
 	return published, nil
 }
 
+// RollbackDocumentVersion puts a revision readers used to get back online because the one
+// after it was wrong (doc/306 §8.6; doc/411 N-02).
+//
+// It is deliberately *not* `RestoreDocumentVersion` with a nicer name. The two share a
+// mechanism — the publish path rebinds `effective_from` and clears `superseded_at` for
+// both — but they have different doors, and N-02 recorded that mixing them costs either
+// the observation window or the citation reading:
+//
+//   - A revision whose source a scan removed is refused here (41202). Its door is the
+//     removed-sources panel, where `planIncrementalRestore` re-applies the window; a
+//     timeline button that reactivated tombstones would be a second door onto the same
+//     mechanism with none of the window's checks.
+//   - A revision that is still being quoted is refused unless the operator confirmed the
+//     count they were shown (41201), and refused again at approval time if that count grew
+//     while the request waited.
+//   - Everything a rollback cannot settle by itself goes through the *same* gate as a
+//     first publication, so a blocked rollback lands in the publish queue carrying its
+//     kind, its reason and its citation reading instead of becoming a second publish path.
+func (s *Service) RollbackDocumentVersion(ctx context.Context, tenantID, userID, logicalDocumentID string, input RollbackDocumentVersionInput) (*PublishOutcome, error) {
+	reason := strings.TrimSpace(input.Reason)
+	if reason == "" || len(reason) > 512 {
+		return nil, httperr.BadRequest(40090, "reason must contain 1 to 512 characters")
+	}
+	logical, err := s.GetLogicalDocument(ctx, tenantID, logicalDocumentID)
+	if err != nil {
+		return nil, err
+	}
+	target, err := s.Store.GetDocumentVersion(ctx, tenantID, strings.TrimSpace(input.VersionID))
+	if err != nil {
+		return nil, err
+	}
+	if target == nil || target.LogicalDocumentID != logical.ID {
+		return nil, httperr.NotFound("document version not found")
+	}
+	active, err := s.Store.GetActiveDocumentVersion(ctx, tenantID, logical.ID)
+	if err != nil {
+		return nil, err
+	}
+	if active != nil && active.ID == target.ID {
+		return nil, httperr.New(409, 40995, "document version is already active")
+	}
+	// The source gate first: it is the more specific refusal, and it names the screen that
+	// can actually resolve it. An archived revision is refused after it, because a
+	// tombstoned-and-then-purged revision is both, and "your source was removed" tells the
+	// operator what happened, while "archived" only says what state the row is in.
+	ledger, err := s.Store.GetIncrementalLedgerByDocument(ctx, tenantID, target.RAGFlowDocumentID)
+	if err != nil {
+		return nil, err
+	}
+	if ledger != nil && ledger.State == model.IncrementalStateTombstone {
+		return nil, httperr.New(409, httperr.CodeDocumentRollbackSourceRemoved,
+			"this revision's source was removed by a scan: restore it from the removed-sources panel while its observation window is open")
+	}
+	switch target.Status {
+	case model.DocumentVersionSuperseded:
+		// The ordinary rollback target: it was online once and the revision after it is the
+		// one being reported as wrong.
+	case model.DocumentVersionArchived:
+		return nil, httperr.New(409, 40995, "an archived revision's engine document is gone: it can only come back through a re-upload or a source restore")
+	default:
+		return nil, httperr.New(409, 40995, "only a superseded document version can be rolled back to")
+	}
+	// The revision going offline is the *active* one — the answer to "what stops being
+	// served" is not the target but the revision the rollback retires. Counting its
+	// citations is the N-02 reading, and it is the same count the dialog printed.
+	if active != nil {
+		if err := s.rollbackCitationRefusal(ctx, tenantID, active, input.Citations, input.CitationsAcknowledged); err != nil {
+			return nil, err
+		}
+	}
+	return s.requestDocumentVersionPublish(ctx, tenantID, userID, logicalDocumentID, SupersedeDocumentVersionInput{
+		VersionID: target.ID, Reason: reason,
+	}, publishRequest{
+		kind:                  model.VersionPublishKindRollback,
+		citations:             input.Citations,
+		citationsAcknowledged: input.CitationsAcknowledged,
+	})
+}
+
+// publishKindReactivatesRevision reports whether a publish of this kind puts a revision
+// back online (a restore or a rollback) rather than for the first time. Both rebind
+// `effective_from` and clear `superseded_at`; a first publication has no `superseded_at`
+// to clear. Kept as one predicate because the two paths must not drift: the timeline and
+// the removed-sources panel would otherwise disagree about what "online again" writes.
+func publishKindReactivatesRevision(kind string) bool {
+	return kind == model.VersionPublishKindRestore || kind == model.VersionPublishKindRollback
+}
+
 func (s *Service) publishDocumentVersion(
 	ctx context.Context,
 	tenantID, userID, logicalDocumentID string,
 	input SupersedeDocumentVersionInput,
-	publishAction string,
+	kind string,
 	approvalID string,
 ) (*VersionPublishResult, error) {
+	// The audit verb is derived from the kind, not passed alongside it: two parameters
+	// that must agree are one parameter waiting to disagree, and the disagreement would
+	// only be visible in the audit trail.
+	publishAction := publishKindAuditAction(kind)
 	reason := strings.TrimSpace(input.Reason)
 	if reason == "" || len(reason) > 512 {
 		return nil, httperr.BadRequest(40090, "reason must contain 1 to 512 characters")
@@ -453,13 +560,16 @@ func (s *Service) publishDocumentVersion(
 	if previous != nil && previous.ID == newVersion.ID {
 		return nil, httperr.New(409, 40995, "document version is already active")
 	}
-	if publishAction == "document_version.restore" {
+	if publishKindReactivatesRevision(kind) {
 		newVersion.EffectiveFrom = time.Now().UTC().Truncate(time.Second)
 		newVersion.EffectiveTo = nil
-		// A restored revision is online again, so the moment it went offline is no longer a
-		// fact about it. Leaving the stamp behind made a reader see `status=active,
-		// superseded_at=<a week ago>` — two answers to "is this online", which is the pair
-		// of answers the tombstone/restore loop exists to collapse into one (doc/306 §8.6).
+		// A revision that comes back online — by restore or by rollback — makes "the
+		// moment it went offline" no longer a fact about it. Leaving the stamp behind made
+		// a reader see `status=active, superseded_at=<a week ago>`: two answers to "is
+		// this online", which is the pair the tombstone/restore loop exists to collapse
+		// into one (doc/306 §8.6). A rollback is the same reactivation with a different
+		// door, so it must not leave the timeline saying the old revision is retired while
+		// readers get it.
 		newVersion.SupersededAt = nil
 	}
 	if approvalID != "" {
@@ -507,6 +617,7 @@ func (s *Service) publishDocumentVersion(
 			ID: id.New(), TenantID: tenantID, LogicalDocumentID: logical.ID,
 			NewVersionID: newVersion.ID, State: model.VersionPublishPreparing,
 			SourceStatus: targetSourceStatus, Attempts: 1, CreatedAt: now, UpdatedAt: now,
+			Kind: kind,
 		}
 		if previous != nil {
 			previousID := previous.ID

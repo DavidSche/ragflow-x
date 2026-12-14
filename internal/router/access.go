@@ -241,6 +241,16 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "GET", Path: "/api/v1/datasets/:id/freshness", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "GET", Path: "/api/v1/datasets/:id/freshness/sources", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "GET", Path: "/api/v1/knowledge-freshness/overview", Action: "read", Resource: "dataset"},
+		// doc/306 §11.5's promise table (G4). Two scopes, two permissions, because they
+		// answer different questions: the workspace default is what every dataset inherits
+		// and only a tenant admin may speak for the whole workspace, while an override
+		// speaks for one dataset and rides on that dataset's own `manage`.
+		{Method: "GET", Path: "/api/v1/knowledge-freshness/policy", Action: "read", Resource: "freshness-policy"},
+		{Method: "PUT", Path: "/api/v1/knowledge-freshness/policy", Action: "manage", Resource: "freshness-policy"},
+		{Method: "DELETE", Path: "/api/v1/knowledge-freshness/policy", Action: "manage", Resource: "freshness-policy"},
+		{Method: "GET", Path: "/api/v1/datasets/:id/freshness/policy", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		{Method: "PUT", Path: "/api/v1/datasets/:id/freshness/policy", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		{Method: "DELETE", Path: "/api/v1/datasets/:id/freshness/policy", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		// The workspace queue read is `read/dataset` like the freshness overview and for the
 		// same reason: seeing that work is piling up is a reader's right, restarting it is not
 		// (that is `execute/document`, on the dataset route below). No dataset resolver — the
@@ -258,6 +268,11 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		// permission as running it the first time.
 		{Method: "GET", Path: "/api/v1/datasets/:id/change-events", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "POST", Path: "/api/v1/datasets/:id/change-events/:event_id/requeue", Action: "execute", Resource: "document", Resolve: resolveDatasetScope(svc)},
+		// The second verdict on the same row is the same permission (doc/411 T28): whoever may
+		// restart a dead letter may also end it. A narrower gate (`manage`) would leave the
+		// person who owns the queue able to retry forever but never able to stop — the exact
+		// shape that made T28 a defect.
+		{Method: "POST", Path: "/api/v1/datasets/:id/change-events/:event_id/dismiss", Action: "execute", Resource: "document", Resolve: resolveDatasetScope(svc)},
 		{Method: "DELETE", Path: "/api/v1/datasets/:id", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "PUT", Path: "/api/v1/datasets/:id", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "GET", Path: "/api/v1/datasets/:id/parse-profile", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
@@ -592,6 +607,11 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "GET", Path: "/api/v1/logical-documents/:id/versions/:fromId/diff/:toId", Action: "read", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "POST", Path: "/api/v1/logical-documents/:id/supersede", Action: "execute", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "POST", Path: "/api/v1/logical-documents/:id/restore", Action: "execute", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
+		// Rollback is the timeline's door onto the same publish decision a supersede is
+		// (M1 / N-02), so it takes `execute` for the same reason: it changes which revision
+		// readers get, and the citation confirmation the service enforces is about *what*
+		// gets retired, not about who may retire it.
+		{Method: "POST", Path: "/api/v1/logical-documents/:id/rollback", Action: "execute", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "GET", Path: "/api/v1/logical-documents/:id/publish-attempts", Action: "read", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		{Method: "GET", Path: "/api/v1/logical-documents/:id/status", Action: "read", Resource: "logical-document", Resolve: resolveLogicalDocumentScope(svc)},
 		// Citation impact is a read of evidence that already exists (doc/374).

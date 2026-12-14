@@ -46,6 +46,13 @@ describe("the invalidation table", () => {
     expect(factsForMutation("publish_settled")).toEqual(["publication"]);
   });
 
+  it("says a version rollback moves publication and nothing else", () => {
+    // doc/411 M1 / N-02: the rollback swaps which revision is online. The ledger rows a source
+    // re-read would print did not change, so saying `sources` here would send panels to re-read
+    // rows this write never touched.
+    expect(factsForMutation("version_rollback")).toEqual(["publication"]);
+  });
+
   it("says an upload moves the source rows and nothing else", () => {
     // The "nothing else" is the assertion: an upload writes a ledger row, but the draft revision
     // that makes a queue row appear is written later, by the reconciler, after the engine parses.

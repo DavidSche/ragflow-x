@@ -206,6 +206,7 @@ func protectedRoutes() []string {
 		"GET /api/v1/logical-documents/:id/versions/:fromId/diff/:toId",
 		"POST /api/v1/logical-documents/:id/supersede",
 		"POST /api/v1/logical-documents/:id/restore",
+		"POST /api/v1/logical-documents/:id/rollback",
 		"GET /api/v1/logical-documents/:id/publish-attempts",
 		// Freshness projection (doc/306 P0a).
 		"GET /api/v1/logical-documents/:id/status",
@@ -371,6 +372,40 @@ func TestAnswerDeliveryRoutesCoveredByAccessRules(t *testing.T) {
 	for _, route := range answerDeliveryRoutes {
 		if !rules[route] {
 			t.Errorf("answer delivery route %q is not covered by accessRules (default-deny would 403 it)", route)
+		}
+	}
+}
+
+// TestChangeEventVerdictsAreOneDoor pins doc/411 T28's decision that the two verdicts on a
+// stuck change — "try again" and "stop for good" — are the same permission.
+//
+// The failure this guards is not a missing rule (TestProtectedRoutesAllRegistered catches
+// that) but a *narrower* one: closing a dead letter is quiet, so it is tempting to gate it
+// behind `manage/dataset` like a delete. That would split one queue across two permissions,
+// leaving the operators who actually work the queue able to retry a doomed event forever and
+// unable to end it. It is also `execute/document`, not `execute/dataset`: the event is a
+// publish that stopped, so restarting and ending it are the same right.
+func TestChangeEventVerdictsAreOneDoor(t *testing.T) {
+	want := map[string]bool{
+		"POST /api/v1/datasets/:id/change-events/:event_id/requeue": false,
+		"POST /api/v1/datasets/:id/change-events/:event_id/dismiss": false,
+	}
+	for _, rule := range accessRules(nil) {
+		key := rule.Method + " " + rule.Path
+		if _, tracked := want[key]; !tracked {
+			continue
+		}
+		if rule.Action != "execute" || rule.Resource != "document" {
+			t.Fatalf("%s = %s/%s, want execute/document", key, rule.Action, rule.Resource)
+		}
+		if rule.Resolve == nil {
+			t.Fatalf("%s has no dataset resolver: the rule would not be scoped to the dataset's members", key)
+		}
+		want[key] = true
+	}
+	for key, found := range want {
+		if !found {
+			t.Fatalf("%s is missing from accessRules (default-deny would 403 it)", key)
 		}
 	}
 }

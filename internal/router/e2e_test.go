@@ -1532,7 +1532,9 @@ func TestE2E_AsyncJobsObservationAndRBAC(t *testing.T) {
 	}
 	var syncOut struct {
 		Data struct {
-			Enqueued bool `json:"enqueued"`
+			Enqueued          bool    `json:"enqueued"`
+			RunningSince      *string `json:"running_since"`
+			RunningForSeconds *int64  `json:"running_for_seconds"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &syncOut); err != nil {
@@ -1540,6 +1542,12 @@ func TestE2E_AsyncJobsObservationAndRBAC(t *testing.T) {
 	}
 	if !syncOut.Data.Enqueued {
 		t.Fatalf("expected sync to enqueue a job: %s", body)
+	}
+	// The two refusal numbers are null on the enqueued path: there is no running
+	// pass to describe, and a zero-valued timestamp here would read as "started at
+	// the epoch" on the client.
+	if syncOut.Data.RunningSince != nil || syncOut.Data.RunningForSeconds != nil {
+		t.Fatalf("a fresh enqueue must not describe a running pass: %s", body)
 	}
 
 	// The worker must execute the job through queued -> running -> succeeded.

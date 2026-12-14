@@ -7,7 +7,7 @@
  * not hide a staging revision that is waiting for review. This table is the one surface
  * where "active" and "staged" are visible at the same time and cannot be confused.
  *
- * Three rules, each with a test in DocumentVersionTimeline.test.tsx:
+ * Six rules, each with a test in DocumentVersionTimeline.test.tsx:
  *   a. `product_status` is whatever the backend projected (§5.3). Nothing here maps a
  *      lifecycle status to a product word a second time.
  *   b. A missing timestamp is a missing cell, never "0s ago" and never a fabricated
@@ -25,6 +25,12 @@
  *      cannot mean two things in one product. Two sentences this card must keep apart:
  *      `unavailable` (the engine could not be read — retry, and never print 0/0/0) and
  *      "only one revision" (nothing to compare, no card at all).
+ *   f. The rollback entry (M1 / N-02) appears only on a `superseded` revision — the one shape the
+ *      service can bring back (40995 refuses the rest) — and it opens a form, never a second
+ *      publish path: the form posts to `/rollback`, which goes through the same gate as supersede
+ *      and answers 200 (online now) or 202 (an intent is waiting for approval). A published
+ *      rollback re-reads this table and announces `version_rollback`, because the fact that moved
+ *      is "which revision is online" and every panel printing that fact is now stale.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNotify, useParams, useTranslate } from "ra-core";
@@ -33,9 +39,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
+import { announceDatasetMutation } from "@/lib/dataset-refresh";
 import { useVisibleReload } from "@/lib/page-freshness";
 import { DocumentDiffSummaryView } from "@/resources/datasets/DocumentDiffSummaryView";
 import type { DocumentDiffSummary } from "@/resources/datasets/publish-queue-types";
+import { RollbackVersionForm } from "./RollbackVersionForm";
+import {
+  rollbackTargetable,
+  type RollbackIntentEcho,
+  type RollbackPublishEcho,
+} from "./rollback-types";
 import {
   VERSION_TIMELINE,
   knownContentSnapshotStatus,
@@ -114,6 +127,13 @@ export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocument
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
   const [compare, setCompare] = useState<CompareState>({ kind: "idle" });
+  // Which revision the rollback form was opened for, and what the last rollback answered. The
+  // form lives under the table (a form inside a table cell is a different layout problem), and
+  // the receipt outlives it: a 202 is not a failure, and the intent id is what an approver needs.
+  const [rollbackFor, setRollbackFor] = useState<string | null>(null);
+  const [rollbackReceipt, setRollbackReceipt] = useState<
+    { kind: "published"; result: RollbackPublishEcho } | { kind: "held"; intent: RollbackIntentEcho } | null
+  >(null);
   // Two reads can be in flight at once (the reader flips the pair while the first is still
   // loading), and the slower one must not win: its answer describes revisions nobody has
   // selected anymore.
@@ -241,6 +261,7 @@ export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocument
                       {t(column.labelKey)}
                     </th>
                   ))}
+                  <th className="py-1 pr-3 font-medium">{t("logical_documents.rollback_column")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -346,6 +367,22 @@ export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocument
                           </td>
                         );
                       })}
+                      <td className="py-1 pr-3" data-testid="logical-document-version-rollback-cell">
+                        {rollbackTargetable(row) && (
+                          <button
+                            type="button"
+                            className="whitespace-nowrap text-xs underline"
+                            onClick={() => {
+                              setRollbackReceipt(null);
+                              setRollbackFor(row.id);
+                            }}
+                            data-testid="logical-document-rollback-open"
+                            data-version={row.version}
+                          >
+                            {t("logical_documents.rollback_action")}
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
@@ -392,6 +429,55 @@ export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocument
             )}
             {compare.kind === "ready" && (
               <DocumentDiffSummaryView diff={compare.summary} testIdPrefix="logical-document-compare" />
+            )}
+          </div>
+        )}
+        {rollbackFor && rows && (() => {
+          const target = rows.find((item) => item.id === rollbackFor);
+          // The revision left the list while the form was open (another tab published it, or a
+          // refresh dropped it): there is nothing addressable left, so the form goes away rather
+          // than posting at a row this screen no longer shows.
+          if (!target) return null;
+          return (
+            <RollbackVersionForm
+              logicalDocumentID={documentID}
+              row={target}
+              onPublished={(result) => {
+                // `publication` is the fact that moved: "which revision is online". This table
+                // re-reads itself (it performed the write), and the announcement tells the other
+                // panels printing that fact — not `sources`, which this write never touched.
+                setRollbackReceipt({ kind: "published", result });
+                setRollbackFor(null);
+                void load();
+                announceDatasetMutation("version_rollback");
+              }}
+              onHeld={(intent) => {
+                // A 202 published nothing: the revision list is unchanged, so nothing is re-read
+                // and nothing is announced. The intent id is what the approval screen needs.
+                setRollbackReceipt({ kind: "held", intent });
+                setRollbackFor(null);
+              }}
+              onCancel={() => setRollbackFor(null)}
+            />
+          );
+        })()}
+        {rollbackReceipt && (
+          <div
+            className="mt-3 rounded-md border border-dashed p-2 text-xs"
+            data-testid="logical-document-rollback-receipt"
+            data-outcome={rollbackReceipt.kind}
+          >
+            {rollbackReceipt.kind === "published" ? (
+              <div data-testid="logical-document-rollback-receipt-published">
+                {t("logical_documents.rollback_published", {
+                  version: rollbackReceipt.result.published_version ?? 0,
+                })}
+              </div>
+            ) : (
+              <div data-testid="logical-document-rollback-receipt-held">
+                {t("logical_documents.rollback_held")}
+                {rollbackReceipt.intent.id ? ` (${rollbackReceipt.intent.id})` : ""}
+              </div>
             )}
           </div>
         )}

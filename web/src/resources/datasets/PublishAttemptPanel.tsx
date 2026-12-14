@@ -65,6 +65,7 @@ import {
   attemptBucketsConsistent,
   attemptPreviousRevisionText,
   attemptRevisionText,
+  attemptIntentKind,
   attemptStateLabelKey,
   provablePhase,
   provablePhaseLabelKey,
@@ -132,6 +133,10 @@ const AttemptRow = ({
   // f: both gates. Holding one of them is not a reason to render a control.
   const canReleaseHere = waiting && mayRelease;
   const [releaseOpen, setReleaseOpen] = useState(false);
+  // N-02: a blocked intent is one action waiting for a decision, so the row says *which* action.
+  // A rollback also carries the citation reading its requester confirmed — removing a revision
+  // that saved answers still quote is the kind of decision an approver should see, not infer.
+  const intentKind = attemptIntentKind(item);
   return (
     <div
       className="rounded-md border p-2 text-xs"
@@ -154,6 +159,11 @@ const AttemptRow = ({
         <Badge variant="outline" data-testid="publish-attempt-state" data-state={state}>
           {state ? t(attemptStateLabelKey(state), { _: state }) : t("datasets.publish_attempt_state_missing")}
         </Badge>
+        {intentKind !== "publish" && (
+          <Badge variant="outline" data-testid="publish-attempt-kind" data-kind={intentKind}>
+            {t(`datasets.publish_attempt_kind_${intentKind}`, { _: intentKind })}
+          </Badge>
+        )}
         <ProvablePhaseBadge item={item} />
         <Badge
           variant={waiting ? "destructive" : "secondary"}
@@ -191,6 +201,21 @@ const AttemptRow = ({
             {item.resolve_refusal}
           </div>
         )
+      )}
+      {intentKind === "rollback" && (
+        <div
+          className="mt-1 text-muted-foreground"
+          data-testid="publish-attempt-rollback-citations"
+          data-acknowledged={String(item.citations_acknowledged === true)}
+        >
+          {(item.citations ?? 0) > 0
+            ? t("datasets.publish_attempt_rollback_citations", { count: item.citations })
+            : t("datasets.publish_attempt_rollback_no_citations")}
+          {(item.citations ?? 0) > 0 &&
+            (item.citations_acknowledged === true
+              ? t("datasets.publish_attempt_rollback_acknowledged")
+              : t("datasets.publish_attempt_rollback_unacknowledged"))}
+        </div>
       )}
       {item.last_error && (
         <div className="mt-1 text-destructive" data-testid="publish-attempt-last-error">

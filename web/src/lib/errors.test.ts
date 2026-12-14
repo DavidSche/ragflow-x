@@ -47,6 +47,14 @@ describe("getErrorMessage", () => {
       .toBe("not minted yet");
   });
 
+  // doc/411 T28: the second verdict on the same row (46003). It must not answer with 46002's
+  // sentence — the two buttons sit side by side, and reading "cannot requeue" after pressing
+  // "terminate" tells the operator their press was the other press.
+  test("maps the dismiss refusal to its own sentence, not the requeue's", () => {
+    expect(getErrorMessage(46003, 409, "change event is pending: only failed events can be dismissed"))
+      .toBe("该变更事件不是失败态，不能终止，请刷新后查看当前状态");
+  });
+
   // doc/410 §13 Q11: shrinking `tables[]` in place is refused with 40349, whose backend
   // body names the table and its document count. The remedy — retire it, do not delete
   // the row — is the one thing that body cannot say, so the code must not fall through.
@@ -252,6 +260,16 @@ describe("publish-engine refusals", () => {
   // backend ("not waiting for you" vs "the engine does not support your claim") and the
   // next action differs, so the client must be able to tell them apart without parsing
   // the English detail.
+  // doc/411 M1 / N-02: the two rollback refusals. Both are 409s and both mean "this
+  // revision cannot go back online", but the operator's next move differs — re-confirm the
+  // citation count on the same dialog, or leave for the removed-sources panel — so one
+  // sentence for both would send half of them to a screen that cannot help.
+  test("the two rollback refusals point at different surfaces", () => {
+    expect(getErrorMessage(41201, 409, "revision 2 is still cited by 3 saved answers")).toContain("引用");
+    expect(getErrorMessage(41202, 409, "this revision's source was removed by a scan")).toContain("已移除源");
+    expect(getErrorMessage(41201, 409, "x")).not.toBe(getErrorMessage(41202, 409, "x"));
+  });
+
   test("the two release refusals say what to do next", () => {
     expect(getErrorMessage(41196, 409, "this publish attempt is not waiting for a release"))
       .toContain("决策端点");

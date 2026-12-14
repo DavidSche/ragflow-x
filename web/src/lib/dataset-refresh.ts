@@ -54,6 +54,13 @@ export type DatasetFact = (typeof DATASET_FACTS)[number];
  * them with a `parse_integrity` verdict that was true only while the engine still had the document
  * (publication).
  *
+ * `version_rollback` (doc/411 M1 / N-02) moves `publication` **only**, exactly like
+ * `publish_settled`: a revision that was superseded becomes the online one, so every panel that
+ * prints "which revision is live" is now reading a fact that moved. It does not say `sources` —
+ * a rollback writes a revision pointer, and the ledger rows a refresh would re-read did not
+ * change. Naming the wrong fact here would teach the next reader that the announcement means
+ * "the page is stale", which is not a fact this module can observe.
+ *
  * `policy_updated` (ACL policy or a projection refresh) moves `publication`: the queue's
  * `acl_integrity` check is computed from the projections at read time, so the same row now gets a
  * different verdict. It deliberately does **not** say `sources`: the identity/projection rows a
@@ -64,6 +71,7 @@ export type DatasetFact = (typeof DATASET_FACTS)[number];
 export const DATASET_MUTATIONS = [
   "restore",
   "publish_settled",
+  "version_rollback",
   "document_uploaded",
   "document_removed",
   "policy_updated",
@@ -74,6 +82,7 @@ export type DatasetMutation = (typeof DATASET_MUTATIONS)[number];
 const INVALIDATED: Record<DatasetMutation, readonly DatasetFact[]> = {
   restore: ["sources", "publication"],
   publish_settled: ["publication"],
+  version_rollback: ["publication"],
   document_uploaded: ["sources"],
   document_removed: ["sources", "publication"],
   policy_updated: ["publication"],

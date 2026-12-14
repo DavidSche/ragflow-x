@@ -6,7 +6,13 @@ import type { DocumentVersionRow } from "./document-version-types";
 
 const mocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
+  apiPost: vi.fn(),
   notify: vi.fn(),
+  announce: vi.fn(),
+}));
+
+vi.mock("@/lib/dataset-refresh", () => ({
+  announceDatasetMutation: mocks.announce,
 }));
 
 const translate = (key: string) => key;
@@ -18,7 +24,7 @@ vi.mock("ra-core", () => ({
 }));
 
 vi.mock("@/lib/api", () => ({
-  api: { get: mocks.apiGet },
+  api: { get: mocks.apiGet, post: mocks.apiPost },
   ApiError: class ApiError extends Error {
     displayMessage = "boom";
   },
@@ -86,6 +92,13 @@ const mockVersionsAndDiff = (rows: DocumentVersionRow[], diff: unknown) => {
 const diffUrls = () =>
   mocks.apiGet.mock.calls.map(([url]) => String(url)).filter((url) => url.includes("/diff/"));
 
+/** The shape a rollback can act on: a superseded revision beside the live one. */
+const withSuperseded = () => [
+  row({ id: "ver-1", version: 1, status: "superseded", product_status: "superseded" }),
+  row({ id: "ver-2", version: 2, status: "active", product_status: "published" }),
+  row({ id: "ver-3", version: 3, status: "draft", product_status: "unpublished" }),
+];
+
 const threeRevisions = () => [
   row({ id: "ver-2", version: 2 }),
   row({ id: "ver-3", version: 3, status: "active", product_status: "published" }),
@@ -102,7 +115,9 @@ const renderPanel = () =>
 describe("DocumentVersionTimeline", () => {
   beforeEach(() => {
     mocks.apiGet.mockReset();
+    mocks.apiPost.mockReset();
     mocks.notify.mockReset();
+    mocks.announce.mockReset();
   });
 
   it("prints the product status the backend projected instead of deriving one", async () => {
@@ -296,6 +311,128 @@ describe("DocumentVersionTimeline", () => {
 
     await waitFor(() => expect(diffUrls()).toHaveLength(2));
     expect(diffUrls()[1]).toBe("/logical-documents/doc-1/versions/ver-1/diff/ver-3");
+  });
+
+  it("offers the way back only on a superseded revision", async () => {
+    // The service can only reactivate a superseded revision (40995 refuses the rest, and an
+    // archived one cannot come back at all), so the entry is on that row and nowhere else.
+    mockRows([
+      row({ id: "ver-1", version: 1, status: "superseded", product_status: "superseded" }),
+      row({ id: "ver-2", version: 2, status: "active", product_status: "published" }),
+    ]);
+    renderPanel();
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId("logical-document-version-rollback-cell")).toHaveLength(2),
+    );
+    const offers = screen.queryAllByTestId("logical-document-rollback-open");
+    expect(offers).toHaveLength(1);
+    expect(offers[0].getAttribute("data-version")).toBe("1");
+
+    // Opening it does not publish anything: the form is the button, and its tick is the only
+    // thing that can become a request.
+    fireEvent.click(offers[0]);
+    expect(screen.getByTestId("logical-document-rollback-form")).toBeInTheDocument();
+    expect(mocks.apiPost).not.toHaveBeenCalled();
+  });
+
+  it("re-reads the list and announces the fact a published rollback moved", async () => {
+    // A rollback changes "which revision is online" — `publication` — and nothing about the
+    // source ledger, so it announces exactly that (doc/379's rule: the announcement names the
+    // facts that moved, not "something changed").
+    mockVersionsAndDiff(withSuperseded(), COMPUTED_DIFF);
+    mocks.apiGet.mockImplementation((url: string) => {
+      if (String(url).includes("/citation-impact")) {
+        return Promise.resolve({
+          data: { code: 0, message: "ok", data: { status: "computed", revisions: [] } },
+        });
+      }
+      if (String(url).includes("/diff/")) {
+        return Promise.resolve({ data: { code: 0, message: "ok", data: COMPUTED_DIFF } });
+      }
+      return Promise.resolve({
+        data: { code: 0, message: "ok", data: { items: withSuperseded(), total: 3 } },
+      });
+    });
+    mocks.apiPost.mockResolvedValue({
+      data: { code: 0, message: "ok", data: { published_version: 1, previous_version: 2 } },
+    });
+    renderPanel();
+
+    const open = await screen.findByTestId("logical-document-rollback-open");
+    fireEvent.click(open);
+    await waitFor(() =>
+      expect(screen.getByTestId("logical-document-rollback-citations").getAttribute("data-state")).toBe(
+        "none",
+      ),
+    );
+    fireEvent.change(screen.getByTestId("logical-document-rollback-reason"), {
+      target: { value: "退回上一版" },
+    });
+    const readsBefore = mocks.apiGet.mock.calls.length;
+    fireEvent.click(screen.getByTestId("logical-document-rollback-submit"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("logical-document-rollback-receipt").getAttribute("data-outcome")).toBe(
+        "published",
+      ),
+    );
+    expect(mocks.apiPost.mock.calls[0][0]).toBe("/logical-documents/doc-1/rollback");
+    expect(mocks.apiPost.mock.calls[0][1]).toEqual({
+      version_id: "ver-1",
+      reason: "退回上一版",
+      acknowledge_citations: false,
+    });
+    // The table re-reads itself, and the receipt names the revision the server said is online.
+    await waitFor(() => expect(mocks.apiGet.mock.calls.length).toBeGreaterThan(readsBefore));
+    expect(screen.getByTestId("logical-document-rollback-receipt-published").textContent).toBe(
+      "logical_documents.rollback_published".replace("%{version}", "1"),
+    );
+    expect(mocks.announce).toHaveBeenCalledWith("version_rollback");
+    // The form is gone: the receipt is the outcome, not a second invitation to click.
+    expect(screen.queryByTestId("logical-document-rollback-form")).not.toBeInTheDocument();
+  });
+
+  it("keeps a held rollback a receipt and announces nothing", async () => {
+    // 202 published nothing: no revision moved, so there is no fact to announce. The intent id is
+    // what the approval screen needs.
+    mockVersionsAndDiff(withSuperseded(), COMPUTED_DIFF);
+    mocks.apiGet.mockImplementation((url: string) => {
+      if (String(url).includes("/citation-impact")) {
+        return Promise.resolve({
+          data: { code: 0, message: "ok", data: { status: "computed", revisions: [] } },
+        });
+      }
+      if (String(url).includes("/diff/")) {
+        return Promise.resolve({ data: { code: 0, message: "ok", data: COMPUTED_DIFF } });
+      }
+      return Promise.resolve({
+        data: { code: 0, message: "ok", data: { items: withSuperseded(), total: 3 } },
+      });
+    });
+    mocks.apiPost.mockResolvedValue({
+      data: { code: 0, message: "ok", data: { id: "att-9", state: "blocked", kind: "rollback" } },
+    });
+    renderPanel();
+
+    fireEvent.click(await screen.findByTestId("logical-document-rollback-open"));
+    await waitFor(() =>
+      expect(screen.getByTestId("logical-document-rollback-citations").getAttribute("data-state")).toBe(
+        "none",
+      ),
+    );
+    fireEvent.change(screen.getByTestId("logical-document-rollback-reason"), {
+      target: { value: "退回上一版" },
+    });
+    fireEvent.click(screen.getByTestId("logical-document-rollback-submit"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("logical-document-rollback-receipt").getAttribute("data-outcome")).toBe(
+        "held",
+      ),
+    );
+    expect(screen.getByTestId("logical-document-rollback-receipt-held").textContent).toContain("att-9");
+    expect(mocks.announce).not.toHaveBeenCalled();
   });
 
   it("disables the revision the other picker already holds", async () => {

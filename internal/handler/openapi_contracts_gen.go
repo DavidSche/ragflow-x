@@ -5193,7 +5193,9 @@ type ListJobsEnvelope struct {
 
 // SyncTasksResponse is the payload of POST /api/v1/tasks/sync, derived from the literal map the handler emits.
 type SyncTasksResponse struct {
-	Enqueued bool `json:"enqueued"`
+	Enqueued          bool       `json:"enqueued"`
+	RunningSince      *time.Time `json:"running_since"`
+	RunningForSeconds *int64     `json:"running_for_seconds"`
 }
 
 // SyncTasksEnvelope is the success envelope of POST /api/v1/tasks/sync.
