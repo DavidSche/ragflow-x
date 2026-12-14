@@ -89,8 +89,8 @@ func ResourceTypeRegistry() map[string]ResourceTypeDefinition {
 		// are `manage` and held by platform_admin and tenant_admin only, because a
 		// team admin's `dataset:manage` covers its own datasets, not the workspace
 		// default. Per-dataset overrides are guarded by `dataset:manage` instead.
-		"freshness-policy": {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage"), SupportsGovernanceRead: true},
-		"release-governance":  {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute"), SupportsGovernanceRead: true},
+		"freshness-policy":   {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage"), SupportsGovernanceRead: true},
+		"release-governance": {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute"), SupportsGovernanceRead: true},
 		// A report is the caller's own deliverable (doc/288 §7.6): the routes are
 		// gated by read/execute, deletion is `delete:own` (the row-level owner check
 		// lives in the service, exactly like document), and `manage` is declared for

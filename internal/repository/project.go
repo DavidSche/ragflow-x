@@ -93,7 +93,8 @@ func (s *store) ListProjectIDsByMember(ctx context.Context, tenantID, userID str
 		Pluck("rgx_project.id", &ids).Error
 	return ids, err
 }
-func (s *store) DeleteProject(ctx context.Context, tenantID, id string) error {	return s.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&model.Project{}).Error
+func (s *store) DeleteProject(ctx context.Context, tenantID, id string) error {
+	return s.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&model.Project{}).Error
 }
 func (s *store) UpdateProject(ctx context.Context, p *model.Project) error {
 	return s.WithContext(ctx).Model(&model.Project{}).
