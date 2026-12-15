@@ -72,6 +72,7 @@
 #   scripts/release-gate.sh --tier static                   # pre-commit-ish loop
 #   scripts/release-gate.sh --tier live --profile smoke     # fast live rehearsal
 #   scripts/release-gate.sh --tier static --ci              # CI mode (no live)
+#   scripts/release-gate.sh --tier docs                     # the doc-reading rows, on a machine that has doc/
 #   scripts/release-gate.sh --list                          # show every check (person; marks doc rows)
 #   scripts/release-gate.sh --list=tsv                      # same declarations, machine: tier/id/command/doc
 #   scripts/release-gate.sh --list=plan                     # machine: id/tier/class (code|doc|always)
@@ -264,7 +265,14 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-case "$TIER" in static|build|live|all) : ;; *) echo "release-gate: --tier must be static|build|live|all" >&2; exit 2 ;; esac
+# `docs` is a tier of its own and is NOT part of `all`: every row in it opens a file under
+# `doc/`, and `.gitignore` keeps almost all of `doc/` out of the index (only
+# `doc/specification/api/**` and `doc/user/**` ship). A release therefore must never depend on
+# that tier — 2026-12-15, on a runner whose checkout carries no `doc/`, these rows answered
+# "not applicable" and a release run printed a report about documents it could not open.
+# The rows still exist, because the ledgers they check are real work; they are just not a
+# gate a release has to pass. Run them by hand: `--tier docs`.
+case "$TIER" in static|build|live|docs|all) : ;; *) echo "release-gate: --tier must be static|build|live|docs|all" >&2; exit 2 ;; esac
 case "$PROFILE" in release|smoke) : ;; *) echo "release-gate: --profile must be release|smoke" >&2; exit 2 ;; esac
 if [ "$CI" = "1" ]; then
   case "$TIER" in live) echo "release-gate: --ci cannot run the live tier (no deployment, no browsers)" >&2; exit 2 ;; esac
@@ -331,7 +339,12 @@ record() { # id tier required status seconds log note
 note_ok() { printf '      %s\n' "$1"; }
 
 tier_selected() {
-  case "$TIER" in all) return 0 ;; *) [ "$TIER" = "$1" ] ;; esac
+  # `all` is the release: static + build + live. `docs` is deliberately excluded — see the
+  # `--tier` validation above for why a document must not decide whether a release ships.
+  case "$TIER" in
+    all) [ "$1" != "docs" ] ;;
+    *) [ "$TIER" = "$1" ] ;;
+  esac
 }
 
 should_run() { # id
@@ -463,11 +476,12 @@ list_decls() {
     list_plan
     return 0
   fi
-  for tier in static build live; do
+  for tier in static build live docs; do
     case "$tier" in
       static) echo "static tier (always required)" ;;
       build)  echo "build tier (required when selected)" ;;
       live)   echo "live tier (required for a releasable run)" ;;
+      docs)   echo "docs tier (opt-in, never part of all: these rows open doc/, which .gitignore keeps out of the index; run them with --tier docs)" ;;
     esac
     BS="$bs" awk -v want="$tier" '
       # A declaration may be wrapped with a trailing backslash; the backslash is dropped
@@ -513,6 +527,30 @@ if [ -n "$ONLY" ]; then
       echo "  known ids:"
       printf '%s
 ' "$KNOWN_IDS" | sed 's/^/    /'
+    } >&2
+    exit 2
+  fi
+  # A docs row named from a code tier would leave no record at all (run_check checks the
+  # row's own tier), so `--only s37.develop-index --tier static` would be a run that quietly
+  # checked nothing. Refuse it by name, in both directions: `--tier docs --only s07.go-test-all`
+  # is the same mistake read the other way.
+  MISPLACED=""
+  DOC_TIER_IDS="$(list_tsv | awk -F'	' '$1 == "docs" { print $2 }')"
+  while IFS= read -r token; do
+    [ -n "$token" ] || continue
+    if printf '%s
+' "$DOC_TIER_IDS" | grep -qxF -- "$token"; then
+      [ "$TIER" = "docs" ] || MISPLACED="$MISPLACED $token(docs)"
+    elif [ "$TIER" = "docs" ] && list_tsv | awk -F'	' -v id="$token" '$2 == id { f = 1 } END { exit !f }'; then
+      MISPLACED="$MISPLACED $token(code)"
+    fi
+  done <<< "$(split_ids "$ONLY")"
+  if [ -n "$MISPLACED" ]; then
+    {
+      echo "release-gate: --only names a check outside the selected tier:$MISPLACED"
+      echo "  the docs tier is opt-in and the code tiers never run it: every docs row opens a file"
+      echo "  under doc/, and .gitignore keeps nearly all of doc/ out of the index, so a release"
+      echo "  must not depend on it. Run the document rows by hand: --tier docs --only <id>"
     } >&2
     exit 2
   fi
@@ -620,11 +658,15 @@ check_body() {
       why=$(sed -n 's/^prereq: //p' "$log" 2>/dev/null | head -1)
       [ -n "$why" ] || why=$(tail -3 "$log" 2>/dev/null | tr -d '\r' | tr '\n' ' ')
       CHK_NOTE="$desc — deferred: this machine could not look (${why:-see the log}); the same question is asked again in release.yml, on the built image, before anything is pushed"
-    elif [ "$rc" = "3" ] && [ "$CI" = "1" ]; then
+    elif [ "$rc" = "3" ] && { [ "$CI" = "1" ] || [ "$TIER" = "docs" ]; }; then
       CHK_STATUS="N/A"
       # The marker has a second use here: an N/A on a doc-reading row should say *why*
       # (the document is not tracked) and name the row that proves it runs where it exists
       # exists, or a reader reads "N/A" as "this check does not matter".
+      #
+      # `--tier docs` is allowed the same answer as `--ci`: that tier only ever runs where
+      # someone asked for the document rows, and "I could not open doc/301" on such a run is
+      # a statement about the machine, not about the tree (and the tier is never releasable).
       if [ "$reads_doc" = "1" ]; then
         CHK_NOTE="$desc — N/A: this row reads a document the checkout does not carry (documents are admitted one at a time; see .gitignore); s24.doc-present is the row that proves it runs where the document exists"
       else
@@ -688,6 +730,13 @@ run_check() {
       *) break ;;
     esac
   done
+  # The docs rows are declared in the same block as the static ones (they share the
+  # `serial`/parallel machinery and half their prose), so the block is entered for both
+  # tiers and this is where a row decides whether *its* tier was asked for: `--tier static`
+  # and `--tier all` never run a document reader, and `--tier docs` never runs code.
+  # A row outside the selected tier leaves no record at all — a release report must not
+  # carry a line about a document it did not read (2026-12-15).
+  tier_selected "$t" || return 0
   if ! should_run "$id"; then
     record "$id" "$t" "0" "SKIP" "0" "" "$desc — deselected (--only/--skip)"
     printf '[SKIP] %-30s %s
@@ -749,6 +798,7 @@ Q_IDX=()
 queue_check() { # <id> <tier> <req> <desc> <reads_doc> <cmd...>
   local id="$1" t="$2" req="$3" desc="$4" reads_doc="$5"
   shift 5
+  tier_selected "$t" || return 0   # same rule as run_check: a docs row is never queued
   local idx=${#R_ID[@]} log="$OUT/checks/$id.log" job="$OUT/checks/$id.job"
   {
     printf '%s
@@ -952,8 +1002,8 @@ fi
 # checkout that carries the documents. When every one of them would defer, there is nothing
 # left for it to witness — its question is answered by their run, not by its own. A row this
 # selection does not run at all (another tier, --only, --skip) is not "deferred", so it keeps
-# s24 running rather than lending it an answer it did not give: in a `--tier build` run the
-# nine static rows are not even selected, so s24 cannot borrow their verdict either.
+# s24 running rather than lending it an answer it did not give: in a run that does not select
+# the nine ledger rows (another tier, --only, --skip) s24 cannot borrow their verdict either.
 if [ -n "${LEDGER_WHY[s24.doc-present]:-}" ]; then
   for l_row in $(ledger_rows); do
     case "$l_row" in s24.doc-present|'') continue ;; esac
@@ -1101,7 +1151,9 @@ if [ "$ABORTED" = "1" ]; then
 fi
 
 # ── static tier ──────────────────────────────────────────────────────────
-if tier_selected static; then
+# The docs rows live in this block too (their declarations are interleaved with the static
+# ones), so the block opens for either tier and every row checks its own tier in run_check.
+if tier_selected static || tier_selected docs; then
   # s01a proves the scanner still sees what it claims to see. It exists because it did not:
   # every Chinese-named file was C-quoted by git and skipped by `[ -f ]` in silence, so a tree
   # of 305 Chinese-named documents scanned 7 and printed "clean". A scanner that can be blind
@@ -1193,15 +1245,15 @@ if tier_selected static; then
   # s07 cannot see is (a) whether the G-A1 table prints its `n` and Clopper-Pearson bound
   # in a human-readable log, and (b) whether 44117-44123 is registered in all five places,
   # one of which is documentation. Both live here.
-  run_check "s13.assurance-gold" "static" 1 "assurance gate G-A1..A8 (12 rows with n/CP, error-code closed set)" doc bash scripts/release-gate/assurance.sh
+  run_check "s13.assurance-gold" "docs" 1 "assurance gate G-A1..A8 (12 rows with n/CP, error-code closed set)" doc bash scripts/release-gate/assurance.sh
 
   # doc/301 §9.4 says its five self-checks run 「在 CI 里，不靠人」. s07 already runs their Go
   # tests; what s07 cannot see is whether the table reaches a log with `n` on every row,
   # whether each of the five has an observed failing direction, and whether the five
   # sentences are still §9.4's sentences rather than a paraphrase that asks for less.
-  run_check "s14.assurance-quality" "static" 1 "doc/301 §9.4 self-checks (5 rows, fail+unverified probes, sentences verbatim)" doc bash scripts/release-gate/assurance-quality.sh
+  run_check "s14.assurance-quality" "docs" 1 "doc/301 §9.4 self-checks (5 rows, fail+unverified probes, sentences verbatim)" doc bash scripts/release-gate/assurance-quality.sh
 
-  run_check "s15.kc2-prereg" "static" 1 "doc/301 §5.7 KC-2 pre-registration (3 thresholds frozen, bidirectional check, quotes verbatim)" doc bash scripts/release-gate/kc2-prereg.sh
+  run_check "s15.kc2-prereg" "docs" 1 "doc/301 §5.7 KC-2 pre-registration (3 thresholds frozen, bidirectional check, quotes verbatim)" doc bash scripts/release-gate/kc2-prereg.sh
 
   # doc/304 §7 item 12: the two probes that produced T02's pool and T16's drill were in
   # `localenv/`, which .gitignore excludes — reproducible evidence, un-runnable instrument.
@@ -1228,21 +1280,21 @@ if tier_selected static; then
   # manual said so in as many words (`--adjudication` 是这块里唯一必须人手写的文件). The tool
   # derives it now; this row holds the two halves a `go test` cannot: that the 13 named tests are
   # still there, and that the page people actually read documents the step it used to skip.
-  run_check "s17.adjudicate" "static" 1 "adjudication skeleton derived from the label files (doc/304 §7 item 25)" doc bash scripts/release-gate/adjudicate.sh
+  run_check "s17.adjudicate" "docs" 1 "adjudication skeleton derived from the label files (doc/304 §7 item 25)" doc bash scripts/release-gate/adjudicate.sh
 
   # doc/304 §7 items 2 and 3 are two *rituals* — «top up the evidence column at every
   # milestone», «check §4 once per review» — with no reader. This is the reader. It checks
   # shapes only (a cell is not empty, a status word is one of five, a number runs 1..N, a
   # version descends), never whether the evidence still supports the sentence beside it:
   # that is the review, and a gate that claimed it would be the exact lie §7 item 3 warns of.
-  run_check "s18.docs-ledger" "static" 1 "tracking doc + plan appendix shapes (doc/304 §7 items 2/3, selftest refuses 12 mutations incl. a dangling E citation, a changelog row that lost its date cell in each document, and a governed 305 §5 row out of order or renumbered onto a taken number)" doc bash scripts/release-gate/docs-ledger.sh
+  run_check "s18.docs-ledger" "docs" 1 "tracking doc + plan appendix shapes (doc/304 §7 items 2/3, selftest refuses 12 mutations incl. a dangling E citation, a changelog row that lost its date cell in each document, and a governed 305 §5 row out of order or renumbered onto a taken number)" doc bash scripts/release-gate/docs-ledger.sh
 
   # s18 reads the documents themselves, so a clean checkout (no `doc/`, .gitignore:91) can only
   # answer "N/A". 304 §7 item 26 chose route ① on 2026-11-23: freeze the ledger facts into a
   # tracked snapshot and judge *that* in CI, with a sha256 freshness check against the
   # documents wherever they exist. Without this line, "CI is green" would keep meaning "the
   # ledger was not there to check", which is the gap item 26 named.
-  run_check "s19.docs-ledger-snapshot" "static" 1 "tracked ledger snapshot: schema/closed sets/order + sha256 freshness (doc/304 §7 item 26)" doc bash scripts/release-gate/docs-ledger-snapshot.sh
+  run_check "s19.docs-ledger-snapshot" "docs" 1 "tracked ledger snapshot: schema/closed sets/order + sha256 freshness (doc/304 §7 item 26)" doc bash scripts/release-gate/docs-ledger-snapshot.sh
 
   # doc/304 §4 E112 named its own gap: the packet rule was held by `go test` alone, and the
   # gate's only goldtool row (`s17.adjudicate`) runs `-run TestAdjudicate`, so eleven blind
@@ -1250,7 +1302,7 @@ if tier_selected static; then
   # tests, the two flags on `--help`, the two refusals in the code, and the manual sentence
   # that says what to read instead of what to ignore — and its selftest proves each of the
   # four can fail, including "the packet silently stops stripping".
-  run_check "s21.blind-packet" "static" 1 "annotation packet: no prior_*/gold_* key, the stub verifies it before writing (doc/304 §4 E112, §7 item 36)" doc bash scripts/release-gate/blind-packet.sh
+  run_check "s21.blind-packet" "docs" 1 "annotation packet: no prior_*/gold_* key, the stub verifies it before writing (doc/304 §4 E112, §7 item 36)" doc bash scripts/release-gate/blind-packet.sh
 
   # doc/301 §9.1.3 一 says E2's unit is the candidate *row*; the manual has told the annotator
   # to align on (item_id, candidate_index) since v1.2, and until v1.14 the tools keyed on
@@ -1259,7 +1311,7 @@ if tier_selected static; then
   # the suite still says ok. So this row holds the named tests (regex derived from the list),
   # the two manual sections a person copies from, and `assemble`'s refusal by name — and, when
   # the real worksheet is on disk, re-derives 36/30 from the file instead of the document.
-  run_check "s23.candidate-key" "static" 1 "candidate row = (item_id, candidate_index): stub writes it, check/kappa refuse to guess it, assemble refuses that side (doc/304 §7 item 40)" doc bash scripts/release-gate/candidate-key.sh
+  run_check "s23.candidate-key" "docs" 1 "candidate row = (item_id, candidate_index): stub writes it, check/kappa refuse to guess it, assemble refuses that side (doc/304 §7 item 40)" doc bash scripts/release-gate/candidate-key.sh
 
   # doc/310 §12.2 — 生成物新鲜度
   #
@@ -1438,7 +1490,7 @@ if tier_selected static; then
   # a number ≥300 has exactly one row, each link resolves, a link-less row must say 占用, and the
   # rows ascend. It never reads the summary cell — that is prose, and a checker that compared it
   # would be comparing it with itself (its selftest refuses four broken indexes plus an absent one).
-  run_check "s37.develop-index" "static" 1 "doc/develop/README.md §5 indexes the band it claims: one ascending row per document ≥300, every link resolves, a reserved number says so (doc/390 §8; the 36 rows that only existed in a workspace)" doc bash scripts/release-gate/develop-index.sh
+  run_check "s37.develop-index" "docs" 1 "doc/develop/README.md §5 indexes the band it claims: one ascending row per document ≥300, every link resolves, a reserved number says so (doc/390 §8; the 36 rows that only existed in a workspace)" doc bash scripts/release-gate/develop-index.sh
 
   # doc/403 §7.3: `ci.yml` was red on every push from 2026-12-05 and it never stopped a
   # release, because preflight only runs this file's static tier and nothing read CI. The
@@ -1500,11 +1552,14 @@ if tier_selected static; then
   # doc/304 §7 item 38: "it also passes in a fresh clone" had no entry point — three stumbles
   # in one round, two of them about the method rather than the code. This row runs the entry
   # point that now exists: a worktree of HEAD, one cheap row inside it, `--ci` so the doc
-  # half is N/A (which is what release.yml preflight sees). That is deliberately a *shape*
+  # half does not run at all (which is what release.yml preflight sees). That is deliberately a *shape*
   # claim — the tool still works — not "this tree is clean": the commit claim belongs to
   # release.yml preflight (fresh checkout, every tag) and to `clean-clone.sh --selftest`
   # (three mutations, including deleting the copied doc/ so a silent N/A turns red).
-  run_check "s22.clean-clone" "static" 1 "clean-clone.sh still builds a worktree and runs a row in it (doc/304 §7 item 38)" serial     bash scripts/release-gate/clean-clone.sh --ci -- --only s19.docs-ledger-snapshot
+  # The row it runs inside the worktree is `s16.probes-selfcheck`: cheap, and it reads a
+  # tracked directory (`scripts/probes/`), so it proves the inner run judged the *clone*.
+  # It used to be s19, a document row — those left the static tier on 2026-12-15.
+  run_check "s22.clean-clone" "static" 1 "clean-clone.sh still builds a worktree and runs a row in it (doc/304 §7 item 38)" serial     bash scripts/release-gate/clean-clone.sh --ci -- --only s16.probes-selfcheck
 
   if [ -n "$VERSION" ]; then
     run_check "s10.changelog" "static" 1 "CHANGELOG.md carries the $VERSION section" \
@@ -1520,7 +1575,9 @@ fi
 # writes web/dist and the drill's artifacts).
 flush_parallel_static
 
-if tier_selected build; then
+# s24.doc-present moved to the docs tier (2026-12-15) but is still declared here, next to the
+# build rows whose shape it watches, so the block opens for either tier.
+if tier_selected build || tier_selected docs; then
   run_check "b01.fe-build" "build" 1 "frontend production build" bash -c 'cd web && npm run build'
 
   DRILL_VERSION="${VERSION:-v0.0.0-drill}"
@@ -1551,7 +1608,7 @@ if tier_selected build; then
   # question that is asked before a release, and it costs ~2.5 minutes (a worktree, an 850KB
   # doc copy, and s13 recompiling cold in it). A loop that runs before every commit should not
   # pay that; `--tier all` does, and that is what a release run is.
-  run_check "s24.doc-present" "build" 1 "the doc rows really run in a checkout that carries doc/ and nothing untracked (doc/304 §7 item 39, needs the docs)" \
+  run_check "s24.doc-present" "docs" 1 "the doc rows really run in a checkout that carries doc/ and nothing untracked (doc/304 §7 item 39, needs the docs)" \
     bash scripts/release-gate/doc-present.sh
 
   # The fourth equation (doc/304 §4 E164, doc/310 §22.4 T310-12): the tarballs carry the

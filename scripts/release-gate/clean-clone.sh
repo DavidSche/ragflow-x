@@ -28,8 +28,13 @@
 #   * no `npm install`: a worktree has no `node_modules`, so s08/s09 (frontend typecheck and
 #     unit tests) are skipped. The skip is printed and repeated in the closing claim — a
 #     skipped row is not a passing row. Run `make release-gate` for the full list.
-#   * with `--ci` the doc rows are N/A by construction; that is the point of the flag, and
-#     the closing claim says so instead of letting N/A read as green.
+#   * since 2026-12-15 no release tier reads `doc/`: the document rows live in the opt-in
+#     `docs` tier, because a checkout that carries no `doc/` (nearly all of it is gitignored)
+#     used to turn a release run into a report about files it could not open. So this script
+#     copies `doc/` only when you ask for the document rows (`--docs`), and runs the code
+#     tiers without it.
+#   * with `--ci` the document rows do not run at all; that is the point of the flag, and
+#     the closing claim says so instead of letting their absence read as green.
 #   * it never claims `releasable`: the inner run is trimmed (`--skip` two rows), and the gate
 #     itself refuses to call a trimmed run releasable.
 #
@@ -40,6 +45,7 @@
 #   bash scripts/release-gate/clean-clone.sh --keep          # leave the worktree to look at
 #   bash scripts/release-gate/clean-clone.sh --from-worktree # overlay what you would commit
 #   bash scripts/release-gate/clean-clone.sh -- <gate args>  # caller owns the selection
+#   bash scripts/release-gate/clean-clone.sh --docs          # copy doc/, run --tier docs
 #   bash scripts/release-gate/clean-clone.sh --selftest      # prove it reads the worktree
 #
 # CLEAN_CLONE_MUTATE exists for `--selftest` only: a bash snippet run with the worktree as its
@@ -56,6 +62,7 @@ CI_DOCS=0
 KEEP=0
 SELFTEST=0
 FROM_WT=0
+DOCS=0            # copy doc/ and run the opt-in docs tier instead of the code tiers
 GATE_ARGS=()      # empty means the default selection below
 HAVE_GATE_ARGS=0
 
@@ -70,6 +77,7 @@ while [ $# -gt 0 ]; do
     --ci) CI_DOCS=1; shift ;;
     --keep) KEEP=1; shift ;;
     --from-worktree) FROM_WT=1; shift ;;
+    --docs) DOCS=1; shift ;;
     --selftest) SELFTEST=1; shift ;;
     --help|-h) usage; exit 0 ;;
     --) shift; GATE_ARGS=("$@"); HAVE_GATE_ARGS=1; break ;;
@@ -128,6 +136,9 @@ create_worktree() {
   # latter nested doc/doc and made `doc/` "absent" for five rows (the bug item 38 records).
   if [ "$CI_DOCS" -eq 1 ]; then
     say "clean-clone: --ci: not copying the engineering docs (the published checkout shape)"
+  elif [ "$DOCS" -eq 0 ]; then
+    say "clean-clone: not copying doc/: no row in the static/build/live tiers reads it since"
+    say "  2026-12-15; pass --docs to run the document rows (--tier docs)"
   elif [ -d "$ROOT/doc/develop" ]; then
     # `doc/` existing is NOT the predicate: `doc/user/**` ships with the repository
     # (.gitignore keeps `doc/` out but excepts `doc/user`), so a published checkout has a
@@ -195,6 +206,8 @@ run_gate() {
   local args=()
   if [ "$HAVE_GATE_ARGS" -eq 1 ]; then
     args=("${GATE_ARGS[@]}")
+  elif [ "$DOCS" -eq 1 ]; then
+    args=(--tier docs)
   else
     args=(--tier static --skip s08.fe-typecheck,s09.fe-test)
   fi
@@ -203,7 +216,7 @@ run_gate() {
   # which reads like a failure of the code rather than of the invocation.
   case " ${args[*]} " in
     *" --tier "*) ;;
-    *) args=(--tier static "${args[@]}") ;;
+    *) if [ "$DOCS" -eq 1 ]; then args=(--tier docs "${args[@]}"); else args=(--tier static "${args[@]}"); fi ;;
   esac
   [ "$CI_DOCS" -eq 1 ] && args+=(--ci)
   say "clean-clone: $label — bash scripts/release-gate.sh ${args[*]}"
@@ -219,7 +232,7 @@ run_gate() {
   # Those are two different vintages whenever someone edited doc/ and has not committed a new
   # snapshot yet, and the red is correct — but a reader who does not know that will read it as
   # "the commit is broken". Say it, only when it applies.
-  if [ "$rc" -ne 0 ] && [ "$CI_DOCS" -eq 0 ] && grep -q '^  - s19.docs-ledger-snapshot: FAIL' "$WT_PARENT/last-run.log"; then
+  if [ "$rc" -ne 0 ] && [ "$DOCS" -eq 1 ] && grep -q '^  - s19.docs-ledger-snapshot: FAIL' "$WT_PARENT/last-run.log"; then
     say "clean-clone: note — s19 compares the snapshot in ${WT_SHORT} with the doc/ copied from"
     say "  your working tree. If you edited doc/ and have not committed a regenerated snapshot,"
     say "  this red is the freshness check working: run docs-ledger.sh --write-snapshot and commit."
@@ -234,12 +247,15 @@ claim() {
   if [ "$verdict" = "PASS" ]; then
     if [ "$CI_DOCS" -eq 1 ]; then
       say "clean-clone: PASS — checkout of ${WT_SHORT} at $WT, static tier minus the two"
-      say "  frontend rows (a worktree has no node_modules), doc/ NOT copied: the doc-reading"
-      say "  rows answered N/A. This is the shape .github/workflows/release.yml preflight runs."
+      say "  frontend rows (a worktree has no node_modules), no doc/: no release tier reads it."
+      say "  This is the shape .github/workflows/release.yml preflight runs."
+    elif [ "$DOCS" -eq 1 ]; then
+      say "clean-clone: PASS — checkout of ${WT_SHORT} at $WT, the docs tier, doc/ copied from"
+      say "  this working tree. Not releasable: the document rows are opt-in by design."
     else
       say "clean-clone: PASS — checkout of ${WT_SHORT} at $WT, static tier minus the two"
-      say "  frontend rows (no node_modules), doc/ copied from this working tree, so the doc"
-      say "  rows really ran. Not releasable: the run was trimmed."
+      say "  frontend rows (no node_modules), no doc/ (no code-tier row reads one). Not"
+      say "  releasable: the run was trimmed."
       [ "$FROM_WT" -eq 1 ] && say "  Content is --from-worktree: what you would commit now, not the commit."
     fi
   else
@@ -253,18 +269,19 @@ if [ "$SELFTEST" -eq 1 ]; then
   #   ① a clean clone of an untouched commit passes (the tool works at all),
   #   ② corrupting a tracked file *inside the worktree* turns it red and names the row —
   #      if the script were reading the operator's tree, the corruption would be invisible,
-  #   ③ deleting the copied `doc/` inside the worktree turns it red — the copy is load-bearing,
-  #      so a green run cannot be a run that silently answered N/A.
-  # A narrow selection keeps the selftest cheap. s21 is the packet reader (it compiles and runs
-  # goldtool's tests) and s19 is a doc-reading row, so one run covers both halves of the claim.
-  GATE_ARGS=(--only s21.blind-packet,s19.docs-ledger-snapshot); HAVE_GATE_ARGS=1
+  #   ③ deleting the copied `doc/` inside the worktree turns the docs tier red — the copy is
+  #      load-bearing there, so a green docs run cannot be one that silently answered N/A.
+  # A narrow selection keeps the selftest cheap, and it is chosen for what the row *never*
+  # reads: `s16` reads `scripts/probes/`, so it answers the same way with doc/, with a *newer*
+  # doc/, and in a clean clone (which is where CI runs this suite). The document rows are
+  # `--tier docs` only since 2026-12-15 — a release tier must not depend on `doc/`.
   say "selftest: can this tool be wrong in the three ways that matter?"
   bad=0
   have_doc=0
   [ -d "$ROOT/doc/develop" ] && have_doc=1   # the predicate engdocs.Present() uses
 
   # ① clean run
-  CI_DOCS=1; create_worktree
+  CI_DOCS=1; HAVE_GATE_ARGS=1; GATE_ARGS=(--only s16.probes-selfcheck); create_worktree
   if run_gate "① clean checkout (--ci, narrow selection)"; then
     say "ok      ① a clean checkout of ${WT_SHORT} passes"
   else
@@ -273,33 +290,37 @@ if [ "$SELFTEST" -eq 1 ]; then
   fi
   teardown
 
-  # ② a tracked file corrupted inside the worktree
-  CI_DOCS=1; create_worktree
-  if CLEAN_CLONE_MUTATE='printf "package goldtool\n" > cmd/goldtool/blind.go' \
-       run_gate "② tracked file clobbered in the worktree"; then
-    say "SELFTEST FAIL: ② corrupting blind.go inside the worktree still passed — the run is not"
-    say "  reading the worktree (or s21 stopped reading blind.go)"
+  # ② a tracked file corrupted inside the worktree. The mutation plants a credential in a
+  # probe, which is the one thing `s16` refuses by construction — a corruption that only a
+  # narrow, expensive row can see would make this case cost more than the claim is worth.
+  CI_DOCS=1; HAVE_GATE_ARGS=1; GATE_ARGS=(--only s16.probes-selfcheck); create_worktree
+  if CLEAN_CLONE_MUTATE='printf "
+API_TOKEN = \"abcdef1234567890\"
+" >> scripts/probes/probe_common.py'        run_gate "② tracked file clobbered in the worktree"; then
+    say "SELFTEST FAIL: ② corrupting a probe inside the worktree still passed — the run is not"
+    say "  reading the worktree (or s16 stopped scanning scripts/probes/)"
     bad=1
-  elif ! grep -q '^  - s21.blind-packet: FAIL' "$WT_PARENT/last-run.log"; then
-    say "SELFTEST FAIL: ② went red for a reason that does not name s21.blind-packet"
+  elif ! grep -q '^  - s16.probes-selfcheck: FAIL' "$WT_PARENT/last-run.log"; then
+    say "SELFTEST FAIL: ② went red for a reason that does not name s16.probes-selfcheck"
     bad=1
   else
-    say "ok      ② corrupting a tracked file inside the worktree -> refused, naming s21"
+    say "ok      ② corrupting a tracked file inside the worktree -> refused, naming s16"
   fi
   teardown
 
   # ③ the copied doc/ removed (only meaningful when the source tree has docs)
   if [ "$have_doc" -eq 1 ]; then
-    CI_DOCS=0; create_worktree
+    DOCS=1; CI_DOCS=0; HAVE_GATE_ARGS=1; GATE_ARGS=(--only s21.blind-packet,s19.docs-ledger-snapshot)
+    create_worktree
     if CLEAN_CLONE_MUTATE='rm -rf doc' run_gate "③ doc/ removed from the worktree"; then
-      say "SELFTEST FAIL: ③ with doc/ deleted the run still passed — the doc rows answered N/A in"
-      say "  a run that claims they ran"
+      say "SELFTEST FAIL: ③ with doc/ deleted the run still passed — the document rows answered"
+      say "  N/A or green in a run that claims they ran"
       bad=1
-    elif ! grep -q '^  - s21.blind-packet: FAIL' "$WT_PARENT/last-run.log"; then
-      say "SELFTEST FAIL: ③ went red, but not on the row whose doc check needs doc/ (s21)"
+    elif ! grep -qE '^  - (s21\.blind-packet|s19\.docs-ledger-snapshot): (FAIL|N/A)' "$WT_PARENT/last-run.log"; then
+      say "SELFTEST FAIL: ③ went red, but not on the rows that need doc/ (s21/s19)"
       bad=1
     else
-      say "ok      ③ deleting the copied doc/ inside the worktree -> refused, naming s21"
+      say "ok      ③ deleting the copied doc/ inside the worktree -> refused, naming s21/s19"
     fi
     teardown
   else
@@ -308,19 +329,19 @@ if [ "$SELFTEST" -eq 1 ]; then
 
   # ④ E171: the copy must land flat. `cp -a src dst` with dst already present nests it, and
   #    `doc/specification/api/` being tracked means that directory is present. The reading that
-  #    exposed this: s24 asked for eight doc rows, s13 answered "doc/specification/12 is not in
-  #    this checkout" about a worktree that had just copied it, and the green was a directory
-  #    called doc/specification/specification. This mutation reproduces the old shape and
-  #    requires a refusal that names it, so a future edit that drops the assertion goes red.
+  #    exposed this: a docs-tier run asked for eight doc rows, s13 answered "doc/specification/12
+  #    is not in this checkout" about a worktree that had just copied it, and the green was a
+  #    directory called doc/specification/specification. This mutation reproduces the old shape
+  #    and requires a refusal that names it, so a future edit that drops the assertion goes red.
   if [ "$have_doc" -eq 1 ]; then
-    out="$(CLEAN_CLONE_COPY_SHAPE=nest bash scripts/release-gate/clean-clone.sh --from-worktree \
-      -- --only s19.docs-ledger-snapshot 2>&1)"
+    out="$(DOCS=1 CLEAN_CLONE_COPY_SHAPE=nest bash scripts/release-gate/clean-clone.sh --docs --from-worktree       -- --only s19.docs-ledger-snapshot 2>&1)"
     rc=$?
     if [ "$rc" -eq 0 ]; then
-      say "SELFTEST FAIL: ④ a nested doc copy was accepted — the doc rows then look for a file"
-      say "  the tool claims it copied, and no row can see the difference"
+      say "SELFTEST FAIL: ④ a nested doc copy was accepted — the document rows then look for a"
+      say "  file the tool claims it copied, and no row can see the difference"
       bad=1
-    elif ! printf '%s\n' "$out" | grep -q 'doc/.*/.*: cp -a src dst copies into dst'; then
+    elif ! printf '%s
+' "$out" | grep -q 'doc/.*/.*: cp -a src dst copies into dst'; then
       say "SELFTEST FAIL: ④ refused, but not on the nested-copy assertion: $(printf '%s' "$out" | tail -2)"
       bad=1
     else
@@ -333,14 +354,14 @@ if [ "$SELFTEST" -eq 1 ]; then
 
   say ""
   if [ "$bad" -eq 0 ] && [ "$have_doc" -eq 1 ]; then
-    say "SELFTEST OK — the tool reads the worktree, the doc copy is load-bearing, and a nested"
-    say "  copy is refused instead of reported as a missing file"
+    say "SELFTEST OK — the tool reads the worktree, the doc copy is load-bearing for the docs"
+    say "  tier, and a nested copy is refused instead of reported as a missing file"
     exit 0
   fi
   if [ "$bad" -eq 0 ]; then
     # A green that quietly drops one of its three questions is the failure mode this whole
     # file is about, so the closing line names what was not asked.
-    say "SELFTEST OK (partial) — the tool reads the worktree. The doc-copy mutation (③) did"
+    say "SELFTEST OK (partial) — the tool reads the worktree. The doc-copy mutations (③④) did"
     say "  not run: no doc/develop in this tree. Partial is not the same as green."
     exit 0
   fi

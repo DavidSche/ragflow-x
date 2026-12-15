@@ -12,6 +12,34 @@
 
 ## [0.7.6] - 2026-12-15
 
+### 修复（发版门禁不再读 `doc/`：没有一个发版层可以依赖一个不在提交里的文件）
+
+`doc/` 几乎整棵在 `.gitignore` 里（只有 `doc/specification/api/**` 与 `doc/user/**` 入库），所以一次
+`git clone` 的树里没有 301/304/305、没有 `doc/develop/`、也没有 `doc/operations/`。而读这些文档的十行
+（`s13` `s14` `s15` `s17` `s18` `s19` `s21` `s23` `s37` 与见证行 `s24`）一直挂在发版层上：在没有文档的
+树上它们只能答 `N/A`，于是发版报告里出现 `required 33/42 passed` 与八行「我这个检出里没有文档」。
+那不是提交的问题，也不是发布的问题，却每次都要重查一遍——门禁自己给自己下套。
+
+规矩改成一句话：**没有任何发版层可以依赖一个不在提交里的文件。**
+
+- 十行进新的 `docs` 层，`--tier all` **不含**它；发版仍是 `static` + `build` + `live` 三层；
+- 行不知道自己属于哪一层就完了：`run_check`/`queue_check` 先问 `tier_selected`，不属于被选层的行**不留记录**，
+  所以发版报告里不会再有半句话在讲一个没读过的文档；
+- `--only` 从别的层点名 `docs` 行（或反过来）直接 exit 2 并说清该用哪个 `--tier`——「选了个这一层不会跑的
+  行」不能表现成一条安静的 `SKIP`；
+- `--tier docs` 与 `--ci` 一样把「脚本答 3 = 我打不开这份文档」记成 `N/A`，因为这个层只会在有文档的机器上
+  被特意跑起来，答案是机器的事实而不是提交的事实；
+- `report-reuse.sh` 的 `COVERS`/`TIER_PARTS` 跟着改：`docs` 只覆盖自己，谁都不覆盖它（一份 `--tier all`
+  的报告不能替它作证）；
+- `clean-clone.sh` 的 `doc/` 拷贝变成 `--docs`（`make clean-clone-docs`），默认跑代码层不再拷文档；
+  `doc-present.sh` 与它自己的第 ③④ 条变异传 `--docs`，`s22` 在 worktree 里改跑 `s16.probes-selfcheck`；
+- 新增 `make gate-docs`。
+
+读数（2026-12-15）：`--tier docs` 十行 PASS（`s13` 10s / `s14` 9s / `s15` 6s / `s17` 5s / `s18` 0s /
+`s19` 1s / `s21` / `s23` / `s24` 112s / `s37`）；`--list=tsv` 现在是 `static 35 / build 5 / live 5 / docs 10`；
+`selftest.sh` 31/31 PASS；`--tier static --only s37.develop-index` 与 `--tier docs --only s03.go-vet` 都按新
+规矩 exit 2 并点名。
+
 ### 新增（新鲜度：工作区的「多久算陈旧」第一次有地方存，而且每一行都说得出自己在用哪一份）
 
 台账里 G4 记的是「新鲜度策略存储」。读代码后的实情是：**读数早就在，缺的是承诺**——`FreshnessPolicyView` 的四个

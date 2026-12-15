@@ -196,7 +196,10 @@ ONLY="$(IFS=,; printf '%s' "${DOC_IDS[*]}")"
 
 run_doc_leg() {
   local label="$1" out rc
-  out="$(bash scripts/release-gate/clean-clone.sh --from-worktree "${KEEP_ARGS[@]}" -- --only "$ONLY")"
+  # `--docs` is what makes the clone copy doc/ and run the docs tier: since 2026-12-15 the
+  # document rows are not part of the static tier, so a clone without the flag refuses the
+  # selection (`--only names a check outside the selected tier`).
+  out="$(bash scripts/release-gate/clean-clone.sh --docs --from-worktree "${KEEP_ARGS[@]}" -- --only "$ONLY")"
   rc=$?
   printf '%s\n' "$out"
   say ""
@@ -229,7 +232,7 @@ if [ "$SELFTEST" -eq 1 ]; then
   # ① the doc copy removed inside the worktree: the doc rows must go red and be named, or the
   #    green in the plain run means nothing. This is the question item 39 asked, asked by a
   #    row instead of by a person reading the script.
-  out="$(CLEAN_CLONE_MUTATE='rm -rf doc' bash scripts/release-gate/clean-clone.sh --from-worktree -- --only "$ONLY" 2>&1)"
+  out="$(CLEAN_CLONE_MUTATE='rm -rf doc' bash scripts/release-gate/clean-clone.sh --docs --from-worktree -- --only "$ONLY" 2>&1)"
   rc=$?
   if [ "$rc" -eq 0 ]; then
     say "SELFTEST FAIL: ① with doc/ deleted from the worktree the run still passed — the doc"

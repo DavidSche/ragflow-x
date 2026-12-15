@@ -62,7 +62,7 @@ doc = {
     "finished_at": finished,
     "git": {"rev": rev, "short": rev[:12], "branch": "main", "tag": version, "dirty": False, "dirty_files": 0},
     "artifacts": {"frontend_asset": "index-selftest.js", "served_asset": "index-selftest.js"},
-    "checks": ([{"id": "s18.docs-ledger", "tier": "static", "required": True,
+    "checks": ([{"id": "s18.docs-ledger", "tier": "docs", "required": True,
                  "status": check, "seconds": 0, "note": "selftest row"}] if check else []),
 }
 with open(path, "w", encoding="utf-8") as fh:
@@ -409,12 +409,14 @@ expect_gate "prefix --only=s16,s19: exit 2, ids listed" 2 "names no check in thi
 expect_gate "prefix is not a shorthand: the id list is printed" 2 "s16.probes-selfcheck"   -- --tier static --only s16,s19
 expect_gate "--only names an unknown id: exit 2" 2 "names no check in this file: s99.nope"   -- --tier static --only s99.nope
 expect_gate "--skip names an unknown id: exit 2" 2 "names no check in this file: s99.nope"   -- --tier static --skip s99.nope
-expect_gate "--only X --skip X: empty selection, exit 2" 2 "selected 0 checks out of"   -- --tier static --only s18.docs-ledger --skip s18.docs-ledger
+# The id is a code-tier row on purpose: a docs-tier id here would be refused earlier, by the
+# "another tier" guard (2026-12-15), and the case would stop testing the empty selection.
+expect_gate "--only X --skip X: empty selection, exit 2" 2 "selected 0 checks out of"   -- --tier static --only s03.go-vet --skip s03.go-vet
 
 # 同一个标志给两次。第一版的解析是赋值（`SKIP="${2:-}"`），于是 `--skip a --skip b` 静默地
 # 只排除了 `b`：运维以为自己排除了两个，实际排除一个。这正是 E98 逐条拒绝的那种安静谎话，
 # 只是换成了"重复的旗子"这一种写法。下面两条在旧解析下一个会 PASS 1/1、一个会 PASS 1/1。
-expect_gate "--skip twice accumulates: both excluded, 0 checks, exit 2" 2 "selected 0 checks out of"   -- --tier static --only s16.probes-selfcheck,s19.docs-ledger-snapshot --skip s19.docs-ledger-snapshot --skip s16.probes-selfcheck
+expect_gate "--skip twice accumulates: both excluded, 0 checks, exit 2" 2 "selected 0 checks out of"   -- --tier static --only s16.probes-selfcheck,s03.go-vet --skip s03.go-vet --skip s16.probes-selfcheck
 # The second id here is `s03.go-vet`, not `s19`: with `doc/` present s19 also compares the
 # snapshot against the documents, so its verdict depends on *which tree* runs the case — that
 # is the same trap the comment above records, met again one day later by clean-clone.sh, which

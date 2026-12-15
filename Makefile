@@ -5,8 +5,8 @@
         start start-local stop status restart \
         test test-v test-p0 test-contract test-race test-coverage test-frontend-coverage test-frontend-coverage-report \
         test-d1-freeze test-integration test-pg-contract test-pg-release-rollback test-operational-contracts test-warning-contracts test-e2e test-quality-report test-changed-coverage test-coverage-trend test-query-plan-trend test-flake-report test-governance-report check-nightly check-release lint vet check-gorm-builders typecheck clean \
-        release-gate gate-static gate-live gate-dry-run clean-clone clean-clone-selftest \
-        doc-present doc-present-selftest \
+        release-gate gate-static gate-docs gate-live gate-dry-run clean-clone clean-clone-selftest \
+        doc-present doc-present-selftest clean-clone-docs \
         docker-build docker-up docker-down docker-log docker-ps docker-config
 
 # ─── Platform detection ───────────────────────────────────────────────
@@ -202,6 +202,14 @@ release-gate: ## Run the full pre-release gate (static+build+live); needs VERSIO
 gate-static: ## Run the static tier of the release gate (any machine, CI-safe)
 	bash $(SCRIPTS)/release-gate.sh --tier static --parallel $(PARALLEL)
 
+# The document rows (s13/s14/s15/s17/s18/s19/s21/s23/s24/s37) are a tier of their own and are
+# NOT part of `--tier all`: every one of them opens a file under `doc/`, and .gitignore keeps
+# nearly all of `doc/` out of the index — a release must not depend on a file the commit does
+# not carry (2026-12-15: a checkout without `doc/` turned a release run into a report about
+# documents it could not open). Run them here, on a machine that has the documents.
+gate-docs: ## Run the doc-reading rows (needs doc/develop + doc/specification in this tree)
+	bash $(SCRIPTS)/release-gate.sh --tier docs --parallel $(PARALLEL)
+
 gate-live: ## Verify a running deployment (needs RGX_BASE + RGX_USER/RGX_PASSWORD)
 	bash $(SCRIPTS)/release-gate.sh --tier live
 
@@ -213,6 +221,9 @@ gate-dry-run: ## Run every tier on the current tree (never releasable)
 # without it; this is the half with it (doc/304 §7 item 38).
 clean-clone: ## Run the static gate in a fresh worktree (frontend rows skipped: no node_modules)
 	bash $(SCRIPTS)/release-gate/clean-clone.sh
+
+clean-clone-docs: ## Same, but copy doc/ and run the docs tier instead of the static one
+	bash $(SCRIPTS)/release-gate/clean-clone.sh --docs
 
 clean-clone-selftest: ## Prove clean-clone.sh reads the worktree it built, not your dirty tree
 	bash $(SCRIPTS)/release-gate/clean-clone.sh --selftest

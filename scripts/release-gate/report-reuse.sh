@@ -102,13 +102,15 @@ HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 # Which source tiers may lend to which target tier. A report cannot lend rows it never ran.
+# `docs` is opt-in and never part of `all` (2026-12-15: a document must not decide whether a
+# release ships), so it covers only itself and no other tier covers it.
 COVERS = {"static": {"static", "all"}, "build": {"build", "all"},
-          "live": {"live", "all"}, "all": {"all"}}
+          "live": {"live", "all"}, "docs": {"docs"}, "all": {"all"}}
 
 # The tiers a report labelled T must have carried *whole* before it may lend: a report that ran
 # tier static can speak for static rows and nothing else, whatever its label says.
 TIER_PARTS = {"static": {"static"}, "build": {"build"}, "live": {"live"},
-              "all": {"static", "build", "live"}}
+              "docs": {"docs"}, "all": {"static", "build", "live"}}
 
 # The files a code row reads are `.go/.sh/.py/.ts/.yml` sources; a mention in a workflow is a
 # mention too (it decides what CI does with the file), so it is in the audit's net as well.
@@ -289,7 +291,7 @@ def run_decide():
     if not HEX64.match(digest):
         usage("--digest is not a 64-hex sha256 (%r)" % digest)
     if tier not in COVERS:
-        usage("--tier must be static|build|live|all (%r)" % tier)
+        usage("--tier must be static|build|live|docs|all (%r)" % tier)
 
     patterns = load_table(TABLE)
 

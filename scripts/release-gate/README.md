@@ -6,6 +6,7 @@
 scripts/release-gate.sh --tier all --version v0.6.5   # 发版：必须 PASS 且 releasable
 scripts/release-gate.sh --tier static                 # 开发循环里的自检
 scripts/release-gate.sh --tier live --profile smoke   # 只跑最快的真机冒烟
+scripts/release-gate.sh --tier docs                   # 读文档的那十行（不在 all 里，见下）
 scripts/release-gate.sh --list                        # 列出所有检查项（人读：层、描述、doc 标记）
 scripts/release-gate.sh --list=tsv                    # 同一声明，机器读：tier<TAB>id<TAB>命令<TAB>doc=0|1
 ```
@@ -27,9 +28,24 @@ scripts/release-gate.sh --list=tsv                    # 同一声明，机器读
 
 | 层级 | 内容 | 在哪里跑 |
 | --- | --- | --- |
-| `static` | 密钥/本地指纹扫描、改动文件的 gofmt、vet/build、GORM 共享 builder 检查、RBAC 路由契约、迁移只追加、全量后端测试、前端 typecheck + 单测、OpenAPI 生成物新鲜度（`s25`）+ 兼容性（`s26`）+ 可发给客户的接口参考（`s28`）+ 注解棘轮（`s29`）+ 发版包里的 spec 三处同字节（`s30`）、**门禁自己的十行自检（`s12` `s16a` `s16b` `s22` `s27` `s38`–`s42`，`scripts/**` 与 `Makefile` 自上一版未动且树干净时记 `deferred`——手册 §11.3 P1）**、**台账与标注十行（`s13` `s14` `s15` `s17` `s18` `s19` `s21` `s23` `s37`，读的文档与上一份报告同指纹、tracked 侧未动、树干净时记 `deferred`——手册 §11.3 P3）**、CHANGELOG/发版说明 | 任何机器，CI 也跑 |
+| `static` | 密钥/本地指纹扫描、改动文件的 gofmt、vet/build、GORM 共享 builder 检查、RBAC 路由契约、迁移只追加、全量后端测试、前端 typecheck + 单测、OpenAPI 生成物新鲜度（`s25`）+ 兼容性（`s26`）+ 可发给客户的接口参考（`s28`）+ 注解棘轮（`s29`）+ 发版包里的 spec 三处同字节（`s30`）、**门禁自己的十行自检（`s12` `s16a` `s16b` `s22` `s27` `s38`–`s42`，`scripts/**` 与 `Makefile` 自上一版未动且树干净时记 `deferred`——手册 §11.3 P1）**、CHANGELOG/发版说明 | 任何机器，CI 也跑 |
 | `build` | 前端生产构建、打包演练 `scripts/release-drill.sh`、记录产物指纹、`internal/webfs/dist` 不得入库、**镜像配方仍能构建、且镜像服务的是它自己编进去的字节（`s31`，配方自上一版未动则 `deferred`）**、**上一版还能写（`s32`）** | 工作站（需要 npm + docker） |
 | `live` | `readyz`、**线上 bundle == 本次构建的 bundle**、`suites.tsv` 里的真机接口/浏览器套件 | 工作站 + 一台真机部署 |
+| `docs` | 读 `doc/` 的十行：`s13` `s14` `s15` `s17` `s18` `s19` `s21` `s23` `s37` 与见证行 `s24`。读的文档与上一份报告同指纹、tracked 侧未动、树干净时记 `deferred`（手册 §11.3 P3） | 有文档的工作站；**不是发版层** |
+
+### 为什么文档单独一层（2026-12-15）
+
+`doc/` 几乎整棵在 `.gitignore` 里（只有 `doc/specification/api/**` 与 `doc/user/**` 入库），所以
+**一个 checkout 里没有这些文档**。以前这十行挂在 `static` 上，没有文档的树上它们答 `N/A`，于是
+一次发版跑出来的报告里有八行在讲「我打不开某个我本来就没有的文件」——那不是提交的问题，也不是
+发布的问题，却让 `required 33/42` 这样的账出现在发版报告里，红一次、查一次、再红一次。
+
+规矩改成一句话：**没有任何发版层可以依赖一个不在提交里的文件**。
+
+- 十行进 `docs` 层，`--tier all` **不含**它（`static`/`build`/`live` 三层才算发版）；
+- `--only` 从别的层点名一个 `docs` 行，或者 `--tier docs` 点名一个代码层行，直接 **exit 2** 并说清
+  该用哪个 `--tier`——「选了个这一层不会跑的行」不能表现成一条安静的 `SKIP`；
+- 想看这十行：`make gate-docs`（或 `--tier docs`）。它们仍然是真检查，只是不再是发版门槛。
 
 ## 状态与退出码
 
@@ -61,7 +77,7 @@ scripts/release-gate.sh --list=tsv                    # 同一声明，机器读
   报告就是一层目录，所以只看 `tmp/summary.json` 与 `tmp/*/summary.json`（再深会下到 `s22`/`s24` 现造的克隆）；
 - **三个条件同时成立**才 `deferred`：见证存在、`ROW_LEDGER_INPUTS` 的 tracked 侧自 `GATE_BASE` 未动、树干净。
   改台账一个字 → 指纹变 → 立刻重跑；改 `cmd/goldtool`/报告码闭集 → tracked 侧变 → 重跑；
-- `s24.doc-present` 是**见证行**：九行全部 `deferred` 时它才 `deferred`。`--only` / `--skip` / `--tier build`
+- `s24.doc-present` 是**见证行**（`docs` 层）：九行全部 `deferred` 时它才 `deferred`。`--only` / `--skip` / 别的层
   把某一行排除在这次运行之外时，那一行不是 `deferred`，所以 `s24` 照跑；
 - 两个守门：`ROW_LEDGER_INPUTS` 拼错一个 id = 永远不 defer 且没人说话 → 启动时逐 id 对账，对不上 `exit 2`；
   `report-verify.sh` 拒「说按指纹 deferred 却报不出指纹」，也拒不成形的指纹。
@@ -72,19 +88,17 @@ scripts/release-gate.sh --list=tsv                    # 同一声明，机器读
 
 文档逐份审核入库（2026-11-28 政策：现行只有 `doc/specification/api/api-reference.{md,html}` 与
 `doc/user/**`），所以 `git clone` 的树里**没有** 301/304/305、没有 `doc/specification/12`、也没有
-`doc/operations/` 与 `doc/environment/`。凡是「拿代码和这些文档对照」的 static 检查，在没有文档的树上
+`doc/operations/` 与 `doc/environment/`。凡是「拿代码和这些文档对照」的检查，在没有文档的树上
 **答不了**，而不是**答了「一致」**。
 
 - 检查脚本遇到这种情况退出 **3**，并在日志里写明是哪个文件、为什么没有；
-- `scripts/release-gate.sh` 决定 3 的含义：`--ci` 运行记为 `N/A`（行仍在报告里，
-  `required X/Y passed` 的分子不算它，判定写作 `PASS (ci: N not applicable)`），
-  **其它任何运行都记为 `FAIL`**；
-- `N/A` 永远换不到 `releasable=true`（`--ci` 本来就跑不了 live 层），而
-  `pre-push` 要求每个必过项状态都是 `PASS`，所以**带 `N/A` 的报告推不了 tag**
-  （`scripts/release-gate/selftest.sh` 第 9 例就是在测这句话）。
+- `scripts/release-gate.sh` 决定 3 的含义：`--ci` 运行与 `--tier docs` 运行记为 `N/A`（行仍在报告里，
+  `required X/Y passed` 的分子不算它），**其它任何运行都记为 `FAIL`**；
+- 这三层（`static`/`build`/`live`）里已经没有读 `doc/` 的行：它们全在 `docs` 层，而 `docs` 不是发版层
+  （见上节）。所以一次发版不会再出现「因为我没有这份文档，所以 `required 33/42`」的账；
+- 带 `N/A` 的报告依然推不了 tag（`scripts/release-gate/selftest.sh` 第 9 例在测这句话）。
 
-一句话：CI 可以「这一项在我的树里没有输入」，但只有工作站上那次带文档的
-`--tier all` 才能说「都过了、可以发」。
+一句话：`N/A` 现在只属于「我特意在跑文档层」这一种运行；发版层没有这个问题，因为它不读文档。
 
 ### 快照：让 CI 至少能判「台账」（304 §7 第 26 条，2026-11-23 定）
 
@@ -117,7 +131,7 @@ scripts/release-gate.sh --list=tsv                    # 同一声明，机器读
 手册 §2/§5.1 的 `(item_id, candidate_index)`），快照机制已经在了，但这六处
 要把「原句」也一起冻进去才谈得上 CI 可判——见 304 §7 第 26 条的「还剩什么」。
 
-它们八条（加上 `s18`/`s19`）在声明里都带 `doc` 标记，`--list` 会显示成 `(static, doc)`，
+它们八条（加上 `s18`/`s19`）在声明里都带 `doc` 标记，`--list` 会显示成 `(docs, doc)`，
 `--list=tsv` 是第四列。这个标记不是文档，是**选集的一处来源**：`s24.doc-present` 从它派生
 「哪些行读文档」，并且反过来核对「读了文档文件的脚本必须有行声明 `doc`」——漏标会红，不会少跑一行。
 
@@ -197,8 +211,9 @@ bash scripts/release-gate/clean-clone.sh --ci   # 不拷 doc/：release.yml pref
 
 ### `doc/` 在场的那一半也有入口了（`s24` / `make doc-present`，304 §7 第 39 条、§4 E121）
 
-`s22` 跑的是 `--ci`，那是**发布出去的检出**：`doc/` 不存在（`.gitignore:91` 是策略），八条
-读文档的行全答 N/A。于是「在有文档的树上，那八行真的跑过」原先只有一个人工读者——
+`s22` 跑的是 `--ci`，那是**发布出去的检出**：`doc/` 不存在（`.gitignore:91` 是策略）。自 2026-12-15
+起 `--ci` 的运行里连那八条读文档的行都不在选集内（它们在 `docs` 层），所以「在有文档的树上，那八行
+真的跑过」这件事只能由 `docs` 层自己回答——原先它只有一个人工读者：
 `clean-clone.sh --selftest` 的第 ③ 条，得有人去敲。
 
 第 39 条当时把它记成「未做，需先定代价」，代价是**估**的（~10s）。量出来是 **2m32s**，差一个数量级；
@@ -216,7 +231,8 @@ make doc-present-selftest   # 证明它能为红：删掉检出里的 doc/、摘
   这让「读文档的行不依赖未跟踪文件」**更准**而不是更松：`s23` 的真实工作表那一段在那里确实没跑
   （`tmp/gold/` 被 ignore），行照样 `[PASS]`——这正是要证明的。
 * 逐行 `[PASS]`，不是「本次运行是绿的」：N/A 的行不打印 `[PASS]`，八行里三行答 N/A 的绿会被读成成功。
-* 因为 2.5 分钟属于**发版前**而不是**提交前**，它是 `build` 层的行（`--tier all` 会跑），不是 static。
+* 2.5 分钟太贵，不能挂在 `static` 上；它以前挂在 `build` 上，2026-12-15 起挂在 `docs` 层——
+  它读 `doc/`，所以按上一条规矩，发版层不能依赖它。
 
 摘标记的变异有两条，因为「读了文档却没声明 `doc`」这条反向守卫自己也会瞎（E123）：它的判断式原来是
 `doc/[A-Za-z0-9._/-]+\.md`，而 `assurance.sh` 读的是 `doc/specification/12_前后端接口交互规范.md`——
