@@ -10,6 +10,28 @@
 
 ## [Unreleased]
 
+### 工程（tag 的 CI 不再依赖一台可能不被分配的 macOS 机器）
+
+`v0.7.6` 的 tag CI 跑了 17 个 job，唯一红的是 `go-build (macos-latest)`——它**一步都没跑**：`started`
+到 `completed` 恰好 15m01s、`runner_name` 为空，GitHub 没分配到机器就把排队的 job 取消了；重跑一次
+（attempt 2）分秒不差地重现，`v0.7.4` 的首个 CI（2026-12-07）也是同一个签名。发布工作流本来就在 ubuntu
+上交叉编译 darwin，这条腿是原生编译的抽查、不是产物，却能让整次 tag 的 CI 变红。
+
+第三次读数把结论钉死了：为验证「换个触发方式能不能拿到机器」，用 API 派发了一次 `workflow_dispatch`
+（这个触发方式当时还带着 macOS），并把镜像钉成 `macos-14`——仍然 15m01s、`runner_name` 为空、零步被取消。
+同一棵树上三次同样的取消不是偶发，是这个账号当前拿不到 macOS 机器。于是规矩改成：**任何一个「绿」被
+当真的工作流，都不带 macOS 腿**。
+
+- `ci.yml`：矩阵固定为 ubuntu + windows，四种触发（main/tag/PR/手动派发）都一样——没有分支，也就不存在
+  「哪个触发条件没考虑到」；
+- `nightly.yml`：不再有 macOS job。它的结论是被当质量信号看的，一台分不到的机器会让它每晚都红；
+- 新增 `.github/workflows/macos-native.yml`：原生 darwin 编译 + 单测独居一处（每日 + 手动派发，`macos-14`
+  钉版本）。**覆盖是搬家，不是删掉**：能分到机器的日子里它照常绿，分不到时只损失一个 job，不牵动 main、
+  PR、tag 与每晚的质量审计；
+- `internal/engdocs` 的四条断言把这件事写成契约：ci.yml 矩阵里不许再出现 macos 字面量、不许再按事件
+  分支，nightly.yml 不许出现 macos，独居的那个工作流不许退化成 `-latest`、不许挂到 push/PR 上、也不许
+  丢掉步骤表。
+
 ## [0.7.6] - 2026-12-15
 
 ### 修复（发版门禁不再读 `doc/`：没有一个发版层可以依赖一个不在提交里的文件）
