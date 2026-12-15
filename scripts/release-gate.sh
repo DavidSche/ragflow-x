@@ -830,17 +830,33 @@ flush_parallel_static() {
   # saying "N/A under --ci" in its own log (doc/304 §7 item 56).
   local -a w_flags=()
   if [ "$CI" = "1" ]; then w_flags+=(--ci); fi
+  # The workers' own stderr goes to one file instead of being swallowed by `|| true`: when a
+  # worker dies before it writes a status, its last words are the only account of why.
   printf '%s
 ' "${Q_IDS[@]}" |
-    xargs -P "$PARALLEL" -I@ bash "$SELF" --out "$OUT" ${w_flags[@]+"${w_flags[@]}"} --worker-job @ || true
+    xargs -P "$PARALLEL" -I@ bash "$SELF" --out "$OUT" ${w_flags[@]+"${w_flags[@]}"} --worker-job @ \
+      2> "$OUT/checks/batch.err" || true
   local i idx id job log status secs note
   for i in "${!Q_IDS[@]}"; do
     id="${Q_IDS[$i]}"; job="${Q_JOBS[$i]}"; log="$OUT/checks/$id.log"
     # A worker that died before writing its status is a FAIL, not a missing row: "the batch
     # forgot this check" is exactly the reading a report must never print.
     status="FAIL"; secs="0"
-    note="the parallel worker wrote no status (it crashed, or the batch was interrupted) — see the log"
-    [ -f "$job.status" ] && IFS=$'	' read -r status secs note < "$job.status"
+    if [ -f "$job.status" ]; then
+      IFS=$'	' read -r status secs note < "$job.status"
+    else
+      # …but a note that says "see the log" over a log that does not exist tells the reader
+      # nothing, and that is what main's CI run 49620257352 recorded for s28.api-doc on
+      # 2026-12-16: 0 s, no log file, thirty sibling rows fine. Two sentences are owed here.
+      # ① the note must carry what is actually known — the worker exited before the check ran,
+      #    so this is a failure of the batch, not a verdict about the code; ② the log the
+      # report points at must exist and must say the same, or the tail prints `No such file`
+      # and the reader is left holding a red row with no account of it.
+      local why
+      why=$(tail -n 3 "$OUT/checks/batch.err" 2>/dev/null | tr -d '\r' | tr '\n' ' ')
+      note="the parallel worker exited before this check ran (${why:-no stderr from the batch}); a batch-integrity failure, not a verdict about the code"
+      [ -f "$log" ] || printf '$ (never ran)\n\n%s\n' "$note" > "$log"
+    fi
     idx="${Q_IDX[$i]}"
     R_STATUS[$idx]="$status"
     R_SECS[$idx]="$secs"

@@ -472,6 +472,52 @@ else
   FAIL=$((FAIL + 1)); echo "FAIL  --skip the whole static tier: could not read ids from --list"
 fi
 
+# ── 16: a parallel worker that dies is a failure with an account, not a red row with none ──
+# The batch's worker is a separate process per row, and the parent only learns a row's status
+# from the `<job>.status` file the worker writes at the end. A worker that dies never writes
+# it. On 2026-12-16 main's CI run 49620257352 recorded exactly that for `s28.api-doc`:
+# `[FAIL] s28.api-doc 0s` and then `tail: cannot open '…/s28.api-doc.log'` — a red row whose
+# only account was a note saying "see the log", over a log that did not exist. The status was
+# right (a row that did not run must not pass); the report was not.
+#
+# The mutant puts the gate one directory deeper so the copy still resolves `$ROOT` (a copy in
+# `$WORK` itself would have `$ROOT` = `$ROOT/tmp` and could not run any row at all), then
+# replaces one cheap row's command with `kill -9 $PPID`: the check's own shell kills the
+# worker, so no status is ever written.
+#
+# The row's command is a script, not an inline `bash -c 'kill -9 $PPID'`: written inline the
+# gate's own shell would expand `$PPID` while building the argv and the survivor would be the
+# *gate's* parent (the first version of this case did exactly that and the whole suite died
+# with 137). In a script, `$PPID` is the worker.
+mkdir -p "$WORK/scripts"
+cat > "$WORK/die-on-purpose.sh" <<'DIE'
+#!/usr/bin/env bash
+kill -9 "$PPID"
+DIE
+sed "s#^  run_check \"s26.openapi-breaking\".*#  run_check \"s26.openapi-breaking\" \"static\" 1 \"selftest mutant: the worker dies\" bash $WORK/die-on-purpose.sh#"   "$GATE" > "$WORK/scripts/release-gate.sh"
+crash_gate="$WORK/scripts/release-gate.sh"
+crash_out="$WORK/crash-report"
+crash_text=$(bash "$crash_gate" --tier static --ci --parallel 2 --only s26.openapi-breaking --out "$crash_out" 2>&1)
+crash_rc=$?
+crash_log="$crash_out/checks/s26.openapi-breaking.log"
+# The note, not the console: the parent prints a failing row's log tail, and the sentence that
+# says *why* the row never ran lives in the report (`checks.tsv`), which is the artifact a
+# release is judged by. Asserting on stdout here would be asserting on the wrong document.
+if [ "$crash_rc" -ne 1 ]; then
+  FAIL=$((FAIL + 1)); printf 'FAIL  %-46s (exit %s, want 1)
+' "a dead worker is a FAIL" "$crash_rc"
+elif ! grep -q "s26.openapi-breaking.*batch-integrity" "$crash_out/checks.tsv" 2>/dev/null; then
+  FAIL=$((FAIL + 1)); printf 'FAIL  %-46s (the report does not carry the batch-integrity note)
+' "a dead worker is a FAIL"
+  grep -n "s26" "$crash_out/checks.tsv" 2>/dev/null | sed 's/^/      /'
+elif [ ! -f "$crash_log" ]; then
+  FAIL=$((FAIL + 1)); printf 'FAIL  %-46s (the report points at a log that does not exist)
+' "a dead worker is a FAIL"
+else
+  PASS=$((PASS + 1)); printf 'PASS  %-46s (exit 1, report note names the batch, log present)
+' "a dead worker is a FAIL that says so"
+fi
+
 echo
 echo "selftest: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1
