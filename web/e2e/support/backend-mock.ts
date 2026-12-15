@@ -19,7 +19,13 @@ export function json(data: unknown): string {
 
 export async function mockBackend(
   page: Page,
-  options: { newSessionMessages?: unknown[] } = {},
+  options: {
+    newSessionMessages?: unknown[];
+    /** Rows for `/usage/details` (one per request) — see `UsageDetailTable`. */
+    usageDetails?: unknown[];
+    /** Rows for `/usage/attribution` (one per project+assistant+scenario). */
+    usageAttribution?: unknown[];
+  } = {},
 ): Promise<void> {
   await page.route("**/api/v1/**", async (route) => {
     const method = route.request().method();
@@ -150,6 +156,37 @@ export async function mockBackend(
     }
     if (path === "/api/v1/agents/agent-1/chat/completions/stream" && method === "POST") {
       await route.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: {"choices":[{"delta":{"content":"agent answer"}}]}\n\ndata: [DONE]\n\n' });
+      return;
+    }
+
+    // Usage (doc/399 §8.1, doc/400): the two dense tables live on `/usage`
+    // below a chart nobody measures. They are requested by the two panels, not
+    // by the list itself, so a spec that only stubbed `/usage` would measure two
+    // empty cards and call the phone layout fine.
+    if (path === "/api/v1/usage/details" && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json({ items: options.usageDetails ?? [], total: (options.usageDetails ?? []).length }),
+      });
+      return;
+    }
+    if (path === "/api/v1/usage/attribution" && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json(options.usageAttribution ?? []),
+      });
+      return;
+    }
+    if (path === "/api/v1/usage/filter-options" && method === "GET") {
+      // Every dropdown empty: the panels still render, and a missing option list
+      // must never be the reason a layout assertion fails.
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json({ models: [], scenarios: [], users: [], keys: [], chats: [], tenants: [], projects: [], assistants: [], releases: [] }),
+      });
       return;
     }
 
