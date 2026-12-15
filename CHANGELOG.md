@@ -10,6 +10,36 @@
 
 ## [Unreleased]
 
+### 变更（发版门禁：把「从没发生过的事」从 68 行里拿掉，把「每次都重问的」改成按指纹问）
+
+`doc/417` 的数复算过：68 行 / 2972 行秒，其中 24 行从未 FAIL、`l00.deploy` 28 次出现 28 次 SKIP。
+这次动的只有「什么时候跑」和「怎么问」，一行判据都没改：`s01` 仍全量问，`s31` 的内容那一半仍在每次发版的 `s07` 里问。
+
+- **`s01` 不再 fork 2567 次**：`--all` 改成一条 `git -c core.quotepath=false grep -l -z -E` 找出能命中的
+  36 个候选文件再逐行读，同一棵树 322s → **7s**，命中集逐条相同（考虑的文件集仍是 `git ls-files`）。
+  增量扫被否决：会漏掉**已经提交进去**的凭据。`-z` 与 `quotepath` 两半各自去掉试过——去掉 `-z` 那条
+  中文文件名用例立刻红，只去掉 config 仍绿，所以 config 是保险。
+- **`l00.deploy` 不再是行**：它一次都没执行过（`required=0`，28/28 SKIP），那不是关于部署的证据
+  （那是 `l02` 的 served fingerprint）。设了 `RGX_GATE_DEPLOY_CMD` 才成行——deploy-then-verify 是能力，
+  缺的一直只是命令。`--only l00.deploy` 在没设命令时 `exit 2`（0 行运行不是 PASS），设 `=true` 时 `[PASS] 0s`。
+- **十行仪器自检按需**：`s12` `s16a` `s16b` `s22` `s27` `s38`–`s42` 在 `scripts/**` 与 `Makefile`
+  自上一版未动、且树干净时记 `SKIP — deferred: <规则原文>`。行数 68 → 67，`required` 分母 66 不变。
+  基线不是 `BASE` 而是 `GATE_BASE`：`--version` 跑在已打 tag 的提交上时 `BASE == HEAD`，
+  「自 base 未改」会把一棵树跟自己比、把所有行清掉（与 `s31` 共用同一条规则）。`scripts` 一动就照跑
+  （克隆里 `s12` 77s / `s40` 9s）。
+- **十行台账按内容指纹**：`s13` `s14` `s15` `s17` `s18` `s19` `s21` `s23` `s37` 读的文档不进索引
+  （870 个在盘、117 个 tracked），所以判据不是 `git diff` 而是 `ledger-digest.py` 的内容指纹对上一份
+  报告的 `ledger_inputs`，外加 tracked 侧自 base 未动、树干净。干净克隆里九行 **154s → 8.6s**；
+  改台账一行则只重跑读那份文档的行（3 行 defer、`s19` 当场红），改 `cmd/goldtool` 则只跑 tracked 侧那几行。
+  `s24.doc-present` 是见证行：九行全 `deferred` 时它才跟着 `deferred`，否则照跑（135s）。
+- **三种安静失效各一个守门**：`ROW_BYNEED` / `ROW_LEDGER_INPUTS` 拼错一个 id 即 `exit 2`；
+  `report-verify.sh` 拒「说 deferred 却 PASS / 不说理由 / 字段与行不符 / 按指纹 deferred 却报不出指纹」，
+  现在是 4 个正例 + **34** 条拒绝句；`ledger-digest.py --selftest` 18 例。
+
+读数（同一台机器）：static 档 2197 → **1493** 行秒（45 行，`required 44/44`，`deferred 0`）；
+干净克隆里台账九行 154s → 8.6s，`secret-scan.sh --all` 2m34s → 0.27s、`--selftest` 8 → 9/9。
+逐条账与落地差别在 `doc/operations/release-operation-manual.md` §11.3 / §11.7 / §11.8，`doc/417` §9 已回填。
+
 ## [0.7.6] - 2026-12-15
 
 ### 新增（新鲜度：工作区的「多久算陈旧」第一次有地方存，而且每一行都说得出自己在用哪一份）
@@ -471,6 +501,86 @@ compilation kind`，平台此前把它归到「未验证但放行」，等于放
 复刻（`git worktree`，只有被跟踪的文件）跑 `--tier static --ci --parallel 4`：改前 `FAIL required 33/42`，
 唯一阻塞是 `s07.go-test-all`（日志点名 `TestSourceACLDocMirrorsModel` 读不到那份规范），8 条 doc 行按设计
 N/A；改后同一棵树 `s07` **PASS**，而把一份**被跟踪**的矩阵删掉仍然 FAIL——漂移没有被一起跳过。
+
+### 修复（发版：v0.7.6 的复盘落地——等一等、说出来、别让一行借用另一行的注记）
+
+`v0.7.6` 的 tag 推上去之后，Release 一直没出来；复盘（`doc/415`）把这条链拆成「时序竞态」「理由被吞」
+「门禁在 runner 上固有红」三类。这一节是其中五处落地；`v0.7.6` 那个 tag 同时被**删掉**（它一次都没发布过，
+见下），因为在 `6a6c628` 上 `preflight` 每次重跑都会得到同一个答案，而 tag 从不移动。
+
+- **拒绝之前先等一等**：推 tag 会在同一个 commit 上再起一次 `ci.yml`。`v0.7.6` 那次 `preflight` 看的时候
+  只有 tag 那条 run（tag run 16:50:05Z，branch run 16:52:12Z），于是它拒了一个十四分钟后才绿的提交；
+  而拒的理由下次重跑还是同一个，永远解不开。`ci-signal.sh` 增 `--wait --timeout <dur> --interval <dur>`：
+  读的仍是**最新 branch run**，但等到它结束——`green` 交给调用方，`red`/`mismatch`/`unreadable` 立刻返回
+  （等一个确定的红没有意义），`running`/`absent` 继续等，超时 exit 1。**超时不是通过**，读不到（exit 3）
+  也不进等待。`preflight` 用它，预算 20 分钟而不是复盘里写的 25 分钟：那个 job 的上限是 45 分钟，它后面
+  还要在回退路径上现跑 ~16 分钟的 static 档，25 + 16 + 准备就贴着天花板了。
+- **理由不许被 `-e` 吞掉**：`run:` 在 runner 上是 `bash -e`，而 `-e` 下 `signal=$(cmd)` 这种「只含赋值的
+  简单命令」一旦命令替换失败就当场退出——`v0.7.6` 的拒绝因此只剩 `Process completed with exit code 1`，
+  连紧随其后的 `::error::` 都没打印。改成 `signal=$(…) || code=$?` 把状态接住，并让三条路径（绿 / 覆盖 /
+  拒绝）都把整段判定写进 run summary；annotation 那一行取的是**判定句**（`ci-signal: FAIL …` / `N/A …`）
+  而不是首行——加了 `--wait` 之后首行是「正在等」，那句话说不出为什么停。
+- **门禁自测自己带身份，不改 `ci.yml`**：`s39.tag-provenance` / `s42.tag-evidence` 在 runner 上红，
+  复盘把原因写成「checkout 没取 `refs/notes/release-gate`」。复现（`git clone --no-local`，只有被跟踪的
+  文件、没有 notes ref）推翻了这一半：缺 notes ref 时 `s39` **本来就该退位**，它仍然 PASS；真正的红是
+  runner **没有 git committer 身份**——note 是 notes ref 上的一个 commit，`git notes add` 于是报
+  `empty ident name … not allowed`，notes ref 从未建出来，自测里「一份没有报告背书的块必须被拒」这类
+  用例就集体变成通过。修法是在自测**自己**的临时仓库上带 `-c user.email=… -c user.name=…`，
+  不导出全局 `GIT_*`（那会改掉被测的 `git` 调用本身）。没有为此给 `ci.yml` 加 `git fetch origin
+  refs/notes/…`：所有 tag 都在基线里，取来也只是 `audited 0 tag(s)`，却给一条本来是绿的路径加上网络依赖。
+- **一行不该借用另一行的注记**：`CHK_NOTE` 是文件作用域的全局，`check_body()` 只在某些分支里给它赋值，
+  默认值那行写的是「空了才填」——于是一个没有自己注记的 PASS 行会留着**上一行**的话。`v0.7.6` 的 static
+  报告 `…084040` 里正好三行共用 `s02.gofmt-touched` 那句。改法两半：`check_body()` 开头把 `CHK_STATUS`/
+  `CHK_NOTE`/`CHK_SECS` 一起清掉；`report-verify.sh` 新增第 27 条拒绝——两行注记相同即拒绝（每行的注记
+  都嵌着它自己的描述，两行同句只可能是借用）。用它回头验 `…084040`：`NO: rows s02.gofmt-touched and
+  s18.docs-ledger carry the same note`，正是那次泄漏。
+- **先说「这台机器能不能看」，再说「字节对不对」**：`s31` 那一晚在 13 分钟里连红三次（31s / 162s / 80s），
+  三次都**不是**字节不对——`230944`/`231635` 死在构建的 `RUN go mod download`（容器里到不了 Go 模块源），
+  `232142` 死在运行阶段的 `apk add`（`dl-cdn.alpinelinux.org` EOF）；那时要弄清这一点只能去读构建日志。
+  `image-spec.sh` 新增 `prereq`：8 个问题、每个一个探针一句人话，`gate`/`verify` 在花那 30–160 秒之前先问一遍。
+  ①②③④⑤（docker、daemon、python、探针镜像、**构建能不能开始**）缺了就是 `MISSING`——「不能看」不是 pass；
+  ⑥⑦⑧（Go 模块源 / Alpine CDN / npm）只记 `UNCONFIRMED` 不拒：这台机器的容器零出口，而缓存热着时 `s31`
+  一分钟就能 PASS，拒了等于拒掉一个本来能绿的版本。它们回答的是「**冷**构建会不会红」，所以 `gate` 在构建真红时
+  把这张表跟着日志尾巴再印一次——那一刻它就是在解释原因。探针一律**从容器里**发起（宿主的 `HTTPS_PROXY` 与
+  daemon VM 的不是一回事，`230944` 正是这个形状），且自己不 pull、不装、不改任何默认值：会自己修环境的门禁，
+  事后没人说得清它为什么绿。另加一条复盘里没写的最贵红因：那晚的 `failed to resolve source metadata … 127.0.0.1:5005 … i/o timeout` 是 buildx 把每个 registry 请求发给一个没在跑的本地镜像源，消息里一个字都没提
+  提交、契约或仓库——现在两行 Dockerfile、同一个 builder 试一次，30 秒封顶（实测黑洞式镜像源 61 秒 → 30 秒）。
+  报告那一行的说明也跟着带上 `prereq: … the contract was not examined, so this is not a verdict about it`。
+- **`s31` 只守「镜像配方」，swagger 的内容交给进程内的一个请求**：镜像是能构建的，不等于镜像里的
+  spec 是对的——把内容检查放在一个 30–160 秒的 docker 构建后面，本机的 registry 或网络一坏，读起来
+  就像契约坏了。按这个把 `s31` 的输入集删到只剩 `docker/**`、`go.mod`、`go.sum`、`.dockerignore`：
+  自上一版未动则整行记 **deferred**（`SKIP` + 「配方自 `vX.Y.Z` 未变，同一个问题由 `release.yml` 在推送
+  前对构建出来的镜像再问一次」），本机看不了也是 `deferred`（`N/A` + `prereq` 那句话），只有「真构建
+  了而且字节不同」仍然是拦截。内容那一半改由 `internal/router/docs_served_bytes_test.go` 在每次发版的
+  `s07` 里用不到两秒问一遍：取 `/docs/openapi.json` 与 `/docs/openapi.yaml`，同时断言 `Content-Type` 与
+  **字节相等**——文档路由没挂上时 SPA 回退会用 `200` + `index.html` 应答，只看状态码会把「没测到」读成
+  「通过」。`deferred` 不是新状态而是注记后缀，所以门禁的计数、`summary.json` 的 `deferred` 字段和
+  `report-verify.sh` 共用同一个谓词：它不进分子、不改判决，但报告里另起一段逐条念出来。
+- **先验后推**：`release.yml` 的 `docker` job 原来「先 push 再验」，于是任何验红都只能被读成「已经有
+  东西发出去了，而它不对」（v0.7.2/v0.7.3 都在验红时写下「本次发布没有镜像」，而 registry 对两个 tag
+  都答 200）。现在先 `--load` 一个 amd64 镜像、起容器验一遍，绿了才 `buildx --push`，再按 manifest
+  digest 逐平台验一遍。顺带修掉一个只在本地镜像上出现的问题：`--platform linux/amd64` 会把
+  `linux/amd64` 和 `amd64` 比较，于是刚 `--load` 的镜像被当成缺件去 registry 拉——在 CI 里这一步发生在
+  push 之前，那个拉取只可能失败。
+- **`swag` 会扫进 `tmp/`**：`--parseInternal` 走遍模块下每个包，而 `SWAG_EXCLUDES` 只有
+  `cmd/goldtool,localenv`。两个停在 `tmp/` 下的仓库副本被当成本项目的 handler，往 spec 里写进
+  `tmp__parked-ci-sim_internal_handler.*` 这类 1864 / 932 个假 schema；`s25` 那两次都是 SKIP，所以没人
+  看见。一行修掉（加 `tmp`），并用一个只带 `@Router` 的假包做了双向证明：旧 exclude 下
+  `/api/v1/ghost` 真的进了 spec，新 exclude 下三个产物与提交的逐字节相同。
+- **tag 可以删，但必须带着书面理由**：`pre-push` 此前只认「tag 从不移动」，删除也一并拒。现在删除
+  `refs/tags/v*` 要求 `RGX_TAG_DELETE_REASON=<文件>`，钩子把那份理由（前 14 行）打进 push 输出再放行——
+  它要回答的问题是「这个 tag 发布过什么，你怎么知道它什么都没发布」。`v0.7.6` 的理由留在
+  `localenv/commit-queue/tag-delete-v0.7.6.txt`：Release 页只有 GitHub 自动生成的两份源码 zip（`Assets 2`），
+  `build`/`docker`/`release` 三个 job 全是 `skipped`，`ghcr` 从未有过这个 tag；删完 `/releases/tag/v0.7.6` 是 404。
+  版本号本身从未公开存在过，所以重打不欠任何人。
+
+读数（2026-12-15）：`ci-signal.sh --selftest` 9 条等待用例全过（5 种记录状态、超时、恰好收口为绿、
+红立刻拒、坏 `--timeout` 退 3）；`report-verify.sh --selftest` 4 条对照 + **34** 条拒绝全过；
+`tag-{provenance,evidence}.sh --selftest` 在**删掉全局身份**的克隆里仍然 PASS（改前 7/13 失败）；
+`image-spec.sh --selftest` 10/10、`prereq --selftest` 8/8（2 通过 + 6 拒绝）、`s25` 三次生成逐字节一致（`464a8624…`/`3eb22067…`）本机 `prereq` 实测 30 秒答出
+`⑤ a build cannot start here … within 30s`（当前 builder `rgxmirror2` 指向 `127.0.0.1:5005`），同一条红改前要 70 秒且只有日志。
+超时那条用例第一版还写错了两处（`state_of` 少传一个参数、`*waited*"is still running"*` 两种收尾的
+先后），是自测自己红出来的。
 
 ## [0.7.5] - 2026-12-13
 

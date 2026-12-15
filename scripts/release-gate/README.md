@@ -27,8 +27,8 @@ scripts/release-gate.sh --list=tsv                    # 同一声明，机器读
 
 | 层级 | 内容 | 在哪里跑 |
 | --- | --- | --- |
-| `static` | 密钥/本地指纹扫描、改动文件的 gofmt、vet/build、GORM 共享 builder 检查、RBAC 路由契约、迁移只追加、全量后端测试、前端 typecheck + 单测、OpenAPI 生成物新鲜度（`s25`）+ 兼容性（`s26`）+ 可发给客户的接口参考（`s28`）+ 注解棘轮（`s29`）+ 发版包里的 spec 三处同字节（`s30`）、CHANGELOG/发版说明 | 任何机器，CI 也跑 |
-| `build` | 前端生产构建、打包演练 `scripts/release-drill.sh`、记录产物指纹、`internal/webfs/dist` 不得入库、**镜像服务的契约 == 索引字节（`s31`）**、**上一版还能写（`s32`）** | 工作站（需要 npm + docker） |
+| `static` | 密钥/本地指纹扫描、改动文件的 gofmt、vet/build、GORM 共享 builder 检查、RBAC 路由契约、迁移只追加、全量后端测试、前端 typecheck + 单测、OpenAPI 生成物新鲜度（`s25`）+ 兼容性（`s26`）+ 可发给客户的接口参考（`s28`）+ 注解棘轮（`s29`）+ 发版包里的 spec 三处同字节（`s30`）、**门禁自己的十行自检（`s12` `s16a` `s16b` `s22` `s27` `s38`–`s42`，`scripts/**` 与 `Makefile` 自上一版未动且树干净时记 `deferred`——手册 §11.3 P1）**、**台账与标注十行（`s13` `s14` `s15` `s17` `s18` `s19` `s21` `s23` `s37`，读的文档与上一份报告同指纹、tracked 侧未动、树干净时记 `deferred`——手册 §11.3 P3）**、CHANGELOG/发版说明 | 任何机器，CI 也跑 |
+| `build` | 前端生产构建、打包演练 `scripts/release-drill.sh`、记录产物指纹、`internal/webfs/dist` 不得入库、**镜像配方仍能构建、且镜像服务的是它自己编进去的字节（`s31`，配方自上一版未动则 `deferred`）**、**上一版还能写（`s32`）** | 工作站（需要 npm + docker） |
 | `live` | `readyz`、**线上 bundle == 本次构建的 bundle**、`suites.tsv` 里的真机接口/浏览器套件 | 工作站 + 一台真机部署 |
 
 ## 状态与退出码
@@ -36,6 +36,35 @@ scripts/release-gate.sh --list=tsv                    # 同一声明，机器读
 `PASS` 跑了且成立 · `FAIL` 跑了但不成立 · `SKIP` 必过项没跑（判定 INCOMPLETE）·
 `MISSING` 真机套件脚本不在这台机器上（判定 INCOMPLETE）·
 `N/A` 这项要对照的文档不在这棵树里（**只在 `--ci` 下存在**，见下）。
+
+`deferred` 不是状态，是**注记的后缀**：一行的 `note` 里出现 ` — deferred: <理由>`，就说明这一行
+**没测**，而它写清了为什么。这类行保留机器给的状态字（配方没动是 `SKIP`，本机看不了是 `N/A`），
+**不进 `required X/Y passed` 的分子**，报告里另起一段 `## 这里没测（deferred，N 项）` 逐条念出来：
+
+- 注记里没有理由的 `SKIP` 在必过项上算 **INCOMPLETE**（一个读者分不清是跳过还是延后的延后，
+  就是一个丢掉的检查）；
+- `deferred` 与行状态不符（比如 `PASS` 却带 `deferred`）、或与 `summary.json` 的 `deferred` 字段
+  对不上，`report-verify.sh` 都拒；
+- 延后要求**干净的工作树**：脏树里对 `docker/**` 的修改在 `git diff BASE..HEAD` 里看不见，
+  那时"配方没动"是个假命题。
+
+#### 台账十行：按内容指纹对上一份报告（手册 §11.3 P3，2026-12-15）
+
+`s13` `s14` `s15` `s17` `s18` `s19` `s21` `s23` `s37` 读的文档（`doc/develop/301` `304` `305`、
+`doc/specification/00`、`doc/operations/gold-labeling-manual.md`、develop 索引）**不进索引**，
+`git diff BASE..HEAD` 看不见它们最常变的那一半。所以这十行不按 git 判，按**内容指纹**判：
+
+- `ledger-digest.py digest f:… d:… g:…` 把这一行读的文档按排序后的路径逐份 sha256，
+  路径进摘要（改名也算变化）；空集返回 `none`，而 `none` 不可作证；
+- 报告里逐行记 `ledger_inputs: {<id>: {items, digest}}`——**跑了的行也记**，那份记录就是下一份报告的见证；
+- `ledger-digest.py witness <id> <digest> --dir tmp` 找最新一份「在这个指纹上判过这一行 `PASS`/`REUSED`」的报告：
+  报告就是一层目录，所以只看 `tmp/summary.json` 与 `tmp/*/summary.json`（再深会下到 `s22`/`s24` 现造的克隆）；
+- **三个条件同时成立**才 `deferred`：见证存在、`ROW_LEDGER_INPUTS` 的 tracked 侧自 `GATE_BASE` 未动、树干净。
+  改台账一个字 → 指纹变 → 立刻重跑；改 `cmd/goldtool`/报告码闭集 → tracked 侧变 → 重跑；
+- `s24.doc-present` 是**见证行**：九行全部 `deferred` 时它才 `deferred`。`--only` / `--skip` / `--tier build`
+  把某一行排除在这次运行之外时，那一行不是 `deferred`，所以 `s24` 照跑；
+- 两个守门：`ROW_LEDGER_INPUTS` 拼错一个 id = 永远不 defer 且没人说话 → 启动时逐 id 对账，对不上 `exit 2`；
+  `report-verify.sh` 拒「说按指纹 deferred 却报不出指纹」，也拒不成形的指纹。
 
 退出码只有三个：`0` PASS、`1` FAIL、`2` INCOMPLETE。没有「警告放行」。
 
@@ -424,19 +453,67 @@ bash scripts/release/spec-artifact.sh --selftest  # 7 例：1 对照 + 5 拒绝 
 bash scripts/release/image-spec.sh verify ragflow-x:spec-s31          # 期望值默认取 git 索引
 bash scripts/release/image-spec.sh verify <镜像> --json x.json --yaml y.yaml
 bash scripts/release/image-spec.sh verify "ghcr.io/…@sha256:…" --platform linux/amd64 --platform linux/arm64
-bash scripts/release/image-spec.sh --selftest   # 6 例：1 对照 + 5 拒绝（含「拉不到的平台必须报出平台名」）
+bash scripts/release/image-spec.sh prereq       # 这台机器能不能跑这一行（8 问，不构建）
+bash scripts/release/image-spec.sh --selftest   # 10 例：1 对照 + 5 拒绝 + 4 夹具检查（含「拉不到的平台必须报出平台名」、
+                                                #   「本机已有该平台的镜像就不许去 registry 拉」）
+bash scripts/release/image-spec.sh prereq --selftest   # 8 方向：2 通过 + 6 拒绝
 ```
 
 容器怎么起：`sqlite` + 假引擎地址（`http://127.0.0.1:1`）+ 本容器 `RGX_DOCS_ENABLED=true`、`RGX_DOCS_REQUIRE_ADMIN=false`。
 **就绪判据是被测的那个面**（`/docs/openapi.json` 200 + `application/json`），不是 `/api/v1/readyz` ——
 后者在引擎不可达时恒 503，拿它当门会让检查因为「假引擎地址」超时失败。
 
-接进两处：`release.yml` 在推送后读 build-push 的 `containerimage.digest`（manifest list）→ 逐平台
-`IMAGE@sha256:…` 验（**tag 可以被重指，digest 不行**）；门禁 `s31.release-image-spec` 从当前树 build 一个镜像再问。
+接进**三处**，顺序是有意的：
+
+1. `release.yml` 的 `docker` job 先 `--load` 一份 amd64 镜像（`rgx-release-check:<tag>`）→ 起容器验一遍 →
+   **绿了才** `buildx --push`。旧顺序（先推再验）让任何验红都只能读成「已经有东西发出去了，而它不对」
+   ——v0.7.2 / v0.7.3 都是在验红的同时写下「本次发布没有镜像」，而 registry 对那两个 tag 都答 200；
+2. 推完读 build-push 的 `containerimage.digest`（manifest list）→ 逐平台 `IMAGE@sha256:…` 再验
+   （**tag 可以被重指，digest 不行**）；
+3. 门禁 `s31.release-image-spec` 只在**镜像配方动了**的时候从当前树 build 一个镜像再问，否则记 `deferred`
+   ——这台机器能不能构建，与这次提交对不对无关（见下）。
 本机跑要带 `RGX_IMAGE_SPEC_GOPROXY=https://goproxy.cn,direct`（`proxy.golang.org` 超时会让它红——红得对，构建不了就不是验过）。
 
 **这条行不证明的事**：它不证明两个架构的行为一致、不证明 `release.yml` 那条腿跑过（证据在 Actions 日志里，
 304 §7 第 51 条），也不证明镜像里的页面可读——`api-reference.html` 是发版资产，不是 HTTP 面。
+
+**它也不守 swagger 的内容**（2026-12-15 收口，doc/415 F6）：镜像是能构建的，与镜像里的 spec 对不对是两件事。
+内容那半由 `internal/router/docs_served_bytes_test.go` 在 `s07` 里用不到两秒问一遍——取
+`/docs/openapi.json` 与 `/docs/openapi.yaml`，同时断言 `Content-Type` 与**字节相等**（文档路由没挂上时
+SPA 回退会用 `200` + `index.html` 应答，只看状态码会把「没测到」读成「通过」）。`s31` 的输入集因此只剩
+`docker/**`、`go.mod`、`go.sum`、`.dockerignore`：**这四样自上一版未动**，就不该为它花 30–160 秒，
+更不该让本机的 registry/网络故障看起来像契约坏了。
+
+#### 仓外前置条件（`prereq`，doc/415 F6）
+
+v0.7.6 那一晚这一行在 13 分钟里连红三次：`230944`／`231635` 死在构建的 `RUN go mod download`（容器里到不了 Go 模块源），
+`232142` 死在运行阶段的 `apk add`（`dl-cdn.alpinelinux.org` 传到一半 EOF）。三次都**不是字节不对**，而当时唯一能知道这一点
+的办法是去读构建日志——这就是 F6 记的第二大耗时来源。于是 `gate`／`verify` 在花那 30–160 秒之前先问八件事，
+并把「不能看」与「字节不对」分开写：
+
+| # | 问题 | 缺了怎么算 |
+| --- | --- | --- |
+| ① | `docker` 在 PATH | **拒**（`MISSING`） |
+| ② | daemon 可达 | **拒**，且到此为止（一个原因一行，不打印它的六个后果） |
+| ③ | 宿主有 `python3`/`python` | **拒**——否则「比不了」会被读成「字节不同」 |
+| ④ | 探针镜像 `alpine:3.21` 在本地 | **拒**（没有容器就没法从构建网络里问话） |
+| ⑤ | 这台机器上构建能不能**开始** | **拒**，并带上 builder 自己的那句话 |
+| ⑥ | 容器内到得了 Go 模块源（`RGX_IMAGE_SPEC_GOPROXY` 或默认值首个 http(s) 项） | 只报（`UNCONFIRMED`） |
+| ⑦ | 容器内到得了 `dl-cdn.alpinelinux.org` | 只报 |
+| ⑧ | 容器内到得了 `registry.npmjs.org` | 只报 |
+
+⑥⑦⑧ 只报不拒，是实测逼出来的：这台机器的容器**完全没有出口**，而缓存热着的时候 `s31` 一分钟就能 PASS
+（它只要的就是已经在那儿的层）。把它们算成缺件，等于把一个本来能绿的版本拒掉——那比没有这条更坏。
+它们真正回答的是「**冷**构建会不会红」，所以 `gate` 在构建真的失败时会把这张表再打印一次：那时它就是在解释原因。
+
+⑤ 是同类里最贵的一条：2026-12-15 实测，这一行在 70 秒后红在
+`failed to resolve source metadata for docker.io/docker/dockerfile:1 … Head "https://127.0.0.1:5005/v2/…": i/o timeout`
+——当前 buildx builder 把每个 registry 请求都发给一个没在跑的本地镜像源。那条消息里没有一个字提到提交、契约或这个仓库。
+现在它用同一个 builder、同一个 `# syntax=` 指令、两行 Dockerfile 试一次（30 秒封顶，镜像源黑洞时就是 30 秒而不是 61 秒）。
+
+探针一律**从容器里**发起：宿主这把 shell 有 `HTTPS_PROXY`，daemon 的 VM 另有自己的——两者不一致正是 `230944` 的形状，
+宿主侧 `curl` 通不说明构建能通。`... prereq` 自己不 pull、不装、不改任何默认值：一个会自己修环境的门禁，
+事后没法人说清它为什么绿。
 
 ### 只挡住了删除，没挡住「旧版本写不进去」（`s32`，313 §7 C8c、304 §4 E168）
 
@@ -524,7 +601,9 @@ count 变成 `count(*) ... GROUP BY id`（对），读取变成 `SELECT * ... GR
 export RGX_BASE=http://<host>:<port>          # 被测部署
 export RGX_USER=admin RGX_PASSWORD=...        # 该部署的管理员
 export RGX_ENGINE=http://<engine>:8001        # 可选，部分套件会读
-export RGX_GATE_DEPLOY_CMD='bash localenv/151-test/deploy.sh'   # 可选：先部署再验
+export RGX_GATE_DEPLOY_CMD='bash localenv/151-test/deploy.sh'   # 可选：先部署再验。不设就没有 l00.deploy 这一行
+                                                              # （deploy-then-verify 是能力，缺的是一个命令；
+                                                              #  一次都没执行过的 SKIP 行不是证据，见手册 §11.7）
 export RGX_GATE_LIVE_DIR=localenv/probes      # 套件目录（默认）
 export RGX_GATE_TMP_DIR=tmp                   # 临时探针目录（默认）
 # 必填于「可发布」的 live 跑法：读部署日志的命令（l03/l04 的输入）。它是一条命令，

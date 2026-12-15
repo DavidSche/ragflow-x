@@ -2473,8 +2473,8 @@ ul.op { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
 <tr><td>404</td><td>连接器不存在或不可见</td><td>application/json → `docs.Envelope`</td></tr>
 </table>
 <h3 id="POST-/api/v1/connectors/-id-/preview"><span class="method">POST</span> /api/v1/connectors/{id}/preview</h3>
-<ul class="op"><li>说明：PreviewConnector dry-runs one scan page and reports the diff (read-only)</li><li>鉴权：BearerAuth</li><li>所需权限：<code>manage:connector</code></li><li>业务错误码：<code>40304</code>、<code>40305</code>、<code>40330</code>、<code>40332</code>、<code>40333</code>、<code>40337</code>、<code>40340</code>、<code>40341</code>、<code>40344</code>、<code>40348</code></li><li>operationId：<code>previewConnector</code></li>
-<li>描述：PreviewConnector dry-runs one scan page and reports the diff (read-only).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 10 个业务错误码：40304(403)、40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40341(400)、40344(400)、40348(400)（括号内是 HTTP 状态）</li>
+<ul class="op"><li>说明：PreviewConnector dry-runs a connector and reports the diff (read-only)</li><li>鉴权：BearerAuth</li><li>所需权限：<code>manage:connector</code></li><li>业务错误码：<code>40304</code>、<code>40305</code>、<code>40330</code>、<code>40332</code>、<code>40333</code>、<code>40337</code>、<code>40340</code>、<code>40341</code>、<code>40344</code>、<code>40348</code></li><li>operationId：<code>previewConnector</code></li>
+<li>描述：PreviewConnector dry-runs a connector and reports the diff (read-only). Without `full` it reads the first page; with it, every table to its end, which is the only way a deletion count can be an answer (doc/411 T10).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 10 个业务错误码：40304(403)、40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40341(400)、40344(400)、40348(400)（括号内是 HTTP 状态）</li>
 </ul>
 <table><tr><th>参数</th><th>位置</th><th>类型</th><th>必填</th><th>说明</th></tr>
 <tr><td><code>id</code></td><td>path</td><td>string</td><td>是</td><td>路径参数 id</td></tr>

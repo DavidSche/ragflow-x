@@ -3530,12 +3530,12 @@
 
 ### POST `/api/v1/connectors/{id}/preview`
 
-- 说明：PreviewConnector dry-runs one scan page and reports the diff (read-only)
+- 说明：PreviewConnector dry-runs a connector and reports the diff (read-only)
 - 鉴权：BearerAuth
 - 所需权限：`manage:connector`
 - 业务错误码：`40304`、`40305`、`40330`、`40332`、`40333`、`40337`、`40340`、`40341`、`40344`、`40348`
 - operationId：`previewConnector`
-- 描述：PreviewConnector dry-runs one scan page and reports the diff (read-only).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 10 个业务错误码：40304(403)、40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40341(400)、40344(400)、40348(400)（括号内是 HTTP 状态）
+- 描述：PreviewConnector dry-runs a connector and reports the diff (read-only). Without `full` it reads the first page; with it, every table to its end, which is the only way a deletion count can be an answer (doc/411 T10).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 10 个业务错误码：40304(403)、40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40341(400)、40344(400)、40348(400)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
