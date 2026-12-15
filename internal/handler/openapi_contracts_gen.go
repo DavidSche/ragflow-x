@@ -15703,7 +15703,7 @@ func contractRecentCrossAppSessionsEnvelope() {}
 // contractGatewayAgentEnvelope documents POST /v1/agents/{id}/completions.
 //
 // @Summary GatewayAgent exposes a controlled Agent completion path for API keys
-// @Description GatewayAgent exposes a controlled Agent completion path for API keys.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40042(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50240(502)、50241(502)、50278(502)、50289(502)（括号内是 HTTP 状态）
+// @Description GatewayAgent exposes a controlled Agent completion path for API keys.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 26 个业务错误码：40000(400)、40042(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50278(502)、50289(502)（括号内是 HTTP 状态）
 // @Tags agents
 // @ID gatewayAgent
 // @Security BearerAuth
@@ -15719,14 +15719,14 @@ func contractRecentCrossAppSessionsEnvelope() {}
 // @Failure 429 {object} docs.Envelope "错误码 42930"
 // @Failure 430 {object} docs.Envelope "错误码 42931"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
-// @Failure 502 {object} docs.Envelope "错误码 50240 / 50241 / 50278 / 50289"
+// @Failure 502 {object} docs.Envelope "错误码 50239 / 50240 / 50241 / 50278 / 50289"
 // @Router /v1/agents/{id}/completions [post]
 func contractGatewayAgentEnvelope() {}
 
 // contractGatewayChatEnvelope documents POST /v1/chat/completions.
 //
 // @Summary GatewayChat is the OpenAI-compatible gateway entry point
-// @Description GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
+// @Description GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 26 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
 // @Tags chat
 // @ID gatewayChat
 // @Security BearerAuth
@@ -15741,14 +15741,14 @@ func contractGatewayAgentEnvelope() {}
 // @Failure 429 {object} docs.Envelope "错误码 42930"
 // @Failure 430 {object} docs.Envelope "错误码 42931"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
-// @Failure 502 {object} docs.Envelope "错误码 50220 / 50221 / 50222 / 50223 / 50230 / 50231 / 50232 / 50240 / 50241 / 50244 / 50278"
+// @Failure 502 {object} docs.Envelope "错误码 50220 / 50221 / 50222 / 50223 / 50230 / 50231 / 50232 / 50239 / 50240 / 50241 / 50244 / 50278"
 // @Router /v1/chat/completions [post]
 func contractGatewayChatEnvelope() {}
 
 // contractGatewaySearchAppEnvelope documents POST /v1/search-apps/{id}/completions.
 //
 // @Summary GatewaySearchApp exposes a controlled Search App execution path for API keys
-// @Description GatewaySearchApp exposes a controlled Search App execution path for API keys. It applies the same production controls as /v1/chat/completions.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 24 个业务错误码：40000(400)、40042(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50240(502)、50241(502)、50248(502)、50265(502)（括号内是 HTTP 状态）
+// @Description GatewaySearchApp exposes a controlled Search App execution path for API keys. It applies the same production controls as /v1/chat/completions.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40042(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50248(502)、50265(502)（括号内是 HTTP 状态）
 // @Tags search-apps
 // @ID gatewaySearchApp
 // @Security BearerAuth
@@ -15764,6 +15764,6 @@ func contractGatewayChatEnvelope() {}
 // @Failure 429 {object} docs.Envelope "错误码 42930"
 // @Failure 430 {object} docs.Envelope "错误码 42931"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
-// @Failure 502 {object} docs.Envelope "错误码 50240 / 50241 / 50248 / 50265"
+// @Failure 502 {object} docs.Envelope "错误码 50239 / 50240 / 50241 / 50248 / 50265"
 // @Router /v1/search-apps/{id}/completions [post]
 func contractGatewaySearchAppEnvelope() {}
