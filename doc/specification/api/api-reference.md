@@ -15650,9 +15650,9 @@ Purge expired source tombstones for a dataset. Only expired tombstones are eligi
 - 说明：GatewayAgent exposes a controlled Agent completion path for API keys
 - 鉴权：BearerAuth
 - 所需权限：无（公开路由）
-- 业务错误码：`40000`、`40042`、`40075`、`40076`、`40120`、`40121`、`40122`、`40123`、`40159`、`40162`、`40305`、`40959`、`40960`、`40961`、`40980`、`40981`、`40982`、`40997`、`42930`、`42931`、`50000`、`50240`、`50241`、`50278`、`50289`
+- 业务错误码：`40000`、`40042`、`40075`、`40076`、`40120`、`40121`、`40122`、`40123`、`40159`、`40162`、`40305`、`40959`、`40960`、`40961`、`40980`、`40981`、`40982`、`40997`、`42930`、`42931`、`50000`、`50239`、`50240`、`50241`、`50278`、`50289`
 - operationId：`gatewayAgent`
-- 描述：GatewayAgent exposes a controlled Agent completion path for API keys.。需要网关 API Key（Authorization: Bearer &lt;api-key&gt;），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40042(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50240(502)、50241(502)、50278(502)、50289(502)（括号内是 HTTP 状态）
+- 描述：GatewayAgent exposes a controlled Agent completion path for API keys.。需要网关 API Key（Authorization: Bearer &lt;api-key&gt;），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 26 个业务错误码：40000(400)、40042(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50278(502)、50289(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -15674,7 +15674,7 @@ Purge expired source tombstones for a dataset. Only expired tombstones are eligi
 | 429 | 错误码 42930 | application/json → `docs.Envelope` |
 | 430 | 错误码 42931 | application/json → `docs.Envelope` |
 | 500 | 错误码 50000 | application/json → `docs.Envelope` |
-| 502 | 错误码 50240 / 50241 / 50278 / 50289 | application/json → `docs.Envelope` |
+| 502 | 错误码 50239 / 50240 / 50241 / 50278 / 50289 | application/json → `docs.Envelope` |
 
 ## v1/chat（1 个操作）
 
@@ -15683,9 +15683,9 @@ Purge expired source tombstones for a dataset. Only expired tombstones are eligi
 - 说明：GatewayChat is the OpenAI-compatible gateway entry point
 - 鉴权：BearerAuth
 - 所需权限：无（公开路由）
-- 业务错误码：`40000`、`40042`、`40060`、`40061`、`40159`、`40304`、`40305`、`40960`、`40980`、`40981`、`40982`、`42930`、`42931`、`50000`、`50220`、`50221`、`50222`、`50223`、`50230`、`50231`、`50232`、`50240`、`50241`、`50244`、`50278`
+- 业务错误码：`40000`、`40042`、`40060`、`40061`、`40159`、`40304`、`40305`、`40960`、`40980`、`40981`、`40982`、`42930`、`42931`、`50000`、`50220`、`50221`、`50222`、`50223`、`50230`、`50231`、`50232`、`50239`、`50240`、`50241`、`50244`、`50278`
 - operationId：`gatewayChat`
-- 描述：GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer &lt;api-key&gt;），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
+- 描述：GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer &lt;api-key&gt;），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 26 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
 
 | 请求体类型 | Schema | 必填 |
 | --- | --- | --- |
@@ -15703,7 +15703,7 @@ Purge expired source tombstones for a dataset. Only expired tombstones are eligi
 | 429 | 错误码 42930 | application/json → `docs.Envelope` |
 | 430 | 错误码 42931 | application/json → `docs.Envelope` |
 | 500 | 错误码 50000 | application/json → `docs.Envelope` |
-| 502 | 错误码 50220 / 50221 / 50222 / 50223 / 50230 / 50231 / 50232 / 50240 / 50241 / 50244 / 50278 | application/json → `docs.Envelope` |
+| 502 | 错误码 50220 / 50221 / 50222 / 50223 / 50230 / 50231 / 50232 / 50239 / 50240 / 50241 / 50244 / 50278 | application/json → `docs.Envelope` |
 
 ## v1/search-apps（1 个操作）
 
@@ -15712,9 +15712,9 @@ Purge expired source tombstones for a dataset. Only expired tombstones are eligi
 - 说明：GatewaySearchApp exposes a controlled Search App execution path for API keys
 - 鉴权：BearerAuth
 - 所需权限：无（公开路由）
-- 业务错误码：`40000`、`40042`、`40092`、`40094`、`40120`、`40121`、`40122`、`40123`、`40159`、`40305`、`40959`、`40960`、`40961`、`40980`、`40981`、`40982`、`40997`、`42930`、`42931`、`50000`、`50240`、`50241`、`50248`、`50265`
+- 业务错误码：`40000`、`40042`、`40092`、`40094`、`40120`、`40121`、`40122`、`40123`、`40159`、`40305`、`40959`、`40960`、`40961`、`40980`、`40981`、`40982`、`40997`、`42930`、`42931`、`50000`、`50239`、`50240`、`50241`、`50248`、`50265`
 - operationId：`gatewaySearchApp`
-- 描述：GatewaySearchApp exposes a controlled Search App execution path for API keys. It applies the same production controls as /v1/chat/completions.。需要网关 API Key（Authorization: Bearer &lt;api-key&gt;），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 24 个业务错误码：40000(400)、40042(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50240(502)、50241(502)、50248(502)、50265(502)（括号内是 HTTP 状态）
+- 描述：GatewaySearchApp exposes a controlled Search App execution path for API keys. It applies the same production controls as /v1/chat/completions.。需要网关 API Key（Authorization: Bearer &lt;api-key&gt;），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40042(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50248(502)、50265(502)（括号内是 HTTP 状态）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -15736,7 +15736,7 @@ Purge expired source tombstones for a dataset. Only expired tombstones are eligi
 | 429 | 错误码 42930 | application/json → `docs.Envelope` |
 | 430 | 错误码 42931 | application/json → `docs.Envelope` |
 | 500 | 错误码 50000 | application/json → `docs.Envelope` |
-| 502 | 错误码 50240 / 50241 / 50248 / 50265 | application/json → `docs.Envelope` |
+| 502 | 错误码 50239 / 50240 / 50241 / 50248 / 50265 | application/json → `docs.Envelope` |
 
 ---
 
