@@ -25,7 +25,21 @@
 #
 # Usage:
 #   ci-signal.sh <sha> [--workflow ci.yml] [--json FILE] [--run-id-file FILE]
+#   ci-signal.sh <sha> --wait [--timeout 20m] [--interval 20s]
 #   ci-signal.sh --selftest
+#
+# `--wait` exists because of the v0.7.6 tag (2026-12-15, doc/415 F1). Pushing a release tag
+# starts a run of `ci.yml` on the same commit, and at that instant the *branch* run of that
+# commit is usually still queued: on v0.7.6 the tag run began at 16:50:05Z and the branch run
+# at 16:52:12Z. A single read refused a release that would have been green fourteen minutes
+# later - and a tag cannot be moved, so the refusal was permanent. `--wait` keeps reading the
+# same newest-branch-run until it *concludes*, up to `--timeout` (default 25m). A conclusive
+# red is still refused at once: waiting cannot turn a red run green. A timeout is exit 1 and
+# says so; it is never a pass, and "unreadable" (exit 3) does not wait at all - a broken
+# token does not get better by being asked again for twenty minutes.
+#
+# Every read also records which of green / running / absent / red / mismatch / unreadable it
+# saw, so the wait loop decides from the verdict itself instead of grepping its own prose.
 #
 # `--run-id-file FILE` writes the certified run's id, and writes it only when this check
 # says success — the caller that wants to fetch *that run's* artifacts must not be able to
@@ -59,6 +73,9 @@ SHA=""
 WORKFLOW="ci.yml"
 JSON_FILE=""
 RUN_ID_FILE=""
+WAIT=0
+WAIT_TIMEOUT="25m"
+WAIT_INTERVAL="20s"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -66,7 +83,10 @@ while [ $# -gt 0 ]; do
     --workflow) WORKFLOW="${2:-}"; shift ;;
     --json) JSON_FILE="${2:-}"; shift ;;
     --run-id-file) RUN_ID_FILE="${2:-}"; shift ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    --wait) WAIT=1 ;;
+    --timeout) WAIT_TIMEOUT="${2:-}"; shift ;;
+    --interval) WAIT_INTERVAL="${2:-}"; shift ;;
+    -h|--help) awk 'NR>1 && /^set -uo pipefail/{exit} NR>1' "$0"; exit 0 ;;
     -*) say "ci-signal: unknown option $1"; exit 1 ;;
     *) SHA="$1" ;;
   esac
@@ -76,33 +96,51 @@ done
 # ── the verdict, shared by the real run and the selftest ─────────────────
 # Reads a `workflow_runs` list and prints a verdict. One implementation means the
 # selftest tests the code that actually runs, not a copy of it.
-read_verdict() { # read_verdict <json file> <sha> [run-id-out]
+read_verdict() { # read_verdict <json file> <sha> [run-id-out] [state-out]
   local py
   py="$(pick_python)" || { say "ci-signal: FAIL — no python on PATH (unreadable is not green)"; return 3; }
   [ -n "$py" ] || { say "ci-signal: FAIL — no python on PATH (unreadable is not green)"; return 3; }
 
-  "$py" - "$1" "$2" "${3:-}" <<'PY'
+  "$py" - "$1" "$2" "${3:-}" "${4:-}" <<'PY'
 import json
 import re
 import sys
 
 path, sha = sys.argv[1], sys.argv[2]
 id_out = sys.argv[3] if len(sys.argv) > 3 else ""
+state_out = sys.argv[4] if len(sys.argv) > 4 else ""
+
+
+def finish(code, state, *lines):
+    """The verdict and the state its caller's wait loop needs, written together.
+
+    The state goes out on *every* path, not just on green: a loop deciding "keep waiting or
+    give up" must not have to grep the prose, and a state file that only existed on success
+    would read as "red" to whoever looked next.
+    """
+    if state_out:
+        try:
+            with open(state_out, "w", encoding="utf-8") as handle:
+                handle.write(state + "\n")
+        except Exception:  # a state file we cannot write must not change the verdict
+            pass
+    if lines:
+        print("\n".join(lines))
+    sys.exit(code)
+
+
 try:
     with open(path, encoding="utf-8") as handle:
         payload = json.load(handle)
 except Exception as exc:  # unreadable is not green
-    print(f"ci-signal: FAIL - cannot read {path}: {exc}")
-    sys.exit(3)
+    finish(3, "unreadable", f"ci-signal: FAIL - cannot read {path}: {exc}")
 
 if isinstance(payload, dict) and payload.get("message") and not payload.get("workflow_runs"):
-    print(f"ci-signal: FAIL - the API answered with an error: {payload['message']}")
-    sys.exit(3)
+    finish(3, "unreadable", f"ci-signal: FAIL - the API answered with an error: {payload['message']}")
 
 runs = payload.get("workflow_runs") or []
 if not runs:
-    print(f"ci-signal: FAIL - no ci run exists for {sha}; a commit nobody tested has no certificate")
-    sys.exit(1)
+    finish(1, "absent", f"ci-signal: FAIL - no ci run exists for {sha}; a commit nobody tested has no certificate")
 
 
 def is_branch_run(entry):
@@ -127,46 +165,55 @@ def is_branch_run(entry):
 branch_runs = [r for r in runs if is_branch_run(r)]
 if not branch_runs:
     tag_refs = ", ".join(sorted({(r.get("ref") or r.get("head_branch") or "?") for r in runs}))
-    print(f"ci-signal: FAIL - every ci run for {sha[:12]} is a tag run ({tag_refs});")
-    print("           a tag push re-tests bytes a branch already tested - the certificate")
-    print("           is the branch run, and there is none for this commit")
-    sys.exit(1)
+    finish(1, "absent",
+           f"ci-signal: FAIL - every ci run for {sha[:12]} is a tag run ({tag_refs});",
+           "           a tag push re-tests bytes a branch already tested - the certificate",
+           "           is the branch run, and there is none for this commit")
 run = branch_runs[0]
 run_sha = (run.get("head_sha") or "")[:12]
 status = run.get("status") or "unknown"
 conclusion = run.get("conclusion")
 
 if (run.get("head_sha") or "") != sha:
-    print(f"ci-signal: FAIL - asked about {sha[:12]}, the API answered about {run_sha}")
-    sys.exit(1)
+    finish(1, "mismatch", f"ci-signal: FAIL - asked about {sha[:12]}, the API answered about {run_sha}")
 
 if status != "completed":
-    print(f"ci-signal: FAIL - run {run.get('id')} for {run_sha} is still {status};")
-    print("           a run that has not finished is not a certificate")
-    if run.get("html_url"):
-        print(f"           {run['html_url']}")
-    sys.exit(1)
+    finish(1, "running",
+           f"ci-signal: FAIL - run {run.get('id')} for {run_sha} is still {status};",
+           "           a run that has not finished is not a certificate",
+           *([f"           {run['html_url']}"] if run.get("html_url") else []))
 
 if conclusion != "success":
-    print(f"ci-signal: FAIL - run {run.get('id')} for {run_sha} concluded {conclusion}")
-    if run.get("html_url"):
-        print(f"           {run['html_url']}")
-    sys.exit(1)
+    finish(1, "red",
+           f"ci-signal: FAIL - run {run.get('id')} for {run_sha} concluded {conclusion}",
+           *([f"           {run['html_url']}"] if run.get("html_url") else []))
 
-print(f"ci-signal: ok - run {run.get('id')} for {run_sha} concluded success")
+lines = [f"ci-signal: ok - run {run.get('id')} for {run_sha} concluded success"]
 if run.get("html_url"):
-    print(f"           {run['html_url']}")
-# The id is written last, and only on this path: the caller fetches artifacts from
-# exactly the run that was certified, not "the run for this sha" (there can be several).
+    lines.append(f"           {run['html_url']}")
+# The id is written before the verdict is reported, and only on this path: the caller
+# fetches artifacts from exactly the run that was certified, not "the run for this sha"
+# (there can be several).
 if id_out:
     try:
         with open(id_out, "w", encoding="utf-8") as handle:
             handle.write(f"{run.get('id')}\n")
     except Exception as exc:
-        print(f"ci-signal: FAIL - the run is certified but its id could not be handed on: {exc}")
-        sys.exit(3)
-sys.exit(0)
+        finish(3, "unreadable", f"ci-signal: FAIL - the run is certified but its id could not be handed on: {exc}")
+finish(0, "green", *lines)
 PY
+}
+
+parse_duration() { # parse_duration 90s|25m|2h|300 -> seconds on stdout
+  local v=$1 n mul
+  case "$v" in
+    *s) n=${v%s}; mul=1 ;;
+    *m) n=${v%m}; mul=60 ;;
+    *h) n=${v%h}; mul=3600 ;;
+    *) n=$v; mul=1 ;;
+  esac
+  case "$n" in ''|*[!0-9]*) return 1 ;; esac
+  printf '%s\n' $((n * mul))
 }
 
 # ── selftest ─────────────────────────────────────────────────────────────
@@ -262,7 +309,68 @@ JSON
     say "SELFTEST FAIL: the ref-less api payload (the real one) still vetoes"; printf '%s\n' "$out"; exit 1
   fi
 
-  say "ci-signal: SELFTEST PASS (7 refusals, 1 control, 2 tag-duplicate tolerances, run id handed on)"
+  # ── the wait loop (doc/415 F1: the tag was refused on a run that had not started yet) ──
+  # The loop decides from the recorded state, so the state is asserted per verdict rather
+  # than inferred from the prose: a green/red/running/absent that reads wrong here would
+  # make `--wait` either hang or give up early, and neither shows in an exit code alone.
+  state_of() { # state_of <json file> -> the state word
+    rm -f "$tmp/state"
+    read_verdict "$1" "$sha" "" "$tmp/state" >/dev/null 2>&1 || true
+    tr -d '[:space:]' < "$tmp/state" 2>/dev/null
+  }
+  for pair in       "green:$(fixture "$tmp/s-green.json" completed '"success"' "$sha")"       "red:$(fixture "$tmp/s-red.json" completed '"failure"' "$sha")"       "running:$(fixture "$tmp/s-busy.json" in_progress null "$sha")"       "absent:$(fixture "$tmp/s-tagonly.json" completed '"success"' "$sha" refs/tags/v0.7.6)"; do
+    want=${pair%%:*}; file=${pair#*:}
+    got=$(state_of "$file")
+    if [ "$got" = "$want" ]; then
+      say "ok      state '$want' is recorded for the wait loop, from the verdict and not its prose"
+    else
+      say "SELFTEST FAIL: wanted state '$want', the verdict recorded '$got'"; exit 1
+    fi
+  done
+  got=$(state_of "$tmp/none.json")
+  if [ "$got" = absent ]; then
+    say "ok      state 'absent' when the commit has no run at all (tag pushed before CI started)"
+  else
+    say "SELFTEST FAIL: the no-runs case recorded state '$got', so --wait would give up at once"; exit 1
+  fi
+
+  # A zero budget proves the loop's two edges without waiting: green finishes, still-running
+  # times out with the reason, red is refused without ever claiming to wait.
+  out=$(bash "$0" "$sha" --json "$tmp/green.json" --wait --timeout 0 2>&1); got=$?
+  if [ "$got" = 0 ]; then
+    say "ok      --wait returns 0 the moment the run has concluded"
+  else
+    say "SELFTEST FAIL: --wait on a concluded green run exited $got"; printf '%s
+' "$out"; exit 1
+  fi
+  out=$(bash "$0" "$sha" --json "$tmp/busy.json" --wait --timeout 0 2>&1); got=$?
+  case "$out" in
+    *waited*"is still running"*)
+      if [ "$got" = 1 ]; then say "ok      --wait on a run that never finishes times out (exit 1) and says why"
+      else say "SELFTEST FAIL: the timeout exited $got, not 1"; printf '%s
+' "$out"; exit 1; fi ;;
+    *) say "SELFTEST FAIL: --wait did not report a timeout for a half-finished run"; printf '%s
+' "$out"; exit 1 ;;
+  esac
+  out=$(bash "$0" "$sha" --json "$tmp/red.json" --wait --timeout 0 2>&1); got=$?
+  case "$out" in
+    *"concluded failure"*)
+      if [ "$got" = 1 ] && ! printf '%s' "$out" | grep -q "waiting -"; then
+        say "ok      a conclusive red is refused at once; --wait never buys a red run more time"
+      else
+        say "SELFTEST FAIL: a red run was waited on (exit $got)"; printf '%s
+' "$out"; exit 1
+      fi ;;
+    *) say "SELFTEST FAIL: --wait on a red run did not report the failure"; printf '%s
+' "$out"; exit 1 ;;
+  esac
+  out=$(bash "$0" "$sha" --json "$tmp/green.json" --wait --timeout soon 2>&1); got=$?
+  if [ "$got" = 3 ]; then say "ok      a --timeout that is not a duration is exit 3, not a silent 25m"
+  else say "SELFTEST FAIL: --timeout soon exited $got, not 3"; printf '%s
+' "$out"; exit 1; fi
+
+  say "ci-signal: SELFTEST PASS (7 refusals, 1 control, 2 tag-duplicate tolerances, run id handed on,"
+  say "                              9 wait-loop checks: 5 recorded states, timeout, concluded green, red refused at once, bad --timeout)"
   exit 0
 fi
 
@@ -282,40 +390,76 @@ if [ "${#SHA}" -lt 40 ]; then
   fi
 fi
 
-if [ -n "$JSON_FILE" ]; then
-  read_verdict "$JSON_FILE" "$SHA" "$RUN_ID_FILE"; exit $?
+# ── one read, shared by the single shot and the wait loop ────────────────
+if [ -z "$JSON_FILE" ]; then
+  if [ -z "${GITHUB_TOKEN:-}" ]; then
+    say "ci-signal: N/A - no GITHUB_TOKEN, so the CI signal cannot be read"
+    say "           (unreadable is not green: this is exit 3, never 0)"
+    exit 3
+  fi
+  if [ -z "${GITHUB_REPOSITORY:-}" ]; then
+    say "ci-signal: N/A - no GITHUB_REPOSITORY (owner/repo), so the CI signal cannot be read"
+    exit 3
+  fi
+  api="https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW}/runs?head_sha=${SHA}&per_page=20"
 fi
 
-if [ -z "${GITHUB_TOKEN:-}" ]; then
-  say "ci-signal: N/A - no GITHUB_TOKEN, so the CI signal cannot be read"
-  say "           (unreadable is not green: this is exit 3, never 0)"
-  exit 3
-fi
-if [ -z "${GITHUB_REPOSITORY:-}" ]; then
-  say "ci-signal: N/A - no GITHUB_REPOSITORY (owner/repo), so the CI signal cannot be read"
-  exit 3
-fi
-
-api="https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW}/runs?head_sha=${SHA}&per_page=20"
 out_file="$(mktemp)"
-trap 'rm -f "$out_file"' EXIT
+STATE_FILE="$(mktemp)"
+trap 'rm -f "$out_file" "$out_file.err" "$STATE_FILE"' EXIT
 
-if ! code=$(curl -sS -o "$out_file" -w '%{http_code}' \
-    -H "Authorization: Bearer ${GITHUB_TOKEN}" \
-    -H "Accept: application/vnd.github+json" \
-    -H "X-GitHub-Api-Version: 2022-11-28" \
-    "$api" 2>"$out_file.err"); then
-  say "ci-signal: N/A - the request to api.github.com failed: $(head -1 "$out_file.err" 2>/dev/null)"
-  rm -f "$out_file.err"
-  exit 3
+fetch_runs() { # fetch_runs — fills $out_file; 0 = read, 3 = unreadable
+  local code
+  if ! code=$(curl -sS -o "$out_file" -w '%{http_code}'       -H "Authorization: Bearer ${GITHUB_TOKEN}"       -H "Accept: application/vnd.github+json"       -H "X-GitHub-Api-Version: 2022-11-28"       "$api" 2>"$out_file.err"); then
+    say "ci-signal: N/A - the request to api.github.com failed: $(head -1 "$out_file.err" 2>/dev/null)"
+    return 3
+  fi
+  if [ "$code" != "200" ]; then
+    say "ci-signal: N/A - the API answered HTTP $code for ${API_LABEL:-$api}"
+    head -c 400 "$out_file" 2>/dev/null
+    say ""
+    return 3
+  fi
+  return 0
+}
+
+check_once() { # check_once — prints the verdict, records its state in $STATE_FILE, returns its code
+  if [ -z "$JSON_FILE" ]; then
+    fetch_runs || return 3
+    read_verdict "$out_file" "$SHA" "$RUN_ID_FILE" "$STATE_FILE"
+    return $?
+  fi
+  read_verdict "$JSON_FILE" "$SHA" "$RUN_ID_FILE" "$STATE_FILE"
+}
+
+if [ "$WAIT" = "1" ]; then
+  timeout_s=$(parse_duration "$WAIT_TIMEOUT") || { say "ci-signal: --timeout '$WAIT_TIMEOUT' is not a duration (90s, 25m, 2h)"; exit 3; }
+  interval_s=$(parse_duration "$WAIT_INTERVAL") || { say "ci-signal: --interval '$WAIT_INTERVAL' is not a duration (90s, 25m, 2h)"; exit 3; }
+  [ "$interval_s" -ge 1 ] || interval_s=1
+  started=$(date +%s)
+  say "ci-signal: waiting for the branch run of ${SHA:0:12} to finish (up to $WAIT_TIMEOUT, checking every ${interval_s}s)"
+  while :; do
+    code=0
+    out=$(check_once) || code=$?
+    printf '%s
+' "$out"
+    state=$(cat "$STATE_FILE" 2>/dev/null || true)
+    case "$state" in
+      green) exit 0 ;;
+      running|absent) ;;  # the two states that can still change on their own
+      *) exit "$code" ;;  # red / mismatch / unreadable: asking again cannot change the answer
+    esac
+    left=$(( timeout_s - ($(date +%s) - started) ))
+    if [ "$left" -le 0 ]; then
+      say "ci-signal: FAIL - waited $WAIT_TIMEOUT and the branch run for ${SHA:0:12} is still $state;"
+      say "           a run that has not finished is not a certificate. Re-run the release once ci.yml has finished."
+      exit 1
+    fi
+    if [ "$interval_s" -gt "$left" ]; then sleep_s=$left; else sleep_s=$interval_s; fi
+    say "ci-signal: waiting - branch run is $state; next check in ${sleep_s}s (${left}s left)"
+    sleep "$sleep_s"
+  done
 fi
-rm -f "$out_file.err"
 
-if [ "$code" != "200" ]; then
-  say "ci-signal: N/A - the API answered HTTP $code for ${API_LABEL:-$api}"
-  head -c 400 "$out_file" 2>/dev/null
-  say ""
-  exit 3
-fi
-
-read_verdict "$out_file" "$SHA" "$RUN_ID_FILE"
+check_once
+exit $?
