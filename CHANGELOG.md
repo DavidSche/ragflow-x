@@ -10,36 +10,6 @@
 
 ## [Unreleased]
 
-### 变更（发版门禁：把「从没发生过的事」从 68 行里拿掉，把「每次都重问的」改成按指纹问）
-
-`doc/417` 的数复算过：68 行 / 2972 行秒，其中 24 行从未 FAIL、`l00.deploy` 28 次出现 28 次 SKIP。
-这次动的只有「什么时候跑」和「怎么问」，一行判据都没改：`s01` 仍全量问，`s31` 的内容那一半仍在每次发版的 `s07` 里问。
-
-- **`s01` 不再 fork 2567 次**：`--all` 改成一条 `git -c core.quotepath=false grep -l -z -E` 找出能命中的
-  36 个候选文件再逐行读，同一棵树 322s → **7s**，命中集逐条相同（考虑的文件集仍是 `git ls-files`）。
-  增量扫被否决：会漏掉**已经提交进去**的凭据。`-z` 与 `quotepath` 两半各自去掉试过——去掉 `-z` 那条
-  中文文件名用例立刻红，只去掉 config 仍绿，所以 config 是保险。
-- **`l00.deploy` 不再是行**：它一次都没执行过（`required=0`，28/28 SKIP），那不是关于部署的证据
-  （那是 `l02` 的 served fingerprint）。设了 `RGX_GATE_DEPLOY_CMD` 才成行——deploy-then-verify 是能力，
-  缺的一直只是命令。`--only l00.deploy` 在没设命令时 `exit 2`（0 行运行不是 PASS），设 `=true` 时 `[PASS] 0s`。
-- **十行仪器自检按需**：`s12` `s16a` `s16b` `s22` `s27` `s38`–`s42` 在 `scripts/**` 与 `Makefile`
-  自上一版未动、且树干净时记 `SKIP — deferred: <规则原文>`。行数 68 → 67，`required` 分母 66 不变。
-  基线不是 `BASE` 而是 `GATE_BASE`：`--version` 跑在已打 tag 的提交上时 `BASE == HEAD`，
-  「自 base 未改」会把一棵树跟自己比、把所有行清掉（与 `s31` 共用同一条规则）。`scripts` 一动就照跑
-  （克隆里 `s12` 77s / `s40` 9s）。
-- **十行台账按内容指纹**：`s13` `s14` `s15` `s17` `s18` `s19` `s21` `s23` `s37` 读的文档不进索引
-  （870 个在盘、117 个 tracked），所以判据不是 `git diff` 而是 `ledger-digest.py` 的内容指纹对上一份
-  报告的 `ledger_inputs`，外加 tracked 侧自 base 未动、树干净。干净克隆里九行 **154s → 8.6s**；
-  改台账一行则只重跑读那份文档的行（3 行 defer、`s19` 当场红），改 `cmd/goldtool` 则只跑 tracked 侧那几行。
-  `s24.doc-present` 是见证行：九行全 `deferred` 时它才跟着 `deferred`，否则照跑（135s）。
-- **三种安静失效各一个守门**：`ROW_BYNEED` / `ROW_LEDGER_INPUTS` 拼错一个 id 即 `exit 2`；
-  `report-verify.sh` 拒「说 deferred 却 PASS / 不说理由 / 字段与行不符 / 按指纹 deferred 却报不出指纹」，
-  现在是 4 个正例 + **34** 条拒绝句；`ledger-digest.py --selftest` 18 例。
-
-读数（同一台机器）：static 档 2197 → **1493** 行秒（45 行，`required 44/44`，`deferred 0`）；
-干净克隆里台账九行 154s → 8.6s，`secret-scan.sh --all` 2m34s → 0.27s、`--selftest` 8 → 9/9。
-逐条账与落地差别在 `doc/operations/release-operation-manual.md` §11.3 / §11.7 / §11.8，`doc/417` §9 已回填。
-
 ## [0.7.6] - 2026-12-15
 
 ### 新增（新鲜度：工作区的「多久算陈旧」第一次有地方存，而且每一行都说得出自己在用哪一份）
@@ -581,6 +551,36 @@ N/A；改后同一棵树 `s07` **PASS**，而把一份**被跟踪**的矩阵删�
 `⑤ a build cannot start here … within 30s`（当前 builder `rgxmirror2` 指向 `127.0.0.1:5005`），同一条红改前要 70 秒且只有日志。
 超时那条用例第一版还写错了两处（`state_of` 少传一个参数、`*waited*"is still running"*` 两种收尾的
 先后），是自测自己红出来的。
+
+### 变更（发版门禁：把「从没发生过的事」从 68 行里拿掉，把「每次都重问的」改成按指纹问）
+
+`doc/417` 的数复算过：68 行 / 2972 行秒，其中 24 行从未 FAIL、`l00.deploy` 28 次出现 28 次 SKIP。
+这次动的只有「什么时候跑」和「怎么问」，一行判据都没改：`s01` 仍全量问，`s31` 的内容那一半仍在每次发版的 `s07` 里问。
+
+- **`s01` 不再 fork 2567 次**：`--all` 改成一条 `git -c core.quotepath=false grep -l -z -E` 找出能命中的
+  36 个候选文件再逐行读，同一棵树 322s → **7s**，命中集逐条相同（考虑的文件集仍是 `git ls-files`）。
+  增量扫被否决：会漏掉**已经提交进去**的凭据。`-z` 与 `quotepath` 两半各自去掉试过——去掉 `-z` 那条
+  中文文件名用例立刻红，只去掉 config 仍绿，所以 config 是保险。
+- **`l00.deploy` 不再是行**：它一次都没执行过（`required=0`，28/28 SKIP），那不是关于部署的证据
+  （那是 `l02` 的 served fingerprint）。设了 `RGX_GATE_DEPLOY_CMD` 才成行——deploy-then-verify 是能力，
+  缺的一直只是命令。`--only l00.deploy` 在没设命令时 `exit 2`（0 行运行不是 PASS），设 `=true` 时 `[PASS] 0s`。
+- **十行仪器自检按需**：`s12` `s16a` `s16b` `s22` `s27` `s38`–`s42` 在 `scripts/**` 与 `Makefile`
+  自上一版未动、且树干净时记 `SKIP — deferred: <规则原文>`。行数 68 → 67，`required` 分母 66 不变。
+  基线不是 `BASE` 而是 `GATE_BASE`：`--version` 跑在已打 tag 的提交上时 `BASE == HEAD`，
+  「自 base 未改」会把一棵树跟自己比、把所有行清掉（与 `s31` 共用同一条规则）。`scripts` 一动就照跑
+  （克隆里 `s12` 77s / `s40` 9s）。
+- **十行台账按内容指纹**：`s13` `s14` `s15` `s17` `s18` `s19` `s21` `s23` `s37` 读的文档不进索引
+  （870 个在盘、117 个 tracked），所以判据不是 `git diff` 而是 `ledger-digest.py` 的内容指纹对上一份
+  报告的 `ledger_inputs`，外加 tracked 侧自 base 未动、树干净。干净克隆里九行 **154s → 8.6s**；
+  改台账一行则只重跑读那份文档的行（3 行 defer、`s19` 当场红），改 `cmd/goldtool` 则只跑 tracked 侧那几行。
+  `s24.doc-present` 是见证行：九行全 `deferred` 时它才跟着 `deferred`，否则照跑（135s）。
+- **三种安静失效各一个守门**：`ROW_BYNEED` / `ROW_LEDGER_INPUTS` 拼错一个 id 即 `exit 2`；
+  `report-verify.sh` 拒「说 deferred 却 PASS / 不说理由 / 字段与行不符 / 按指纹 deferred 却报不出指纹」，
+  现在是 4 个正例 + **34** 条拒绝句；`ledger-digest.py --selftest` 18 例。
+
+读数（同一台机器）：static 档 2197 → **1493** 行秒（45 行，`required 44/44`，`deferred 0`）；
+干净克隆里台账九行 154s → 8.6s，`secret-scan.sh --all` 2m34s → 0.27s、`--selftest` 8 → 9/9。
+逐条账与落地差别在 `doc/operations/release-operation-manual.md` §11.3 / §11.7 / §11.8，`doc/417` §9 已回填。
 
 ## [0.7.5] - 2026-12-13
 
