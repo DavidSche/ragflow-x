@@ -2329,7 +2329,6 @@ const enMessages = {
       table_status_ok: "Read",
       table_status_failed: "Unreadable",
       table_status_deferred: "Deferred to next run",
-      table_status_deferred: "Deferred to next run",
       table_counts: "%{added} added, %{changed} changed, %{deleted} deleted",
       // A deletion count is only an answer when the walk reached the end: a shallow
       // preview stops at page one, so "0 deleted" means "not seen", not "not there".
