@@ -162,7 +162,11 @@ if [ "$SELFTEST" = "1" ]; then
     bundle="$tmp/bundle-$commit.json"
     : >>"$bundle"
     "$PY" "$HERE/evidence_bundle.py" put --file "$bundle" --tag "$tag" --report "$report" >/dev/null       || { echo "SELFTEST FAIL: the bundle writer refused $tag"; exit 1; }
-    git -C "$repo" notes --ref=release-gate add -f -F "$bundle" "$commit" >/dev/null
+    # Through `gitc`, because a note is a *commit* on the notes ref: without an identity the
+    # runner answers `empty ident name (for <runner@…>) not allowed`, the ref is never
+    # created, and seven refusals below get "no notes ref here" instead of the sentence they
+    # are testing (2026-12-14: 7 of 13 cases failed on CI while every workstation was green).
+    gitc "$repo" notes --ref=release-gate add -f -F "$bundle" "$commit" >/dev/null
   }
 
   tags() { # tags <repo> <tag> <commit> [<block-commit>|none]

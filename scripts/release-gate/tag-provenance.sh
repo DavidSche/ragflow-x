@@ -170,7 +170,11 @@ if [ "$SELFTEST" = "1" ]; then
   "$py" "$HERE/evidence_fixture.py" --out "$tmp/exempt.json" --version v9.0.2 --rev "$head" >/dev/null
   "$py" "$HERE/evidence_bundle.py" put --file "$bundle" --tag v9.0.2 --report "$tmp/exempt.json" >/dev/null \
     || { say "SELFTEST FAIL: could not write the bundle"; exit 1; }
-  git -C "$tmp" notes --ref=release-gate add -f -F "$bundle" "$head" >/dev/null 2>&1
+  # A note is a commit on the notes ref, so it needs a committer identity: on the runner
+  # there is none, `git notes add` answers `empty ident name (for <runner@…>) not allowed`,
+  # and the two cases below would judge a repository that never got its notes ref
+  # (2026-12-14: both went BAD on CI while every workstation was green).
+  git -C "$tmp" -c user.email=t@example.com -c user.name=t notes --ref=release-gate add -f -F "$bundle" "$head" >/dev/null 2>&1
   out3=$(audit "$tmp" "$tmp/baseline" "$tmp/ebaseline" 2>&1) || true
   if printf '%s' "$out3" | grep -qF "v9.0.3: carries the block, but its report does not verify"; then
     say "ok    refused a block with no report behind it"
@@ -182,7 +186,11 @@ if [ "$SELFTEST" = "1" ]; then
   "$py" "$HERE/evidence_fixture.py" --out "$tmp/good.json" --version v9.0.3 --rev "$head" >/dev/null
   "$py" "$HERE/evidence_bundle.py" put --file "$bundle" --tag v9.0.3 --report "$tmp/good.json" >/dev/null \
     || { say "SELFTEST FAIL: could not write the bundle"; exit 1; }
-  git -C "$tmp" notes --ref=release-gate add -f -F "$bundle" "$head" >/dev/null 2>&1
+  # A note is a commit on the notes ref, so it needs a committer identity: on the runner
+  # there is none, `git notes add` answers `empty ident name (for <runner@…>) not allowed`,
+  # and the two cases below would judge a repository that never got its notes ref
+  # (2026-12-14: both went BAD on CI while every workstation was green).
+  git -C "$tmp" -c user.email=t@example.com -c user.name=t notes --ref=release-gate add -f -F "$bundle" "$head" >/dev/null 2>&1
   out4=$(audit "$tmp" "$tmp/baseline" "$tmp/ebaseline" 2>&1) && st=$st || st=1
   if printf '%s' "$out4" | grep -q "ok    v9.0.3: annotated, Release-Gate: PASS, commit .*, report verified"; then
     say "ok    accepted a block with a verifying report"
