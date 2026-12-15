@@ -79,6 +79,21 @@ interface Props {
   viewportClassName?: string;
 }
 
+/**
+ * doc/399 §8.1 (G12). The canvas used to be a fixed 520px box, which on a laptop
+ * with a 700px-tall window pushed the node palette and the bottom of the graph off
+ * screen, and on a tall monitor wasted half the page. It now follows the viewport
+ * between a usable floor and a ceiling: below 420px a node's ports do not fit, and
+ * past 720px the canvas stops gaining anything an operator can see at once. The
+ * `min-h-[420px]` next to it is the fallback for a browser that cannot parse
+ * `clamp()`; a caller that passes `viewportClassName` still wins outright.
+ */
+export const defaultViewportClassName = "h-[clamp(420px,58dvh,720px)]";
+
+/** A caller that sized the canvas itself (a full-height tab) keeps that choice. */
+export const canvasViewportClass = (override?: string) =>
+  override && override.trim() !== "" ? override : defaultViewportClassName;
+
 export function AgentCanvas({
   dsl,
   disabled,
@@ -535,7 +550,7 @@ function AgentCanvasInner({
 
         <div
           ref={wrapperRef}
-          className={`${viewportClassName ?? "h-[520px]"} min-h-[420px] overflow-hidden rounded border bg-background`}
+          className={`${canvasViewportClass(viewportClassName)} min-h-[420px] overflow-hidden rounded border bg-background`}
           onDrop={onDrop}
           onDragOver={(e) => {
             if (!disabled) e.preventDefault();
