@@ -73,6 +73,10 @@ type Service struct {
 	// quotaReapMu/quotaLastReap throttle stale-reservation sweeps per key/period.
 	quotaReapMu   sync.Mutex
 	quotaLastReap map[string]time.Time
+	// bucketEnsureMu/bucketLastEnsure throttle the tenant-dimension bucket
+	// convergence from the `gateway.monthly_*` settings (doc/301 §6.5).
+	bucketEnsureMu   sync.Mutex
+	bucketLastEnsure map[string]time.Time
 	// embeddingMu guards the memoized engine default embedding model used when
 	// creating datasets (RAGFlow v1.0.0 requires an explicit embedding_model).
 	embeddingMu         sync.Mutex

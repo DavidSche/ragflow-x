@@ -122,7 +122,10 @@ func TestGatewayErrorInvariants(t *testing.T) {
 		seen[key] = true
 
 		switch item.Status {
-		case 400, 401, 403, 404, 409, 429, 502, 503:
+		// 430 is in the set because the secondary (bucket) dimension answers it: it
+		// is the standard "Would Block" status that lets a caller tell the tenant
+		// allowance refusing from the key's own 429 without parsing the body.
+		case 400, 401, 403, 404, 409, 429, 430, 502, 503:
 		default:
 			t.Errorf("%s: unexpected gateway status %d", key, item.Status)
 		}

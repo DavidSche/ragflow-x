@@ -52,6 +52,27 @@ func (s *store) EnsureQuotaBucketTokenLimit(ctx context.Context, tenantID, dimen
 	})
 }
 
+// EnsureQuotaBucketLimits converges a bucket's token and request limits for a
+// period without touching what has already been spent, and accepts 0 for
+// "unlimited" on either column. It exists next to EnsureQuotaBucketTokenLimit
+// because converging only the token column left `request_limit` unmanaged: a
+// settings value could never turn a tenant's request budget on or off.
+func (s *store) EnsureQuotaBucketLimits(ctx context.Context, tenantID, dimension, dimensionKey, periodStart string, tokenLimit, requestLimit int64) error {
+	return s.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		fresh := &model.QuotaBucket{
+			ID: id.New(), TenantID: tenantID, Dimension: dimension, DimensionKey: dimensionKey,
+			PeriodStart: periodStart, TokenLimit: tokenLimit, RequestLimit: requestLimit,
+		}
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(fresh).Error; err != nil {
+			return err
+		}
+		return tx.Model(&model.QuotaBucket{}).
+			Where("tenant_id = ? AND dimension = ? AND dimension_key = ? AND period_start = ?",
+				tenantID, dimension, dimensionKey, periodStart).
+			Updates(map[string]interface{}{"token_limit": tokenLimit, "request_limit": requestLimit}).Error
+	})
+}
+
 // GetQuotaBucket returns the budget row for a bucket dimension/period.
 func (s *store) GetQuotaBucket(ctx context.Context, tenantID, dimension, dimensionKey, periodStart string) (*model.QuotaBucket, error) {
 	var q model.QuotaBucket

@@ -787,6 +787,10 @@ type QuotaRepo interface {
 	// consumption (doc/301 §6.5): UpsertQuotaBucket is UpdateAll and would zero
 	// `tokens_used` on every settings change.
 	EnsureQuotaBucketTokenLimit(ctx context.Context, tenantID, dimension, dimensionKey, periodStart string, limit int64) error
+	// EnsureQuotaBucketLimits converges both limits (0 = unlimited) without
+	// resetting consumption, so the `gateway.monthly_tokens` /
+	// `gateway.monthly_requests` settings can drive a tenant-dimension bucket.
+	EnsureQuotaBucketLimits(ctx context.Context, tenantID, dimension, dimensionKey, periodStart string, tokenLimit, requestLimit int64) error
 	GetQuotaBucket(ctx context.Context, tenantID, dimension, dimensionKey, periodStart string) (*model.QuotaBucket, error)
 	AddQuotaBucketReservation(ctx context.Context, r *model.QuotaBucketReservation) (bool, error)
 	GetQuotaBucketReservation(ctx context.Context, requestID string) (*model.QuotaBucketReservation, error)

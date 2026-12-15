@@ -29,9 +29,10 @@ const (
 // provider call. Tenants without a configured bucket are unlimited and skip
 // this gate entirely (opt-in, so existing per-key quota behavior is unchanged).
 //
-// Est/request bounds mirror the key gate: tokenEnabled/requestEnabled decide
-// which balancing columns are reserved, copied from the key's configuration
-// which the caller already evaluated.
+// Est/request bounds mirror the key gate: `tokenEnabled`/`requestEnabled` say
+// which balancing columns the caller already decided to charge, and the bucket's
+// own configured limits are OR-ed in, so a tenant allowance bites even for a key
+// with no quota of its own (doc/301 §6.5).
 // PreauthorizeTenantBucketQuota is the tenant-dimension preauthorization gate.
 // It is the default bucket when no more specific dimension is configured.
 func (s *Service) PreauthorizeTenantBucketQuota(ctx context.Context, key *model.APIKey, requestID string, est int64, tokenEnabled, requestEnabled bool) (QuotaResult, error) {
@@ -71,6 +72,15 @@ func (s *Service) PreauthorizeBucketQuotaForTenant(ctx context.Context, tenantID
 	}
 	tokenLimit := bucket.TokenLimit > 0
 	requestLimit := bucket.RequestLimit > 0
+	// The bucket's own limits decide which columns are reserved, not the key's.
+	// `requestEnabled` used to be copied from the API key, so an unlimited key (the
+	// common case, and the only case for the chat main path) passed false and
+	// `pending_requests` was never incremented — the guarded UPDATE then never saw
+	// a request to refuse and `request_limit` was dead weight. Reserving tokens is
+	// unconditional, but the reported flags must be honest too, or
+	// X-Quota-Remaining advertises an unlimited budget it is enforcing.
+	tokenEnabled = tokenEnabled || tokenLimit
+	requestEnabled = requestEnabled || requestLimit
 	result := QuotaResult{
 		Enabled:           true,
 		TokenEnabled:      tokenEnabled,
@@ -173,6 +183,14 @@ func extractModelName(rawReq []byte) string {
 // exists the behavior is byte-for-byte the legacy key gate. On bucket
 // rejection the key reservation is released so no ledger row is left dangling.
 func (s *Service) PreauthorizeGatewayQuotaWithBucket(ctx context.Context, key *model.APIKey, rawReq []byte, requestID string) (QuotaResult, error) {
+	// Converge the tenant allowance from settings before either gate runs: the
+	// tenant bucket is the only dimension an operator can configure per tenant,
+	// and nothing else creates its row. An unavailable settings row fails closed
+	// for the same reason a failed key ledger does — charging a request we could
+	// not authorize is the hole, not the rejection.
+	if err := s.ensureGatewayTenantBucket(ctx, key.TenantID); err != nil {
+		return QuotaResult{}, s.quotaLedgerErrForTenant(key.TenantID, key.ID, requestID, err)
+	}
 	result, err := s.PreauthorizeGatewayQuota(ctx, key, rawReq, requestID)
 	if err != nil {
 		return result, err

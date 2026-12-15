@@ -86,6 +86,20 @@ var settingKeyPolicies = map[string]SettingSourcePolicy{
 		RestartRequired: false, RiskLevel: "medium",
 		Impact: "caps simultaneous provider connections; too low queues requests, too high saturates the upstream", EffectiveMode: "hot_reload",
 	},
+	// doc/301 §6.5. The tenant-dimension gateway allowance used to exist only as
+	// a database row nothing created: the gate read it, found nothing, and called
+	// every tenant unlimited. These two settings are what make it reachable —
+	// 0 keeps a tenant unlimited, which is the pre-existing opt-in behavior.
+	"gateway.monthly_tokens": {
+		Source: "yaml_env_db", Editable: true, DatabaseOverride: true,
+		RestartRequired: false, RiskLevel: "high",
+		Impact: "sets the tenant's monthly gateway token allowance, shared by every API key of the tenant; 0 means unlimited (an already converged bucket keeps its stored limit until the setting is raised again)", EffectiveMode: "hot_reload",
+	},
+	"gateway.monthly_requests": {
+		Source: "yaml_env_db", Editable: true, DatabaseOverride: true,
+		RestartRequired: false, RiskLevel: "high",
+		Impact: "sets the tenant's monthly gateway request allowance, counted per request whatever the key's own request quota is; 0 means unlimited", EffectiveMode: "hot_reload",
+	},
 	"gateway.rate_limit_per_minute": {
 		// The per-key limiter is built once, while the router is assembled, so a
 		// database value can only take effect on the next start (doc/319 §5.3 S-4).
@@ -346,6 +360,8 @@ var settingKeyValidators = map[string]SettingKeyMetadata{
 	"gateway.stream_header_timeout_sec":        {Group: "gateway", Field: "stream_header_timeout_sec", Type: "number", Min: 1, Max: 600},
 	"gateway.stream_total_timeout_sec":         {Group: "gateway", Field: "stream_total_timeout_sec", Type: "number", Min: 1, Max: 86400},
 	"gateway.max_conns":                        {Group: "gateway", Field: "max_conns", Type: "number", Min: 1, Max: 10000},
+	"gateway.monthly_tokens":                   {Group: "gateway", Field: "monthly_tokens", Type: "number", Min: 0, Max: 100000000000},
+	"gateway.monthly_requests":                 {Group: "gateway", Field: "monthly_requests", Type: "number", Min: 0, Max: 1000000000},
 	"gateway.rate_limit_per_minute":            {Group: "gateway", Field: "rate_limit_per_minute", Type: "number", Min: 1, Max: 1000000},
 	"retention.audit_days":                     {Group: "retention", Field: "audit_days", Type: "number", Min: 1, Max: 3650},
 	"retention.usage_days":                     {Group: "retention", Field: "usage_days", Type: "number", Min: 1, Max: 3650},
@@ -423,6 +439,10 @@ func defaultSystemSettingsSnapshot() map[string]interface{} {
 				"stream_total_timeout_sec":  3600,
 				"max_conns":                 20,
 				"rate_limit_per_minute":     600,
+				// 0 = unlimited: a tenant with no configured allowance keeps the
+				// legacy per-key-only behavior (doc/301 §6.5).
+				"monthly_tokens":   0,
+				"monthly_requests": 0,
 			},
 			"retention": map[string]interface{}{
 				"audit_days": 365, "usage_days": 180,
