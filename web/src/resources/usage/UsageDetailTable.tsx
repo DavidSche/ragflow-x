@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useCanAccess, useTranslate } from "ra-core";
 import { Button } from "@/components/ui/button";
+import { StackedTable } from "@/components/ui/stacked-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError, unwrap, type ApiEnvelope } from "../../lib/api";
@@ -128,36 +129,22 @@ export const UsageDetailPanel = () => {
         ) : items.length === 0 ? (
           <p className="mt-3 text-sm text-muted-foreground">{t("usage.detail_empty")}</p>
         ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[900px] text-sm">
-              <thead>
-                <tr className="border-b text-left text-xs uppercase text-muted-foreground">
-                  <th className="px-2 py-2">{t("usage.created_at")}</th>
-                  <th className="px-2 py-2">{t("usage.request_id")}</th>
-                  <th className="px-2 py-2">{t("usage.assistant")}</th>
-                  <th className="px-2 py-2">{t("usage.model")}</th>
-                  <th className="px-2 py-2">{t("usage.scenario")}</th>
-                  <th className="px-2 py-2">{t("usage.tokens_in")}</th>
-                  <th className="px-2 py-2">{t("usage.tokens_out")}</th>
-                  <th className="px-2 py-2">{t("usage.estimated_cost")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item) => (
-                  <tr key={item.request_id} className="border-b last:border-0">
-                    <td className="px-2 py-2">{formatTime(item.created_at)}</td>
-                    <td className="px-2 py-2 font-mono text-xs">{shortID(item.request_id)}</td>
-                    <td className="px-2 py-2 font-mono text-xs">{shortID(item.chat_id)}</td>
-                    <td className="px-2 py-2">{item.model || "-"}</td>
-                    <td className="px-2 py-2">{item.scenario || "-"}</td>
-                    <td className="px-2 py-2 tabular-nums">{item.tokens_in}</td>
-                    <td className="px-2 py-2 tabular-nums">{item.tokens_out}</td>
-                    <td className="px-2 py-2 tabular-nums">{Number(item.estimated_cost ?? 0).toFixed(4)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <StackedTable
+            testId="usage-detail"
+            minWidth="md:min-w-[900px]"
+            rowKey={(item) => item.request_id}
+            rows={items}
+            columns={[
+              { key: "created_at", label: t("usage.created_at"), render: (item) => formatTime(item.created_at) },
+              { key: "request_id", label: t("usage.request_id"), className: "font-mono text-xs", render: (item) => shortID(item.request_id) },
+              { key: "assistant", label: t("usage.assistant"), className: "font-mono text-xs", render: (item) => shortID(item.chat_id) },
+              { key: "model", label: t("usage.model"), render: (item) => item.model || "-" },
+              { key: "scenario", label: t("usage.scenario"), render: (item) => item.scenario || "-" },
+              { key: "tokens_in", label: t("usage.tokens_in"), className: "tabular-nums", render: (item) => item.tokens_in },
+              { key: "tokens_out", label: t("usage.tokens_out"), className: "tabular-nums", render: (item) => item.tokens_out },
+              { key: "estimated_cost", label: t("usage.estimated_cost"), className: "tabular-nums", render: (item) => Number(item.estimated_cost ?? 0).toFixed(4) },
+            ]}
+          />
         )}
         <div className="mt-3 flex items-center justify-between text-sm">
           <span className="text-muted-foreground">{t("usage.total")}: {total}</span>

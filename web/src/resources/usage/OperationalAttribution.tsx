@@ -3,6 +3,7 @@ import { useCanAccess, useTranslate } from "ra-core";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StackedTable } from "@/components/ui/stacked-table";
 import { api, ApiError, unwrap, type ApiEnvelope } from "../../lib/api";
 import {
   UsageFilterCombobox,
@@ -122,44 +123,26 @@ export const OperationalAttributionPanel = () => {
         ) : items.length === 0 ? (
           <p className="mt-3 text-sm text-muted-foreground">{t("usage.attribution_empty")}</p>
         ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[1400px] text-sm">
-              <thead>
-                <tr className="border-b text-left text-xs uppercase text-muted-foreground">
-                  <th className="px-2 py-2">{t("usage.project")}</th>
-                  <th className="px-2 py-2">{t("usage.assistant")}</th>
-                  <th className="px-2 py-2">{t("usage.assistant_release")}</th>
-                  <th className="px-2 py-2">{t("usage.scenario")}</th>
-                  <th className="px-2 py-2">{t("usage.requests")}</th>
-                  <th className="px-2 py-2">{t("usage.failed")}</th>
-                  <th className="px-2 py-2">{t("usage.no_answer")}</th>
-                  <th className="px-2 py-2">{t("usage.tokens_in")}</th>
-                  <th className="px-2 py-2">{t("usage.tokens_out")}</th>
-                  <th className="px-2 py-2">{t("usage.estimated_cost")}</th>
-                  <th className="px-2 py-2">{t("usage.avg_latency")}</th>
-                  <th className="px-2 py-2">{t("usage.quota_tokens")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item) => (
-                  <tr key={`${item.tenant_id}-${item.project_id}-${item.assistant_id}-${item.assistant_release_id}-${item.scenario}`} className="border-b last:border-0">
-                    <td className="px-2 py-2 font-mono text-xs">{shortID(item.project_id)}</td>
-                    <td className="px-2 py-2 font-mono text-xs">{shortID(item.assistant_id)}</td>
-                    <td className="px-2 py-2 font-mono text-xs">{shortID(item.assistant_release_id)}</td>
-                    <td className="px-2 py-2">{item.scenario || "-"}</td>
-                    <td className="px-2 py-2 tabular-nums">{item.requests}</td>
-                    <td className="px-2 py-2 tabular-nums">{item.failed}</td>
-                    <td className="px-2 py-2 tabular-nums">{item.no_answer}</td>
-                    <td className="px-2 py-2 tabular-nums">{item.tokens_in}</td>
-                    <td className="px-2 py-2 tabular-nums">{item.tokens_out}</td>
-                    <td className="px-2 py-2 tabular-nums">${Number(item.estimated_cost ?? 0).toFixed(4)}</td>
-                    <td className="px-2 py-2 tabular-nums">{Math.round(Number(item.avg_latency_ms ?? 0))} ms</td>
-                    <td className="px-2 py-2 tabular-nums">{item.quota_consumed_tokens}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <StackedTable
+            testId="usage-attribution"
+            minWidth="md:min-w-[1400px]"
+            rowKey={(item) => `${item.tenant_id}-${item.project_id}-${item.assistant_id}-${item.assistant_release_id}-${item.scenario}`}
+            rows={items}
+            columns={[
+              { key: "project_id", label: t("usage.project"), className: "font-mono text-xs", render: (item) => shortID(item.project_id) },
+              { key: "assistant_id", label: t("usage.assistant"), className: "font-mono text-xs", render: (item) => shortID(item.assistant_id) },
+              { key: "assistant_release_id", label: t("usage.assistant_release"), className: "font-mono text-xs", render: (item) => shortID(item.assistant_release_id) },
+              { key: "scenario", label: t("usage.scenario"), render: (item) => item.scenario || "-" },
+              { key: "requests", label: t("usage.requests"), className: "tabular-nums", render: (item) => item.requests },
+              { key: "failed", label: t("usage.failed"), className: "tabular-nums", render: (item) => item.failed },
+              { key: "no_answer", label: t("usage.no_answer"), className: "tabular-nums", render: (item) => item.no_answer },
+              { key: "tokens_in", label: t("usage.tokens_in"), className: "tabular-nums", render: (item) => item.tokens_in },
+              { key: "tokens_out", label: t("usage.tokens_out"), className: "tabular-nums", render: (item) => item.tokens_out },
+              { key: "estimated_cost", label: t("usage.estimated_cost"), className: "tabular-nums", render: (item) => `$${Number(item.estimated_cost ?? 0).toFixed(4)}` },
+              { key: "avg_latency_ms", label: t("usage.avg_latency"), className: "tabular-nums", render: (item) => `${Math.round(Number(item.avg_latency_ms ?? 0))} ms` },
+              { key: "quota_consumed_tokens", label: t("usage.quota_tokens"), className: "tabular-nums", render: (item) => item.quota_consumed_tokens },
+            ]}
+          />
         )}
       </CardContent>
     </Card>
