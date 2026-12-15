@@ -102,27 +102,30 @@ jobs:
   # ------------------------------------------------------------------
   # go-build matrix — computed, not hardcoded.
   #
-  # The macOS leg runs on pull requests and manual dispatch, and NOT on a push to
-  # main (cost: main pushes are the most frequent event and macOS is the slowest
-  # runner, while the branch that is about to become main is already covered by
-  # the PR that produced it) and NOT on a tag (see below). A job-level `if:` cannot
-  # see `matrix` (it is evaluated before the matrix expands), so the decision lives
-  # here and `go-build` consumes the result. Splitting `go-build` into two
-  # duplicated jobs would have made the two step lists drift apart.
+  # Two legs, `ubuntu-latest` and `windows-latest`, on every trigger: push to
+  # main, tag, pull request and manual dispatch. A job-level `if:` cannot see
+  # `matrix` (it is evaluated before the matrix expands), so the list lives here
+  # and `go-build` consumes it. Splitting `go-build` into two duplicated jobs
+  # would have made their step lists drift apart.
   #
-  # Why a tag no longer asks for macOS — 2026-12-15/16, twice observed: this
-  # account was not handed a `macos-latest` runner at all. `v0.7.6`'s tag CI ran
-  # 17 jobs; the only red one was `go-build (macos-latest)`, `started` to
-  # `completed` exactly 15m01s with an empty `runner_name` and zero steps — the
-  # machine was never assigned and GitHub cancelled the queued job. A re-run
-  # (attempt 2) repeated it to the second: 15m01s, empty runner, zero steps. The
-  # same signature reddened `v0.7.4`'s first CI on 2026-12-07. So on a tag the
-  # whole CI went red for a machine class the release does not need: release.yml
-  # compiles the darwin binary itself on ubuntu, and this leg was a native
-  # sanity check, not the artifact. It now lives in nightly.yml
-  # (`macos-native-check`, pinned `macos-14`), where a missing runner costs a
-  # night instead of a release, and stays on PR/dispatch, pinned rather than
-  # `-latest` so the image cannot move under a green run.
+  # macOS is not one of those legs, for exactly one reason: on this account a
+  # `macos-*` job is not dependably assignable, and a job that never gets a
+  # machine is cancelled — which reddens whatever workflow carries it. Evidence,
+  # three times, all identical: `v0.7.6`'s tag CI (2026-12-15), its re-run
+  # (attempt 2), and a `workflow_dispatch` probe of this very file pinned to
+  # `macos-14` (2026-12-16) each sat exactly 15m01s with an empty `runner_name`,
+  # zero steps, then were cancelled. `v0.7.4`'s first CI on 2026-12-07 shows the
+  # same signature, while the same leg was green on a real runner that morning,
+  # and nothing about the tree changed between those readings.
+  #
+  # That cost is not worth paying anywhere a green is required: an unreachable
+  # machine would redden main, every PR and the whole nightly run. release.yml
+  # compiles the darwin binary itself on ubuntu — this leg was a native sanity
+  # check, never the artifact. So the check lives alone in
+  # `.github/workflows/macos-native.yml` (daily, plus manual dispatch, pinned
+  # `macos-14` rather than `-latest` so an image cannot move under a green run).
+  # When the account hands out a macOS runner again, that workflow goes green by
+  # itself; nothing here has to change for it to come back.
   # ------------------------------------------------------------------
   go-build-matrix:
     runs-on: ubuntu-latest
@@ -138,16 +141,11 @@ jobs:
           # suite (slower file I/O for the SQLite fixtures); at 30m the package
           # timeout fired mid-suite and the log showed an unrelated running test.
           windows='{"os":"windows-latest","test_timeout":"50m"}'
-          macos='{"os":"macos-14","test_timeout":"30m"}'
-          if [ "${{ github.event_name }}" = push ]; then
-            # Both push events (main and a tag) stay on the two classes the
-            # release workflow itself compiles on. See the block above for the
-            # two 15m01s cancels that made a tag's CI red for a machine nobody
-            # was handing out.
-            echo "include=[$ubuntu,$windows]" >> "$GITHUB_OUTPUT"
-          else
-            echo "include=[$ubuntu,$windows,$macos]" >> "$GITHUB_OUTPUT"
-          fi
+          # These two are the classes release.yml itself compiles on, so a green
+          # here and a green release describe the same machines. macOS is in
+          # macos-native.yml only — see the block above for the three 15m01s
+          # cancels that made it a machine nobody was handing out.
+          echo "include=[$ubuntu,$windows]" >> "$GITHUB_OUTPUT"
 
   go-build:
     needs: [go-lint, go-build-matrix]

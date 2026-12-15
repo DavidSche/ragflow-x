@@ -10,9 +10,21 @@ package engdocs
 //
 // A comment cannot hold that decision. If someone pastes `- os: macos-latest` back into
 // `go-build`, the cost returns silently — nothing fails, the pipeline just takes longer.
-// These assertions are the counterexample: they name the two conditions the decision
-// depends on (event `push` *and* ref `refs/heads/main`) and require macOS to sit on the
-// other side of them.
+//
+// The second half of the decision arrived on 2026-12-15/16, and it replaced a rule this
+// file used to state (macOS on every trigger except a push). Three readings were
+// identical — `v0.7.6`'s tag CI, its re-run, and a `workflow_dispatch` probe pinned to
+// `macos-14` — each cancelled after exactly 15m01s with an empty `runner_name` and zero
+// steps. A job GitHub never hands a machine to is *cancelled*, and a cancelled job
+// reddens its whole workflow, so "macOS on pull requests" meant "every PR red for a
+// machine nobody was handing out". The rule is now: **no workflow whose green is
+// required carries a macOS leg**. The native check lives alone in
+// `macos-native.yml`, where its cancellation costs one job.
+//
+// These assertions are the counterexample to each way that could silently come back: a
+// macOS literal in ci.yml, a macOS job in nightly.yml, an isolated check that drifts to
+// `-latest` or onto a push/PR trigger (which would put the cancel back in front of every
+// change), or an isolated check that quietly loses its step list.
 
 import (
 	"os"
@@ -33,25 +45,43 @@ func lineOffsets(text string) map[int]string {
 	return out
 }
 
-func readCIWorkflow(t *testing.T) string {
+// readWorkflow reads one workflow file with its EOL normalized. A checkout is not part
+// of the contract: these assertions compare whole lines, so a CRLF working tree (Git for
+// Windows defaults to `core.autocrlf=true`) matches nothing and reports "job not found" —
+// which is what the Windows runner did on 2026-12-06 while the same commit was green on
+// Linux and on this workstation (LF clone). `.gitattributes` pins `*.yml` to LF, but a
+// test that can only be green on one EOL setting is a test that depends on the machine.
+func readWorkflow(t *testing.T, name string) string {
 	t.Helper()
 	root, err := RepoRoot()
 	if err != nil {
 		t.Skipf("module root not found: %v", err)
 	}
-	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", name))
 	if err != nil {
-		t.Fatalf("read .github/workflows/ci.yml: %v", err)
+		t.Fatalf("read .github/workflows/%s: %v", name, err)
 	}
-	// A checkout is not part of the contract. These assertions compare a line to
-	// `"  go-build:"` exactly, so a CRLF working tree (Git for Windows defaults to
-	// `core.autocrlf=true`) matches nothing and reports "job not found" — which is
-	// what the Windows runner did on 2026-12-06 while the same commit was green on
-	// Linux and on this workstation (LF clone). `.gitattributes` now pins `*.yml`
-	// to LF, but a test that can only be green on one EOL setting is a test that
-	// depends on the machine; normalize here as well.
 	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	return strings.ReplaceAll(text, "\r", "\n")
+}
+
+func readCIWorkflow(t *testing.T) string {
+	t.Helper()
+	return readWorkflow(t, "ci.yml")
+}
+
+// withoutComments drops whole-line `#` comments. A comment explaining *why* macOS is
+// gone must not read as macOS still being there: these assertions are about what the
+// workflow asks for, and the reasoning lives in the comments beside it.
+func withoutComments(text string) string {
+	kept := make([]string, 0, strings.Count(text, "\n")+1)
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return strings.Join(kept, "\n")
 }
 
 // jobBody returns the YAML text of one top-level job, from its `  <id>:` line up to the
@@ -67,7 +97,7 @@ func jobBody(t *testing.T, workflow, id string) string {
 		}
 	}
 	if start < 0 {
-		t.Fatalf("job %q not found in ci.yml: the matrix is not computed by the job these "+
+		t.Fatalf("job %q not found in the workflow: the matrix is not computed by the job these "+
 			"assertions describe", id)
 	}
 	end := len(lines)
@@ -90,12 +120,11 @@ func TestGoBuildMatrixIsComputedRatherThanHardcoded(t *testing.T) {
 
 	if strings.Contains(body, "- os: macos-latest") {
 		t.Fatalf("go-build hardcodes `- os: macos-latest`:\n%s\n\n"+
-			"The matrix must come from the `go-build-matrix` job, or the macOS leg runs on "+
-			"every push to main again (see the comment above `go-build-matrix`).", body)
+			"The matrix must come from the `go-build-matrix` job (see the comment above it).", body)
 	}
 	if !strings.Contains(body, "fromJSON(needs.go-build-matrix.outputs.include)") {
 		t.Fatalf("go-build does not consume the computed matrix:\n%s\n\n"+
-			"Without this, the condition that skips macOS on main pushes is decoration.", body)
+			"Without this, the matrix the picker emits is decoration.", body)
 	}
 
 	producer := jobBody(t, workflow, "go-build-matrix")
@@ -106,42 +135,76 @@ func TestGoBuildMatrixIsComputedRatherThanHardcoded(t *testing.T) {
 	}
 }
 
-// TestGoBuildSkipsMacOSOnlyOnMainPushes pins the *condition*, not just the mechanism.
-// Both halves matter: `push` alone would drop macOS on tag pushes (release builds), and
-// `refs/heads/main` alone would drop it on PRs whose base branch is evaluated the same
-// way. The rule is the conjunction.
-func TestGoBuildSkipsMacOSOnlyOnMainPushes(t *testing.T) {
+// TestCIMatrixCarriesNoMacOSLeg pins that ci.yml — the workflow every push, tag, PR and
+// dispatch runs, and whose conclusion gates a release — asks for ubuntu and windows only.
+// A macOS entry here is not "extra coverage": on this account it is a job that is
+// cancelled for want of a machine, which reddens the run it sits in.
+func TestCIMatrixCarriesNoMacOSLeg(t *testing.T) {
 	workflow := readCIWorkflow(t)
 	producer := jobBody(t, workflow, "go-build-matrix")
 
-	ifAt := strings.Index(producer, "if [")
-	thenAt := strings.Index(producer, "; then")
-	elseAt := -1
-	for offset, line := range lineOffsets(producer) {
-		if strings.TrimSpace(line) == "else" && offset > thenAt {
-			elseAt = offset
-			break
+	for _, want := range []string{"ubuntu-latest", "windows-latest"} {
+		if !strings.Contains(producer, want) {
+			t.Fatalf("the matrix picker no longer carries %q:\n%s\n\n"+
+				"The two legs that stay are the two classes release.yml itself compiles on.", want, producer)
 		}
 	}
-	if ifAt < 0 || thenAt < 0 || elseAt < 0 || thenAt < ifAt || elseAt < thenAt {
-		t.Fatalf("the matrix picker has no `if …; then … else …` shape:\n%s", producer)
+	if strings.Contains(withoutComments(producer), "macos") {
+		t.Fatalf("ci.yml's matrix asks for a macOS runner again:\n%s\n\n"+
+			"On 2026-12-15/16 this account was not handed one — three runs, each cancelled "+
+			"after 15m01s with an empty runner_name and zero steps — and a cancelled job "+
+			"reddens the whole run. The native check belongs in macos-native.yml.", producer)
 	}
-	condition := producer[ifAt:thenAt]
-	for _, want := range []string{"github.event_name", "push", "github.ref", "refs/heads/main"} {
-		if !strings.Contains(condition, want) {
-			t.Fatalf("the skip condition does not name %q:\n%s", want, condition)
+	if strings.Contains(producer, "if [") {
+		t.Fatalf("the matrix picker branches on the event again:\n%s\n\n"+
+			"With no macOS leg left there is nothing to skip, and an unconditional list is "+
+			"the only version whose green describes every trigger.", producer)
+	}
+}
+
+// TestNightlyCarriesNoMacOSJob pins the same rule for nightly.yml: the nightly run's
+// conclusion is watched as a quality signal, and a macOS leg there would make one
+// unassignable machine turn that signal red every night.
+func TestNightlyCarriesNoMacOSJob(t *testing.T) {
+	workflow := readWorkflow(t, "nightly.yml")
+	if strings.Contains(withoutComments(workflow), "macos") {
+		t.Fatalf("nightly.yml mentions a macOS runner:\n%s\n\n"+
+			"A runner this account cannot be given would redden the nightly every night; the "+
+			"check lives in macos-native.yml, whose cancellation costs one job.", workflow)
+	}
+}
+
+// TestMacOSCheckIsIsolated asserts the isolated workflow still *is* the check: pinned
+// image (not `-latest`, which moves under a green run), nightly + manual triggers only
+// (so a cancellation never stands in front of a change), and the step list that makes a
+// green mean something.
+func TestMacOSCheckIsIsolated(t *testing.T) {
+	workflow := readWorkflow(t, "macos-native.yml")
+
+	if strings.Contains(withoutComments(workflow), "macos-latest") {
+		t.Fatalf("macos-native.yml runs on `macos-latest`:\n%s\n\n"+
+			"Pin the image: a green run on a moving image does not describe what it ran on.", workflow)
+	}
+	if !strings.Contains(workflow, "runs-on: macos-14\n") {
+		t.Fatalf("macos-native.yml does not pin `runs-on: macos-14`:\n%s", workflow)
+	}
+	for _, trigger := range []string{"schedule:", "workflow_dispatch:"} {
+		if !strings.Contains(workflow, trigger) {
+			t.Fatalf("macos-native.yml lost its %q trigger:\n%s", trigger, workflow)
 		}
 	}
-	if strings.Contains(condition, "macos") {
-		t.Fatalf("macOS appears in the `then` branch, so it is included exactly when it "+
-			"was meant to be skipped:\n%s", condition)
+	for _, forbidden := range []string{"pull_request:", "push:"} {
+		if strings.Contains(withoutComments(workflow), forbidden) {
+			t.Fatalf("macos-native.yml is triggered by %q:\n%s\n\n"+
+				"A cancelled macOS job on a change would be the very red run this split removed.",
+				forbidden, workflow)
+		}
 	}
-	if !strings.Contains(producer[thenAt:elseAt], "windows") {
-		t.Fatalf("the `then` branch should keep the cheap legs (ubuntu + windows):\n%s",
-			producer[thenAt:elseAt])
-	}
-	if !strings.Contains(producer[elseAt:], "macos") {
-		t.Fatalf("macOS is missing from the `else` branch, so pull requests and tags lose "+
-			"the coverage this change was supposed to preserve:\n%s", producer[elseAt:])
+	for _, want := range []string{"go build ./...", "go vet ./...", "go run ./cmd/gormguard ./internal",
+		"/internal/db", "actions/upload-artifact@v7"} {
+		if !strings.Contains(workflow, want) {
+			t.Fatalf("macos-native.yml no longer runs %q:\n%s\n\n"+
+				"An isolated job that lost its steps is a green that checks nothing.", want, workflow)
+		}
 	}
 }
