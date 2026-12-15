@@ -2241,8 +2241,8 @@ export type paths = {
         get?: never;
         put?: never;
         /**
-         * PreviewConnector dry-runs one scan page and reports the diff (read-only)
-         * @description PreviewConnector dry-runs one scan page and reports the diff (read-only).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 10 个业务错误码：40304(403)、40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40341(400)、40344(400)、40348(400)（括号内是 HTTP 状态）
+         * PreviewConnector dry-runs a connector and reports the diff (read-only)
+         * @description PreviewConnector dry-runs a connector and reports the diff (read-only). Without `full` it reads the first page; with it, every table to its end, which is the only way a deletion count can be an answer (doc/411 T10).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 10 个业务错误码：40304(403)、40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40341(400)、40344(400)、40348(400)（括号内是 HTTP 状态）
          */
         post: operations["previewConnector"];
         delete?: never;
@@ -10564,7 +10564,7 @@ export type paths = {
         put?: never;
         /**
          * GatewayAgent exposes a controlled Agent completion path for API keys
-         * @description GatewayAgent exposes a controlled Agent completion path for API keys.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40042(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50240(502)、50241(502)、50278(502)、50289(502)（括号内是 HTTP 状态）
+         * @description GatewayAgent exposes a controlled Agent completion path for API keys.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 26 个业务错误码：40000(400)、40042(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50278(502)、50289(502)（括号内是 HTTP 状态）
          */
         post: operations["gatewayAgent"];
         delete?: never;
@@ -10584,7 +10584,7 @@ export type paths = {
         put?: never;
         /**
          * GatewayChat is the OpenAI-compatible gateway entry point
-         * @description GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
+         * @description GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 26 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
          */
         post: operations["gatewayChat"];
         delete?: never;
@@ -10604,7 +10604,7 @@ export type paths = {
         put?: never;
         /**
          * GatewaySearchApp exposes a controlled Search App execution path for API keys
-         * @description GatewaySearchApp exposes a controlled Search App execution path for API keys. It applies the same production controls as /v1/chat/completions.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 24 个业务错误码：40000(400)、40042(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50240(502)、50241(502)、50248(502)、50265(502)（括号内是 HTTP 状态）
+         * @description GatewaySearchApp exposes a controlled Search App execution path for API keys. It applies the same production controls as /v1/chat/completions.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40042(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50248(502)、50265(502)（括号内是 HTTP 状态）
          */
         post: operations["gatewaySearchApp"];
         delete?: never;
@@ -14704,6 +14704,12 @@ export type components = {
              *     list for every version shows nothing misleading on either.
              */
             tables?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConnectorPreviewTable"][];
+            /**
+             * @description Truncated says at least one table was not read to its end, so this preview
+             *     cannot say what the source no longer holds: `deleted` counts only what an
+             *     exhausted walk proved gone, exactly like the run's (doc/411 T10).
+             */
+            truncated?: boolean;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.ConnectorPreviewEntry": {
             /** @description added | changed | deleted | unchanged | unsupported */
@@ -14718,6 +14724,12 @@ export type components = {
             changed?: number;
             deleted?: number;
             error?: string;
+            /**
+             * @description Partial marks a table whose walk stopped before the end (a page cap, a token
+             *     that looped, a key that came twice): its `deleted` is 0 because nothing was
+             *     proven gone, not because the table is intact.
+             */
+            partial?: boolean;
             status?: string;
             table?: string;
         };
@@ -22318,6 +22330,7 @@ export type components = {
             trace_id?: string;
         };
         "internal_handler.PreviewConnectorRequest": {
+            full?: boolean;
             limit?: number;
         };
         "internal_handler.PreviewConversationContextEnvelope": {
@@ -62899,7 +62912,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50240 / 50241 / 50278 / 50289 */
+            /** @description 错误码 50239 / 50240 / 50241 / 50278 / 50289 */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -63006,7 +63019,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50220 / 50221 / 50222 / 50223 / 50230 / 50231 / 50232 / 50240 / 50241 / 50244 / 50278 */
+            /** @description 错误码 50220 / 50221 / 50222 / 50223 / 50230 / 50231 / 50232 / 50239 / 50240 / 50241 / 50244 / 50278 */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -63116,7 +63129,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50240 / 50241 / 50248 / 50265 */
+            /** @description 错误码 50239 / 50240 / 50241 / 50248 / 50265 */
             502: {
                 headers: {
                     [name: string]: unknown;
