@@ -35,10 +35,11 @@
   `doc-present.sh` 与它自己的第 ③④ 条变异传 `--docs`，`s22` 在 worktree 里改跑 `s16.probes-selfcheck`；
 - 新增 `make gate-docs`。
 
-读数（2026-12-15）：`--tier docs` 十行 PASS（`s13` 10s / `s14` 9s / `s15` 6s / `s17` 5s / `s18` 0s /
-`s19` 1s / `s21` / `s23` / `s24` 112s / `s37`）；`--list=tsv` 现在是 `static 35 / build 5 / live 5 / docs 10`；
-`selftest.sh` 31/31 PASS；`--tier static --only s37.develop-index` 与 `--tier docs --only s03.go-vet` 都按新
-规矩 exit 2 并点名。
+读数（2026-12-15）：`--list=tsv` 是 `static 35 / build 5 / live 5 / docs 10`；`selftest.sh` 31/31 PASS；
+`--tier static --only s37.develop-index` 与 `--tier docs --only s03.go-vet` 都按新规矩 exit 2 并点名；
+`--tier docs` 那九行由 `make doc-present` 在「提交会带的内容 + `doc/`」的检出里逐行 `[PASS]`（112s，
+`s24` 自己也是 `docs` 层的一行）；`--tier all` 的整轮读数是 **55/56 必过 + 1 deferred（`s31`）**，
+`releasable: yes`。
 
 ### 新增（新鲜度：工作区的「多久算陈旧」第一次有地方存，而且每一行都说得出自己在用哪一份）
 
