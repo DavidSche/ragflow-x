@@ -618,8 +618,7 @@ func (s *Service) freshnessSourceItem(
 		item.ActiveFingerprint = version.ContentHash
 		if activeExists {
 			item.ActiveRevision = &version.Version
-			published := version.UpdatedAt
-			item.Timeline.PublishedAt = &published
+			item.Timeline.PublishedAt = publishedAtOf(version)
 		}
 	}
 

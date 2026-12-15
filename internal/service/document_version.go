@@ -600,6 +600,10 @@ func (s *Service) publishDocumentVersion(
 		// door, so it must not leave the timeline saying the old revision is retired while
 		// readers get it.
 		newVersion.SupersededAt = nil
+		// Coming back online is a new publish, so the commit below stamps a new
+		// `published_at`; the old one is cleared here so a failed publish cannot leave
+		// the row claiming it is online since the previous tenure.
+		newVersion.PublishedAt = nil
 	}
 	if approvalID != "" {
 		// The evidence that released this publish is written on the revision in the
@@ -758,12 +762,17 @@ func (s *Service) publishDocumentVersion(
 		return nil, updateErr
 	}
 	if err == nil {
-		newVersion.Status = model.DocumentVersionActive
-		newVersion.UpdatedAt = time.Now().UTC()
 		committedAt := time.Now().UTC()
+		newVersion.Status = model.DocumentVersionActive
+		newVersion.UpdatedAt = committedAt
+		// The instant this revision went online is written, not re-derived: readers
+		// used to answer "published when" from `updated_at`, which moves on every
+		// later touch (doc/306 §11.4).
+		newVersion.PublishedAt = &committedAt
 		if previous != nil {
 			previous.Status = model.DocumentVersionSuperseded
 			previous.EffectiveTo = &newVersion.EffectiveFrom
+			previous.SupersededAt = &committedAt
 			previous.UpdatedAt = committedAt
 		}
 		createdAttempt.State = model.VersionPublishCommitted

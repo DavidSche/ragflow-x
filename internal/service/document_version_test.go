@@ -408,3 +408,126 @@ func TestSupersedeDocumentVersionRollsBackProviderFailure(t *testing.T) {
 		t.Fatalf("rolled back publish must not emit outbox event: events=%d err=%v", len(events), err)
 	}
 }
+
+// doc/411 T17 (doc/306 §11.4): `published_at` is a column that the publish commit
+// has to write, not one the reader may derive.
+//
+// Both readers answered "published when" with `updated_at`. That field moves on any
+// later touch — a reconciled metadata fix-up, an archive, a restore — so the
+// publication lag in the console re-measured work that finished days earlier, and it
+// did so silently: a smaller lag looks like a faster pipeline, not like a bug.
+func TestPublishStampsPublishedAtSoTheLagStopsMoving(t *testing.T) {
+	svc, ctx, tenant, dataset := createIncrementalFixture(t)
+	logical, err := svc.CreateLogicalDocument(ctx, tenant.ID, "admin", LogicalDocumentInput{
+		DatasetID: dataset.ID, Name: "Stamped Policy", SourceURI: "connector:policy",
+	})
+	if err != nil {
+		t.Fatalf("create logical document: %v", err)
+	}
+	previousDoc, err := svc.RAGFlow.CreateDocument(ctx, dataset.RAGFlowDatasetID, &ragflow.DocumentUpload{Name: "stamped-v1"})
+	if err != nil {
+		t.Fatalf("create previous ragflow document: %v", err)
+	}
+	newDoc, err := svc.RAGFlow.CreateDocument(ctx, dataset.RAGFlowDatasetID, &ragflow.DocumentUpload{Name: "stamped-v2"})
+	if err != nil {
+		t.Fatalf("create new ragflow document: %v", err)
+	}
+	seedDiffChunks(t, svc, dataset.RAGFlowDatasetID, previousDoc.ID, "Retention is thirty days.")
+	seedDiffChunks(t, svc, dataset.RAGFlowDatasetID, newDoc.ID, "Retention is ninety days.")
+
+	previous, _, err := svc.CreateDocumentVersion(ctx, tenant.ID, logical.ID, "admin", documentVersionInput(
+		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), nil,
+	))
+	if err != nil {
+		t.Fatalf("create previous version: %v", err)
+	}
+	previous.RAGFlowDocumentID = previousDoc.ID
+	if err := svc.Store.UpdateDocumentVersion(ctx, previous); err != nil {
+		t.Fatalf("bind previous ragflow document: %v", err)
+	}
+	if err := svc.TransitionDocumentVersion(ctx, tenant.ID, "admin", previous.ID, model.DocumentVersionPublishing, "initial publish"); err != nil {
+		t.Fatalf("prepare previous version: %v", err)
+	}
+	if changed, err := svc.Store.UpdateDocumentVersionStatus(ctx, tenant.ID, previous.ID, model.DocumentVersionPublishing, model.DocumentVersionActive); err != nil || !changed {
+		t.Fatalf("activate previous version: changed=%t err=%v", changed, err)
+	}
+
+	newVersion, _, err := svc.CreateDocumentVersion(ctx, tenant.ID, logical.ID, "admin", documentVersionInput(
+		"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), nil,
+	))
+	if err != nil {
+		t.Fatalf("create new version: %v", err)
+	}
+	newVersion.RAGFlowDocumentID = newDoc.ID
+	if err := svc.Store.UpdateDocumentVersion(ctx, newVersion); err != nil {
+		t.Fatalf("bind new ragflow document: %v", err)
+	}
+	if _, err := svc.SupersedeDocumentVersion(ctx, tenant.ID, "admin", logical.ID, SupersedeDocumentVersionInput{
+		VersionID: newVersion.ID, Reason: "quarterly policy refresh",
+	}); err != nil {
+		t.Fatalf("supersede document version: %v", err)
+	}
+
+	published, err := svc.Store.GetDocumentVersion(ctx, tenant.ID, newVersion.ID)
+	if err != nil || published == nil {
+		t.Fatalf("reload published version: %v", err)
+	}
+	if published.PublishedAt == nil {
+		t.Fatal("publish commit left published_at empty: the reader is still deriving it from updated_at")
+	}
+	stamp := *published.PublishedAt
+
+	retired, err := svc.Store.GetDocumentVersion(ctx, tenant.ID, previous.ID)
+	if err != nil || retired == nil {
+		t.Fatalf("reload retired version: %v", err)
+	}
+	if retired.SupersededAt == nil {
+		t.Fatal("supersede left superseded_at empty: the timeline cannot say when the old revision went offline")
+	}
+
+	status, err := svc.GetDocumentStatus(ctx, tenant.ID, logical.ID)
+	if err != nil {
+		t.Fatalf("read document status: %v", err)
+	}
+	if status.Timeline.PublishedAt == nil || !status.Timeline.PublishedAt.Equal(stamp) {
+		t.Fatalf("timeline published_at = %v, want the stamp %v", status.Timeline.PublishedAt, stamp)
+	}
+
+	// A touch that has nothing to do with publishing: the column keeps answering the
+	// same instant, which is the entire point of writing it.
+	published.UpdatedAt = stamp.Add(72 * time.Hour)
+	published.ChangeSummary = "touched long after the publish"
+	if err := svc.Store.UpdateDocumentVersion(ctx, published); err != nil {
+		t.Fatalf("touch published version: %v", err)
+	}
+	status, err = svc.GetDocumentStatus(ctx, tenant.ID, logical.ID)
+	if err != nil {
+		t.Fatalf("re-read document status: %v", err)
+	}
+	if status.Timeline.PublishedAt == nil || !status.Timeline.PublishedAt.Equal(stamp) {
+		t.Fatalf("published_at moved with updated_at: %v, want %v", status.Timeline.PublishedAt, stamp)
+	}
+}
+
+// Rows written by an older release have no stamp, and the fallback is what keeps
+// their timeline non-empty. It is a migration path, not a rule, so it is pinned
+// separately from the stamping test above.
+func TestPublishedAtFallsBackToUpdatedAtForUnstampedRows(t *testing.T) {
+	if got := publishedAtOf(nil); got != nil {
+		t.Fatalf("nil version = %v, want nil", got)
+	}
+	updated := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+	if got := publishedAtOf(&model.DocumentVersion{UpdatedAt: updated}); got == nil || !got.Equal(updated) {
+		t.Fatalf("unstamped row = %v, want updated_at %v", got, updated)
+	}
+	if got := publishedAtOf(&model.DocumentVersion{}); got != nil {
+		t.Fatalf("row with no timestamps = %v, want nil", got)
+	}
+	stamp := updated.Add(-48 * time.Hour)
+	got := publishedAtOf(&model.DocumentVersion{PublishedAt: &stamp, UpdatedAt: updated})
+	if got == nil || !got.Equal(stamp) {
+		t.Fatalf("stamped row = %v, want the stamp %v (not updated_at)", got, stamp)
+	}
+}

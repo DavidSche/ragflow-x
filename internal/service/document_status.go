@@ -335,10 +335,7 @@ func (s *Service) GetDocumentStatus(ctx context.Context, tenantID, logicalDocume
 		status.Publication.ActiveRAGFlowDocument = active.RAGFlowDocumentID
 		status.Publication.ActiveFingerprint = active.ContentHash
 		status.Publication.ProductStatus = active.Status
-		published := active.UpdatedAt
-		if !published.IsZero() {
-			status.Timeline.PublishedAt = &published
-		}
+		status.Timeline.PublishedAt = publishedAtOf(active)
 	} else if newest != nil {
 		status.Publication.ProductStatus = newest.Status
 	} else {
@@ -514,6 +511,33 @@ func (s *Service) GetDocumentStatus(ctx context.Context, tenantID, logicalDocume
 			"binding_to_document_identity: no source_key↔logical_document mapping yet (P1a), so Sync Health is judged per dataset")
 	}
 	return status, nil
+}
+
+// publishedAtOf answers "when did this revision go online" from the row itself.
+//
+// It prefers `published_at`, which the publish commit stamps (doc/306 §11.4), and
+// falls back to `updated_at` for revisions published before that column had a
+// writer. The fallback is a migration, not a rule: `updated_at` moves on any later
+// touch — archiving, a reconciled commit fixing up metadata, a restore — so a lag
+// computed from it silently re-measures work that finished weeks ago. Rows written
+// from now on carry the real instant and never consult the fallback.
+//
+// One helper for both readers (`document_status.go` and `freshness_overview.go`)
+// because a second copy of this rule is how the timeline and the freshness panel end
+// up disagreeing about the same revision's age.
+func publishedAtOf(version *model.DocumentVersion) *time.Time {
+	if version == nil {
+		return nil
+	}
+	if version.PublishedAt != nil && !version.PublishedAt.IsZero() {
+		published := *version.PublishedAt
+		return &published
+	}
+	if version.UpdatedAt.IsZero() {
+		return nil
+	}
+	published := version.UpdatedAt
+	return &published
 }
 
 func publicationInputOf(status *DocumentStatus, ledger *model.IncrementalLedger, activeExists bool, now time.Time) publicationInput {

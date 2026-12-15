@@ -338,12 +338,16 @@ func (s *Service) commitVersionPublish(
 	now time.Time,
 	actor publishActor,
 ) (bool, error) {
-	newVersion.Status = model.DocumentVersionActive
-	newVersion.UpdatedAt = now
 	committedAt := now
+	newVersion.Status = model.DocumentVersionActive
+	newVersion.UpdatedAt = committedAt
+	// Same two stamps as the direct publish path: a reconciled commit reaches the
+	// same state, so it must leave the same evidence (doc/306 §11.4).
+	newVersion.PublishedAt = &committedAt
 	if previous != nil {
 		previous.Status = model.DocumentVersionSuperseded
 		previous.EffectiveTo = &newVersion.EffectiveFrom
+		previous.SupersededAt = &committedAt
 		previous.UpdatedAt = committedAt
 	}
 	attempt.State = model.VersionPublishCommitted
