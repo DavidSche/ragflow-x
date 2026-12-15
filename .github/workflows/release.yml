@@ -21,6 +21,22 @@
 #      writes the override into the run summary, so "released on a red CI" is a
 #      recorded fact rather than an invisible one (`--no-verify` is the same shape,
 #      see .github/release-notes/v0.7.3.md).
+#      Two corrections came out of v0.7.6 (doc/415 F1/F2), both in that one step:
+#        * it *waits*. Pushing the tag starts a second run of `ci.yml` on the same
+#          commit, and at the instant preflight looked, only the tag run existed
+#          (v0.7.6: tag run 16:50:05Z, branch run 16:52:12Z). One read refused a
+#          release that would have been green fourteen minutes later — and a tag
+#          cannot be moved, so every re-run refused for the same reason forever.
+#          `ci-signal.sh --wait` keeps reading until the branch run concludes.
+#          The budget is 20m, not the 25m the postmortem suggested: this job's cap is
+#          45m and the static tier it falls back to needs ~16m, so 25 + 16 + setup
+#          would sit on the ceiling. A conclusive red still refuses at once.
+#        * it *says why*. `run:` is `bash -e`, and under `-e` an assignment whose
+#          command substitution fails exits the shell on the spot: `signal=$(ci-signal…)`
+#          therefore killed the step at that line, so neither the reason nor the
+#          `::error::` beside it was ever printed. The verdict is now captured with
+#          `|| code=$?` and written into the run summary on **every** path, because
+#          "Process completed with exit code 1" is not a diagnosis.
 #   1. build job: cross-compile Go binaries (linux/amd64, linux/arm64, darwin/amd64,
 #      windows/amd64) with the release version stamped into main.version, build the
 #      frontend, package everything into tarballs with SHA256SUMS
@@ -170,24 +186,34 @@ jobs:
           set -o pipefail
           sha="$(git rev-parse HEAD)"
           echo "commit under release: $sha (${RELEASE_REF})"
-          # `if cmd; then` is not the shape to read a status from: an `if` with no else
-          # exits 0 even when its condition failed, so the code has to be captured on
-          # the very next statement (a check that prints the wrong exit code is how
-          # "exit 3" turns into "fine").
-          signal="$(bash scripts/release-gate/ci-signal.sh "$sha" --run-id-file "$RUN_ID_FILE")"
-          code=$?
+          # `|| code=$?` and not a bare assignment: this step runs under `bash -e`, and
+          # under `-e` an assignment whose command substitution fails exits the shell
+          # right there. That is exactly how v0.7.6's refusal became "exit code 1" with
+          # no sentence next to it - the reason was printed by ci-signal.sh and then
+          # discarded by the shell that never reached the `printf` below.
+          code=0
+          signal=$(bash scripts/release-gate/ci-signal.sh "$sha" \
+            --wait --timeout 20m --interval 20s --run-id-file "$RUN_ID_FILE") || code=$?
           printf '%s\n' "$signal"
+          # The annotation has room for one line, so it gets the *reason*, not the first
+          # line the checker printed: with `--wait` the first line is "waiting for …",
+          # which says nothing about why the release stopped. The failure line is the
+          # sentence with the diagnosis, and the whole transcript goes to the summary.
+          reason=$(printf '%s\n' "$signal" | grep -m1 '^ci-signal: \(FAIL\|N/A\)' || printf '%s\n' "$signal" | tail -1)
           if [ "$code" -eq 0 ]; then
             { echo "## CI signal"; echo; echo '```'; printf '%s\n' "$signal"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           if [ "$ALLOW_RED_CI" = "true" ]; then
-            echo "::warning::releasing $sha with a CI signal that is not green (allow_red_ci=true)"
+            echo "::warning::releasing $sha with a CI signal that is not green (allow_red_ci=true): $reason"
             { echo "## CI signal: OVERRIDDEN"; echo; echo "This release page was produced from \`$sha\`, whose CI signal is not green."; echo; echo '```'; printf '%s\n' "$signal"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          echo "::error::CI signal is not green for $sha (ci-signal.sh exit $code)."
+          # The reason goes where a human reads without a token: the annotation (first
+          # line) and the run summary (all of it). The step log alone is not a report.
+          echo "::error::CI signal is not green for $sha (ci-signal.sh exit $code): $reason"
           echo "::error::Fix CI on that commit, or dispatch again with allow_red_ci=true - that override is written into the run summary."
+          { echo "## CI signal: REFUSED ($sha)"; echo; echo "ci-signal.sh exit $code — this release was not built."; echo; echo '```'; printf '%s\n' "$signal"; echo '```'; echo; echo "Fix CI on that commit, or dispatch again with \`allow_red_ci=true\` (the override is recorded here)."; } >> "$GITHUB_STEP_SUMMARY"
           exit 1
 
       # doc/403 §7.4: the static tier already ran on this exact commit, on these bytes,
@@ -526,7 +552,11 @@ jobs:
     # PUSH_IMAGE repository variable to "false" to skip the push entirely.
     if: vars.PUSH_IMAGE != 'false'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 20 → 30: this job now builds twice (an amd64 image to look at before anything is
+    # published, then the multi-arch one that is pushed). The second build reuses the
+    # first one's layers through the gha cache, so the added wall time is the verify
+    # step plus a cache-hit rebuild, not a second arm64 build under QEMU.
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -577,6 +607,38 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Build the amd64 image locally (nothing is published yet)
+        id: localbuild
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile
+          # amd64 only: `load` cannot take a manifest list, and the point of this build
+          # is a container that can be started *here*, before the registry has anything.
+          platforms: linux/amd64
+          load: true
+          tags: rgx-release-check:${{ needs.build.outputs.tag }}
+          build-args: |
+            VERSION=${{ needs.build.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # The fourth equation (doc/304 §4 E164, doc/310 §22.4 T310-12), asked *before* the
+      # push, because after a push the only honest report is "something is published and it
+      # is wrong". Every earlier release pushed first and verified second: v0.7.2/v0.7.3
+      # published the sentence "no image in this release" while the registry answered 200,
+      # and a verify red on 2026-12-15 (run 49431393529) had to be read as a claim about a
+      # manifest list that was already public. A refusal that lands before `--push` needs no
+      # rescuing, and doc/415 F7 makes this the *only* place the image question is answered
+      # for a release — the local gate defers it whenever this repository's recipe has not
+      # moved since the previous version.
+      - name: Verify that image serves the contract it carries (before publishing)
+        env:
+          VERSION: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          bash scripts/release/image-spec.sh verify "rgx-release-check:${VERSION}" --platform linux/amd64
+
       - name: Build and push image
         id: buildpush
         continue-on-error: true
@@ -601,12 +663,10 @@ jobs:
           # (doc/304 §4 E195 blamed the action container's /tmp for this; the path was
           # never the problem — the input no longer exists. See E198.)
 
-      # The fourth equation (doc/304 §4 E164, doc/310 §22.4 T310-12): the tarballs carry
-      # the committed contract, and so must the image — `docker/Dockerfile` compiles Go a
-      # second time, so no earlier check has ever looked at these bytes. Every published
-      # platform is started and asked, because verifying one architecture of a manifest
-      # list leaves the other unexamined.
-      - name: Verify every published platform serves the committed contract
+      # Same equation, now on what was actually published: every platform of the manifest
+      # list is pulled by digest and asked, because verifying one architecture leaves the
+      # other unexamined, and a tag can be repointed.
+      - name: Verify every published platform serves the contract it carries
         if: steps.buildpush.outcome == 'success'
         env:
           IMAGE: ghcr.io/${{ github.repository }}
