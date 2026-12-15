@@ -35,13 +35,31 @@ for cand in python3 python py; do
   if "$p" -c 'import sys' >/dev/null 2>&1; then PY="$p"; break; fi
 done
 MAX_AGE=72
-MIN_CHECKS=60
+# The row floor used to be the literal 60. On 2026-12-15 the ten doc-reading rows moved
+# into the opt-in `docs` tier, `--tier all` became 56 rows, and from then on every single
+# tag died here -- at the very last step, after the gate had passed, with "fewer than the
+# 60 this release needs -- a trimmed run". A number that describes the gate belongs to the
+# gate: it is read from `--list` at check time, so adding or retiring a row cannot leave a
+# stale certificate rule behind. `l00.deploy` is subtracted because that row exists only
+# when RGX_GATE_DEPLOY_CMD is set, which a deploy-then-verify wrapper sets and a plain
+# verify run does not.
+MIN_CHECKS=""
 BASELINES=()
 SELFTEST=0
 TARGET=""
 TAG=""
 
 usage() { sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+
+# gate_floor: how many rows `--tier all` declares, minus the conditional deploy row.
+gate_floor() {
+  local script="$REPO/scripts/release-gate.sh" n
+  [ -f "$script" ] || { echo 0; return; }
+  n=$(bash "$script" --list=tsv 2>/dev/null         | awk -F'	' '$1=="static"||$1=="build"||$1=="live"{c++} END{print c+0}')
+  case "$n" in ''|*[!0-9]*) echo 0; return ;; esac
+  [ "$n" -gt 1 ] && n=$((n - 1))
+  echo "$n"
+}
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -56,6 +74,8 @@ while [ $# -gt 0 ]; do
     *) TAG=$1; shift ;;
   esac
 done
+
+[ -n "$MIN_CHECKS" ] || MIN_CHECKS=$(gate_floor)
 
 # ── the verdict, shared by the real run and the selftest ─────────────────
 # evidence <repo> <tag> [baseline-file...] → 0 publishes, 1 refuses; one line, always.
@@ -151,8 +171,11 @@ if [ "$SELFTEST" = "1" ]; then
 
   # mkreport <path> <tier> <releasable> <rev> <version> [rows] — the shared fixture
   # generator, so this selftest cannot drift away from the report the gate really writes.
+  # The fixture only has to clear the floor above it; deriving its size from the same
+  # place means a gate that grows cannot turn this selftest red for the wrong reason.
+  ROWS_DEFAULT=$((MIN_CHECKS + 5))
   mkreport() {
-    "$PY" "$HERE/evidence_fixture.py" --out "$1" --tier "$2" --releasable "$3"       --rev "$4" --version "$5" ${6:+--rows "$6"}
+    "$PY" "$HERE/evidence_fixture.py" --out "$1" --tier "$2" --releasable "$3"       --rev "$4" --version "$5" --rows "${6:-$ROWS_DEFAULT}"
   }
 
   gitc() { git -C "$1" -c user.email=t@example.com -c user.name=t "${@:2}"; }
@@ -166,7 +189,7 @@ if [ "$SELFTEST" = "1" ]; then
     # runner answers `empty ident name (for <runner@…>) not allowed`, the ref is never
     # created, and seven refusals below get "no notes ref here" instead of the sentence they
     # are testing (2026-12-14: 7 of 13 cases failed on CI while every workstation was green).
-    gitc "$repo" notes --ref=release-gate add -f -F "$bundle" "$commit" >/dev/null
+    gitc "$repo" notes --ref=release-gate add -f -F "$bundle" "$commit" >/dev/null 2>&1
   }
 
   tags() { # tags <repo> <tag> <commit> [<block-commit>|none]
@@ -260,14 +283,22 @@ if [ "$SELFTEST" = "1" ]; then
   expect 1 "carries no evidence for v9.0.8" "$one" v9.0.8 "$absent"
   expect 1 "refs/notes/release-gate is not here" "$two" v9.1.0 "$absent"
   expect 1 "there is no refs/tags/v9.2.0" "$one" v9.2.0 "$absent"
+  # A trimmed run: an honest-looking block on an honest-looking note that carries 3 rows
+  # where the tier declares 50-odd. This is the case that would have caught the stale
+  # literal 60 (2026-12-16): the rule has to be *a number read from the gate*, and a report
+  # short of it must be refused, not re-measured against a constant someone forgot.
+  mkreport "$tmp/trimmed.json" all true "$a" v9.3.0 3
+  note_put "$one" "$a" v9.3.0 "$tmp/trimmed.json"
+  tags "$one" v9.3.0 "$a"
   # The exemption is by name and is printed as such: a baselined tag needs no evidence,
   # and it never reads as "the evidence was fine".
   printf 'v9.0.0  planted: released before the rule\n' > "$tmp/planted.baseline"
   expect 0 "exempt from the evidence rule" "$one" v9.0.0 "$tmp/planted.baseline"
+  expect 1 "fewer than" "$one" v9.3.0 "$absent"
 
   printf '\n'
   if [ "$FAIL" -eq 0 ]; then
-    echo "SELFTEST OK: 4 controls + 9 refusals ($PASS case(s) as expected)"
+    echo "SELFTEST OK: 4 controls + $((PASS - 4)) refusals ($PASS case(s) as expected)"
     exit 0
   fi
   echo "SELFTEST FAIL: $FAIL of $((PASS + FAIL)) case(s)"
