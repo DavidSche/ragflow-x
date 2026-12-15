@@ -33,18 +33,6 @@ import (
 	"testing"
 )
 
-// lineOffsets splits text into lines, keyed by the byte offset each line starts at, so
-// an assertion can name a line and still slice the original text.
-func lineOffsets(text string) map[int]string {
-	out := map[int]string{}
-	on := 0
-	for _, line := range strings.Split(text, "\n") {
-		out[on] = line
-		on += len(line) + 1
-	}
-	return out
-}
-
 // readWorkflow reads one workflow file with its EOL normalized. A checkout is not part
 // of the contract: these assertions compare whole lines, so a CRLF working tree (Git for
 // Windows defaults to `core.autocrlf=true`) matches nothing and reports "job not found" —
