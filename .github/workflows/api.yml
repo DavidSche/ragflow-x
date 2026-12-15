@@ -15,7 +15,8 @@
 #   bash scripts/release-gate/api-doc.sh check    s28 the page people read == the spec
 #
 # Deliberately absent: `s31.release-image-spec` (needs a published image) and the drift-heavy
-# `s13`/`s24` checks; those need a real release, i.e. `--tier build`/`--tier all`.
+# `s13`/`s24` checks; those read `doc/`, which .gitignore keeps out of the index — they live in
+# the opt-in `docs` tier (`--tier docs`, 2026-12-15) and no run on a runner can judge them.
 
 name: API contract
 

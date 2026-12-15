@@ -253,11 +253,15 @@ jobs:
             echo "::notice::the artifact has no summary.json - running the static tier as before"
             exit 0
           fi
+          # --min-checks 33: the static tier is 35 rows since 2026-12-15 (the ten doc-reading
+          # rows moved to the opt-in `docs` tier, which no runner can judge), so 40 would now
+          # refuse every artifact. 33 leaves room for the two rows that can legitimately be
+          # `deferred` without moving the number again for a single new row.
           echo "report under consideration: $report"
           if out=$(bash scripts/release-gate/report-verify.sh "$report" \
                      --expect-rev "$sha" --expect-tier static --require-ci \
                      --require-row s07.go-test-all --require-row s01.secret-scan \
-                     --min-checks 40 --max-age-hours 72 2>&1); then
+                     --min-checks 33 --max-age-hours 72 2>&1); then
             printf '%s\n' "$out"
             mkdir -p tmp/release-gate-reuse
             cp -f "$(dirname "$report")"/* tmp/release-gate-reuse/ 2>/dev/null || cp -f "$report" tmp/release-gate-reuse/

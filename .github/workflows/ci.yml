@@ -668,13 +668,15 @@ jobs:
       - name: Install frontend dependencies
         working-directory: web
         run: npm ci
-      # `--parallel 4` matches the runner's 4 cores. The tier is 40 rows
-      # (`bash scripts/release-gate.sh --list=tsv`) and the slowest (s07) is a third of the
+      # `--parallel 4` matches the runner's 4 cores. The tier is 35 rows since 2026-12-15
+      # (the ten doc-reading rows moved to the opt-in `docs` tier, which a runner cannot
+      # judge: `doc/` is gitignored) and the slowest (s07) is a third of the
       # time either way; four at a time is where the wall clock stops improving on 4 cores.
       # Locally the same tier went 19m13s serial -> 9m17s at --parallel 6, row for row
       # identical. release.yml's preflight reuses this run's artifact instead of rerunning
-      # the tier, and --min-checks 40 there is this number: a row that disappears from the
-      # artifact is a red preflight, not a shorter one.
+      # the tier, and its --min-checks is this number minus the few rows that may be
+      # `deferred`: a row that disappears from the artifact is a red preflight, not a
+      # shorter one.
       #
       # A red row's reason lives in `tmp/release-gate-*/checks/<row>.log`, and reading a log
       # on github.com needs a token. So the failing rows and their log tails go into the run
