@@ -290,3 +290,22 @@ func TestReconcileIncrementalRevisionNamesLeavesALegacyHolderAlone(t *testing.T)
 		t.Fatal("a ledger row holding the name must not be reported as an outside holder")
 	}
 }
+
+// TestReportOutsideLedgerHolderSpeaksOncePerHolder pins the volume rule: the diagnosis is
+// a fact about a source, not an event of a scan. On 151 the un-deduplicated version wrote
+// 255 INFO lines per pass — the same storm as the warning it replaced, only quieter.
+func TestReportOutsideLedgerHolderSpeaksOncePerHolder(t *testing.T) {
+	const dataset, source, canonical = "ds-1", "connector:legacy:1", "policy.md"
+	if !reportOutsideLedgerHolder(dataset, source, canonical, "doc-a") {
+		t.Fatal("the first sighting must be reported")
+	}
+	if reportOutsideLedgerHolder(dataset, source, canonical, "doc-a") {
+		t.Fatal("the same holder must not be reported twice")
+	}
+	if !reportOutsideLedgerHolder(dataset, source, canonical, "doc-b") {
+		t.Fatal("a different holder is a new fact and must be reported")
+	}
+	if !reportOutsideLedgerHolder(dataset, "connector:legacy:2", canonical, "doc-a") {
+		t.Fatal("another source is a new fact and must be reported")
+	}
+}

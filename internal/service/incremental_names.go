@@ -7,6 +7,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/logger"
@@ -135,14 +136,38 @@ func (s *Service) reconcileIncrementalRevisionNames(
 			// converge, and a warning that will never clear trains the reader to ignore
 			// the ones that will. Converging this needs the legacy revisions adopted into
 			// the ledger — a decision about history, not a rename (doc/develop/419).
-			logger.Info("canonical name is held by a document outside the ledger; leaving this source's names as they are",
-				"dataset_id", dataset.ID, "source_key", current.SourceKey, "canonical", canonical,
-				"holder_document_id", holder)
+			reportOutsideLedgerHolder(dataset.ID, current.SourceKey, canonical, holder)
 		} else if err := s.RAGFlow.RenameDocument(ctx, dataset.RAGFlowDatasetID, current.RAGFlowDocumentID, canonical); err != nil {
 			failures = append(failures, fmt.Errorf("restore canonical name %q failed: %w", canonical, err))
 		}
 	}
 	return errors.Join(failures...)
+}
+
+// A source whose canonical name is held outside the ledger keeps that state until its
+// legacy revisions are adopted, so saying it once per scan is the same defect as the
+// warning it replaced: 255 lines per pass on 151, 15,000 an hour. It is said once per
+// source per holder instead. The map is bounded by the number of (source, holder) pairs
+// the process has seen — a fact about the data, not about how long it runs.
+var (
+	outsideLedgerHolderMu   sync.Mutex
+	outsideLedgerHolderSeen = map[string]bool{}
+)
+
+// reportOutsideLedgerHolder logs the diagnosis the first time this process sees a given
+// source held by a given document, and returns whether it logged.
+func reportOutsideLedgerHolder(datasetID, sourceKey, canonical, holderID string) bool {
+	key := datasetID + "\x00" + sourceKey + "\x00" + holderID
+	outsideLedgerHolderMu.Lock()
+	defer outsideLedgerHolderMu.Unlock()
+	if outsideLedgerHolderSeen[key] {
+		return false
+	}
+	outsideLedgerHolderSeen[key] = true
+	logger.Info("canonical name is held by a document outside the ledger; leaving this source's names as they are",
+		"dataset_id", datasetID, "source_key", sourceKey, "canonical", canonical,
+		"holder_document_id", holderID)
+	return true
 }
 
 // canonicalNameHolder answers whether a document that is *not* one of this source's ledger
