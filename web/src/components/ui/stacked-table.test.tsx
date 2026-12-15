@@ -1,0 +1,84 @@
+// ScenarioID: SC-GATEWAY-002 (doc/399 §8.1 G11)
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { StackedTable } from "./stacked-table";
+
+interface Row {
+  id: string;
+  name: string;
+  count: number;
+  internal: string;
+}
+
+const rows: Row[] = [
+  { id: "a", name: "alpha", count: 2, internal: "x" },
+  { id: "b", name: "beta", count: 7, internal: "y" },
+];
+
+const columns = [
+  { key: "name", label: "usage.model", render: (row: Row) => row.name },
+  { key: "count", label: "usage.requests", className: "tabular-nums", render: (row: Row) => row.count },
+  { key: "internal", label: "usage.key", mobileHidden: true, render: (row: Row) => row.internal },
+];
+
+describe("StackedTable", () => {
+  it("keeps the wide table and gives every narrow cell its own label", () => {
+    const { container } = render(
+      <StackedTable testId="stack" rows={rows} rowKey={(row) => row.id} columns={columns} minWidth="md:min-w-[900px]" />,
+    );
+
+    // Wide layout: a real header row, so a desktop reader keeps a table.
+    const head = container.querySelector("thead");
+    expect(head?.className).toContain("max-md:hidden");
+    expect(within(head as HTMLElement).getAllByRole("columnheader")).toHaveLength(3);
+
+    // Narrow layout: the header is gone, so each of the two visible columns
+    // repeats its label inside the cell — one vocabulary for both layouts.
+    const labels = screen.getAllByTestId("stack-mobile-label");
+    expect(labels.map((label) => label.textContent)).toEqual([
+      "usage.model", "usage.requests", "usage.model", "usage.requests",
+    ]);
+    for (const label of labels) {
+      expect(label.className).toContain("max-md:block");
+      expect(label.className).toContain("hidden");
+    }
+
+    // A phone must not have to drag the page sideways: the table only asks for
+    // its minimum width from `md` up, and the scroll container matches.
+    const table = container.querySelector("table");
+    expect(table?.className).toContain("md:min-w-[900px]");
+    expect(table?.className).not.toContain("min-w-[900px] text-sm");
+    expect(container.firstElementChild?.className).toContain("md:overflow-x-auto");
+  });
+
+  it("drops a column a phone cannot act on and stacks each row as a block", () => {
+    const { container } = render(
+      <StackedTable testId="stack" rows={rows} rowKey={(row) => row.id} columns={columns} />,
+    );
+
+    const bodyRows = container.querySelectorAll("tbody tr");
+    expect(bodyRows).toHaveLength(2);
+    for (const row of bodyRows) {
+      expect(row.className).toContain("max-md:block");
+      // The hidden column is still in the DOM for the wide layout — `max-md:hidden`
+      // removes it from the narrow one only, which keeps one source of truth.
+      expect(row.children).toHaveLength(3);
+      expect((row.children[2] as HTMLElement).className).toContain("max-md:hidden");
+      expect(screen.queryAllByText("x")).toHaveLength(1);
+    }
+
+    // Values still render where they were: stacking is a layout change, not a
+    // data change.
+    expect(screen.getByText("alpha")).toBeInTheDocument();
+    expect(screen.getByText("7")).toBeInTheDocument();
+  });
+
+  it("applies a column's cell classes on both layouts", () => {
+    const { container } = render(
+      <StackedTable testId="stack" rows={rows} rowKey={(row) => row.id} columns={columns} />,
+    );
+    const numericCell = container.querySelectorAll("tbody tr")[0].children[1] as HTMLElement;
+    expect(numericCell.className).toContain("tabular-nums");
+    expect(numericCell.className).toContain("max-md:justify-between");
+  });
+});
