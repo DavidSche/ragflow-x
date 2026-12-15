@@ -163,7 +163,30 @@ checks = doc.get("checks")
 if not isinstance(checks, list) or not checks:
     no("the report carries no rows")
 required = [c for c in checks if c.get("required")]
-not_applicable = [c for c in required if c.get("status") == "N/A"]
+# A deferred row is N/A *with* the sentence saying why (doc/415 F7): the status alone cannot
+# tell "this machine could not look, and here is the rule" from "the row silently did not
+# run". The gate writes the suffix, this reader demands it, and the two lists are kept apart
+# below so the count arithmetic stays the arithmetic of rows that actually ran.
+DEFER_MARK = " — deferred: "
+def _deferred(c):
+    return DEFER_MARK in (c.get("note") or "")
+not_applicable = [c for c in required if c.get("status") == "N/A" and not _deferred(c)]
+deferred = [c for c in required if _deferred(c)]
+for c in deferred:
+    if c.get("status") not in ("N/A", "SKIP"):
+        no("row %s says it deferred but its status is %r — a deferred row did not pass, and "
+           "saying otherwise is the one thing the word cannot mean"
+           % (c.get("id"), c.get("status")))
+    if not (c.get("note") or "").split(DEFER_MARK, 1)[1].strip():
+        no("row %s says it deferred but never says why — the reason is the whole admission"
+           % c.get("id"))
+claimed = doc.get("deferred")
+if claimed is not None and not isinstance(claimed, list):
+    no("the report's deferred field is %r, not a list" % (claimed,))
+if isinstance(claimed, list) and [d.get("id") for d in claimed] != [c.get("id") for c in deferred]:
+    no("the report's deferred list (%s) is not the rows that carry a deferral (%s)"
+       % (", ".join(str(d.get("id")) for d in claimed) or "empty",
+          ", ".join(c.get("id") for c in deferred) or "none"))
 
 # 2b. REUSED is the one status that stands for a row this run did not run, so it may only
 #     appear with a `reuse` block naming it. Both directions are refused: a REUSED row
@@ -197,7 +220,8 @@ if isinstance(reuse, dict):
     if not reused:
         no("the reuse block names %d row(s) but no row is REUSED" % len(named))
 
-failed = [c for c in required if c.get("status") not in ("PASS", "N/A", "REUSED")]
+failed = [c for c in required if c.get("status") not in ("PASS", "N/A", "REUSED", "SKIP") or
+          (c.get("status") == "SKIP" and not _deferred(c))]
 if failed:
     no("required rows did not pass: %s"
        % ", ".join("%s=%s" % (c.get("id"), c.get("status")) for c in failed[:6]))
@@ -210,12 +234,56 @@ if ci_form and int(ci_form.group(1)) != len(not_applicable):
 if doc.get("required_total") != len(required):
     no("required_total is %r but the rows carry %d required row(s)"
        % (doc.get("required_total"), len(required)))
-if doc.get("required_passed") != len(required) - len(not_applicable):
+if doc.get("required_passed") != len(required) - len(not_applicable) - len(deferred):
     no("required_passed is %r but %d of %d required row(s) are PASS"
-       % (doc.get("required_passed"), len(required) - len(not_applicable), len(required)))
+       % (doc.get("required_passed"),
+          len(required) - len(not_applicable) - len(deferred), len(required)))
 if len(checks) < min_checks:
     no("the report carries %d row(s), fewer than the %d this release needs — a trimmed run"
        % (len(checks), min_checks))
+
+# 2c. Each note is the row's own admission and nobody else's. The gate composes it from the
+#     row's description, plus "rehearsal:" or "N/A:" when the row did not read what it says
+#     it reads — and until 2026-12-15 the variable holding it was a global that outlived a
+#     row's turn, so a PASS row could leave carrying the *previous* row's note (the v0.7.6
+#     static report …084040 shows exactly one). Two rows sharing a sentence is that bug's
+#     signature: the descriptions differ, so identical notes cannot be two honest rows.
+seen_notes = {}
+for row in checks:
+    note = (row.get("note") or "").strip()
+    if not note:
+        continue
+    twin = seen_notes.get(note)
+    if twin is not None:
+        no("rows %s and %s carry the same note ('%s') — a note is the row's own admission, "
+           "so a shared one hides which row admitted what"
+           % (twin, row.get("id"), note[:90]))
+    seen_notes[note] = row.get("id")
+
+# 2d. The ledger family's fingerprint (manual §11.3 P3). Ten rows may defer because the
+#     documents they read are byte-identical to ones an earlier report already judged —
+#     but that is a claim about a *specific* fingerprint, so this report has to carry it.
+#     Two refusals, both of the silent kind: a row deferring on that rule with no
+#     fingerprint in the report (the deferral names a judgement nothing can look up), and a
+#     fingerprint that is not a digest (a value the next run can never match). The reverse
+#     is not refused: a row that *ran* still has its fingerprint recorded, because that
+#     record is what lets the next run defer.
+LEDGER_MARK = "byte-identical to the ones"
+ledger_inputs = doc.get("ledger_inputs")
+if ledger_inputs is None:
+    ledger_inputs = {}
+if not isinstance(ledger_inputs, dict):
+    no("the report's ledger_inputs field is %r, not an object" % (ledger_inputs,))
+for cid, entry in ledger_inputs.items():
+    if not isinstance(entry, dict) or not isinstance(entry.get("items"), int) or entry["items"] < 1:
+        no("ledger_inputs[%s] carries no item count — a fingerprint of nothing is not one" % cid)
+    if not re.match(r"^sha256:[0-9a-f]{64}$", str(entry.get("digest") or "")):
+        no("ledger_inputs[%s].digest is %r, not a sha256 digest" % (cid, entry.get("digest")))
+for c in deferred:
+    if LEDGER_MARK in (c.get("note") or "") and c.get("id") not in ledger_inputs:
+        no("row %s deferred saying its documents are byte-identical to ones an earlier report "
+           "judged, but this report carries no fingerprint for it — the deferral names a "
+           "judgement nothing can check" % c.get("id"))
 
 # 3. The rows a release leans on, named explicitly: an `--only` run can be PASS and still
 #    be exactly the wrong evidence, and its row count alone would not say which row is gone.
@@ -401,8 +469,29 @@ PY
     "$(mutate schema 'doc["schema"]="rgx.something-else.v1"')" $control
   expect_no 1 "are N/A but the verdict is 'PASS'" \
     "$(mutate plainpass 'doc["verdict"]="PASS"')" $control
+  # 2026-12-15: the gate left a PASS row carrying the previous row's note (the variable
+  # holding it outlived a row's turn). Two rows with one sentence is that shape, and it is
+  # refused here: the report is what a release leans on, so a note answering for a row it
+  # does not belong to must not survive into it.
+  expect_no 1 "carry the same note" \
+    "$(mutate samename 'doc["checks"][1]["note"]=doc["checks"][0]["note"]')" $control
   expect_no 1 "the verdict names 3 not-applicable" \
     "$(mutate navcount 'doc["verdict"]="PASS (ci: 3 not applicable)"')" $control
+  # doc/415 F7: a row that did not look says so in its note, and the note decides whether the
+  # row counts as N/A (this machine could not look) or as nothing at all. Four ways to abuse it.
+  # 1. the word on a row that did pass (the one thing it cannot mean)
+  expect_no 1 "its status is 'PASS'" \
+    "$(mutate deferpass 'doc["checks"][2]["status"]="PASS"; doc["checks"][2]["note"]+=" — deferred: no docker here"')" $control
+  # 2. the word with nothing after it (an admission that admits to nothing)
+  expect_no 1 "never says why" \
+    "$(mutate deferempty 'doc["checks"][2]["note"]+=" — deferred: "')" $control
+  # 3. the field and the rows disagreeing about what deferred
+  expect_no 1 "not the rows that carry a deferral" \
+    "$(mutate deferfield 'doc["deferred"]=[{"id":"s07.go-test-all","status":"N/A","why":"x"}]')" $control
+  # 4. a required row recorded SKIP with no deferral: skipped is not a status a required row
+  #    may simply wear (the gate calls it INCOMPLETE, and this reader must agree)
+  expect_no 1 "did not pass: s07.go-test-all=SKIP" \
+    "$(mutate reqskip 'doc["checks"][1]["status"]="SKIP"')" $control
   expect_no 1 "releasable is False" \
     "$(mutate pass 'pass')" --require-releasable
   expect_no 1 "cannot read" "$tmp/absent.json" $control
@@ -416,6 +505,18 @@ PY
   fi
   expect_no 1 "h old (limit 72h)" \
     "$(mutate old 'doc["finished_at"]="2000-01-01T00:00:00Z"')" --max-age-hours 72
+  # manual §11.3 P3: a ledger row defers on a fingerprint an earlier report judged, so the
+  # report has to carry that fingerprint. Two ways to get it wrong, and one control.
+  ledger_note='the documents this row reads (d:doc) are byte-identical to the ones x/summary.json judged PASS on this fingerprint, and the tools behind it (y) are unchanged since v0.7.4'
+  expect_no 1 "no fingerprint for it" \
+    "$(mutate ledger-unfingerprinted "doc[\"checks\"][0][\"status\"]=\"SKIP\"; doc[\"checks\"][0][\"note\"]+=\" — deferred: $ledger_note\"; doc[\"deferred\"]=[{\"id\":\"s01.secret-scan\",\"status\":\"SKIP\",\"why\":\"x\"}]; doc[\"required_passed\"]=1")" $control
+  expect_no 1 "not a sha256 digest" \
+    "$(mutate ledger-baddig 'doc["ledger_inputs"]={"s01.secret-scan":{"items":2,"digest":"md5:abc"}}')" $control
+  if out=$(verify "$(mutate ledger-good "doc[\"checks\"][0][\"status\"]=\"SKIP\"; doc[\"checks\"][0][\"note\"]+=\" — deferred: $ledger_note\"; doc[\"deferred\"]=[{\"id\":\"s01.secret-scan\",\"status\":\"SKIP\",\"why\":\"x\"}]; doc[\"required_passed\"]=1; doc[\"ledger_inputs\"]={\"s01.secret-scan\":{\"items\":2,\"digest\":\"sha256:\"+\"a\"*64}}")" $control); then
+    say "ok      exit 0: a fingerprinted deferral passes"
+  else
+    say "SELFTEST FAIL: a fingerprinted deferral was refused"; printf '%s\n' "$out"; exit 1
+  fi
 
   # A borrowed row (doc/403 §7.6): REUSED counts as a pass, so the three ways to fake one
   # are refusals, not footnotes. Each case mutates the good report into one shape.
@@ -454,7 +555,7 @@ PY
   expect_no 1 "dirty tree" \
     "$(mutate dirty-clean 'doc["git"]["dirty"]=True')" --expect-rev "$sha" --require-clean
 
-  say "selftest: 3 controls + 26 refusals, all as expected"
+  say "selftest: 4 controls + 34 refusals, all as expected"
   exit 0
 fi
 

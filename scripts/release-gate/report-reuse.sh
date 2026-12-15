@@ -433,6 +433,9 @@ def run_decide():
             if row is None:
                 rerun.append((cid, "the report does not carry this row"))
             elif str(row.get("status")) not in ("PASS", "REUSED"):
+                # This is also where a `deferred` row lands (doc/415 F7): its status is SKIP or
+                # N/A with a written reason, and a row that did not look cannot be lent to a run
+                # that will then count it as passed. Borrowing is for rows that ran and passed.
                 rerun.append((cid, "the report recorded %s for it" % row.get("status")))
             else:
                 reuse.append(cid)
