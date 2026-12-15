@@ -52,6 +52,11 @@ type Client interface {
 	// PATCH meta_fields API. This is the atomic replacement channel required by
 	// version publish and rollback; batch metadata APIs are not a substitute.
 	ReplaceDatasetDocumentMetadata(ctx context.Context, datasetID, documentID string, metadata map[string]interface{}) error
+	// RenameDocument sets one document's engine name. It is not cosmetic: the
+	// engine rewrites the chunk fields derived from the name in the same request
+	// (docnm_kwd, title_tks, title_sm_tks), so it is the only call that cannot
+	// leave the chunks answering to the old name (doc/411 T13).
+	RenameDocument(ctx context.Context, datasetID, documentID, name string) error
 	// BatchUpdateDatasetMetadata replaces one metadata key on the given
 	// documents via the documented POST /datasets/{id}/metadata/update API.
 	BatchUpdateDatasetMetadata(ctx context.Context, datasetID string, documentIDs []string, updates []MetadataUpdate) error

@@ -761,6 +761,29 @@ func (c *HTTPClient) ReplaceDatasetDocumentMetadata(ctx context.Context, dataset
 	return c.do(ctx, http.MethodPatch, path, bytes.NewReader(body), "application/json", nil)
 }
 
+// RenameDocument sets a document's name through the dataset-scoped PATCH the
+// metadata replacement already uses. The engine validates the extension and
+// uniqueness inside the same handler that then re-tokenizes the chunk name
+// fields, so a successful call has already rewritten docnm_kwd/title_tks —
+// there is no second write to keep in sync (doc/411 T13).
+//
+// A name that is already taken by another document in the dataset is refused by
+// the engine (`duplicated document name in the same dataset`); the caller has to
+// free the name first, which is why the service renames retired revisions away
+// before it renames the active one.
+func (c *HTTPClient) RenameDocument(ctx context.Context, datasetID, documentID, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return fmt.Errorf("rename document: empty name")
+	}
+	body, err := json.Marshal(map[string]interface{}{"name": name})
+	if err != nil {
+		return fmt.Errorf("marshal rename document: %w", err)
+	}
+	path := "/datasets/" + url.PathEscape(datasetID) + "/documents/" + url.PathEscape(documentID)
+	return c.do(ctx, http.MethodPatch, path, bytes.NewReader(body), "application/json", nil)
+}
+
 // MetadataUpdate carries one key replacement for the documented
 // POST /datasets/{id}/metadata/update API (docs v0.27.2 §Update or delete
 // metadata). Match, when set, only replaces documents whose current value

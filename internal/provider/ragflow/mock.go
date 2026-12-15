@@ -687,6 +687,35 @@ func (m *Mock) ReplaceDatasetDocumentMetadata(ctx context.Context, datasetID, do
 	return nil
 }
 
+// RenameDocument mirrors the engine's rename for the in-memory store: the name is
+// validated the way the engine validates it (non-empty, not taken by another
+// document in the same dataset) and the previous name stops being servable. The
+// mock holds no chunk name field, so there is nothing else to rewrite here.
+func (m *Mock) RenameDocument(ctx context.Context, datasetID, documentID, name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	docs, ok := m.documents[datasetID]
+	if !ok {
+		return fmt.Errorf("dataset not found: %s", datasetID)
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return fmt.Errorf("rename document: empty name")
+	}
+	for _, doc := range docs {
+		if doc.id != documentID && strings.EqualFold(doc.name, name) {
+			return fmt.Errorf("duplicated document name in the same dataset")
+		}
+	}
+	for _, doc := range docs {
+		if doc.id == documentID {
+			doc.name = name
+			return nil
+		}
+	}
+	return fmt.Errorf("document not found: %s", documentID)
+}
+
 // BatchUpdateDatasetMetadata mirrors the documented
 // POST /datasets/{id}/metadata/update endpoint.
 func (m *Mock) BatchUpdateDatasetMetadata(ctx context.Context, datasetID string, documentIDs []string, updates []MetadataUpdate) error {

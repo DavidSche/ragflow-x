@@ -1067,6 +1067,15 @@ func (s *Service) syncIncrementalLedgerForDataset(ctx context.Context, tenantID 
 			if err := s.settleIncrementalSupersededRevisions(ctx, dataset, bySourceKey[row.SourceKey], row, docByID, governed); err != nil {
 				failures = append(failures, err)
 			}
+			// The names are the settle's twin debt (doc/411 T13): the engine could not
+			// keep the source's name on the new revision while an older one held it, so
+			// the name is handed over here, after the release table and the ledger both
+			// agree on which revision is served. Logged, not failed: see
+			// incremental_names.go for why a cosmetic rename may not redden a scan.
+			if nameErr := s.reconcileIncrementalRevisionNames(ctx, dataset, bySourceKey[row.SourceKey], row, docByID); nameErr != nil {
+				logger.Warn("failed to reconcile source revision names",
+					"dataset_id", dataset.ID, "source_key", row.SourceKey, "error", nameErr)
+			}
 			s.recordIncrementalEvaluationImpact(ctx, tenantID, dataset, row.SourceKey, row.Revision)
 		}
 		// The queue row of this source is *not* written here: the projection reads
