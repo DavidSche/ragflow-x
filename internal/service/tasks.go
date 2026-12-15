@@ -187,7 +187,7 @@ const convergeFullSweepDefaultWindow = 15 * time.Minute
 func (s *Service) convergeScope(ctx context.Context, tenantID string, links []model.DatasetLink) []model.DatasetLink {
 	now := time.Now().UTC()
 	linked := len(links)
-	fullSweep := tenantID == "" || s.convergeFullSweepDue(now)
+	fullSweep := tenantID == "" || s.convergeFullSweepDue(now, tenantID)
 	walked := links
 	if !fullSweep {
 		unsettled, err := s.Store.ListUnsettledDatasetIDs(ctx, tenantID)
@@ -206,22 +206,32 @@ func (s *Service) convergeScope(ctx context.Context, tenantID string, links []mo
 	return walked
 }
 
-// convergeFullSweepDue reports whether this pass must walk every dataset, and
-// claims the slot when it does. Two passes racing the window both read "not
-// due" or one of them wins the claim: extra narrowed passes only cost work the
-// filter already decided was unnecessary, and a duplicated full sweep is
-// idempotent, so no locking is needed beyond this one stamp.
-func (s *Service) convergeFullSweepDue(now time.Time) bool {
+// convergeFullSweepDue reports whether this tenant's pass must walk every
+// dataset, and claims that tenant's slot when it does. Two passes for the same
+// tenant racing the window both read "not due" or one of them wins the claim:
+// extra narrowed passes only cost work the filter already decided was
+// unnecessary, and a duplicated full sweep is idempotent, so no locking is
+// needed beyond this one stamp.
+//
+// The slot belongs to the tenant. One stamp for the whole process makes the
+// window a prize instead of a cadence: with N tenants polling, a given tenant
+// waits N windows, so the documented "bounded staleness" becomes N times the
+// window — on the test bench a tenant with 44 datasets was walked once in
+// twelve hours while a zero-link tenant kept winning the slot.
+func (s *Service) convergeFullSweepDue(now time.Time, tenantID string) bool {
 	window := s.convergeFullSweepWindow
 	if window <= 0 {
 		window = convergeFullSweepDefaultWindow
 	}
 	s.convergeFullSweepMu.Lock()
 	defer s.convergeFullSweepMu.Unlock()
-	if !s.convergeFullSweptAt.IsZero() && now.Sub(s.convergeFullSweptAt) < window {
+	if s.convergeFullSweptAt == nil {
+		s.convergeFullSweptAt = make(map[string]time.Time)
+	}
+	if last, ok := s.convergeFullSweptAt[tenantID]; ok && now.Sub(last) < window {
 		return false
 	}
-	s.convergeFullSweptAt = now
+	s.convergeFullSweptAt[tenantID] = now
 	return true
 }
 

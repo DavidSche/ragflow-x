@@ -84,7 +84,11 @@ type convergeFixture struct {
 // refused, and a live document someone disabled behind the scanner's back — so their
 // only path is the periodic full sweep (doc/409 T25 §7). A test that asserts that
 // behaviour asks for the sweep instead of waiting fifteen minutes.
-func forceFullConverge(svc *Service) { svc.convergeFullSweptAt = time.Time{} }
+func forceFullConverge(svc *Service) {
+	svc.convergeFullSweepMu.Lock()
+	svc.convergeFullSweptAt = nil
+	svc.convergeFullSweepMu.Unlock()
+}
 
 func newConvergeFixture(t *testing.T) *convergeFixture {
 	t.Helper()
@@ -159,7 +163,7 @@ func TestConvergeFullSweepReturnsWhenTheWindowElapses(t *testing.T) {
 	// Pretend the last full sweep was an hour ago. Nothing is unsettled, so
 	// without the window this pass would list nothing.
 	f.svc.convergeFullSweepMu.Lock()
-	f.svc.convergeFullSweptAt = time.Now().UTC().Add(-time.Hour)
+	f.svc.convergeFullSweptAt = map[string]time.Time{f.tenantID: time.Now().UTC().Add(-time.Hour)}
 	f.svc.convergeFullSweepMu.Unlock()
 
 	if err := f.svc.SyncTaskProgress(f.ctx, f.tenantID); err != nil {
@@ -187,6 +191,29 @@ func TestConvergeFallsBackToTheFullSweepWhenTheScopeReadFails(t *testing.T) {
 	listed := f.engine.takeListed()
 	if len(listed) != 2 {
 		t.Fatalf("a failed scope read walked %v, want the full pass over both datasets", listed)
+	}
+}
+
+// TestConvergeFullSweepWindowIsPerTenant pins what the window promises: every
+// tenant's datasets are revisited within it. One stamp shared by the process
+// makes the window a prize one tenant wins per window, and every other tenant
+// waits a window per tenant — on the test bench a tenant with 44 datasets went
+// twelve hours between full sweeps while a zero-link tenant kept taking the
+// slot, so a settled dataset never saw the pass that settles name debt.
+func TestConvergeFullSweepWindowIsPerTenant(t *testing.T) {
+	f := newConvergeFixture(t)
+	now := time.Now().UTC()
+	if !f.svc.convergeFullSweepDue(now, "tenant-a") {
+		t.Fatal("the first pass for a tenant must be its full sweep")
+	}
+	if f.svc.convergeFullSweepDue(now.Add(time.Minute), "tenant-a") {
+		t.Fatal("a second pass inside the window must be narrowed")
+	}
+	if !f.svc.convergeFullSweepDue(now.Add(time.Minute), "tenant-b") {
+		t.Fatal("tenant-b was starved by tenant-a's claim: the window is not per tenant")
+	}
+	if !f.svc.convergeFullSweepDue(now.Add(convergeFullSweepDefaultWindow+time.Minute), "tenant-a") {
+		t.Fatal("the window never elapsed for tenant-a")
 	}
 }
 

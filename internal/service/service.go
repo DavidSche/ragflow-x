@@ -134,11 +134,19 @@ type Service struct {
 	// stamp is what brings the skipped ones back, because work that only a full
 	// pass can see — a superseded revision left to settle after its edit was
 	// published — leaves all three "unsettled" signals quiet. Bounded staleness,
-	// not lost work. Same shape and same reason as the citation sweep above: one
-	// stamp per Service, never a package variable, so two Service instances in
-	// one process cannot share a cadence.
+	// not lost work. One stamp per Service, never a package variable, so two
+	// Service instances in one process cannot share a cadence.
+	//
+	// Keyed by tenant, not one stamp for the process: the sweep is a per-tenant
+	// promise ("every dataset of yours is revisited within the window"), and a
+	// single shared stamp turns it into a prize that one tenant wins per window
+	// while every other tenant waits a window per tenant on the instance — 44
+	// datasets on the test bench went 12 hours without being walked because one
+	// zero-link tenant kept claiming the slot. The map holds one time.Time per
+	// tenant the worker serves; that is the size of the tenant table, not of the
+	// data.
 	convergeFullSweepMu     sync.Mutex
-	convergeFullSweptAt     time.Time
+	convergeFullSweptAt     map[string]time.Time
 	convergeFullSweepWindow time.Duration
 	// connectorRegistry holds the built-in data-source providers (doc/225 §8).
 	connectorRegistry *connectorpkg.Registry
