@@ -155,6 +155,47 @@ GATE_VERSION="1.0.0"
 # reach it. `--list=plan` publishes exactly this classification, and it lives here rather
 # than in report-reuse.sh because the labels are facts about *these* rows.
 ROW_ALWAYS=" s10.changelog s11.release-notes s24.doc-present s22.clean-clone l01.readyz l02.served-fingerprint l03.errors-baseline l04.no-new-errors live.preflight.model-gateway "
+# (A row in this list is never *borrowed*. s24 may still be deferred by the ledger rule
+# below — a deferral is this run declining to look and saying so; a borrow is another run's
+# evidence standing in for this one, and a document in the working tree is not in any
+# digest, which is the whole reason that list exists.)
+# Rows whose subject is the gate's own instruments, never the release (manual §11.3 P1): ten
+# selftests that answer "does this tool still refuse what it refuses". They run whenever
+# scripts/** or the Makefile moved since the release before this tree, and record a
+# printed deferral when it did not — the bytes would be re-proven, not proven. The list is
+# an id set rather than a `run_check` marker because two of these descriptions wrap across
+# lines, and a marker argument cannot be appended to a declaration it cannot see the end of.
+# A typo here would silently stop deferring, so the ids are validated against the declared
+# rows below.
+ROW_BYNEED=" s12.gate-selftest s16a.probes-selftest s16b.log-error-delta-selftest s22.clean-clone s38.ci-signal s39.tag-provenance s40.report-verify s27.perf-selftest s41.reuse-table s42.tag-evidence "
+byneed_row() { case "$ROW_BYNEED" in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
+# The ledger family (manual §11.3 P3): ten rows whose subject is the evaluation ledgers
+# themselves — `doc/develop/301`, `304`, `305`, `321`, `doc/specification/00`, the develop
+# index — plus the tools that read them. `.gitignore` keeps almost all of `doc/` out of the
+# index (only `doc/specification/api/**` and `doc/user/**` ship), so `git diff <base>..HEAD`
+# cannot see the half of their input that changes most often. A by-need rule written on git
+# alone would defer them forever, and a row that never runs is not evidence — so the
+# document half is fingerprinted by `ledger-digest.py`, and the fingerprint only counts
+# when an earlier report says the row passed on exactly that fingerprint.
+#
+# One row per line: id | tracked inputs | document specs (`f:` file, `d:` dir, `g:` glob).
+# The tracked side matters just as much: a change to the closed set of report codes, to
+# goldtool, or to the reader script itself can turn the same ledger red, and no fingerprint
+# of `doc/` would notice.
+ROW_LEDGER_INPUTS='
+s13.assurance-gold|internal/service/report_codes.go internal/service/report_release_gate.go scripts/release-gate/assurance.sh|g:doc/develop/301-*.md g:doc/specification/12_*
+s14.assurance-quality|internal/service/report_quality_selfcheck.go cmd/assurance scripts/release-gate/assurance-quality.sh|g:doc/develop/301-*.md g:doc/develop/305-*.md
+s15.kc2-prereg|cmd/goldtool internal/service/testdata/gold/prereg scripts/release-gate/kc2-prereg.sh|g:doc/develop/301-*.md g:doc/develop/305-*.md
+s17.adjudicate|cmd/goldtool scripts/release-gate/adjudicate.sh|g:doc/develop/304-*.md f:doc/operations/gold-labeling-manual.md
+s18.docs-ledger|internal/handler/report.go scripts/release-gate/docs-ledger.sh|d:doc/develop g:doc/specification/00_*
+s19.docs-ledger-snapshot|scripts/release-gate/docs-ledger-snapshot.sh scripts/release-gate/docs-ledger.json|g:doc/develop/*.md
+s21.blind-packet|cmd/goldtool scripts/release-gate/blind-packet.sh|g:doc/develop/301-*.md g:doc/develop/304-*.md f:doc/operations/gold-labeling-manual.md
+s23.candidate-key|cmd/goldtool scripts/release-gate/candidate-key.sh|g:doc/develop/301-*.md g:doc/develop/304-*.md f:doc/operations/gold-labeling-manual.md
+s24.doc-present|scripts/release-gate/doc-present.sh|d:doc
+s37.develop-index|scripts/release-gate/develop-index.sh|d:doc/develop
+'
+ledger_rows() { printf '%s' "$ROW_LEDGER_INPUTS" | cut -d'|' -f1 | tr '\n' ' '; }
 STAMP=$(date +%Y%m%d-%H%M%S)
 
 TIER="all"
@@ -513,7 +554,30 @@ if [ -n "$SKIP" ]; then
   fi
 fi
 
-# check_body <reads_doc> <desc> <log> <command...>
+# The by-need list is a hand-written id set in a file that declares rows in ten places; an
+# id that names no row would defer nothing and say nothing (the failure direction is silent).
+UNKNOWN_BYNEED=""
+for token in $ROW_BYNEED; do
+  printf '%s\n' "$KNOWN_IDS" | grep -qxF -- "$token" || UNKNOWN_BYNEED="$UNKNOWN_BYNEED $token"
+done
+if [ -n "$UNKNOWN_BYNEED" ]; then
+  echo "release-gate: ROW_BYNEED names no check in this file:$UNKNOWN_BYNEED" >&2
+  echo "  (a by-need id that matches no row defers nothing, and nothing would ever say so)" >&2
+  exit 2
+fi
+# The ledger table is hand-written for the same reason, with the same failure direction: an
+# id that names no row would fingerprint documents nobody reads and defer nothing, silently.
+UNKNOWN_LEDGER=""
+for token in $(ledger_rows); do
+  printf '%s\n' "$KNOWN_IDS" | grep -qxF -- "$token" || UNKNOWN_LEDGER="$UNKNOWN_LEDGER $token"
+done
+if [ -n "$UNKNOWN_LEDGER" ]; then
+  echo "release-gate: ROW_LEDGER_INPUTS names no check in this file:$UNKNOWN_LEDGER" >&2
+  echo "  (a ledger id that matches no row defers nothing, and nothing would ever say so)" >&2
+  exit 2
+fi
+
+# check_body <reads_doc> <desc> <log> <deferrable> <command...>
 # One row: run it, classify it, write its log. The in-place path and the parallel worker
 # both go through here, so "exit 3 in a --ci run is N/A", the rehearsal note and the log
 # header can only mean one thing — a row that runs in the batch is the same row that runs
@@ -522,9 +586,18 @@ CHK_STATUS=""
 CHK_NOTE=""
 CHK_SECS=0
 check_body() {
-  local reads_doc="$1" desc="$2" log="$3"
-  shift 3
+  local reads_doc="$1" desc="$2" log="$3" deferrable="$4"
+  shift 4
   local t0=$SECONDS rc=0
+  # Both are reset first, not just assigned on the way out. Until 2026-12-15 `CHK_NOTE`
+  # survived a row's turn, so a PASS row that earned no note of its own left carrying the
+  # previous row's (the v0.7.6 static report …084040 has one: a PASS row whose note is the
+  # row before it saying N/A). A per-row value that is only ever assigned on some paths is
+  # a value the next row inherits; `report-verify.sh` now refuses a report with two rows
+  # sharing one note, and this reset is the other half of that refusal.
+  CHK_STATUS=""
+  CHK_NOTE=""
+  CHK_SECS=0
   printf '$ %s
 
 ' "$*" > "$log"
@@ -536,7 +609,18 @@ check_body() {
     # compares against is not in the checkout). Only a `--ci` run is allowed
     # to record that as N/A; anywhere else it is a failure, because a run that
     # could push a tag must not be able to lose a check by losing its input.
-    if [ "$rc" = "3" ] && [ "$CI" = "1" ]; then
+    if [ "$rc" = "3" ] && [ "$deferrable" = "1" ]; then
+      # The deferrable row could not look. That is neither a pass (the numerator stays
+      # honest) nor a refusal (the machine, not the commit, is what is missing). The note
+      # carries the machine's own sentence, and it says `deferred:` so that the tally, the
+      # report and report-verify.sh can all tell this N/A from the doc-reading ones — a
+      # deferral a reader cannot tell apart from a skip is a lost check (doc/415 F7).
+      CHK_STATUS="N/A"
+      local why
+      why=$(sed -n 's/^prereq: //p' "$log" 2>/dev/null | head -1)
+      [ -n "$why" ] || why=$(tail -3 "$log" 2>/dev/null | tr -d '\r' | tr '\n' ' ')
+      CHK_NOTE="$desc — deferred: this machine could not look (${why:-see the log}); the same question is asked again in release.yml, on the built image, before anything is pushed"
+    elif [ "$rc" = "3" ] && [ "$CI" = "1" ]; then
       CHK_STATUS="N/A"
       # The marker has a second use here: an N/A on a doc-reading row should say *why*
       # (the document is not tracked) and name the row that proves it runs where it exists
@@ -544,7 +628,7 @@ check_body() {
       if [ "$reads_doc" = "1" ]; then
         CHK_NOTE="$desc — N/A: this row reads a document the checkout does not carry (documents are admitted one at a time; see .gitignore); s24.doc-present is the row that proves it runs where the document exists"
       else
-        CHK_NOTE="$desc — not applicable in this tree (the check needs a document that is not in the checkout; see the log for which one)"
+        CHK_NOTE="$desc — not applicable in this tree (the check needs something this run does not have; see the log for which one)"
       fi
     else
       CHK_STATUS="FAIL"
@@ -559,6 +643,14 @@ check_body() {
   # note so the difference shows up where a release is decided.
   if [ "$CHK_STATUS" = "PASS" ] && grep -q '^REHEARSAL' "$log" 2>/dev/null; then
     CHK_NOTE="$desc — rehearsal: $(sed -n 's/^  skipped: //p' "$log" | head -1)"
+  fi
+  # The third admission of the same kind (2026-12-15, doc/415 F6): a row may be unable to
+  # *look* at all — s31's image-spec.sh prints `prereq: 5 asked, 1 missing, … the contract
+  # was not examined, so this is not a verdict about it` before it refuses. Lifting that
+  # sentence into the note is what separates "this machine could not ask" from "the bytes
+  # differ" for someone reading only the report, and it is the same lift as REHEARSAL above.
+  if [ "$CHK_STATUS" = "FAIL" ] && grep -q '^prereq: .*missing' "$log" 2>/dev/null; then
+    CHK_NOTE="$desc — $(sed -n 's/^prereq: //p' "$log" | head -1)"
   fi
   [ -n "$CHK_NOTE" ] || CHK_NOTE="$desc"
   CHK_SECS=$((SECONDS - t0))
@@ -579,11 +671,20 @@ run_check() {
   # `serial` is the second marker: a row that touches state another static row reads (a `git
   # worktree`, the worktree's own dirtiness) runs here, now, before the parallel batch starts
   # — it is never queued, whatever --parallel says.
-  local reads_doc=0 serial=0
+  #
+  # `deferrable` is the third: the row may answer exit 3 ("I could not look") in *any*
+  # profile, and the run records that as N/A without calling it a pass and without turning
+  # the verdict into the CI form. It exists for exactly one row (s31), whose inability to
+  # look is a fact about the machine, not about the commit — and whose question is asked
+  # again, on the built artifact, by release.yml before anything is pushed. s31 defers by
+  # its own hand (`image_recipe_unchanged_reason`); the ten instrument rows defer through
+  # ROW_BYNEED, before they are ever queued.
+  local reads_doc=0 serial=0 deferrable=0
   while [ $# -gt 0 ]; do
     case "$1" in
       doc) reads_doc=1; shift ;;
       serial) serial=1; shift ;;
+      deferrable) deferrable=1; shift ;;
       *) break ;;
     esac
   done
@@ -601,6 +702,22 @@ run_check() {
     printf '[REUSED] %-30s %s\n' "$id" "$desc"
     return
   fi
+  # The by-need deferral (manual §11.3 P1) sits before the batch, not inside a tier:
+  # a row that will not run must not be queued, and its seconds must not be claimed.
+  if [ -n "$BYNEED_WHY" ] && byneed_row "$id"; then
+    RUNS=$((RUNS + 1))
+    record "$id" "$t" "$req" "SKIP" "0" "" "$desc — deferred: $BYNEED_WHY"
+    printf '[SKIP] %-30s %s\n      ---- deferred: %s\n' "$id" "$desc" "$BYNEED_WHY"
+    return
+  fi
+  # The ledger family's deferral (§11.3 P3) is the same shape: not queued, not timed, and
+  # the note names the report whose judgement it is borrowing.
+  if [ -n "${LEDGER_WHY[$id]:-}" ]; then
+    RUNS=$((RUNS + 1))
+    record "$id" "$t" "$req" "SKIP" "0" "" "$desc — deferred: ${LEDGER_WHY[$id]}"
+    printf '[SKIP] %-30s %s\n      ---- deferred: %s\n' "$id" "$desc" "${LEDGER_WHY[$id]}"
+    return
+  fi
   if [ "$PARALLEL" -gt 1 ] && [ "$t" = "static" ] && [ "$serial" = "0" ]; then
     queue_check "$id" "$t" "$req" "$desc" "$reads_doc" "$@"
     return
@@ -609,7 +726,7 @@ run_check() {
   printf '[run ] %-30s %s
 ' "$id" "$desc"
   RUNS=$((RUNS + 1))
-  check_body "$reads_doc" "$desc" "$log" "$@"
+  check_body "$reads_doc" "$desc" "$log" "$deferrable" "$@"
   record "$id" "$t" "$req" "$CHK_STATUS" "$CHK_SECS" "$log" "$CHK_NOTE"
   printf '[%s] %-30s %3ss
 ' "$CHK_STATUS" "$id" "$CHK_SECS"
@@ -737,6 +854,54 @@ if [ -z "$BASE" ]; then
   BASE=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
 fi
 
+# ── the baseline every "by need" row measures against ────────────────────
+# Two kinds of row ask a *machine* question rather than a content question: s31 ("can this
+# box build the image and serve the contract from it") and the ten instrument selftests
+# (manual §11.3 P1). What makes their answer change is a set of paths moving, and both
+# measure against the same baseline: the release before this tree. A `--version` run happens
+# on the commit that already carries the tag, where BASE == HEAD — "unchanged since" would
+# compare a tree with itself and every such row would clear itself, so the baseline is
+# rebased onto the release the tag was cut from.
+GATE_BASE="$BASE"
+if [ -n "$GATE_BASE" ] && [ "$GATE_BASE" = "$GIT_TAG" ]; then
+  GATE_BASE=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "${GIT_TAG}^" 2>/dev/null || echo "")
+fi
+
+# paths_unchanged_since_base <path>...: true when none of those paths moved between
+# GATE_BASE and HEAD. Only a clean tree may defer: a dirty tree's edits are invisible to
+# `git diff <base>..HEAD`, so what is on disk could be something this repository has never
+# built or run (doc/415 F6/F7).
+paths_unchanged_since_base() {
+  [ -n "$GATE_BASE" ] || return 1
+  [ "$GIT_DIRTY" = "0" ] || return 1
+  local moved
+  moved=$(git diff --name-only --no-renames "$GATE_BASE..HEAD" -- "$@" 2>/dev/null) || return 1
+  [ -z "$moved" ] || return 1
+  return 0
+}
+
+# image_recipe_unchanged_reason: prints why the image row does not need a rebuild, or
+# returns 1 (and prints nothing) when it does. The recipe is what makes that machine
+# question's answer change — the Dockerfile and its build context, the module graph, and the
+# ignore file that decides what reaches the builder. It is deliberately *not* keyed on
+# internal/docs/**: a new endpoint changes the bytes in the binary, but not whether the
+# image carries and serves the bytes it was compiled with, which is all this row claims.
+image_recipe_unchanged_reason() {
+  paths_unchanged_since_base docker go.mod go.sum .dockerignore || return 1
+  printf 'the image recipe (docker/**, go.mod, go.sum, .dockerignore) is unchanged since %s, so this recipe has already been compiled and served; the content half of the equation runs on every release as s07 (TestDocsServesCommittedBytes)' "$GATE_BASE"
+}
+
+# instrument_selftest_unchanged_reason: the same shape for the ten rows whose subject is the
+# gate's own tools rather than the release (manual §11.3 P1). They exist to catch an
+# instrument that has stopped refusing what it refuses — a question about scripts/**, which
+# no release byte can move. ci.yml runs the whole static tier on every push, so when those
+# paths are unchanged the bytes this run would re-prove are the bytes the last green main
+# already proved; they run again the moment anything under scripts/ (or the Makefile) moves.
+instrument_selftest_unchanged_reason() {
+  paths_unchanged_since_base scripts Makefile || return 1
+  printf 'the gate instruments (scripts/**, Makefile) are unchanged since %s, so this selftest would re-prove code the previous release already ran; ci.yml runs the whole static tier on every push, and a release requires main CI green' "$GATE_BASE"
+}
+
 if [ "$LIST" = "1" ]; then
   # Every row below is read out of the `run_check`/`run_suite` declarations themselves, so a
   # check that is added, renamed or dropped appears here by construction. The heredoc this
@@ -751,6 +916,51 @@ if [ "$LIST" = "1" ]; then
   exit 0
 fi
 
+# P1's answer, computed once: it is the same for all ten rows, and computing it here keeps
+# their declarations untouched (a ten-times-repeated `git diff` is also ten chances to differ).
+BYNEED_WHY="$(instrument_selftest_unchanged_reason || true)"
+
+# P3's answer, also computed once. All three legs must hold, and each one failing leaves the
+# row to run — the safe direction, since the wrong answer here is a row that never runs:
+#   * the documents are byte-identical to ones an earlier report already judged, and that
+#     report says this row passed on exactly that fingerprint (a fingerprint nobody has
+#     judged proves that nothing changed, not that anything holds);
+#   * the tracked inputs did not move since GATE_BASE;
+#   * the tree is clean (paths_unchanged_since_base's own refusal, doc/415 F6/F7).
+# Every family row's fingerprint is recorded in ledger.tsv whether it runs or not: that
+# record is the witness the *next* run may defer on. `RGX_GATE_LEDGER_WITNESS` pins one
+# report instead of scanning — the selftest and a person re-running a folder use it.
+declare -A LEDGER_WHY=()
+: > "$OUT/ledger.tsv"
+if [ -n "$PYTHON" ]; then
+  while IFS='|' read -r l_row l_git l_docs; do
+    [ -n "$l_row" ] || continue
+    l_meta=$("$PYTHON" scripts/release-gate/ledger-digest.py digest $l_docs 2>/dev/null) || continue
+    l_items="${l_meta%%$'\t'*}"; l_digest="${l_meta#*$'\t'}"
+    [ "$l_digest" != "none" ] || continue
+    printf '%s\t%s\t%s\n' "$l_row" "$l_items" "$l_digest" >> "$OUT/ledger.tsv"
+    paths_unchanged_since_base $l_git || continue
+    l_wdir="${RGX_GATE_LEDGER_WITNESS:-$(dirname "$OUT")}"
+    l_wit=$("$PYTHON" scripts/release-gate/ledger-digest.py witness "$l_row" "$l_digest" \
+      --dir "$l_wdir" --exclude "$OUT/summary.json" 2>/dev/null) || continue
+    LEDGER_WHY[$l_row]="the documents this row reads ($l_docs) are byte-identical to the ones $l_wit judged PASS on this fingerprint, and the tools behind it ($l_git) are unchanged since $GATE_BASE"
+  done <<EOF
+$ROW_LEDGER_INPUTS
+EOF
+fi
+# s24 is the row that proves the ledger rows can read `doc/` at all: it re-runs them in a
+# checkout that carries the documents. When every one of them would defer, there is nothing
+# left for it to witness — its question is answered by their run, not by its own. A row this
+# selection does not run at all (another tier, --only, --skip) is not "deferred", so it keeps
+# s24 running rather than lending it an answer it did not give: in a `--tier build` run the
+# nine static rows are not even selected, so s24 cannot borrow their verdict either.
+if [ -n "${LEDGER_WHY[s24.doc-present]:-}" ]; then
+  for l_row in $(ledger_rows); do
+    case "$l_row" in s24.doc-present|'') continue ;; esac
+    if ! should_run "$l_row" || [ -z "${LEDGER_WHY[$l_row]:-}" ]; then unset 'LEDGER_WHY[s24.doc-present]'; break; fi
+  done
+fi
+
 # ── parallel worker: one queued row, in its own process ──────────────────
 # `flush_parallel_static` starts one of these per row; the parent never sees a row's output
 # on stdout, only the `<job>.status` file this writes (status, seconds, note).
@@ -763,7 +973,10 @@ if [ -n "$WORKER_JOB" ]; then
   { IFS= read -r w_id; IFS= read -r w_tier; IFS= read -r w_req; IFS= read -r w_desc
     IFS= read -r w_doc; IFS= read -r w_log; IFS= read -r w_cmd; } < "$w_job"
   eval "w_argv=($w_cmd)"
-  check_body "$w_doc" "$w_desc" "$w_log" "${w_argv[@]}"
+  # 0: nothing this batch carries is deferrable — the marker is used by a build-tier row,
+  # and a deferrable row that ran here would have had its status decided by a worker that
+  # was never told it could defer.
+  check_body "$w_doc" "$w_desc" "$w_log" 0 "${w_argv[@]}"
   printf '%s\t%s\t%s\n' "$CHK_STATUS" "$CHK_SECS" "$(printf '%s' "$CHK_NOTE" | tr '\t' ' ')" > "$w_job.status"
   exit 0
 fi
@@ -893,7 +1106,7 @@ if tier_selected static; then
   # every Chinese-named file was C-quoted by git and skipped by `[ -f ]` in silence, so a tree
   # of 305 Chinese-named documents scanned 7 and printed "clean". A scanner that can be blind
   # is worse than no scanner, because it is trusted (doc/321 §4).
-  run_check "s01a.secret-scan-selftest" "static" 1 "the secret scanner still blocks a credential behind a non-ASCII filename, refuses an empty input set, refuses --all outside the repository root, and refuses a baselined warning that grew (8 cases)" \
+  run_check "s01a.secret-scan-selftest" "static" 1 "the secret scanner still blocks a credential behind a non-ASCII filename through both readers, refuses an empty input set, refuses --all outside the repository root, and refuses a baselined warning that grew (9 cases)" \
     bash scripts/secret-scan.sh --selftest
 
   # The baseline (doc/403 §9) is what turns "WARNINGS=52, reviewed before push" into a
@@ -1252,12 +1465,13 @@ if tier_selected static; then
   # doc/403 §7.4: release.yml's preflight no longer re-runs the static tier — it reuses the
   # report of the ci.yml run it just certified. That makes "a report" a certificate, so the
   # checker that lets one speak for a commit has to be able to refuse. This row is its
-  # refusal suite: 3 controls and 26 mutations of a good report, each one a different
+  # refusal suite: 4 controls and 34 mutations of a good report, each one a different
   # sentence (schema, verdict against its own rows, the required rows that matter, the N/A
   # count, required_total/required_passed, commit, tier, version, ci, dirty tree, 72h
-  # freshness). Present-but-invalid answers NO, never "then rerun": a report that cannot be
-  # read as evidence must not become a missing one at the first inconvenience.
-  run_check "s40.report-verify" "static" 1 "report-verify.sh refuses 26 mutated gate reports with 26 distinct sentences, including the three ways to fake a borrowed row (a reused report is evidence, not a courtesy)" \
+  # freshness, a deferral with no fingerprint behind it). Present-but-invalid answers NO,
+  # never "then rerun": a report that cannot be read as evidence must not become a missing
+  # one at the first inconvenience.
+  run_check "s40.report-verify" "static" 1 "report-verify.sh refuses 34 mutated gate reports with 34 distinct sentences, including the three ways to fake a borrowed row (a reused report is evidence, not a courtesy), two rows sharing one note, the four ways to abuse a deferred row, and a ledger deferral with no fingerprint to point at" \
     bash scripts/release-gate/report-verify.sh --selftest
 
   # doc/403 §6/§7.4, the hole this closes: release.yml used to trust two lines typed into
@@ -1345,8 +1559,30 @@ if tier_selected build; then
   # time with no earlier check looking at the result. This row builds the image from this tree
   # and asks it over HTTP; `release.yml` asks the *published* per-platform digests the same
   # way, because a local build proves the recipe, not the artifact that was pushed.
-  run_check "s31.release-image-spec" "build" 1 "the image serves the committed contract: /docs/openapi.json bytes == git index bytes (doc/310 §22.4 T310-12; doc/304 §4 E164)" \
-    bash scripts/release/image-spec.sh gate "${VERSION:-v0.0.0-image}"
+  #
+  # Scoped by doc/415 F7 to the two things only an image can answer — "this recipe still
+  # builds" and "the built image serves the bytes its own binary carries" — because the
+  # content question ("is the committed spec the one being served?") is asked every release,
+  # in a second, by s07's TestDocsServesCommittedBytes. Two ways to arrive at the same
+  # honest non-answer, and both are `deferred:` (never a pass, never a refusal):
+  #   * the recipe has not moved since the last release — nothing new to learn here;
+  #   * this machine cannot look (no docker / no daemon / no probe image / no build start)
+  #     — image-spec.sh answers exit 3 for that, and the row carries `deferrable`.
+  # A build that *starts* and fails, or bytes that differ, is still a FAIL: those are facts
+  # about the commit, not about the laptop.
+  S31_DESC="the image built from this tree serves the contract it carries: /docs/openapi.json == the bytes its binary embedded (doc/310 §22.4 T310-12; doc/304 §4 E164)"
+  if s31_why=$(image_recipe_unchanged_reason); then
+    # RUNS counts a row the gate considered, not only one it measured: the report has to
+    # carry this row (a deferred row is a line a reader must see), and a run whose whole
+    # selection deferred is not the usage error "nothing was selected" — it is a run that
+    # measured nothing and says why. The row stays out of `required X/Y passed` anyway.
+    RUNS=$((RUNS + 1))
+    record "s31.release-image-spec" "build" "1" "SKIP" "0" "" "$S31_DESC — deferred: $s31_why"
+    printf '[SKIP] %-30s %s\n      ---- deferred: %s\n' "s31.release-image-spec" "$S31_DESC" "$s31_why"
+  else
+    run_check "s31.release-image-spec" "build" 1 "$S31_DESC" deferrable \
+      bash scripts/release/image-spec.sh gate "${VERSION:-v0.0.0-image}"
+  fi
 fi
 
 
@@ -1364,12 +1600,18 @@ if tier_selected live; then
     record "l02.served-fingerprint" "live" "1" "SKIP" "0" "" "RGX_BASE is not set: no deployment to verify"
     printf '[SKIP] %-30s RGX_BASE not set\n' "l01.readyz / l02.served-fingerprint"
   else
+    # A row only exists when there is a command to run. Until 2026-12-15 this branch recorded
+    # `l00.deploy` as SKIP on every run that had a deployment — 28 times in 28 recorded runs,
+    # `required=0`, never once executed. A row that never runs is not evidence about the
+    # deployment (the evidence is l02's served fingerprint), and counting it inside judgment ⑤
+    # made the live tier look one row wider than it is (manual §11.6, doc/develop/417 §5 P1-2).
+    # The capability is kept, not deleted: set RGX_GATE_DEPLOY_CMD and this is the first live
+    # row again, deploy-then-verify in one pass.
     if [ -n "${RGX_GATE_DEPLOY_CMD:-}" ]; then
-      run_check "l00.deploy" "live" 0 "deploy the artifact under test (RGX_GATE_DEPLOY_CMD)" \
+      run_check "l00.deploy" "live" 0 "deploy the artifact under test (RGX_GATE_DEPLOY_CMD; this row exists only when it is set)" \
         bash -c "$RGX_GATE_DEPLOY_CMD"
     else
-      record "l00.deploy" "live" "0" "SKIP" "0" "" "RGX_GATE_DEPLOY_CMD not set: verifying the deployment as it stands"
-      printf '[SKIP] %-30s no RGX_GATE_DEPLOY_CMD (verifying the running deployment)\n' "l00.deploy"
+      echo "release-gate: RGX_GATE_DEPLOY_CMD not set — verifying the deployment as it stands (no l00.deploy row)"
     fi
 
     run_check "l01.readyz" "live" 1 "GET /api/v1/readyz answers ready" \
@@ -1448,6 +1690,13 @@ REQ_TOTAL=0
 REQ_PASS=0
 NA_COUNT=0
 NA_LIST=()
+# Rows that did not look, by a rule the report prints (doc/415 F7). Never a pass, never a
+# refusal: `deferred_note` is the single predicate three scripts share, and it is a suffix
+# on the note rather than a status so that the row still shows the word the machine gave it
+# (SKIP when the recipe did not move, N/A when the box could not look).
+DEFER_COUNT=0
+DEFER_LIST=()
+deferred_note() { case "$1" in *" — deferred: "*) return 0 ;; *) return 1 ;; esac; }
 REASONS=()
 for i in "${!R_ID[@]}"; do
   [ "${R_REQ[$i]}" = "1" ] || continue
@@ -1463,7 +1712,29 @@ for i in "${!R_ID[@]}"; do
     # N/A is counted apart from both: it is not a pass (the numerator stays
     # honest), and it is not a blocking reason *in a CI run*, which is the only
     # profile that can produce it.
-    N/A) NA_COUNT=$((NA_COUNT + 1)); NA_LIST+=("${R_ID[$i]}") ;;
+    #
+    # Except the deferrable one (doc/415 F7): a row that says `deferred:` did not look
+    # because this machine could not, and that is decided by a rule the report prints —
+    # "the recipe is unchanged since the last release" or "the machine lacks docker / a
+    # daemon / a probe image". It is counted apart from N/A so it neither turns the
+    # verdict into the CI form nor counts as a pass, and it is listed by name below.
+    N/A)
+       if deferred_note "${R_NOTE[$i]}"; then
+         DEFER_COUNT=$((DEFER_COUNT + 1)); DEFER_LIST+=("${R_ID[$i]}: ${R_NOTE[$i]#* — deferred: }")
+       else
+         NA_COUNT=$((NA_COUNT + 1)); NA_LIST+=("${R_ID[$i]}")
+       fi ;;
+    # A required row recorded SKIP is normally a lost check (`*` below), and it stays one
+    # here: the only SKIP that is not is the one the gate itself decided before running —
+    # the suffix the row is skipped for is the whole point, so a SKIP without it is still
+    # INCOMPLETE.
+    SKIP)
+       if deferred_note "${R_NOTE[$i]}"; then
+         DEFER_COUNT=$((DEFER_COUNT + 1))
+         DEFER_LIST+=("${R_ID[$i]}: ${R_NOTE[$i]#* — deferred: }")
+       else
+         INCOMPLETE=$((INCOMPLETE + 1)); REASONS+=("${R_ID[$i]}: ${R_STATUS[$i]} (nothing says why)")
+       fi ;;
     *) INCOMPLETE=$((INCOMPLETE + 1)); REASONS+=("${R_ID[$i]}: ${R_STATUS[$i]}") ;;
   esac
 done
@@ -1531,6 +1802,7 @@ FINISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   printf 'code_digest\t%s\n' "$CODE_DIGEST"
   printf 'code_digest_files\t%s\n' "$CODE_FILES"
   printf 'reused\t%s\n' "$REUSED_COUNT"
+  printf 'deferred\t%s\n' "$DEFER_COUNT"
   printf 'reuse_report\t%s\n' "$REUSE_REPORT"
   printf 'reuse_source_rev\t%s\n' "$REUSE_SOURCE_REV"
   printf 'reuse_source_finished\t%s\n' "$REUSE_SOURCE_FINISHED"
@@ -1563,6 +1835,9 @@ with open(os.path.join(out, "meta.tsv"), encoding="utf-8") as fh:
         k, _, v = line.partition("\t")
         meta[k] = v
 checks = []
+DEFER_MARK = " — deferred: "
+def _why(note):
+    return note.split(DEFER_MARK, 1)[1] if DEFER_MARK in note else ""
 with open(os.path.join(out, "checks.tsv"), encoding="utf-8") as fh:
     for line in fh:
         line = line.rstrip("\n")
@@ -1573,6 +1848,18 @@ with open(os.path.join(out, "checks.tsv"), encoding="utf-8") as fh:
             "id": cid, "tier": tier, "required": req == "1", "status": status,
             "seconds": int(secs or 0), "log": log, "note": note,
         })
+deferred = [{"id": c["id"], "status": c["status"], "why": _why(c["note"])}
+            for c in checks if c["required"] and _why(c["note"])]
+# The fingerprint every ledger row was judged on (manual §11.3 P3), recorded whether the row
+# ran or deferred: `ledger-digest.py witness` reads this field back out of the newest report
+# that has it, and only defers a later run on a fingerprint this one already passed.
+ledger_inputs = {}
+if os.path.exists(os.path.join(out, "ledger.tsv")):
+    with open(os.path.join(out, "ledger.tsv"), encoding="utf-8") as fh:
+        for line in fh:
+            cid, items, digest = (line.rstrip("\n").split("\t") + ["", "", ""])[:3]
+            if cid:
+                ledger_inputs[cid] = {"items": int(items or 0), "digest": digest}
 doc = {
     "schema": meta.get("schema"),
     "gate_version": meta.get("gate_version"),
@@ -1607,6 +1894,10 @@ doc = {
     "reuse": None,
     "required_total": int(meta.get("required_total") or 0),
     "required_passed": int(meta.get("required_passed") or 0),
+    # Rows that did not look, by a rule this report prints. They are not in
+    # `required_passed` (the numerator stays honest) and they do not change the verdict.
+    "deferred": deferred,
+    "ledger_inputs": ledger_inputs,
     "checks": checks,
     "verdict": meta.get("verdict"),
     "releasable": meta.get("releasable") == "true",
@@ -1649,8 +1940,11 @@ lines.append("- 提交：%s（分支 %s，tag %s，脏文件 %s）" % (
 lines.append("- 对比基线：%s" % (doc["base"] or "—"))
 lines.append("- 构建产物：%s；线上产物：%s" % (
     doc["artifacts"]["frontend_asset"] or "—", doc["artifacts"]["served_asset"] or "—"))
-lines.append("- 用时/必过项：%s/%s 必过项通过；%s 项实际执行" % (
-    doc["required_passed"], doc["required_total"], len(doc["checks"])))
+_ran = [c for c in doc["checks"] if c["status"] in ("PASS", "FAIL", "REUSED")]
+_deferred = [c for c in doc["checks"] if " — deferred: " in (c.get("note") or "")]
+lines.append("- 用时/必过项：%s/%s 必过项通过；%s 行里 %s 行跑过（%s 行 deselected，%s 行 deferred）" % (
+    doc["required_passed"], doc["required_total"], len(doc["checks"]), len(_ran),
+    len(doc["checks"]) - len(_ran) - len(_deferred), len(_deferred)))
 if doc["code_digest"]:
     lines.append("- 代码摘要：`%s`（%s 个受管文件，零排除）" % (
         doc["code_digest"], doc["code_digest_files"] or "?"))
@@ -1673,6 +1967,18 @@ for c in doc["checks"]:
         esc(c["id"]), esc(c["tier"]), "是" if c["required"] else "否",
         esc(c["status"]), c["seconds"], esc(c["note"])))
 lines.append("")
+if doc["deferred"]:
+    # Printed after the table, not folded into it: a row that did not look must be readable
+    # as such by someone scanning for the verdict, not only by someone who knows what the
+    # status word means.
+    lines.append("## 这里没测（deferred，%d 项）" % len(doc["deferred"]))
+    lines.append("")
+    for d in doc["deferred"]:
+        lines.append("- `%s`：%s" % (d["id"], d["why"]))
+    lines.append("")
+    lines.append("这些行不是通过，也不是拒绝：本机没有可看的东西（或配方自上一版未变）。")
+    lines.append("同一个问题由 `release.yml` 在推送前对构建出来的镜像再问一次。")
+    lines.append("")
 lines.append("日志：`%s/checks/`；证据：`%s/evidence/`。" % (out, out))
 with open(os.path.join(out, "summary.md"), "w", encoding="utf-8") as fh:
     fh.write("\n".join(lines) + "\n")
@@ -1693,6 +1999,11 @@ printf 'RELEASE GATE: %s   required %s/%s passed   (tier=%s profile=%s)\n' \
 if [ "${#REASONS[@]}" -gt 0 ]; then
   echo "blocking:"
   for r in "${REASONS[@]}"; do echo "  - $r"; done
+fi
+if [ "$DEFER_COUNT" -gt 0 ]; then
+  printf 'deferred: %s  (not measured here — the rule is printed below, and it is not a pass)\n' "$DEFER_COUNT"
+  for r in "${DEFER_LIST[@]}"; do echo "  - $r"; done
+  echo "  no deferral is a pass: each row names the rule that let it out, and that rule stops holding as soon as its subject moves"
 fi
 if [ "$NA_COUNT" -gt 0 ]; then
   printf 'not applicable: %s (this tree carries no doc/ — .gitignore:91 — so these compared code against a document they could not open)\n' "$NA_COUNT"

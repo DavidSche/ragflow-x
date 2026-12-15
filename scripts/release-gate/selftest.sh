@@ -434,6 +434,33 @@ expect_gate "--only twice accumulates: 2 selected, 2 run" 0 "required 2/2 passed
 # failure mode this suite exists to catch, met one level up.
 expect_gate "a normal selection still runs exactly what it names" 0 "required 2/2 passed"   -- --tier static --only s16.probes-selfcheck,s03.go-vet
 
+# 台账十行按需（manual §11.3 P3）. The rule reads documents `.gitignore` hides, so it rests on
+# two pieces of machinery that have to refuse *loudly*, because both fail in the same silent
+# direction — a row that is fingerprinted but never judged, or named but never declared,
+# simply stops reporting and nothing else notices:
+#   · `ledger-digest.py` — the fingerprint and the witness lookup (its own selftest below),
+#   · the gate's ROW_LEDGER_INPUTS table — an id that names no row would fingerprint nothing.
+# The end-to-end deferral itself is *not* asserted here: it needs a clean tree plus an earlier
+# report that judged the same bytes, while this suite may legitimately run on a dirty one. It
+# was measured in a scratch clone (9/9 deferred, 154s → 9s) and recorded in doc/417 §9 and
+# manual §11.7.
+LEDGER_DIGEST="$ROOT/scripts/release-gate/ledger-digest.py"
+if out=$(python "$LEDGER_DIGEST" --selftest 2>&1); then
+  PASS=$((PASS + 1)); printf 'PASS  %-46s (exit 0, %s)\n' "the fingerprint and the witness lookup refuse what they must" \
+    "$(printf '%s' "$out" | tail -1)"
+else
+  FAIL=$((FAIL + 1)); printf 'FAIL  %-46s\n' "ledger-digest.py --selftest"; printf '%s\n' "$out" | tail -8 | sed 's/^/      /'
+fi
+# Mutant: one id in the table renamed to something no row declares. The old behaviour was to
+# fingerprint the documents of a row that does not exist and defer nothing, forever, quietly.
+ledger_mutant="$WORK/gate-ledger-typo.sh"
+sed 's/^s37.develop-index|/s99.nope|/' "$GATE" > "$ledger_mutant"
+GATE="$ledger_mutant" expect_gate "ROW_LEDGER_INPUTS names no row: exit 2" 2 "names no check in this file: s99.nope"   -- --tier static --only s16.probes-selfcheck
+# The same guard for the by-need list (manual §11.3 P1), which had none.
+byneed_mutant="$WORK/gate-byneed-typo.sh"
+sed 's/^ROW_BYNEED=" /ROW_BYNEED=" s99.nope /' "$GATE" > "$byneed_mutant"
+GATE="$byneed_mutant" expect_gate "ROW_BYNEED names no row: exit 2" 2 "names no check in this file: s99.nope"   -- --tier static --only s16.probes-selfcheck
+
 # Deselect the entire static tier. The ids come from `--list`, not from a list typed here,
 # so adding a check cannot quietly turn this case into a partial run.
 STATIC_IDS=$(bash "$GATE" --list 2>/dev/null   | awk '/^static tier/{f=1;next} /^[a-z].*tier/{f=0} f && NF {print $1}'   | paste -sd, -)
