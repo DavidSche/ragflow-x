@@ -19,6 +19,13 @@
 # almost entirely of Chinese-named documents therefore reported "clean" while
 # scanning seven files. `--selftest` is the control case for exactly that.
 #
+# Two readers, one pattern set. The pre-commit reader greps each staged file, because a
+# commit is a handful of files. `--all` asks `git grep -l` once which of the 2567 tracked
+# files can match and reads only those (36 of them on 2026-12-15): the per-file `grep` cost
+# 2m34s per release, the single `git grep` costs 0.27s, and the judgment is unchanged -- the
+# file set considered is still `git ls-files`, so a red-line path is blocked on its path
+# alone. s01a's `--all` case is the control that both readers still see a non-ASCII name.
+#
 # Install as a local pre-commit hook:
 #   cp scripts/git-hooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
 # or set the hooks path once:
@@ -119,7 +126,20 @@ if [ "$MODE" = "--selftest" ]; then
     fails=$((fails + 1))
   fi
 
-  # Fifth case: the documentation red line. An RFC1918 address is a WARNING in
+  # Fifth case: the same Chinese filename, through the *other* reader. `--all` no longer
+  # greps each file; it asks `git grep -l` which files can match and reads only those, so
+  # the path it hands back has to survive a round trip through git's quoting rules. This
+  # is the case that says "both readers still see a Chinese-named file".
+  mkdir -p "$work/allcn"
+  ( cd "$work/allcn" && git init -q . && printf 'module x
+' > go.mod &&     printf 'token: %s
+' "$tok" > "凭据-全量扫描.md" && git add -A ) >/dev/null 2>&1
+  if ( cd "$work/allcn" && bash "$SELF" --all ) >/dev/null 2>&1; then
+    echo "SELFTEST FAIL: --all missed a credential behind a Chinese filename" >&2
+    fails=$((fails + 1))
+  fi
+
+  # Sixth case: the documentation red line. An RFC1918 address is a WARNING in
   # code (a fixture may legitimately dial a private host), but under doc/ it is
   # a lie the moment the reader is on another machine — and it publishes the
   # internal topology. Both directions are checked, because "blocks everything"
@@ -139,7 +159,7 @@ if [ "$MODE" = "--selftest" ]; then
     fails=$((fails + 1))
   fi
 
-  # Sixth case: the baseline. Three directions, because "known" and "silenced" print the same
+  # Seventh case: the baseline. Three directions, because "known" and "silenced" print the same
   # green: (a) a listed warning passes, (b) a second one in the same file reds (count grew),
   # (c) an entry with no reason is refused.
   mkdir -p "$work/baselined/internal"
@@ -162,7 +182,7 @@ if [ "$MODE" = "--selftest" ]; then
   fi
 
   if [ "$fails" -ne 0 ]; then exit 1; fi
-  echo "secret-scan: selftest ok (8/8 cases)" >&2
+  echo "secret-scan: selftest ok (9/9 cases)" >&2
   exit 0
 fi
 
@@ -240,12 +260,36 @@ path_redline() {
   return 1
 }
 
-scan_file() {
-  local f="$1" out aws
-  [ -f "$f" ] || return 0
+# The patterns, defined once. Two readers share them: the pre-commit path greps each
+# staged file (a commit is a handful of files), and `--all` asks git which tracked files
+# can match and reads only those. Before 2026-12-15 `--all` spawned one `grep` per
+# tracked file — 2567 processes, 2m34s of wall clock per release for a judgment `git
+# grep` returns in 0.27s. The forks were the cost, not the reading.
+#
+# The last two alternatives are the drill host's own user/password fragments (the SSH
+# account localenv/ uses). They are assembled from pieces on purpose: this file is exempt
+# from its own scan (it has to be — it *is* the patterns), so a needle spelled out here
+# would be the one credential in the tree that no scan can see, and it would ship in
+# `git grep` output forever. doc/318 §十一 removed the same shape from probes.sh.
+local_needles="zhix""iang|llm""2024"
+PATTERN='-----BEGIN (RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|(^|[^A-Za-z0-9])(sk-[A-Za-z0-9]{24,}|ghp_[A-Za-z0-9]{24,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{20,})([^A-Za-z0-9]|$)|192\.168\.[0-9]+\.[0-9]+|10\.[0-9]+\.[0-9]+\.[0-9]+|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]+\.[0-9]+|/data/[A-Za-z0-9_-]+/|'"$local_needles"
+EXEMPT_MARK='secret-scan-exempt: synthetic fixture only'
+
+# Paths and content are asked separately, because they are answered by different things.
+# `path_checks` runs for every listed file and is builtins only; `scan_content` is the
+# expensive half and only runs on files that can match.
+path_checks() { # <file>
+  local f="$1"
   [ -n "$f" ] || return 0
+  [ -f "$f" ] || return 0
   read_count=$((read_count + 1))
-  if path_redline "$f"; then hard_failed=1; fi
+  path_redline "$f" && hard_failed=1
+  return 0
+}
+
+scan_content() { # <file>
+  local f="$1" out aws
+  [ -n "$f" ] || return 0
 
   # The scanner itself defines the token patterns, so it (and its hook) must
   # not be scanned; and files that explicitly declare synthetic fixtures (fake
@@ -255,20 +299,13 @@ scan_file() {
     scripts/secret-scan.sh | scripts/git-hooks/pre-commit) return 0 ;;
     *) ;;
   esac
-  if grep -q 'secret-scan-exempt: synthetic fixture only' "$f" 2>/dev/null; then
+  if grep -qF "$EXEMPT_MARK" "$f" 2>/dev/null; then
     return 0
   fi
 
-  # One grep per file (single process; Git Bash forks are expensive), then a
-  # single awk classifies every hit as hard-block or soft-warning.
-  #
-  # The last two alternatives are the drill host's own user/password fragments (the SSH
-  # account localenv/ uses). They are assembled from pieces on purpose: this file is exempt
-  # from its own scan (it has to be — it *is* the patterns), so a needle spelled out here
-  # would be the one credential in the tree that no scan can see, and it would ship in
-  # `git grep` output forever. doc/318 §十一 removed the same shape from probes.sh.
-  local_needles="zhix""iang|llm""2024"
-  out="$(grep -nE -- '-----BEGIN (RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|(^|[^A-Za-z0-9])(sk-[A-Za-z0-9]{24,}|ghp_[A-Za-z0-9]{24,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{20,})([^A-Za-z0-9]|$)|192\.168\.[0-9]+\.[0-9]+|10\.[0-9]+\.[0-9]+\.[0-9]+|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]+\.[0-9]+|/data/[A-Za-z0-9_-]+/|'"$local_needles" "$f" 2>/dev/null)"
+  # One grep for this file, then a single awk classifies every hit as hard-block or
+  # soft-warning.
+  out="$(grep -nE -- "$PATTERN" "$f" 2>/dev/null)"
   [ -n "$out" ] || return 0
 
   # 一条 grep、一次分类。第一类是没有争议的硬阻断（真凭据）；第二类是私网地址，
@@ -312,11 +349,41 @@ scan_file() {
 
 scanned=0
 read_count=0
-while IFS= read -r -d '' f; do
-  [ -n "$f" ] || continue
-  scanned=$((scanned + 1))
-  scan_file "$f"
-done < "$list_file"
+cand_file=""
+cand_size=0
+if [ "$MODE" = "staged" ]; then
+  while IFS= read -r -d '' f; do
+    [ -n "$f" ] || continue
+    scanned=$((scanned + 1))
+    path_checks "$f"
+    scan_content "$f"
+  done < "$list_file"
+else
+  # `--all`: one `git grep` decides which of the listed files can match; only those are
+  # read line by line. The set of files *considered* is still the `git ls-files` list, so a
+  # red-line path is blocked whether or not its content matches, and `scanned`/`read_count`
+  # still count every listed file (that pair is what caught the 2026-11 quotepath bug).
+  cand_file="$(mktemp)"
+  # Two things keep the paths the reader gets back identical to the `git ls-files` paths
+  # it checks them against: `-z` (NUL-separated output is never C-quoted, whatever the
+  # config says) and core.quotepath=false. Measured on 2026-12-15 by removing each in
+  # turn: with `-z` gone that path comes back C-quoted (octal escapes) and the selftest
+  # case for it fails -- the 2026-11 quotepath failure, one layer down. With only the
+  # config gone it still passes, so the config is the half that covers the day someone
+  # drops `-z`; neither half is decoration.
+  git -c core.quotepath=false grep -l -z -E -e "$PATTERN" -- . > "$cand_file" 2>/dev/null
+  while IFS= read -r -d '' f; do
+    [ -n "$f" ] || continue
+    scanned=$((scanned + 1))
+    path_checks "$f"
+  done < "$list_file"
+  while IFS= read -r -d '' f; do
+    [ -n "$f" ] || continue
+    cand_size=$((cand_size + 1))
+    scan_content "$f"
+  done < "$cand_file"
+  rm -f "$cand_file"
+fi
 rm -f "$list_file"
 
 # Listed versus opened: the 2026-11 quotepath bug listed every file and opened
@@ -332,7 +399,13 @@ fi
 
 # Printed so "clean" reads as "N files were looked at", not "nothing matched":
 # before the quotepath fix those two were the same sentence.
-echo "secret-scan: scanned $scanned file(s) [$MODE]" >&2
+if [ "$MODE" = "staged" ]; then
+  echo "secret-scan: scanned $scanned file(s) [$MODE]" >&2
+else
+  # Printed as two numbers on purpose: "2567 scanned" alone reads as "2567 read", and the
+  # difference between considered and read is exactly what the quotepath bug hid.
+  echo "secret-scan: scanned $scanned file(s) [$MODE]; $cand_size matched the patterns and were read line by line" >&2
+fi
 
 if [ "$hard_failed" -ne 0 ]; then
   rm -f "$warn_file"
