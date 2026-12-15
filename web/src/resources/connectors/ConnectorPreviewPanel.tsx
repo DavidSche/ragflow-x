@@ -23,6 +23,7 @@ export type ConnectorPreviewTableRow = {
   added?: number;
   changed?: number;
   deleted?: number;
+  partial?: boolean;
   error?: string;
 };
 
@@ -33,6 +34,7 @@ type PreviewPayload = {
   deleted?: number;
   skipped?: number;
   schema_changed?: boolean;
+  truncated?: boolean;
   tables?: ConnectorPreviewTableRow[];
 };
 
@@ -92,13 +94,16 @@ export function ConnectorPreviewPanel({ connectorId }: { connectorId: string }) 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sample, setSample] = useState<SamplePayload | null>(null);
+  // Off by default: one page answers "what is new" in a second, and a full walk of a
+  // large source is the operator's choice, made for the one question that needs it.
+  const [full, setFull] = useState(false);
 
   const run = useCallback(async () => {
     if (!connectorId) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await api.post<Envelope<PreviewPayload>>(`/connectors/${connectorId}/preview`, {});
+      const res = await api.post<Envelope<PreviewPayload>>(`/connectors/${connectorId}/preview`, { full });
       if (res.data.code !== 0) {
         throw new ApiError(200, res.data.code, res.data.message || t("connectors.preview_panel.failed"));
       }
@@ -109,7 +114,7 @@ export function ConnectorPreviewPanel({ connectorId }: { connectorId: string }) 
     } finally {
       setLoading(false);
     }
-  }, [connectorId, t]);
+  }, [connectorId, full, t]);
 
   const entries = payload?.entries ?? [];
   const tables = payload?.tables ?? [];
@@ -121,15 +126,31 @@ export function ConnectorPreviewPanel({ connectorId }: { connectorId: string }) 
           <h3 className="text-sm font-semibold">{t("connectors.preview_panel.title")}</h3>
           <p className="text-xs text-muted-foreground">{t("connectors.preview_panel.hint")}</p>
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={loading || !connectorId}
-          onClick={() => void run()}
-          data-testid="connector-preview-run"
-        >
-          {loading ? t("connectors.preview_panel.running") : t("connectors.preview_panel.run")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          {/* doc/411 T10: a shallow preview cannot count a deletion — it never reaches
+              the end of the source, so "deleted: 0" would be a claim it did not check.
+              The switch is the operator asking for that one answer. */}
+          <label className="flex items-center gap-2 text-xs text-muted-foreground" title={t("connectors.preview_panel.full_hint")}>
+            <input
+              type="checkbox"
+              className="h-3.5 w-3.5"
+              checked={full}
+              disabled={loading}
+              onChange={(event) => setFull(event.target.checked)}
+              data-testid="connector-preview-full"
+            />
+            {t("connectors.preview_panel.full")}
+          </label>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={loading || !connectorId}
+            onClick={() => void run()}
+            data-testid="connector-preview-run"
+          >
+            {loading ? t("connectors.preview_panel.running") : t("connectors.preview_panel.run")}
+          </Button>
+        </div>
       </div>
 
       {error ? (
@@ -157,6 +178,12 @@ export function ConnectorPreviewPanel({ connectorId }: { connectorId: string }) 
               </div>
             ) : null}
           </div>
+
+          {payload.truncated ? (
+            <div className="border-b bg-muted/30 px-4 py-2 text-xs text-muted-foreground" data-testid="connector-preview-truncated">
+              {t("connectors.preview_panel.truncated")}
+            </div>
+          ) : null}
 
           {entries.length === 0 ? (
             <div className="px-4 py-3 text-sm text-muted-foreground" data-testid="connector-preview-empty">
@@ -203,6 +230,7 @@ export function ConnectorPreviewPanel({ connectorId }: { connectorId: string }) 
                       <span className="text-xs text-destructive">{table.error}</span>
                     ) : (
                       <span className="text-xs text-muted-foreground">
+                        {table.partial ? `${t("connectors.preview_panel.table_partial")} · ` : ""}
                         {t("connectors.preview_panel.table_counts", {
                           added: table.added ?? 0,
                           changed: table.changed ?? 0,

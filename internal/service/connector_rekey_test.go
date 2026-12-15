@@ -88,7 +88,7 @@ func adoptV2Spec(t *testing.T, svc *Service, stub *multiTableStub, connectorID s
 		rows = append(rows, v2Entry(pk))
 	}
 	stub.rows["orders"] = rows
-	if _, perr := svc.PreviewConnector(ctx, false, []string{rekeyTenant}, connectorID, len(pks)+1); perr != nil {
+	if _, perr := svc.PreviewConnector(ctx, false, []string{rekeyTenant}, connectorID, len(pks)+1, false); perr != nil {
 		t.Fatalf("accept the new shape: %v", perr)
 	}
 	reloaded, err := svc.Store.GetConnector(ctx, rekeyTenant, connectorID)
@@ -639,7 +639,7 @@ func TestConnectorRekeyRetiresTheLeavingsOfARemovedTable(t *testing.T) {
 	// Dropping a table also changes the shape the binding publishes through, so the next
 	// run meets the shape gate too: a human accepts it in a preview, exactly as the
 	// wizard's own edit requires. The two gates are in the order a run meets them.
-	if _, perr := svc.PreviewConnector(ctx, false, []string{rekeyTenant}, rekeyConnector, 10); perr != nil {
+	if _, perr := svc.PreviewConnector(ctx, false, []string{rekeyTenant}, rekeyConnector, 10, false); perr != nil {
 		t.Fatalf("accept the new shape: %v", perr)
 	}
 	// The approval is a column, so the run reads it from the row rather than from the

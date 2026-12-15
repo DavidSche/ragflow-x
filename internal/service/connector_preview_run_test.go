@@ -68,7 +68,7 @@ func TestPreviewConnectorClassifiesAgainstCursorWithoutWritingIt(t *testing.T) {
 	cursor := `{"docs/a.txt":"e1","docs/c.txt":"old","docs/gone.txt":"e9"}`
 	c := seedPreviewS3Connector(t, svc, srv.URL, cursor)
 
-	out, err := svc.PreviewConnector(context.Background(), false, []string{c.TenantID}, c.ID, 0)
+	out, err := svc.PreviewConnector(context.Background(), false, []string{c.TenantID}, c.ID, 0, false)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestPreviewConnectorHonorsAndCapsLimit(t *testing.T) {
 		{"cap", 50, 50},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			out, err := svc.PreviewConnector(context.Background(), false, []string{c.TenantID}, c.ID, tc.limit)
+			out, err := svc.PreviewConnector(context.Background(), false, []string{c.TenantID}, c.ID, tc.limit, false)
 			if err != nil {
 				t.Fatalf("preview limit %d: %v", tc.limit, err)
 			}
@@ -137,7 +137,7 @@ func TestPreviewConnectorHonorsAndCapsLimit(t *testing.T) {
 		})
 	}
 
-	if _, err := svc.PreviewConnector(context.Background(), false, []string{c.TenantID}, c.ID, 51); err == nil {
+	if _, err := svc.PreviewConnector(context.Background(), false, []string{c.TenantID}, c.ID, 51, false); err == nil {
 		t.Fatal("limit 51 must be rejected")
 	} else if he, ok := err.(*httperr.Error); !ok || he.Status != http.StatusBadRequest || he.Code != 40337 {
 		t.Fatalf("limit 51 error = %#v, want 400/40337", err)

@@ -1813,7 +1813,8 @@ type SetConnectorEnabledPostEnvelope struct {
 
 // PreviewConnectorRequest is the request body of POST /api/v1/connectors/{id}/preview, derived from the anonymous struct the handler binds.
 type PreviewConnectorRequest struct {
-	Limit int `json:"limit"`
+	Limit int  `json:"limit"`
+	Full  bool `json:"full"`
 }
 
 // PreviewConnectorEnvelope is the success envelope of POST /api/v1/connectors/{id}/preview.
@@ -7705,8 +7706,8 @@ func contractSetConnectorEnabledPostEnvelope() {}
 
 // contractPreviewConnectorEnvelope documents POST /api/v1/connectors/{id}/preview.
 //
-// @Summary PreviewConnector dry-runs one scan page and reports the diff (read-only)
-// @Description PreviewConnector dry-runs one scan page and reports the diff (read-only).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 10 个业务错误码：40304(403)、40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40341(400)、40344(400)、40348(400)（括号内是 HTTP 状态）
+// @Summary PreviewConnector dry-runs a connector and reports the diff (read-only)
+// @Description PreviewConnector dry-runs a connector and reports the diff (read-only). Without `full` it reads the first page; with it, every table to its end, which is the only way a deletion count can be an answer (doc/411 T10).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 10 个业务错误码：40304(403)、40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40341(400)、40344(400)、40348(400)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID previewConnector
 // @Security BearerAuth

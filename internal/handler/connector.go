@@ -824,7 +824,9 @@ func (h *Handler) SetConnectorSchedule(c *gin.Context) {
 	response.OK(c, view)
 }
 
-// PreviewConnector dry-runs one scan page and reports the diff (read-only).
+// PreviewConnector dry-runs a connector and reports the diff (read-only). Without
+// `full` it reads the first page; with it, every table to its end, which is the only
+// way a deletion count can be an answer (doc/411 T10).
 func (h *Handler) PreviewConnector(c *gin.Context) {
 	var req PreviewConnectorRequest
 	_ = c.ShouldBindJSON(&req)
@@ -838,7 +840,7 @@ func (h *Handler) PreviewConnector(c *gin.Context) {
 	if !ok {
 		return
 	}
-	preview, err := h.Service.PreviewConnector(ctx, scope.ScopeAll(), scope.AllowedTenantIDs, c.Param("id"), req.Limit)
+	preview, err := h.Service.PreviewConnector(ctx, scope.ScopeAll(), scope.AllowedTenantIDs, c.Param("id"), req.Limit, req.Full)
 	if err != nil {
 		response.Err(c, err)
 		return

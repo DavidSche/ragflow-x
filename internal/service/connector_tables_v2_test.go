@@ -562,7 +562,7 @@ func TestSyncMultiTableRefusesAShapeChangeUntilPreviewed(t *testing.T) {
 		t.Fatalf("shape change = %v, want drift refusal", err)
 	}
 
-	preview, err := svc.PreviewConnector(context.Background(), false, []string{"tenant-mt"}, c.ID, 0)
+	preview, err := svc.PreviewConnector(context.Background(), false, []string{"tenant-mt"}, c.ID, 0, false)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
@@ -638,7 +638,7 @@ func TestSyncMultiTableAsksForOnePreviewWhenATableDisappears(t *testing.T) {
 		t.Fatalf("the gate must not read the missing table's columns: %v", serr)
 	}
 
-	preview, err := svc.PreviewConnector(context.Background(), false, []string{"tenant-mt"}, c.ID, 0)
+	preview, err := svc.PreviewConnector(context.Background(), false, []string{"tenant-mt"}, c.ID, 0, false)
 	if err != nil {
 		t.Fatalf("preview of a binding with a dropped table: %v", err)
 	}

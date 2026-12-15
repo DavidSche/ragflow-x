@@ -208,6 +208,21 @@ func TestIntegration_ConnectorLifecycle(t *testing.T) {
 		t.Fatalf("preview missing data: %s", preview.Body.String())
 	}
 
+	// doc/411 T10: `full` reads every page before counting deletions, and the answer
+	// says whether the walk reached the end — a preview that stayed on page one has
+	// no business reporting a deletion count.
+	fullPreview := e.doRequest(t, http.MethodPost, "/api/v1/connectors/"+connID+"/preview", map[string]any{"limit": 10, "full": true}, token)
+	if fullPreview.Code != http.StatusOK {
+		t.Fatalf("full preview = %d %s", fullPreview.Code, fullPreview.Body.String())
+	}
+	fullData, _ := jsonResponse(t, fullPreview)["data"].(map[string]any)
+	if fullData == nil {
+		t.Fatalf("full preview missing data: %s", fullPreview.Body.String())
+	}
+	if _, ok := fullData["truncated"].(bool); !ok {
+		t.Fatalf("full preview does not say whether it reached the end: %s", fullPreview.Body.String())
+	}
+
 	// schedule update (doc/225 §7.2 PUT /schedule)
 	sched := e.doRequest(t, http.MethodPut, "/api/v1/connectors/"+connID+"/schedule", map[string]any{
 		"kind": model.ConnectorScheduleInterval, "minutes": 15,

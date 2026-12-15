@@ -155,6 +155,47 @@ describe("ConnectorPreviewPanel", () => {
     expect(post).toHaveBeenLastCalledWith("/connectors/conn-1/sample", { limit: 3 });
   });
 
+  it("asks for the full walk only when the switch is on, and says when it fell short", async () => {
+    // doc/411 T10: a shallow preview cannot count a deletion. The switch is how the
+    // operator asks for the count that can, and `truncated` is how the answer admits
+    // it still did not reach the end.
+    post.mockResolvedValue(envelope({ added: 0, changed: 0, deleted: 4, skipped: 0, entries: [], truncated: true }));
+
+    render(<ConnectorPreviewPanel connectorId="conn-1" />);
+    const toggle = screen.getByTestId("connector-preview-full") as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+
+    await userEvent.click(screen.getByTestId("connector-preview-run"));
+    expect(post).toHaveBeenLastCalledWith("/connectors/conn-1/preview", { full: false });
+
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByTestId("connector-preview-run"));
+    expect(post).toHaveBeenLastCalledWith("/connectors/conn-1/preview", { full: true });
+
+    expect(await screen.findByTestId("connector-preview-truncated")).toHaveTextContent(
+      "connectors.preview_panel.truncated",
+    );
+  });
+
+  it("marks the table whose walk stopped before the end", async () => {
+    post.mockResolvedValueOnce(
+      envelope({
+        added: 1,
+        changed: 0,
+        deleted: 0,
+        skipped: 0,
+        entries: [{ key: "public.orders", kind: "record", change: "added" }],
+        tables: [{ table: "public.orders", status: "ok", added: 1, partial: true }],
+      }),
+    );
+
+    render(<ConnectorPreviewPanel connectorId="conn-1" />);
+    await userEvent.click(screen.getByTestId("connector-preview-run"));
+
+    const table = await screen.findByTestId("connector-preview-table");
+    expect(table.textContent).toContain("connectors.preview_panel.table_partial");
+  });
+
   it("says a sampled source is empty when there is nothing to read", async () => {
     post.mockResolvedValueOnce(envelope(previewBody)).mockResolvedValueOnce(envelope({ items: [], read: 0, failed: 0 }));
 

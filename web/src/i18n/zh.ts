@@ -2271,7 +2271,14 @@ const zhMessages = {
       table_status_ok: "已读",
       table_status_failed: "读不到",
       table_status_deferred: "留到下一轮",
+      table_status_deferred: "留到下一轮",
       table_counts: "新增 %{added}，变更 %{changed}，删除 %{deleted}",
+      // 删除数只有读完整份来源才算数：浅预览停在第一页，「删除 0」说的是没看见，
+      // 不是没有。这个开关就是把「读完了没有」这件事交给操作员自己决定。
+      full: "完整预览（核对删除）",
+      full_hint: "读完整个来源再数一遍，删除数才有意义；来源大时会慢一些。",
+      truncated: "没读完：删除数只算了读到的部分，不能当结论。",
+      table_partial: "没读完",
     },
     sample: {
       title: "试读：前 3 条长什么样",

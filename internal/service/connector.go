@@ -198,6 +198,10 @@ type ConnectorPreview struct {
 	// preview (doc/410 §4.7). A v1 binding has one entry, so a reader that shows the
 	// list for every version shows nothing misleading on either.
 	Tables []ConnectorPreviewTable `json:"tables,omitempty"`
+	// Truncated says at least one table was not read to its end, so this preview
+	// cannot say what the source no longer holds: `deleted` counts only what an
+	// exhausted walk proved gone, exactly like the run's (doc/411 T10).
+	Truncated bool `json:"truncated"`
 }
 
 // ConnectorPreviewTable is one table's slice of a preview: what it would add,
@@ -209,6 +213,10 @@ type ConnectorPreviewTable struct {
 	Changed int    `json:"changed"`
 	Deleted int    `json:"deleted"`
 	Error   string `json:"error,omitempty"`
+	// Partial marks a table whose walk stopped before the end (a page cap, a token
+	// that looped, a key that came twice): its `deleted` is 0 because nothing was
+	// proven gone, not because the table is intact.
+	Partial bool `json:"partial,omitempty"`
 }
 
 func (s *Service) connectorProviders() *connectorpkg.Registry {
@@ -1179,9 +1187,18 @@ func buildConnectorSuggestions(tables []connectorpkg.TableInfo, wanted []string,
 	return result, nil
 }
 
-// PreviewConnector dry-runs one page of a connector and reports the diff
-// without uploading documents or advancing the durable cursor (doc/225 §7.2).
-func (s *Service) PreviewConnector(ctx context.Context, scopeAll bool, tenantIDs []string, id string, limit int) (*ConnectorPreview, error) {
+// PreviewConnector dry-runs a connector and reports the diff without uploading
+// documents or advancing the durable cursor (doc/225 §7.2).
+//
+// `limit` caps how many entries are *listed*; `full` decides how far the dry run
+// reads. Without it the preview reads the first page only, which is enough to
+// answer "what is new" and blind to "what is gone": a deletion only becomes
+// provable at the end of a walk, and a one-page preview never gets there, so the
+// operator saw `deleted: 0` for a source that had lost half its rows (doc/411 T10).
+// `full` walks every table to its end, counts over the whole table, and still
+// lists at most `limit` entries — the numbers are the answer, the list stays a
+// sample.
+func (s *Service) PreviewConnector(ctx context.Context, scopeAll bool, tenantIDs []string, id string, limit int, full bool) (*ConnectorPreview, error) {
 	cfg, _ := s.connectorSettings()
 	if limit <= 0 {
 		limit = cfg.PreviewLimit
@@ -1262,8 +1279,9 @@ func (s *Service) PreviewConnector(ctx context.Context, scopeAll bool, tenantIDs
 	// human sees the whole shape (doc/410 §4.8).
 	read := 0
 	var firstErr error
+	budget := connectorPreviewRead{limit: limit, full: full}
 	for _, run := range plan {
-		if len(out.Entries) >= limit {
+		if !full && len(out.Entries) >= limit {
 			break
 		}
 		label := connectorPreviewTableName(c.Provider, cs, run)
@@ -1278,7 +1296,7 @@ func (s *Service) PreviewConnector(ctx context.Context, scopeAll bool, tenantIDs
 				continue
 			}
 		}
-		terr := s.previewConnectorTable(ctx, p, run, cred, cursor, limit, out, running, row)
+		partial, terr := s.previewConnectorTable(ctx, p, run, cred, cursor, budget, out, running, row)
 		if terr != nil {
 			if firstErr == nil {
 				firstErr = terr
@@ -1294,7 +1312,12 @@ func (s *Service) PreviewConnector(ctx context.Context, scopeAll bool, tenantIDs
 		read++
 		if label != "" {
 			out.Tables = append(out.Tables, ConnectorPreviewTable{Table: label, Status: connectorTableOK,
-				Added: row.Added, Changed: row.Changed, Deleted: row.Deleted})
+				Added: row.Added, Changed: row.Changed, Deleted: row.Deleted, Partial: partial})
+		}
+		if partial {
+			// One table that could not be read to its end is enough to make the whole
+			// preview unable to speak about deletions.
+			out.Truncated = true
 		}
 		row = &connectorTableRunStats{}
 	}
@@ -1306,50 +1329,127 @@ func (s *Service) PreviewConnector(ctx context.Context, scopeAll bool, tenantIDs
 	return out, nil
 }
 
-// previewConnectorTable dry-runs one table's first page and folds what it saw into
-// the preview. `cursor` is the whole binding's cursor; only this table's slice is
-// allowed to produce deletions, for the same reason the run slices it (doc/410
-// §4.5).
-func (s *Service) previewConnectorTable(ctx context.Context, p connectorpkg.Provider, run connectorTableRun, cred map[string]string, cursor map[string]string, limit int, out *ConnectorPreview, running *connectorRunStats, row *connectorTableRunStats) error {
-	entries, next, err := p.List(ctx, run.Spec, cred, "")
-	if err != nil {
-		return err
-	}
-	out.CursorReturned = next
-	local := make(map[string]struct{}, len(entries))
-	for _, e := range entries {
-		if len(out.Entries) >= limit {
+// connectorPreviewRead is how far one table's dry run may walk.
+type connectorPreviewRead struct {
+	// limit caps the entries the preview *lists*. When full is set it does not cap
+	// the counts: the numbers describe the table, the list is a sample of it.
+	limit int
+	// full asks the walk to exhaust the table, which is the only way `deleted` can
+	// become a claim instead of a silence.
+	full bool
+}
+
+// connectorPreviewFullMaxPages bounds a full preview so one request cannot walk a
+// source forever. It is the same 200 pages a REST binding scans with by default:
+// a preview that answered "deleted: 0" for a source the run itself gives up on
+// would be a worse lie than an honest `truncated`.
+const connectorPreviewFullMaxPages = 200
+
+// previewConnectorTable dry-runs one table and folds what it saw into the preview.
+// `cursor` is the whole binding's cursor; only this table's slice is allowed to
+// produce deletions, for the same reason the run slices it (doc/410 §4.5).
+//
+// It reports whether the walk reached the end of the table. A partial walk counts
+// what it saw and claims no deletion: the same rule the run follows, so a preview
+// and a run disagreeing about "could not finish reading" cannot happen.
+func (s *Service) previewConnectorTable(ctx context.Context, p connectorpkg.Provider, run connectorTableRun, cred map[string]string, cursor map[string]string, read connectorPreviewRead, out *ConnectorPreview, running *connectorRunStats, row *connectorTableRunStats) (bool, error) {
+	// `local` is every key this walk saw, not every key it listed: a full preview
+	// lists at most `limit` entries but must compare the whole table against the
+	// cursor, or the untouched tail of the list would look deleted.
+	local := make(map[string]struct{}, model.ConnectorMaxBatch)
+	tokens := make(map[string]struct{}, 8)
+	exhausted := false
+	token := ""
+	for page := 1; ; page++ {
+		entries, next, err := p.List(ctx, run.Spec, cred, token)
+		if err != nil {
+			return false, err
+		}
+		// The last page's token is what an operator would see the run continue from;
+		// a full walk that reached the end therefore reports no cursor at all.
+		out.CursorReturned = next
+		// An empty page is only the end of the walk when it comes without a next
+		// token: a provider may withhold a whole page and still hand out the token
+		// that moves past it (the run reads this the same way).
+		if len(entries) == 0 {
+			if next == "" {
+				exhausted = true
+				break
+			}
+			token = next
+			continue
+		}
+		seenTwice := false
+		for _, e := range entries {
+			if _, dup := local[e.Key]; dup {
+				// A key twice in one walk is the run's `duplicate key` abort: the set of
+				// keys this preview saw is not the set that exists, so it may not claim
+				// a deletion. Reported as partial rather than retried.
+				seenTwice = true
+				break
+			}
+			local[e.Key] = struct{}{}
+			// `listed` is what decides whether the entry gets a row in `entries`; the
+			// counts follow it while the preview is a page (limit included, as before)
+			// and follow the whole table once it is full.
+			listed := len(out.Entries) < read.limit
+			change := "added"
+			old, exists := cursor[e.Key]
+			switch {
+			case !connectorPublishableEntry(p.Type(), e.Key):
+				// A file the parser cannot turn into a document (a logo, an archive) is
+				// neither new nor changed knowledge: the run skips it, so the preview must
+				// not fold it into `added`. It is still listed, because "this folder holds
+				// four files and three documents" is the answer the operator came for.
+				change = connectorPreviewChangeUnsupported
+			case exists && old == e.Revision:
+				change = "unchanged"
+				if read.full || listed {
+					running.Skipped++
+					row.Skipped++
+				}
+			case exists:
+				change = "changed"
+				if read.full || listed {
+					running.Changed++
+					row.Changed++
+				}
+			default:
+				if read.full || listed {
+					running.Added++
+					row.Added++
+				}
+			}
+			if listed {
+				out.Entries = append(out.Entries, ConnectorPreviewEntry{
+					Key: e.Key, Kind: e.Kind, Size: e.Size, Revision: e.Revision, Change: change,
+				})
+			}
+		}
+		if seenTwice {
 			break
 		}
-		local[e.Key] = struct{}{}
-		old, exists := cursor[e.Key]
-		change := "added"
-		switch {
-		case !connectorPublishableEntry(p.Type(), e.Key):
-			// A file the parser cannot turn into a document (a logo, an archive) is
-			// neither new nor changed knowledge: the run skips it, so the preview must
-			// not fold it into `added`. It is still listed, because "this folder holds
-			// four files and three documents" is the answer the operator came for.
-			change = connectorPreviewChangeUnsupported
-		case exists && old == e.Revision:
-			change = "unchanged"
-			running.Skipped++
-			row.Skipped++
-		case exists:
-			change = "changed"
-			running.Changed++
-			row.Changed++
-		default:
-			running.Added++
-			row.Added++
+		if next == "" {
+			exhausted = true
+			break
 		}
-		out.Entries = append(out.Entries, ConnectorPreviewEntry{
-			Key: e.Key, Kind: e.Kind, Size: e.Size, Revision: e.Revision, Change: change,
-		})
+		if !read.full {
+			// One page is the whole of a shallow preview: `next` says there is more,
+			// which is exactly why this preview cannot count deletions.
+			break
+		}
+		if page >= connectorPreviewFullMaxPages {
+			break
+		}
+		if _, looped := tokens[next]; looped {
+			break
+		}
+		tokens[next] = struct{}{}
+		token = next
 	}
 	// Only report deletions when this table's scan was exhausted; otherwise the
 	// unscanned tail would look deleted.
-	if next == "" {
+	if exhausted {
 		for _, key := range cursorSliceOf(cursor, run.Prefix) {
 			if _, ok := local[key]; ok {
 				continue
@@ -1360,13 +1460,12 @@ func (s *Service) previewConnectorTable(ctx context.Context, p connectorpkg.Prov
 			}
 			running.Deleted++
 			row.Deleted++
-			out.Deleted++
-			if len(out.Entries) < limit {
+			if len(out.Entries) < read.limit {
 				out.Entries = append(out.Entries, ConnectorPreviewEntry{Key: key, Change: "deleted"})
 			}
 		}
 	}
-	return nil
+	return !exhausted, nil
 }
 
 // EnqueueConnectorManualTrigger runs a connector sync immediately (via the

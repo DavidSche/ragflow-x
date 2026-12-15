@@ -10093,6 +10093,10 @@ const docTemplate = `{
                         },
                         "type": "array",
                         "uniqueItems": false
+                    },
+                    "truncated": {
+                        "description": "Truncated says at least one table was not read to its end, so this preview\ncannot say what the source no longer holds: ` + "`" + `deleted` + "`" + ` counts only what an\nexhausted walk proved gone, exactly like the run's (doc/411 T10).",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"
@@ -10131,6 +10135,10 @@ const docTemplate = `{
                     },
                     "error": {
                         "type": "string"
+                    },
+                    "partial": {
+                        "description": "Partial marks a table whose walk stopped before the end (a page cap, a token\nthat looped, a key that came twice): its ` + "`" + `deleted` + "`" + ` is 0 because nothing was\nproven gone, not because the table is intact.",
+                        "type": "boolean"
                     },
                     "status": {
                         "type": "string"
@@ -29503,6 +29511,9 @@ const docTemplate = `{
             },
             "internal_handler.PreviewConnectorRequest": {
                 "properties": {
+                    "full": {
+                        "type": "boolean"
+                    },
                     "limit": {
                         "type": "integer"
                     }
@@ -47915,7 +47926,7 @@ const docTemplate = `{
         },
         "/api/v1/connectors/{id}/preview": {
             "post": {
-                "description": "PreviewConnector dry-runs one scan page and reports the diff (read-only).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 10 个业务错误码：40304(403)、40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40341(400)、40344(400)、40348(400)（括号内是 HTTP 状态）",
+                "description": "PreviewConnector dry-runs a connector and reports the diff (read-only). Without ` + "`" + `full` + "`" + ` it reads the first page; with it, every table to its end, which is the only way a deletion count can be an answer (doc/411 T10).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 PreviewConnectorRequest。成功返回 *service.ConnectorPreview。声明了 10 个业务错误码：40304(403)、40305(403)、40330(404)、40332(502)、40333(400)、40337(400)、40340(500)、40341(400)、40344(400)、40348(400)（括号内是 HTTP 状态）",
                 "operationId": "previewConnector",
                 "x-ragflow-permission": "manage:connector",
                 "x-error-codes": ["40304", "40305", "40330", "40332", "40333", "40337", "40340", "40341", "40344", "40348"],
@@ -48036,7 +48047,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "summary": "PreviewConnector dry-runs one scan page and reports the diff (read-only)",
+                "summary": "PreviewConnector dry-runs a connector and reports the diff (read-only)",
                 "tags": [
                     "connector"
                 ]

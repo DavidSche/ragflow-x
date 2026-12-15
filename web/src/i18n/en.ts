@@ -2329,7 +2329,14 @@ const enMessages = {
       table_status_ok: "Read",
       table_status_failed: "Unreadable",
       table_status_deferred: "Deferred to next run",
+      table_status_deferred: "Deferred to next run",
       table_counts: "%{added} added, %{changed} changed, %{deleted} deleted",
+      // A deletion count is only an answer when the walk reached the end: a shallow
+      // preview stops at page one, so "0 deleted" means "not seen", not "not there".
+      full: "Full preview (verify deletions)",
+      full_hint: "Reads the whole source before counting, so the deletion count means something; slower on a large source.",
+      truncated: "Not read to the end: the deletion count covers only what was read, so it is not an answer.",
+      table_partial: "not read to the end",
     },
     sample: {
       title: "Sample: what the first 3 look like",

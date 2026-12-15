@@ -476,7 +476,7 @@ func TestSyncConnectorRefusesSchemaDriftUntilPreviewed(t *testing.T) {
 
 	// 4. A preview is the acceptance: it reports the change and records the shape
 	// as seen, and the next run adopts it.
-	preview, err := svc.PreviewConnector(context.Background(), true, nil, c.ID, 10)
+	preview, err := svc.PreviewConnector(context.Background(), true, nil, c.ID, 10, false)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
