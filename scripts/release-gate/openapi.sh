@@ -59,7 +59,14 @@ cd "$ROOT" || exit 1
 
 SWAG_VERSION="${SWAG_VERSION:-v2.0.0-rc6}"
 SWAG_SPEC_FLAGS="${SWAG_SPEC_FLAGS:---v3.1}"
-SWAG_EXCLUDES="cmd/goldtool,localenv"
+# `--parseInternal` walks every package under the module, so this list is what keeps scratch
+# clones out of the spec. `tmp` was missing until doc/415 F11: two parked copies of this repo
+# (a CI simulation and a shape clone) were parsed as if they were our handlers, and `swag`
+# wrote 1864 and 932 schemas named `tmp__parked-ci-sim_internal_handler.*` into the spec.
+# Nothing failed loudly — the run that would have caught it (`s25.openapi-freshness`) answered
+# SKIP because its inputs had not moved — so the fix is both here and a rule: anything under
+# `tmp/` is scratch, and the gate must be able to say so without knowing which clones exist.
+SWAG_EXCLUDES="cmd/goldtool,localenv,tmp"
 COMMITTED="${OAPI_COMMITTED:-internal/docs}"
 GEN="${OAPI_GEN:-}"
 SKIP_GEN="${OAPI_SKIP_GEN:-}"
