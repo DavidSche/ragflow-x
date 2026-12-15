@@ -686,7 +686,11 @@ jobs:
           set -uo pipefail
           rc=0
           bash scripts/release-gate.sh --tier static --ci --parallel 4 || rc=$?
-          report=$(ls -dt tmp/release-gate-* 2>/dev/null | head -1)
+          # `release-gate-[0-9]*` and not `release-gate-*`: the rows create
+          # `tmp/release-gate-tools/` (the swag binary openapi.sh caches) *after* the report
+          # directory exists, so a plain glob ranks the tool cache first and the summary
+          # silently reports "no report". The first CI run of this step did exactly that.
+          report=$(ls -dt tmp/release-gate-[0-9]* 2>/dev/null | head -1)
           if [ "$rc" -ne 0 ] && [ -n "$report" ] && [ -f "$report/summary.md" ]; then
             {
               echo "## 发版门禁（static）红了"

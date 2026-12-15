@@ -434,25 +434,43 @@ compilation kind`，平台此前把它归到「未验证但放行」，等于放
 或撤掉收敛赋值，对应测试即红）；`go test ./internal/service/ -run 'Team|Project|Evidence|Knowledge'` ok；
 `go build ./internal/... ./cmd/...`、`go vet ./internal/...` 干净。
 
-### 修复（发版：`ci.yml` 红了两天，本地门禁却是绿的——一处真缺陷，一处看不见的原因）
+### 修复（发版：`ci.yml` 红了两天，本地门禁却是绿的——一处真缺陷，一处只在 runner 上才成立，一处看不见）
 
-打 `v0.7.6` 时 Release 的 `preflight` 在第四步就拒了：`ci.yml` 对这个提交不是绿的。查下来是两件事，
-都不是「本地没跑门禁」，而是**本地跑的那个门禁和 CI 跑的不是同一句话**。
+打 `v0.7.6` 时 Release 的 `preflight` 在第四步就拒了：`ci.yml` 对这个提交不是绿的。查下来是三件事，
+没有一件是「本地没跑门禁」，而是**本地跑的那句话和 CI 跑的不是同一句**。
 
 - **`errcheck` 真的红**（`internal/router/access_own_scope_test.go`）：`defer f.Close()` 的返回值没人接。
   这是 RBAC 复核那一轮新加的守卫测试里的，`golangci-lint run ./...` 全仓只报这一处。发版门禁里
   没有 `golangci-lint`（那是 `ci.yml` 的 `go-lint` 作业），所以两边「绿」说的不是同一面墙。
   改成仓库既有写法 `defer func() { _ = f.Close() }()`。
+- **静态档红在一个「只在没有 `doc/` 的树上才成立」的测试上**：`internal/db/source_acl_doc_test.go` 把
+  ACL 三态的默认值钉在**三份**文档的句子上，第三份是 `doc/specification/11_权限控制规范.md` §9.1——
+  而那份 682 行的规范一次都没进过 git（`.gitignore:117` 把 `doc/` 整体排除，只白名单放出 `doc/user/`，
+  文档一份一份审批入库）。仓库里永远没有它，于是 `os.ReadFile` 失败 → `t.Fatalf` → 整个 `internal/db`
+  包红 → `s07.go-test-all` 红 → CI 红；工作站上有 `doc/`，那份 66/66 的全量门禁也是在这台机器上跑的，
+  所以这件事从来没有机会显形。`.gitignore` 自己那段注释早写下了这种情形的答法（「a gate that compares
+  code against an engineering record has nothing to read on a clone … those rows answer 'this tree
+  cannot answer' (exit 3 / SKIP)」），但那是写给门禁行的，`go test` 里没有这个形态，答题变成了报错。
+  改法：这条守卫只钉**被跟踪的两份**用户权限矩阵（`doc/user/{zh-CN,en}/permission-matrix.md` §5.1，
+  运营连源之前真正会打开的那两页），规范 §9.1 不再参与——没入库的文件在评审时谁都看不到，钉它等于钉
+  一份不在仓库里的东西。**代价写在明处**：§9.1 里那七句（含 `strictestPolicy`、
+  `knowledgeACLScope.evaluated`、`aclPolicyVersionForCacheKey` 三个符号）从此只靠人守；两份矩阵的四句
+  加 `model.ACLModes()` 的闭集仍在每个 checkout 上被检查。
 - **红的原因不写出来，等于没红**：`ci.yml` 的静态门禁作业失败时只有一条 `Process completed with exit code 1`，
   失败的是哪一行、那一行说了什么，只存在 `tmp/release-gate-*/checks/<row>.log` 里——而读 github.com 上的
   日志要 token。于是「CI 为什么红」这件事两天里没人能回答，只能回工作站把 static 档重跑一遍才知道。
   这一步现在把失败的行和它们各自日志的最后 25 行写进 run summary：不登录也能看到 `s07.go-test-all`
   还是 `s25.openapi-freshness` 红了。用一份伪报告验过两个方向（有 FAIL 行时列出并贴日志尾部；
-  没有 FAIL 行时说「门禁在跑完之前就退出了」），成功时 run summary 保持干净。
+  没有 FAIL 行时说「门禁在跑完之前就退出了」），成功时 run summary 保持干净。第一版 `ls -dt tmp/release-gate-*`
+  还自己带了个坑：行在报告目录之后建 `tmp/release-gate-tools/`（`openapi.sh` 缓存 swag 的二进制），
+  于是 glob 把工具目录当成报告目录，`[ -f "$report/summary.md" ]` 为假，runner 上一行都没写出来——
+  «原因看不见» 这件事差点被修成 «原因还是看不见»。glob 收窄成 `release-gate-[0-9]*`，并用「工具缓存
+  比报告目录新」的目录布局复现验证。
 
-读数（2026-12-15）：改动前后各跑一次 `--tier static --ci --parallel 4`——修 `errcheck` 前全仓 lint
-`1 issue`，修后 `0 issues`；static 档在同一棵树上 `PASS 42/42`，所以 CI 的 static 档若仍红，
-红在只有 runner 上才成立的那几行，而 run summary 会把它指名。
+读数（2026-12-15）：修 `errcheck` 前全仓 `golangci-lint` `1 issue`，修后 `0 issues`；把 runner 的树在本地
+复刻（`git worktree`，只有被跟踪的文件）跑 `--tier static --ci --parallel 4`：改前 `FAIL required 33/42`，
+唯一阻塞是 `s07.go-test-all`（日志点名 `TestSourceACLDocMirrorsModel` 读不到那份规范），8 条 doc 行按设计
+N/A；改后同一棵树 `s07` **PASS**，而把一份**被跟踪**的矩阵删掉仍然 FAIL——漂移没有被一起跳过。
 
 ## [0.7.5] - 2026-12-13
 
