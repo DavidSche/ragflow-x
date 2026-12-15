@@ -209,6 +209,13 @@ doc/user/zh-CN/img/mu-*.png
 # internal test host + dedicated postgres/redis, custom ports); never commit.
 # Mirrors config/config.yaml.
 config/config.drill*.yaml
+# The p3 e2e profile carries the same real credentials and was excluded only by
+# `.git/info/exclude` -- machine-local, so a fresh clone of this workstation would
+# have listed it as `??` and the first `git add -A` would have staged the key
+# (doc/develop/419 P0 item 3). A pattern that only exists on one machine is not a
+# policy; these are.
+config/config.p3-*.yaml
+config/p3-e2e.secrets.json
 
 # First-run wizard key/secrets backups (master key + encrypted secrets), never commit
 config/.master.key.*
