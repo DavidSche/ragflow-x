@@ -675,8 +675,43 @@ jobs:
       # identical. release.yml's preflight reuses this run's artifact instead of rerunning
       # the tier, and --min-checks 40 there is this number: a row that disappears from the
       # artifact is a red preflight, not a shorter one.
+      #
+      # A red row's reason lives in `tmp/release-gate-*/checks/<row>.log`, and reading a log
+      # on github.com needs a token. So the failing rows and their log tails go into the run
+      # summary, which anyone can read without one: the 12-13 22:27 and 12-14 16:08 runs on
+      # main were red here with nothing but "Process completed with exit code 1" to show,
+      # and the row behind it was only findable by rerunning the tier on a workstation.
       - name: Run the release gate (static tier)
-        run: bash scripts/release-gate.sh --tier static --ci --parallel 4
+        run: |
+          set -uo pipefail
+          rc=0
+          bash scripts/release-gate.sh --tier static --ci --parallel 4 || rc=$?
+          report=$(ls -dt tmp/release-gate-* 2>/dev/null | head -1)
+          if [ "$rc" -ne 0 ] && [ -n "$report" ] && [ -f "$report/summary.md" ]; then
+            {
+              echo "## 发版门禁（static）红了"
+              echo
+              echo "命令：\`bash scripts/release-gate.sh --tier static --ci --parallel 4\` · 报告：\`$report\`"
+              echo
+              rows=$(grep -E '^\| `[^`]+` \|' "$report/summary.md" | grep -E '\*\*FAIL\*\*' || true)
+              if [ -z "$rows" ]; then
+                echo "报告里没有 FAIL 行：门禁在跑完之前就退出了（上面的控制台输出是全部线索）。"
+              else
+                echo "失败的行："
+                echo
+                printf '%s\n' "$rows" | sed -E 's/^\| `([^`]+)` \| [^|]*\| [^|]*\|.*/\1/' | while read -r id; do
+                  [ -n "$id" ] || continue
+                  echo "### \`$id\`"
+                  echo
+                  echo '```'
+                  tail -n 25 "$report/checks/$id.log" 2>/dev/null || echo "(这一行没有日志)"
+                  echo '```'
+                  echo
+                done
+              fi
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$rc"
       - name: Upload the gate report
         if: always()
         uses: actions/upload-artifact@v7

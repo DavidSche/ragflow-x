@@ -148,7 +148,7 @@ func matrixOwnResources(t *testing.T) map[string]bool {
 	if err != nil {
 		t.Fatalf("open permission matrix: %v", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	own := map[string]bool{}
 	scanner := bufio.NewScanner(f)

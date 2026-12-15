@@ -434,6 +434,26 @@ compilation kind`，平台此前把它归到「未验证但放行」，等于放
 或撤掉收敛赋值，对应测试即红）；`go test ./internal/service/ -run 'Team|Project|Evidence|Knowledge'` ok；
 `go build ./internal/... ./cmd/...`、`go vet ./internal/...` 干净。
 
+### 修复（发版：`ci.yml` 红了两天，本地门禁却是绿的——一处真缺陷，一处看不见的原因）
+
+打 `v0.7.6` 时 Release 的 `preflight` 在第四步就拒了：`ci.yml` 对这个提交不是绿的。查下来是两件事，
+都不是「本地没跑门禁」，而是**本地跑的那个门禁和 CI 跑的不是同一句话**。
+
+- **`errcheck` 真的红**（`internal/router/access_own_scope_test.go`）：`defer f.Close()` 的返回值没人接。
+  这是 RBAC 复核那一轮新加的守卫测试里的，`golangci-lint run ./...` 全仓只报这一处。发版门禁里
+  没有 `golangci-lint`（那是 `ci.yml` 的 `go-lint` 作业），所以两边「绿」说的不是同一面墙。
+  改成仓库既有写法 `defer func() { _ = f.Close() }()`。
+- **红的原因不写出来，等于没红**：`ci.yml` 的静态门禁作业失败时只有一条 `Process completed with exit code 1`，
+  失败的是哪一行、那一行说了什么，只存在 `tmp/release-gate-*/checks/<row>.log` 里——而读 github.com 上的
+  日志要 token。于是「CI 为什么红」这件事两天里没人能回答，只能回工作站把 static 档重跑一遍才知道。
+  这一步现在把失败的行和它们各自日志的最后 25 行写进 run summary：不登录也能看到 `s07.go-test-all`
+  还是 `s25.openapi-freshness` 红了。用一份伪报告验过两个方向（有 FAIL 行时列出并贴日志尾部；
+  没有 FAIL 行时说「门禁在跑完之前就退出了」），成功时 run summary 保持干净。
+
+读数（2026-12-15）：改动前后各跑一次 `--tier static --ci --parallel 4`——修 `errcheck` 前全仓 lint
+`1 issue`，修后 `0 issues`；static 档在同一棵树上 `PASS 42/42`，所以 CI 的 static 档若仍红，
+红在只有 runner 上才成立的那几行，而 run summary 会把它指名。
+
 ## [0.7.5] - 2026-12-13
 
 这一版没有接口增减，也没有产品行为变更：改的全是**发版本身**。三条线（static 档并行、`preflight`
