@@ -512,13 +512,24 @@ list_decls() {
 }
 
 KNOWN_IDS="$(known_ids)"
+# Membership is asked of a *file*, not of a pipe. `printf ... | grep -qxF` under `set -o
+# pipefail` reports a found id as unknown: `grep -q` exits at the match, the still-writing
+# `printf` gets EPIPE, and the pipeline status turns non-zero although the id is there. The
+# window is microseconds wide, so it only bites when the reader wins the race — which is what
+# main's CI showed on 2026-12-16: run 49620257352 lost `s28.api-doc` to it (0 s, no log at
+# all), and run 49626597150 lost `s36.apicontract-truth` and `s42.tag-evidence` with the
+# account "ROW_LEDGER_INPUTS names no check in this file: s23.candidate-key" — over a row
+# declared further down this very file. Reproduced on demand with a 20 000-line id list by
+# selftest control 17, which fails if these guards ever go back to reading a pipe.
+KNOWN_IDS_FILE="$OUT/known-ids.txt"
+echo "$KNOWN_IDS" > "$KNOWN_IDS_FILE"
+id_is_known() { grep -qxF -- "$1" "$KNOWN_IDS_FILE"; }
 
 if [ -n "$ONLY" ]; then
   UNKNOWN_ONLY=""
   while IFS= read -r token; do
     [ -n "$token" ] || continue
-    printf '%s
-' "$KNOWN_IDS" | grep -qxF -- "$token" || UNKNOWN_ONLY="$UNKNOWN_ONLY $token"
+    id_is_known "$token" || UNKNOWN_ONLY="$UNKNOWN_ONLY $token"
   done <<< "$(split_ids "$ONLY")"
   if [ -n "$UNKNOWN_ONLY" ]; then
     {
@@ -536,10 +547,11 @@ if [ -n "$ONLY" ]; then
   # is the same mistake read the other way.
   MISPLACED=""
   DOC_TIER_IDS="$(list_tsv | awk -F'	' '$1 == "docs" { print $2 }')"
+  DOC_TIER_IDS_FILE="$OUT/doc-tier-ids.txt"
+  echo "$DOC_TIER_IDS" > "$DOC_TIER_IDS_FILE"
   while IFS= read -r token; do
     [ -n "$token" ] || continue
-    if printf '%s
-' "$DOC_TIER_IDS" | grep -qxF -- "$token"; then
+    if grep -qxF -- "$token" "$DOC_TIER_IDS_FILE"; then
       [ "$TIER" = "docs" ] || MISPLACED="$MISPLACED $token(docs)"
     elif [ "$TIER" = "docs" ] && list_tsv | awk -F'	' -v id="$token" '$2 == id { f = 1 } END { exit !f }'; then
       MISPLACED="$MISPLACED $token(code)"
@@ -577,8 +589,7 @@ if [ -n "$SKIP" ]; then
   UNKNOWN_SKIP=""
   while IFS= read -r token; do
     [ -n "$token" ] || continue
-    printf '%s
-' "$KNOWN_IDS" | grep -qxF -- "$token" || UNKNOWN_SKIP="$UNKNOWN_SKIP $token"
+    id_is_known "$token" || UNKNOWN_SKIP="$UNKNOWN_SKIP $token"
   done <<< "$(split_ids "$SKIP")"
   if [ -n "$UNKNOWN_SKIP" ]; then
     {
@@ -596,7 +607,7 @@ fi
 # id that names no row would defer nothing and say nothing (the failure direction is silent).
 UNKNOWN_BYNEED=""
 for token in $ROW_BYNEED; do
-  printf '%s\n' "$KNOWN_IDS" | grep -qxF -- "$token" || UNKNOWN_BYNEED="$UNKNOWN_BYNEED $token"
+  id_is_known "$token" || UNKNOWN_BYNEED="$UNKNOWN_BYNEED $token"
 done
 if [ -n "$UNKNOWN_BYNEED" ]; then
   echo "release-gate: ROW_BYNEED names no check in this file:$UNKNOWN_BYNEED" >&2
@@ -607,7 +618,7 @@ fi
 # id that names no row would fingerprint documents nobody reads and defer nothing, silently.
 UNKNOWN_LEDGER=""
 for token in $(ledger_rows); do
-  printf '%s\n' "$KNOWN_IDS" | grep -qxF -- "$token" || UNKNOWN_LEDGER="$UNKNOWN_LEDGER $token"
+  id_is_known "$token" || UNKNOWN_LEDGER="$UNKNOWN_LEDGER $token"
 done
 if [ -n "$UNKNOWN_LEDGER" ]; then
   echo "release-gate: ROW_LEDGER_INPUTS names no check in this file:$UNKNOWN_LEDGER" >&2

@@ -518,6 +518,52 @@ else
 ' "a dead worker is a FAIL that says so"
 fi
 
+# ── 17: an id the gate knows must never be reported as unknown ─────────────────
+# The id guards used to ask `printf ... | grep -qxF -- "$token"`. Under
+# `set -o pipefail` that pipeline reports a *found* id as unknown: `grep -q` exits at the
+# match, the still-writing `printf` gets EPIPE, and 141 (128+SIGPIPE) becomes the pipeline's
+# status even though the line was there. main's CI met it twice on 2026-12-16 — `s28.api-doc`
+# in run 49620257352 died with no log at all, and run 49626597150 lost `s36.apicontract-truth`
+# plus `s42.tag-evidence` with "ROW_LEDGER_INPUTS names no check in this file:
+# s23.candidate-key" over a row declared at line 1330 of the very same file. Both are now
+# false positives from a race, not refusals: a guard that invents an unknown id is worse than
+# no guard, because the id it invents is a real one.
+#
+# Two assertions, because they fail in different directions:
+#   ① the trap is still real in this shell — otherwise the reason for the next assertion is
+#     folklore and someone will reintroduce the pipeline;
+#   ② no guard in the gate reads a pipe any more — the regression this control exists for.
+cat > "$WORK/pipefail-trap.sh" <<'TRAP'
+set -o pipefail
+ids="$(seq 1 20000)"
+printf '%s
+' "$ids" | grep -qxF -- 9000
+echo "rc=$?"
+TRAP
+trap_rc=$(bash "$WORK/pipefail-trap.sh" | tail -1)
+if [ "$trap_rc" = "rc=0" ]; then
+  # The shell does not reproduce the trap: keep the case green but say so, since the second
+  # assertion below still holds and this one no longer proves anything.
+  PASS=$((PASS + 1)); printf 'PASS  %-46s (this shell does not reproduce the 141 trap)
+' "a matched id is never called unknown"
+elif printf '%s' "$trap_rc" | grep -q 'rc=141'; then
+  PASS=$((PASS + 1)); printf 'PASS  %-46s (%s under pipefail, so no guard may pipe into grep -q)
+' "a matched id is never called unknown" "$trap_rc"
+else
+  FAIL=$((FAIL + 1)); printf 'FAIL  %-46s (unexpected control reading %s)
+' "a matched id is never called unknown" "$trap_rc"
+fi
+pipe_guards=$(grep -nE "printf .*\| *grep -q|echo .*\| *grep -q" "$GATE" | grep -E 'grep -q[xF]* .*"\$token"' || true)
+if [ -n "$pipe_guards" ]; then
+  FAIL=$((FAIL + 1)); printf 'FAIL  %-46s (an id guard still reads a pipe)
+' "no id guard pipes into grep -q"
+  printf '%s
+' "$pipe_guards" | sed 's/^/      /'
+else
+  PASS=$((PASS + 1)); printf 'PASS  %-46s (membership is asked of a file)
+' "no id guard pipes into grep -q"
+fi
+
 echo
 echo "selftest: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1
