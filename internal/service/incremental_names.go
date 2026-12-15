@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/logger"
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
 )
 
@@ -66,6 +67,12 @@ func (s *Service) reconcileIncrementalRevisionNames(
 	}
 	retired := make([]*model.IncrementalLedger, 0, len(siblings))
 	seen := map[string]bool{current.RAGFlowDocumentID: true}
+	ledgerDocumentIDs := map[string]bool{}
+	for _, row := range append([]*model.IncrementalLedger{current}, siblings...) {
+		if row != nil && row.RAGFlowDocumentID != "" {
+			ledgerDocumentIDs[row.RAGFlowDocumentID] = true
+		}
+	}
 	for _, sibling := range siblings {
 		if sibling.ID == current.ID || seen[sibling.RAGFlowDocumentID] {
 			// Two ledger rows can point at one engine document (a resumed upload, a
@@ -114,11 +121,42 @@ func (s *Service) reconcileIncrementalRevisionNames(
 		docByID[sibling.RAGFlowDocumentID] = document
 	}
 	if document, known := docByID[current.RAGFlowDocumentID]; known && document.Name != canonical {
-		if err := s.RAGFlow.RenameDocument(ctx, dataset.RAGFlowDatasetID, current.RAGFlowDocumentID, canonical); err != nil {
+		if holder, held := canonicalNameHolder(docByID, canonical, ledgerDocumentIDs); held {
+			// The name is held by a document that is not this source's served revision
+			// and not one of its retired revisions either: a document the ledger has no
+			// row for. It exists on 151 in every dataset that predates the ledger —
+			// `易用性验收-PostgreSQL` has six documents for one source (`name.md`,
+			// `name(1).md` … `name(5).md`) and one ledger row, pointing at the newest.
+			// Asking the engine for the name anyway answers `102 duplicated document
+			// name`, every scan, forever (19,975 warnings in four hours), because no
+			// code path will ever move that holder: phase 1 only renames ledger rows.
+			//
+			// So it is reported and left alone rather than retried. Retrying cannot
+			// converge, and a warning that will never clear trains the reader to ignore
+			// the ones that will. Converging this needs the legacy revisions adopted into
+			// the ledger — a decision about history, not a rename (doc/develop/419).
+			logger.Info("canonical name is held by a document outside the ledger; leaving this source's names as they are",
+				"dataset_id", dataset.ID, "source_key", current.SourceKey, "canonical", canonical,
+				"holder_document_id", holder)
+		} else if err := s.RAGFlow.RenameDocument(ctx, dataset.RAGFlowDatasetID, current.RAGFlowDocumentID, canonical); err != nil {
 			failures = append(failures, fmt.Errorf("restore canonical name %q failed: %w", canonical, err))
 		}
 	}
 	return errors.Join(failures...)
+}
+
+// canonicalNameHolder answers whether a document that is *not* one of this source's ledger
+// rows already wears the canonical name, and which one. Ledger rows are excluded on
+// purpose: a sibling that still holds the name is a rename this function may retry (the
+// engine arbitrates), while a document no row points at is a holder nothing here can move.
+func canonicalNameHolder(docByID map[string]ragflow.Document, canonical string, ledgerDocumentIDs map[string]bool) (string, bool) {
+	for id, document := range docByID {
+		if ledgerDocumentIDs[id] || document.Name != canonical {
+			continue
+		}
+		return id, true
+	}
+	return "", false
 }
 
 // archivedIncrementalRevisionName is the one name a retired revision wears.

@@ -243,3 +243,50 @@ func engineDocumentNames(t *testing.T, svc *Service, tenantID, datasetID string)
 	}
 	return out
 }
+
+// TestReconcileIncrementalRevisionNamesLeavesALegacyHolderAlone pins the 151 reading
+// of 2026-12-16: on a dataset older than the ledger, the canonical name is held by a
+// document no ledger row points at, so asking the engine for the name can only ever
+// answer `102 duplicated document name` — once per scan, forever (19,975 warnings in
+// four hours on `易用性验收-PostgreSQL`). Retrying cannot converge, so the pass reports
+// the holder and leaves every name alone; the served revision keeps its `(n)` name
+// until the legacy revisions are adopted into the ledger (doc/develop/419).
+func TestReconcileIncrementalRevisionNamesLeavesALegacyHolderAlone(t *testing.T) {
+	svc, ctx, tenant, dataset := createIncrementalFixture(t)
+	link, err := svc.Store.GetDatasetLink(ctx, tenant.ID, dataset.ID)
+	if err != nil || link == nil {
+		t.Fatalf("dataset link: %v", err)
+	}
+
+	// The ledger knows exactly one row, and it points at the newest document — the state
+	// a pre-ledger source is in: `name.md`, `name(1).md` … exist in the engine, the ledger
+	// recorded the last one only.
+	current := &model.IncrementalLedger{
+		TenantID: tenant.ID, DatasetID: dataset.ID, SourceKey: "connector:legacy:1",
+		Revision: 1, Name: "policy.md", State: model.IncrementalStateActive,
+		RAGFlowDocumentID: "doc-ledger",
+	}
+	docByID := map[string]ragflow.Document{
+		"doc-legacy": {ID: "doc-legacy", Name: "policy.md"},
+		"doc-ledger": {ID: "doc-ledger", Name: "policy(1).md"},
+	}
+
+	recording := &refusingRenameClient{Client: svc.RAGFlow}
+	svc.RAGFlow = recording
+	if err := svc.reconcileIncrementalRevisionNames(ctx, link, []*model.IncrementalLedger{current}, current, docByID); err != nil {
+		t.Fatalf("a holder outside the ledger must not fail the scan: %v", err)
+	}
+	if len(recording.attempts) != 0 {
+		t.Fatalf("no rename may be attempted while the name is held outside the ledger, got %q", recording.attempts)
+	}
+
+	// A ledger row holding the name is the other situation: retrying is right there,
+	// because the phase order frees the name itself (covered by the two-attempt case in
+	// TestReconcileIncrementalRevisionNamesSurvivesEngineRefusal).
+	if holder, held := canonicalNameHolder(docByID, "policy.md", map[string]bool{"doc-ledger": true}); !held || holder != "doc-legacy" {
+		t.Fatalf("the unledgered owner of the name must be reported, got %q %v", holder, held)
+	}
+	if _, held := canonicalNameHolder(docByID, "policy.md", map[string]bool{"doc-ledger": true, "doc-legacy": true}); held {
+		t.Fatal("a ledger row holding the name must not be reported as an outside holder")
+	}
+}
