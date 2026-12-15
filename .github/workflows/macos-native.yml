@@ -1,0 +1,93 @@
+name: macOS Native Check
+
+# The native darwin compile + unit check lives in its own workflow on purpose.
+#
+# On this account a `macos-*` job is not dependably assignable, and GitHub
+# *cancels* a job it never hands a machine to — so wherever such a job shares a
+# workflow with work that must stay green, its cancellation reddens that work
+# too. That is exactly what happened to `v0.7.6`: 17 jobs in the tag CI, one red
+# — `go-build (macos-latest)`, cancelled after exactly 15m01s with an empty
+# `runner_name` and zero steps — for a release whose darwin tarball had already
+# been cross-compiled on ubuntu and published. The same signature appeared on the
+# re-run (attempt 2), on `v0.7.4`'s first CI on 2026-12-07, and on a
+# `workflow_dispatch` probe of ci.yml pinned to `macos-14` (2026-12-16). Nothing
+# about the tree changed between those readings, so the fix is not a retry: it is
+# to stop making a green require that machine.
+#
+# Isolated here, an unassignable runner costs one job and nothing else. A real
+# compile or test failure is still reported by the step list below.
+#
+# Telling the two apart — read the job, not the conclusion:
+#   cancelled + `runner_name: ""` + zero steps  → no machine was ever assigned
+#   failure/cancelled with steps > 0            → a run on a real machine
+#
+# Pinned to `macos-14` rather than `-latest`: an image that moves under a green
+# run is a green run that does not describe what it ran on.
+
+on:
+  schedule:
+    # Off the top of nightly.yml's hour: two workflows landing together is a
+    # second account-level queue for no reason.
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # ci.yml's matrix builds with cgo off; the same mode here means a green run
+  # says "the tree compiles and passes the same way it would for the release".
+  CGO_ENABLED: 0
+
+jobs:
+  macos-native-check:
+    runs-on: macos-14
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+          cache: true
+
+      - name: Build all packages
+        run: go build ./...
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: GORM shared-builder guard
+        run: go run ./cmd/gormguard ./internal
+
+      - name: Run unit tests (excl. integration and /internal/db)
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p test-results
+          # /internal/db is Linux-only in ci.yml (SQLite temp-file behaviour
+          # differs here); the package that must not drift is covered there.
+          pkgs=$(go list ./... | grep -v -e '/internal/db')
+          go test -count=1 -shuffle=on -timeout 30m $pkgs 2>&1 | tee test-results/macos-unit.log || {
+            echo "## macOS unit tests failed" >> "$GITHUB_STEP_SUMMARY"
+            # Annotate in place rather than awk-formatting: a format string
+            # carrying a newline escape does not survive a YAML block scalar,
+            # and one fewer level of quoting is one fewer place to go wrong.
+            grep -E '^--- FAIL' test-results/macos-unit.log | head -60 | sed 's|^|::error title=M::|' || true
+            tail -40 test-results/macos-unit.log | sed 's|^|::error title=M::|' || true
+            exit 1
+          }
+
+      - name: Upload unit log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-native-unit-log
+          path: test-results/macos-unit.log
+          retention-days: 7
