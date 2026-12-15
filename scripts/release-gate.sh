@@ -522,7 +522,13 @@ KNOWN_IDS="$(known_ids)"
 # declared further down this very file. Reproduced on demand with a 20 000-line id list by
 # selftest control 17, which fails if these guards ever go back to reading a pipe.
 KNOWN_IDS_FILE="$OUT/known-ids.txt"
-echo "$KNOWN_IDS" > "$KNOWN_IDS_FILE"
+# Written under a private name and renamed into place, because *every* parallel worker
+# recomputes this same list: `>` truncates in place, and a reader landing in that window
+# sees a partial file and calls a real id unknown — which is what main CI run 49630766548
+# recorded ("ROW_BYNEED names no check in this file: s16a.probes-selftest"). A rename is
+# atomic, so a reader sees either the whole previous list or the whole new one.
+KNOWN_IDS_TMP="$KNOWN_IDS_FILE.$$"
+printf '%s\n' "$KNOWN_IDS" > "$KNOWN_IDS_TMP" && mv -f "$KNOWN_IDS_TMP" "$KNOWN_IDS_FILE"
 id_is_known() { grep -qxF -- "$1" "$KNOWN_IDS_FILE"; }
 
 if [ -n "$ONLY" ]; then
@@ -548,7 +554,8 @@ if [ -n "$ONLY" ]; then
   MISPLACED=""
   DOC_TIER_IDS="$(list_tsv | awk -F'	' '$1 == "docs" { print $2 }')"
   DOC_TIER_IDS_FILE="$OUT/doc-tier-ids.txt"
-  echo "$DOC_TIER_IDS" > "$DOC_TIER_IDS_FILE"
+  printf '%s\n' "$DOC_TIER_IDS" > "$DOC_TIER_IDS_FILE.$$" &&
+    mv -f "$DOC_TIER_IDS_FILE.$$" "$DOC_TIER_IDS_FILE"
   while IFS= read -r token; do
     [ -n "$token" ] || continue
     if grep -qxF -- "$token" "$DOC_TIER_IDS_FILE"; then
@@ -1008,14 +1015,14 @@ BYNEED_WHY="$(instrument_selftest_unchanged_reason || true)"
 # record is the witness the *next* run may defer on. `RGX_GATE_LEDGER_WITNESS` pins one
 # report instead of scanning — the selftest and a person re-running a folder use it.
 declare -A LEDGER_WHY=()
-: > "$OUT/ledger.tsv"
+: > "$OUT/ledger.tsv.$$"
 if [ -n "$PYTHON" ]; then
   while IFS='|' read -r l_row l_git l_docs; do
     [ -n "$l_row" ] || continue
     l_meta=$("$PYTHON" scripts/release-gate/ledger-digest.py digest $l_docs 2>/dev/null) || continue
     l_items="${l_meta%%$'\t'*}"; l_digest="${l_meta#*$'\t'}"
     [ "$l_digest" != "none" ] || continue
-    printf '%s\t%s\t%s\n' "$l_row" "$l_items" "$l_digest" >> "$OUT/ledger.tsv"
+    printf '%s\t%s\t%s\n' "$l_row" "$l_items" "$l_digest" >> "$OUT/ledger.tsv.$$"
     paths_unchanged_since_base $l_git || continue
     l_wdir="${RGX_GATE_LEDGER_WITNESS:-$(dirname "$OUT")}"
     l_wit=$("$PYTHON" scripts/release-gate/ledger-digest.py witness "$l_row" "$l_digest" \
@@ -1024,6 +1031,9 @@ if [ -n "$PYTHON" ]; then
   done <<EOF
 $ROW_LEDGER_INPUTS
 EOF
+  # Renamed into place for the same reason as known-ids.txt: four workers write this table,
+  # and a reader in the middle of a refill would see half of it.
+  mv -f "$OUT/ledger.tsv.$$" "$OUT/ledger.tsv"
 fi
 # s24 is the row that proves the ledger rows can read `doc/` at all: it re-runs them in a
 # checkout that carries the documents. When every one of them would defer, there is nothing
