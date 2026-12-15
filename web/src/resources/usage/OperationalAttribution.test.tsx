@@ -78,4 +78,22 @@ describe("OperationalAttributionPanel", () => {
     fireEvent.change(screen.getByLabelText("usage.filter_project_id"), { target: { value: "project-b" } });
     await waitFor(() => expect(api.get).toHaveBeenLastCalledWith("/usage/attribution?project_id=project-b"));
   });
+
+  // doc/399 §8.1 (G11). 1400px of columns on a 390px phone meant the row could
+  // only be read by dragging the page sideways. Below `md` every cell now stacks
+  // and carries its own header text; the minimum width applies from `md` only.
+  it("stacks the twelve columns on a narrow screen instead of scrolling sideways", async () => {
+    const { container } = render(<OperationalAttributionPanel />);
+
+    expect(await screen.findByText("$0.0160")).toBeInTheDocument();
+    const labels = screen.getAllByTestId("usage-attribution-mobile-label");
+    expect(labels).toHaveLength(12);
+    expect(labels[0].textContent).toBe("usage.project");
+
+    const table = container.querySelector("table");
+    expect(table?.className).toContain("md:min-w-[1400px]");
+    expect(table?.className).not.toContain("min-w-[1400px] text-sm");
+    const bodyRow = container.querySelector("tbody tr") as HTMLElement;
+    expect(bodyRow.className).toContain("max-md:block");
+  });
 });

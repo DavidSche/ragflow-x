@@ -95,4 +95,23 @@ describe("UsageDetailPanel", () => {
       "/usage/details?page=1&page_size=20&scope=all&chat_id=chat-9",
     ));
   });
+
+  // doc/399 §8.1 (G11). Same rule as the attribution table: 900px of columns do
+  // not belong on a phone, and a cell with no header above it needs its label.
+  it("stacks the eight columns on a narrow screen instead of scrolling sideways", async () => {
+    const { container } = render(<UsageDetailPanel />);
+
+    // The model name appears twice (dropdown option and row), so wait on the
+    // unique request id before reading the table.
+    expect(await screen.findByText("req-1234…")).toBeInTheDocument();
+    const labels = screen.getAllByTestId("usage-detail-mobile-label");
+    expect(labels).toHaveLength(8);
+    expect(labels[0].textContent).toBe("usage.created_at");
+
+    const table = container.querySelector("table");
+    expect(table?.className).toContain("md:min-w-[900px]");
+    expect(table?.className).not.toContain("min-w-[900px] text-sm");
+    const bodyRow = container.querySelector("tbody tr") as HTMLElement;
+    expect(bodyRow.className).toContain("max-md:block");
+  });
 });
