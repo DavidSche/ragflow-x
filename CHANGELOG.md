@@ -46,6 +46,20 @@ main 的 CI（run `49620257352`）给 `s28.api-doc` 记的是 `[FAIL] 0s`，然�
   `batch-integrity` 附注、且指向的日志存在（**方向反了会红**：这条控制第一版把 `$PPID` 写在行内，结果被
   gate 自己的 shell 展开，杀掉的是 gate 的父进程，整个 suite 以 137 结束）。
 
+### 修复（门禁的 id 校验收把「自己知道的 id」报成了「不认识」）
+
+同一天的第二层：id 校验收用的是 `printf ... | grep -qxF -- "$token"`，而脚本开头是
+`set -uo pipefail`。`grep -q` 一命中就退出，还没写完的 `printf` 拿到 EPIPE，141（128+SIGPIPE）成了整条
+管道的状态——**匹配上的 id 被宣布为不认识**。每个 worker 都要重跑这段前导，所以一次运气不好的竞态就会
+带走它负责的那几行：run `49620257352` 里 `s28.api-doc` 连日志都没留，run `49626597150` 里
+`s36.apicontract-truth`、`s42.tag-evidence` 被记成「ROW_LEDGER_INPUTS names no check in this file:
+s23.candidate-key」——而那一行就声明在同一个文件的第 1330 行。
+
+- 归属判断改成问一个写好的文件（`$OUT/known-ids.txt`、`$OUT/doc-tier-ids.txt`）：`grep -qxF` 读文件，
+  没有管道，也就没有 pipefail；
+- `selftest.sh` 第 17 组两个方向：先在本 shell 里演示 141 这个陷阱（免得下一个人把它当传说、再把管道
+  加回去），再拒绝任何重新把 `grep -q` 接在管道上的 id 校验。
+
 ## [0.7.6] - 2026-12-15
 
 ### 修复（发版门禁不再读 `doc/`：没有一个发版层可以依赖一个不在提交里的文件）
