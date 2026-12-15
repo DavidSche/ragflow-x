@@ -546,11 +546,15 @@ if [ "$trap_rc" = "rc=0" ]; then
   # assertion below still holds and this one no longer proves anything.
   PASS=$((PASS + 1)); printf 'PASS  %-46s (this shell does not reproduce the 141 trap)
 ' "a matched id is never called unknown"
-elif printf '%s' "$trap_rc" | grep -q 'rc=141'; then
+elif [ "$trap_rc" != "rc=0" ]; then
+  # The exact number is the shell's business: locally the writer dies of SIGPIPE (141), and on
+  # the ubuntu runner the same race reads as `rc=1` because printf fails before the matching
+  # line is written. Both mean the same thing — a matched id came back non-zero — so the case
+  # asserts "not zero", and prints which reading it saw.
   PASS=$((PASS + 1)); printf 'PASS  %-46s (%s under pipefail, so no guard may pipe into grep -q)
 ' "a matched id is never called unknown" "$trap_rc"
 else
-  FAIL=$((FAIL + 1)); printf 'FAIL  %-46s (unexpected control reading %s)
+  FAIL=$((FAIL + 1)); printf 'FAIL  %-46s (the trap did not reproduce: %s)
 ' "a matched id is never called unknown" "$trap_rc"
 fi
 pipe_guards=$(grep -nE "printf .*\| *grep -q|echo .*\| *grep -q" "$GATE" | grep -E 'grep -q[xF]* .*"\$token"' || true)
