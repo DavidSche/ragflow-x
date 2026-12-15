@@ -378,6 +378,11 @@ func NewRegistry() *Registry {
 			{Key: "page_param", Label: "页码参数", Default: "page"},
 			{Key: "page_size_param", Label: "页大小参数", Default: "limit"},
 			{Key: "next_path", Label: "下一页 token 路径 (可选)", Placeholder: "next"},
+			// Without this field a cursor-paged source could only be configured by
+			// hand-editing the spec: `token_param` was parsed and used by the scan but
+			// never offered, so the panel advertised page paging only and every
+			// connector created from it was page-number paged (doc/411 T11).
+			{Key: "token_param", Label: "游标参数 (配了 next_path 才生效)", Default: "cursor"},
 			{Key: "item_url", Label: "单条 URL 模板 (可选)", Placeholder: "https://api.example.com/v1/articles/{id}"},
 			{Key: "max_pages", Label: "最大页数", Default: 200},
 		},
