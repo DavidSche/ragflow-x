@@ -43,8 +43,28 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   echo "pre-push: checking release gate report for $tag"
 
   if [ "$local_sha" = "$zero" ]; then
-    echo "pre-push: refusing to delete release tag $tag from the remote" >&2
-    status=1
+    # A release tag is never *moved*, and this hook exists so that no push can quietly
+    # rewrite what a version pointed at. Deleting one outright is the other half of the
+    # same question, and it is not always wrong: on 2026-12-15 `v0.7.6` named a commit
+    # whose CI could never be green, so it could never publish anything - no assets, no
+    # image, and every re-run of its preflight refused for the same reason. Leaving it
+    # there meant the version was permanently unusable and permanently unpublished.
+    #
+    # So deletion is possible, but never silent: it needs a written reason on file, and
+    # the hook prints that reason into the push so the record travels with the action.
+    # "What did this tag publish? How do you know it published nothing?" is the question
+    # the file has to answer, because it is the only question that makes deleting a
+    # release tag defensible.
+    reason="${RGX_TAG_DELETE_REASON:-}"
+    if [ -z "$reason" ] || [ ! -s "$reason" ]; then
+      echo "pre-push: refusing to delete release tag $tag from the remote" >&2
+      echo "pre-push: deleting one needs RGX_TAG_DELETE_REASON=<a non-empty file> recording what" >&2
+      echo "pre-push: that tag published (assets, image, notes) and how you know it published nothing." >&2
+      status=1
+      continue
+    fi
+    echo "pre-push: deleting $tag — reason on file: $reason"
+    sed -n '1,14p' "$reason" | sed 's/^/pre-push:   /'
     continue
   fi
 
