@@ -26,6 +26,11 @@ type QuotaResult struct {
 	// RemainingRequests is the post-reservation request remainder; -1 means
 	// unlimited.
 	RemainingRequests int64
+	// ResetAt is when the monthly window behind those remainders closes, i.e. the
+	// first instant a refused caller has budget again. Zero when no dimension is
+	// configured: an unlimited budget has nothing to reset, and advertising a date
+	// for one would invite clients to wait for a renewal that is not happening.
+	ResetAt time.Time
 }
 
 // staleQuotaReapInterval bounds how often stale in-flight reservations are
@@ -57,6 +62,7 @@ func (s *Service) PreauthorizeGatewayQuota(ctx context.Context, key *model.APIKe
 		Remaining:         -1,
 		RequestEnabled:    requestEnabled,
 		RemainingRequests: -1,
+		ResetAt:           quotaResetAt(),
 	}
 	if err := s.Store.UpsertQuotaLimit(ctx, &model.QuotaLimit{
 		TenantID: key.TenantID, KeyID: key.ID, PeriodStart: period,
@@ -204,6 +210,29 @@ func (s *Service) EstimateGatewayTokens(raw []byte) int64 {
 // quotaPeriodStart is the UTC month boundary used to roll quota periods.
 func quotaPeriodStart() string {
 	return time.Now().UTC().Format("2006-01")
+}
+
+// quotaResetAt is the first instant after the current monthly period, in UTC,
+// which is the only moment a refused monthly budget becomes spendable again.
+// It is what a rejection tells the caller to wait for: without it a 429/430 can
+// only say "not now", and a client with a fleet of workers has no way to pace
+// itself except by hammering until one succeeds.
+func quotaResetAt() time.Time {
+	now := time.Now().UTC()
+	return time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+}
+
+// IsGatewayQuotaExhausted reports whether err is a monthly budget refusal —
+// 429/42930 for the key ledger, 430/42931 for a bucket dimension — as opposed to
+// the ledger being *unavailable* (50239). Only the former has a reset time, so
+// only the former may advertise `Retry-After`: telling a caller to come back
+// next month because the database blinked would be worse than saying nothing.
+func IsGatewayQuotaExhausted(err error) bool {
+	he, ok := err.(*httperr.Error)
+	if !ok {
+		return false
+	}
+	return he.Code == 42930 || he.Code == gatewayBucketQuotaExhausted
 }
 
 // reapStaleQuota opportunistically releases reservations orphaned by crashes

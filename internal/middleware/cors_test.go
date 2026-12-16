@@ -91,7 +91,7 @@ func TestCORSPreflightExposesContractHeaders(t *testing.T) {
 		}
 	}
 	exposed := w.Header().Get("Access-Control-Expose-Headers")
-	for _, want := range []string{"X-Trace-Id", "X-Quota-Remaining", "X-Quota-Requests-Remaining", "X-RGX-Policy", "X-RGX-Degraded"} {
+	for _, want := range []string{"X-Trace-Id", "X-Quota-Remaining", "X-Quota-Requests-Remaining", "X-Quota-Reset", "Retry-After", "X-RGX-Policy", "X-RGX-Degraded"} {
 		if !strings.Contains(exposed, want) {
 			t.Fatalf("Expose-Headers %q is missing %q", exposed, want)
 		}

@@ -16,13 +16,16 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/ragflow-x/ragflow-x/internal/gateway/contract"
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
 	"github.com/ragflow-x/ragflow-x/internal/service"
 )
 
@@ -125,4 +128,87 @@ func TestGatewayDegradedHeaderOnlyWhenDegraded(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestGatewayQuotaHeadersAdvertiseTheRemainingBudget closes doc/419 row 15: a
+// caller refused by a monthly budget (429/42930 for the key ledger, 430/42931 for
+// a bucket) must be able to pace itself. `Retry-After` is only honest for the
+// refusal that actually has a renewal instant, so a ledger outage (50239) gets
+// none — "retry next month" is not what a broken database means.
+func TestGatewayQuotaHeadersAdvertiseTheRemainingBudget(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	reset := time.Now().UTC().Add(9*24*time.Hour + 6*time.Hour).Truncate(time.Second)
+
+	t.Run("no configured quota advertises nothing", func(t *testing.T) {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		setGatewayQuotaHeaders(c, service.QuotaResult{Remaining: -1, RemainingRequests: -1})
+		if got := recorder.Header(); got.Get("X-Quota-Remaining") != "" || got.Get("X-Quota-Requests-Remaining") != "" || got.Get("X-Quota-Reset") != "" {
+			t.Fatalf("unlimited caller must get no quota headers, got %v", got)
+		}
+	})
+
+	t.Run("request allowance carries remaining and reset", func(t *testing.T) {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		setGatewayQuotaHeaders(c, service.QuotaResult{
+			Enabled: true, RequestEnabled: true, Remaining: -1, RemainingRequests: 0, ResetAt: reset,
+		})
+		header := recorder.Header()
+		if got := header.Get("X-Quota-Requests-Remaining"); got != "0" {
+			t.Fatalf("X-Quota-Requests-Remaining = %q, want 0", got)
+		}
+		if got := header.Get("X-Quota-Remaining"); got != "" {
+			t.Fatalf("request-only allowance must not advertise the token header, got %q", got)
+		}
+		if got := header.Get("X-Quota-Reset"); got != reset.Format(time.RFC3339) {
+			t.Fatalf("X-Quota-Reset = %q, want %q", got, reset.Format(time.RFC3339))
+		}
+		if got := header.Get("Retry-After"); got != "" {
+			t.Fatalf("a served request must not carry Retry-After, got %q", got)
+		}
+	})
+
+	quotas := service.QuotaResult{Enabled: true, RequestEnabled: true, Remaining: -1, RemainingRequests: 0, ResetAt: reset}
+	refusals := []struct {
+		name string
+		qerr error
+		want bool
+	}{
+		{"key ledger 429/42930", httperr.New(429, 42930, "insufficient quota: monthly token or request budget exhausted for this key"), true},
+		{"bucket 430/42931", httperr.New(430, 42931, "insufficient quota: tenant quota bucket budget exhausted"), true},
+		{"ledger unavailable 502/50239", httperr.New(502, 50239, "gateway quota ledger unavailable"), false},
+	}
+	for _, tc := range refusals {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			setGatewayQuotaRetryAfter(c, quotas, tc.qerr)
+			got := recorder.Header().Get("Retry-After")
+			if !tc.want {
+				if got != "" {
+					t.Fatalf("Retry-After = %q, want absent", got)
+				}
+				return
+			}
+			seconds, err := strconv.ParseInt(got, 10, 64)
+			if err != nil {
+				t.Fatalf("Retry-After = %q, want a number of seconds", got)
+			}
+			want := int64(time.Until(reset).Round(time.Second) / time.Second)
+			if seconds < want-2 || seconds > want+2 {
+				t.Fatalf("Retry-After = %d, want about %d seconds until the reset", seconds, want)
+			}
+		})
+	}
+
+	t.Run("a refusal with no reset instant says nothing", func(t *testing.T) {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		setGatewayQuotaRetryAfter(c, service.QuotaResult{Enabled: true, RequestEnabled: true},
+			httperr.New(430, 42931, "bucket exhausted"))
+		if got := recorder.Header().Get("Retry-After"); got != "" {
+			t.Fatalf("Retry-After = %q, want absent without a reset instant", got)
+		}
+	})
 }

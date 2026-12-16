@@ -791,6 +791,13 @@ type QuotaRepo interface {
 	// resetting consumption, so the `gateway.monthly_tokens` /
 	// `gateway.monthly_requests` settings can drive a tenant-dimension bucket.
 	EnsureQuotaBucketLimits(ctx context.Context, tenantID, dimension, dimensionKey, periodStart string, tokenLimit, requestLimit int64) error
+	// ReleaseQuotaBucketLimits returns an existing bucket to unlimited (both
+	// limits 0) without creating a row and without touching consumption. It is the
+	// "the allowance was configured and now is not" direction: an UPDATE rather
+	// than `EnsureQuotaBucketLimits(…, 0, 0)`, which would leave a 0/0 row behind
+	// for every tenant that never had a limit — and not a DELETE, because the
+	// month's usage history should survive the cap being lifted.
+	ReleaseQuotaBucketLimits(ctx context.Context, tenantID, dimension, dimensionKey, periodStart string) error
 	GetQuotaBucket(ctx context.Context, tenantID, dimension, dimensionKey, periodStart string) (*model.QuotaBucket, error)
 	AddQuotaBucketReservation(ctx context.Context, r *model.QuotaBucketReservation) (bool, error)
 	GetQuotaBucketReservation(ctx context.Context, requestID string) (*model.QuotaBucketReservation, error)

@@ -73,6 +73,23 @@ func (s *store) EnsureQuotaBucketLimits(ctx context.Context, tenantID, dimension
 	})
 }
 
+// ReleaseQuotaBucketLimits returns an existing bucket to unlimited (both limits
+// 0) without creating a row and without resetting consumption. It is the
+// "configured, and now not" direction of the settings convergence — the one that
+// used to be missing, so lowering the allowance to 0 left the old limit in place
+// and the tenant stayed capped until somebody deleted the row by hand.
+//
+// An UPDATE rather than the `EnsureQuotaBucketLimits(…, 0, 0)` shortcut: that
+// would create a 0/0 row for every tenant that never had an allowance. Not a
+// DELETE: `tokens_used` / `requests_used` are the month's record of what was
+// spent, and lifting a cap is not a reason to lose it.
+func (s *store) ReleaseQuotaBucketLimits(ctx context.Context, tenantID, dimension, dimensionKey, periodStart string) error {
+	return s.WithContext(ctx).Model(&model.QuotaBucket{}).
+		Where("tenant_id = ? AND dimension = ? AND dimension_key = ? AND period_start = ?",
+			tenantID, dimension, dimensionKey, periodStart).
+		Updates(map[string]interface{}{"token_limit": 0, "request_limit": 0}).Error
+}
+
 // GetQuotaBucket returns the budget row for a bucket dimension/period.
 func (s *store) GetQuotaBucket(ctx context.Context, tenantID, dimension, dimensionKey, periodStart string) (*model.QuotaBucket, error) {
 	var q model.QuotaBucket

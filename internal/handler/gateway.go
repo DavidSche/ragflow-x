@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -84,14 +85,7 @@ func (h *Handler) GatewayChat(c *gin.Context) {
 	quota, qerr := h.Service.PreauthorizeGatewayQuotaWithBucket(ctx, key, body, requestID)
 	setGatewayQuotaHeaders(c, quota)
 	if qerr != nil {
-		if he, ok := qerr.(*httperr.Error); ok && he.Status == http.StatusTooManyRequests {
-			h.RecordAudit(ctx, &model.AuditLog{
-				TenantID: key.TenantID, UserID: key.UserID, Action: "gateway.quota_exceeded", Resource: "chat",
-				DetailJSON: qerr.Error(), IP: c.ClientIP(), TraceID: requestID,
-			})
-		}
-		h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID, qerr.Error())
-		response.Err(c, qerr)
+		h.gatewayQuotaFailed(c, ctx, key, quota, "chat", requestID, idempotencyState, qerr)
 		return
 	}
 
@@ -169,7 +163,7 @@ func (h *Handler) GatewaySearchApp(c *gin.Context) {
 	quota, qerr := h.Service.PreauthorizeGatewayQuotaWithBucket(ctx, key, body, requestID)
 	setGatewayQuotaHeaders(c, quota)
 	if qerr != nil {
-		h.gatewayQuotaFailed(c, ctx, key, "search-app", requestID, idempotencyState, qerr)
+		h.gatewayQuotaFailed(c, ctx, key, quota, "search-app", requestID, idempotencyState, qerr)
 		return
 	}
 	settlement := h.trackGatewayQuota(ctx, key, requestID)
@@ -285,7 +279,7 @@ func (h *Handler) GatewayAgent(c *gin.Context) {
 	quota, qerr := h.Service.PreauthorizeGatewayQuotaWithBucket(ctx, key, body, requestID)
 	setGatewayQuotaHeaders(c, quota)
 	if qerr != nil {
-		h.gatewayQuotaFailed(c, ctx, key, "agent", requestID, idempotencyState, qerr)
+		h.gatewayQuotaFailed(c, ctx, key, quota, "agent", requestID, idempotencyState, qerr)
 		return
 	}
 	settlement := h.trackGatewayQuota(ctx, key, requestID)
@@ -415,6 +409,31 @@ func setGatewayQuotaHeaders(c *gin.Context, quota service.QuotaResult) {
 	if quota.RequestEnabled {
 		c.Writer.Header().Set("X-Quota-Requests-Remaining", strconv.FormatInt(quota.RemainingRequests, 10))
 	}
+	if !quota.ResetAt.IsZero() {
+		// Advertised on the success path too: a client that reads "0 left" on its
+		// last successful call learns when it may call again without first earning
+		// a 429/430.
+		c.Writer.Header().Set("X-Quota-Reset", quota.ResetAt.UTC().Format(time.RFC3339))
+	}
+}
+
+// gatewayQuotaWouldBlockStatus is 430 ("Would Block"), the status the bucket
+// dimensions use for a secondary-budget refusal (doc/224 §2.5 T5.1).
+const gatewayQuotaWouldBlockStatus = 430
+
+// setGatewayQuotaRetryAfter tells a refused caller how long the wait is. It is
+// deliberately narrow: only a monthly-budget refusal has a reset instant, so a
+// ledger-unavailable 50239 gets no `Retry-After` — that failure is not the
+// caller's budget running out, and "come back in 12 days" would be a lie.
+func setGatewayQuotaRetryAfter(c *gin.Context, quota service.QuotaResult, qerr error) {
+	if quota.ResetAt.IsZero() || !service.IsGatewayQuotaExhausted(qerr) {
+		return
+	}
+	seconds := int64(time.Until(quota.ResetAt).Round(time.Second) / time.Second)
+	if seconds < 1 {
+		seconds = 1
+	}
+	c.Writer.Header().Set("Retry-After", strconv.FormatInt(seconds, 10))
 }
 
 func (h *Handler) authorizeGatewayPath(c *gin.Context, ctx context.Context, key *model.APIKey, resource, action, requestID string) error {
@@ -490,8 +509,18 @@ func (q *gatewayQuotaSettlement) refuse() {
 	q.h.Service.ReleaseGatewayQuotaWithBucket(q.ctx, q.key, q.requestID)
 }
 
-func (h *Handler) gatewayQuotaFailed(c *gin.Context, ctx context.Context, key *model.APIKey, resource, requestID string, state *service.GatewayIdempotencyState, qerr error) {
-	if he, ok := qerr.(*httperr.Error); ok && he.Status == http.StatusTooManyRequests {
+// gatewayQuotaFailed is the single exit for a gateway route that could not get
+// past quota preauthorization.
+//
+// It advertises the reset time on a monthly-budget refusal (`Retry-After` and
+// `X-Quota-Reset`) so a client can pace itself instead of hitting the wall until
+// the month turns over, and it records `gateway.quota_exceeded` for **both**
+// ledgers: it used to fire only on the key-scoped 429, so a tenant- or
+// model-dimension refusal (430/42931) left no audit row even though
+// `internal/gateway/contract` names that action for it.
+func (h *Handler) gatewayQuotaFailed(c *gin.Context, ctx context.Context, key *model.APIKey, quota service.QuotaResult, resource, requestID string, state *service.GatewayIdempotencyState, qerr error) {
+	setGatewayQuotaRetryAfter(c, quota, qerr)
+	if he, ok := qerr.(*httperr.Error); ok && (he.Status == http.StatusTooManyRequests || he.Status == gatewayQuotaWouldBlockStatus) {
 		h.RecordAudit(ctx, &model.AuditLog{TenantID: key.TenantID, UserID: key.UserID, Action: "gateway.quota_exceeded", Resource: resource, DetailJSON: qerr.Error(), IP: c.ClientIP(), TraceID: requestID})
 	}
 	h.Service.FailGatewayIdempotency(ctx, state, requestID, qerr.Error())

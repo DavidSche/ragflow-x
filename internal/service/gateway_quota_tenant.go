@@ -36,18 +36,24 @@ func (l gatewayTenantQuotaLimits) Unlimited() bool {
 // gatewayTenantQuotaLimitsOf reads the live settings snapshot. It mirrors
 // reportAssuranceSettingsOf so the value a tenant reads in the panel and the
 // value it is billed against come from the same row.
-func (s *Service) gatewayTenantQuotaLimitsOf(ctx context.Context) (gatewayTenantQuotaLimits, error) {
+//
+// The second result says whether a settings revision exists at all. "Unlimited"
+// has two meanings that must not be conflated: *settings say 0* (the settings
+// authority has ruled, and a bucket it imposed earlier has to be released) and
+// *there is no settings row* (nobody has spoken — a store that never ran the
+// wizard, or a test harness — so a bucket row there belongs to somebody else).
+func (s *Service) gatewayTenantQuotaLimitsOf(ctx context.Context) (gatewayTenantQuotaLimits, bool, error) {
 	revision, err := s.Store.GetCurrentSettingRevision(ctx)
 	if err != nil {
-		return gatewayTenantQuotaLimits{}, err
+		return gatewayTenantQuotaLimits{}, false, err
 	}
 	var snapshot map[string]interface{}
 	if revision == nil {
 		snapshot = defaultSystemSettingsSnapshot()
 	} else if err := json.Unmarshal([]byte(revision.SnapshotJSON), &snapshot); err != nil {
-		return gatewayTenantQuotaLimits{}, httperr.Internal("invalid system settings snapshot")
+		return gatewayTenantQuotaLimits{}, false, httperr.Internal("invalid system settings snapshot")
 	}
-	return gatewayTenantQuotaLimitsFromSnapshot(withDefaultSettingGroups(snapshot)), nil
+	return gatewayTenantQuotaLimitsFromSnapshot(withDefaultSettingGroups(snapshot)), revision != nil, nil
 }
 
 // gatewayTenantQuotaLimitsFromSnapshot is the pure half, so a test can state the
@@ -69,11 +75,19 @@ func gatewayTenantQuotaLimitsFromSnapshot(snapshot map[string]interface{}) gatew
 // Without it the gate LOOKED implemented and every tenant was unlimited: the
 // preauthorization read a row that only an out-of-band insert could create.
 //
-// The setting is opt-in, so an unlimited tenant is left untouched rather than
-// stamped with an empty bucket — an operator who configured a limit through the
-// quota API keeps it. Raising the setting converges the limit without resetting
-// the month's consumption (EnsureQuotaBucketLimits is limit-only), and lowering
-// it takes effect at the next convergence.
+// The setting is opt-in, so an unlimited tenant is left without a *created*
+// bucket — but a bucket that a previous settings value already imposed is
+// released. Returning early here instead is what made "lower the allowance to 0"
+// a one-way door: the row kept `request_limit = 3`, so the tenant stayed capped
+// every month until somebody deleted the row by hand (2026-12-16, 151).
+// Consumption is left alone in both directions, so the month's history stays
+// readable after the cap is lifted.
+//
+// The settings group is, today, the only writer of a tenant-dimension bucket, so
+// "unlimited in settings" means "release what settings imposed". If a
+// quota-management API for tenant buckets ever appears, the row needs to record
+// which authority set its limit; otherwise clearing a settings value would
+// silently overwrite a hand-made allowance.
 func (s *Service) ensureGatewayTenantBucket(ctx context.Context, tenantID string) error {
 	if tenantID == "" {
 		return nil
@@ -106,20 +120,30 @@ func (s *Service) ensureGatewayTenantBucket(ctx context.Context, tenantID string
 }
 
 // convergeGatewayTenantBucket performs one settings read and one limit-only
-// write. It drops period keys that can no longer be reached so the throttle map
-// does not grow with every month.
+// write — in either direction: a configured allowance is converged onto the
+// bucket, an emptied one releases it. It drops period keys that can no longer be
+// reached so the throttle map does not grow with every month.
 func (s *Service) convergeGatewayTenantBucket(ctx context.Context, tenantID, period string) error {
-	limits, err := s.gatewayTenantQuotaLimitsOf(ctx)
+	limits, configured, err := s.gatewayTenantQuotaLimitsOf(ctx)
 	if err != nil {
 		return err
 	}
-	if limits.Unlimited() {
+	switch {
+	case limits.Unlimited() && !configured:
+		// No settings revision: this store has no settings authority, so a bucket row
+		// it holds was written by someone else and is not ours to release.
 		logger.Debug("gateway tenant allowance not configured", "tenant_id", tenantID)
-		return nil
-	}
-	if err := s.Store.EnsureQuotaBucketLimits(ctx, tenantID,
-		model.QuotaBucketDimensionTenant, tenantID, period, limits.Tokens, limits.Requests); err != nil {
-		return err
+	case limits.Unlimited():
+		if err := s.Store.ReleaseQuotaBucketLimits(ctx, tenantID,
+			model.QuotaBucketDimensionTenant, tenantID, period); err != nil {
+			return err
+		}
+		logger.Debug("gateway tenant allowance cleared; bucket released", "tenant_id", tenantID)
+	default:
+		if err := s.Store.EnsureQuotaBucketLimits(ctx, tenantID,
+			model.QuotaBucketDimensionTenant, tenantID, period, limits.Tokens, limits.Requests); err != nil {
+			return err
+		}
 	}
 	s.bucketEnsureMu.Lock()
 	for key := range s.bucketLastEnsure {

@@ -1599,3 +1599,145 @@ func TestE2E_AsyncJobsObservationAndRBAC(t *testing.T) {
 		t.Fatalf("viewer reading jobs should be 403 since doc/245, got %d %s", resp.StatusCode, body)
 	}
 }
+
+// TestE2E_GatewayTenantBucketHeadersAndReset is doc/419 row 15: the tenant
+// allowance is the one budget an operator configures without touching keys, and
+// when it refuses a request it used to say only "not now". A caller must be able
+// to read how much is left on every served response and when the month turns
+// over on the refusal — otherwise the only way to pace a fleet is to keep
+// hammering until one call succeeds.
+func TestE2E_GatewayTenantBucketHeadersAndReset(t *testing.T) {
+	providerSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"id":      "chatcmpl-b",
+			"model":   "alias-model",
+			"choices": []map[string]interface{}{{"message": map[string]string{"role": "assistant", "content": "bucket ok"}}},
+			"usage":   map[string]int64{"prompt_tokens": 10, "completion_tokens": 2},
+		})
+	}))
+	defer providerSrv.Close()
+
+	app := newTestApp(t)
+	defer app.close()
+	// Initialize the settings store with the timeouts a real config carries: a
+	// zero timeout is not "no timeout" once it reaches the provider client.
+	cfg := config.Config{}
+	cfg.Gateway.NonStreamTimeoutSec = 30
+	cfg.Gateway.StreamHeaderTimeoutSec = 30
+	cfg.Gateway.StreamTimeoutSec = 300
+	cfg.Gateway.MaxConns = 20
+	cfg.Gateway.RateLimitPerMin = 120
+	if err := app.svc.InitializeSystemSettingsFromConfig(t.Context(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	token := app.login(t)
+
+	provBody := fmt.Sprintf(`{"provider_type":"openai","name":"local","base_url":%q,"api_key":"sk-proxy","model_name":"m","register":false}`, providerSrv.URL)
+	resp, body := app.doAuth(t, http.MethodPost, "/api/v1/model-providers", token, []byte(provBody))
+	if resp.StatusCode != 200 {
+		t.Fatalf("create provider: %d %s", resp.StatusCode, body)
+	}
+	var prov struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(body, &prov)
+	routeBody := fmt.Sprintf(`{"provider_id":%q,"model_alias":"alias-model","target_model":"m"}`, prov.Data.ID)
+	resp, body = app.doAuth(t, http.MethodPost, "/api/v1/model-routes", token, []byte(routeBody))
+	if resp.StatusCode != 200 {
+		t.Fatalf("create route: %d %s", resp.StatusCode, body)
+	}
+
+	// The tenant allowance is two requests; the key itself carries no quota, which
+	// is the common case and the one that used to leave `request_limit` unread.
+	resp, body = app.doAuth(t, http.MethodPatch, "/api/v1/system/settings", token, []byte(`{
+		"expected_revision":1,
+		"changes":{"gateway.monthly_requests":2},
+		"confirmed":true,
+		"note":"seed the tenant monthly request allowance"
+	}`))
+	if resp.StatusCode != 200 {
+		t.Fatalf("set tenant allowance: %d %s", resp.StatusCode, body)
+	}
+
+	// Applying settings re-derives the provider URL policy from the snapshot
+	// (SetSecurityConfig), and the e2e config does not carry the private-network
+	// exception. The httptest provider listens on 127.0.0.1, so restore it here.
+	app.svc.SetProviderURLPolicy(true)
+
+	resp, body = app.doAuth(t, http.MethodPost, "/api/v1/keys", token, []byte(`{"name":"tenant-bucket-key"}`))
+	if resp.StatusCode != 200 {
+		t.Fatalf("create key: %d %s", resp.StatusCode, body)
+	}
+	var key struct {
+		Data struct {
+			Secret string `json:"secret"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(body, &key)
+
+	post := func(i int) (*http.Response, string) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, app.ts.URL+"/v1/chat/completions",
+			bytes.NewReader([]byte(`{"model":"alias-model","messages":[{"role":"user","content":"x"}],"max_tokens":1}`)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+key.Data.Secret)
+		req.Header.Set("Idempotency-Key", fmt.Sprintf("bucket-request-%d", i))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		buf := new(bytes.Buffer)
+		_, _ = buf.ReadFrom(resp.Body)
+		return resp, buf.String()
+	}
+
+	for i, want := range []string{"1", "0"} {
+		resp, payload := post(i + 1)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("request %d: status=%d body=%s", i+1, resp.StatusCode, payload)
+		}
+		if got := resp.Header.Get("X-Quota-Requests-Remaining"); got != want {
+			t.Fatalf("request %d: X-Quota-Requests-Remaining = %q, want %q", i+1, got, want)
+		}
+		reset, err := time.Parse(time.RFC3339, resp.Header.Get("X-Quota-Reset"))
+		if err != nil {
+			t.Fatalf("request %d: X-Quota-Reset = %q, want an RFC3339 instant", i+1, resp.Header.Get("X-Quota-Reset"))
+		}
+		if time.Until(reset) <= 0 {
+			t.Fatalf("request %d: reset instant %v is not in the future", i+1, reset)
+		}
+	}
+
+	resp, payload := post(3)
+	if resp.StatusCode != 430 {
+		t.Fatalf("third request: status=%d body=%s, want 430", resp.StatusCode, payload)
+	}
+	if !strings.Contains(payload, "42931") {
+		t.Fatalf("third request must be refused by the bucket ledger, body=%s", payload)
+	}
+	if got := resp.Header.Get("X-Quota-Requests-Remaining"); got != "0" {
+		t.Fatalf("430: X-Quota-Requests-Remaining = %q, want 0", got)
+	}
+	retryAfter, err := strconv.ParseInt(resp.Header.Get("Retry-After"), 10, 64)
+	if err != nil || retryAfter <= 0 {
+		t.Fatalf("430: Retry-After = %q, want a positive number of seconds", resp.Header.Get("Retry-After"))
+	}
+	if resp.Header.Get("X-Quota-Reset") == "" {
+		t.Fatal("430: missing X-Quota-Reset, so the caller cannot tell when the month turns over")
+	}
+	// The refusal has to be visible to an operator too: the audit row used to be
+	// written only for the key-scoped 429, so a tenant allowance silently capped
+	// every key in the tenant with nothing in the audit trail.
+	var audited int64
+	if err := app.db.Raw("SELECT count(*) FROM rgx_audit_log WHERE action = 'gateway.quota_exceeded' AND resource = 'chat'").Scan(&audited).Error; err != nil {
+		t.Fatal(err)
+	}
+	if audited != 1 {
+		t.Fatalf("gateway.quota_exceeded audit rows = %d, want the single 430 refusal", audited)
+	}
+}

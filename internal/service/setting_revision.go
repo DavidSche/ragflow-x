@@ -93,12 +93,12 @@ var settingKeyPolicies = map[string]SettingSourcePolicy{
 	"gateway.monthly_tokens": {
 		Source: "yaml_env_db", Editable: true, DatabaseOverride: true,
 		RestartRequired: false, RiskLevel: "high",
-		Impact: "sets the tenant's monthly gateway token allowance, shared by every API key of the tenant; 0 means unlimited (an already converged bucket keeps its stored limit until the setting is raised again)", EffectiveMode: "hot_reload",
+		Impact: "sets the tenant's monthly gateway token allowance, shared by every API key of the tenant; 0 means unlimited and releases a cap set earlier (the month's recorded usage is kept)", EffectiveMode: "hot_reload",
 	},
 	"gateway.monthly_requests": {
 		Source: "yaml_env_db", Editable: true, DatabaseOverride: true,
 		RestartRequired: false, RiskLevel: "high",
-		Impact: "sets the tenant's monthly gateway request allowance, counted per request whatever the key's own request quota is; 0 means unlimited", EffectiveMode: "hot_reload",
+		Impact: "sets the tenant's monthly gateway request allowance, counted per request whatever the key's own request quota is; 0 means unlimited and releases a cap set earlier (the month's recorded usage is kept)", EffectiveMode: "hot_reload",
 	},
 	"gateway.rate_limit_per_minute": {
 		// The per-key limiter is built once, while the router is assembled, so a

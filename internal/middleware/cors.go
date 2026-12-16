@@ -31,6 +31,8 @@ var ExposedHeaders = []string{
 	"X-Trace-Id",
 	"X-Quota-Remaining",
 	"X-Quota-Requests-Remaining",
+	"X-Quota-Reset",
+	"Retry-After",
 	"X-RGX-Policy",
 	"X-RGX-Degraded",
 }

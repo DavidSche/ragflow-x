@@ -87,6 +87,7 @@ func (s *Service) PreauthorizeBucketQuotaForTenant(ctx context.Context, tenantID
 		Remaining:         -1,
 		RequestEnabled:    requestEnabled,
 		RemainingRequests: -1,
+		ResetAt:           quotaResetAt(),
 	}
 	if err := s.reapStaleBucketQuota(ctx, tenantID, dimension, dimensionKey, period); err != nil {
 		return result, s.quotaLedgerErrForTenant(tenantID, subjectID, requestID, err)
