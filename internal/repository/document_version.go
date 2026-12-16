@@ -36,6 +36,27 @@ type DocumentVersionRepo interface {
 	ListLogicalDocumentsByIDs(ctx context.Context, tenantID string, ids []string) ([]model.LogicalDocument, error)
 	UpdateLogicalDocument(ctx context.Context, document *model.LogicalDocument) error
 	DeleteLogicalDocument(ctx context.Context, tenantID, id string) error
+	// DeleteLogicalDocumentsByDataset removes the dataset's logical documents
+	// together with their revision rows and publish attempts, in one transaction.
+	//
+	// Deleting a dataset used to leave `rgx_logical_document` rows behind: 845 of
+	// 1 261 rows on 151 (2026-12-16) still pointed at a dataset link that no longer
+	// existed, and `GET /logical-documents/{id}` kept answering 200 for them. A
+	// document has no standalone meaning without its dataset — every revision
+	// belongs to a dataset-scoped engine id and every read route resolves that
+	// dataset — so the delete is a cascade, not a one-table write. Returns how many
+	// of each row kind were removed (for the caller's audit detail).
+	DeleteLogicalDocumentsByDataset(ctx context.Context, tenantID, datasetID string) (int64, int64, int64, error)
+	// ListOrphanLogicalDocumentGroups reports the rows that removal paths could not
+	// reach before the cascade existed: logical documents whose dataset link is gone.
+	// It is a report, never a delete — 845 of 1 261 rows on 151 (2026-12-16) are
+	// orphans, and the product decision is to count them first and clean up on a
+	// human's explicit word (doc/419 row 17).
+	ListOrphanLogicalDocumentGroups(ctx context.Context, tenantID string) ([]OrphanLogicalDocumentGroup, error)
+	// CountOrphanLogicalDocumentRevisions counts the revisions and publish attempts
+	// hanging off the orphan groups above. Both are what makes a forced cleanup a
+	// decision rather than housekeeping, so the report states them.
+	CountOrphanLogicalDocumentRevisions(ctx context.Context, tenantID string) (versions, attempts int64, err error)
 
 	CreateDocumentVersion(ctx context.Context, version *model.DocumentVersion) error
 	GetDocumentVersion(ctx context.Context, tenantID, id string) (*model.DocumentVersion, error)
@@ -240,6 +261,72 @@ func (s *store) ListLogicalDocuments(ctx context.Context, tenantID string, filte
 	return listTenantPage(ctx, s.DB, &[]model.LogicalDocument{}, query, "created_at DESC, id DESC", page, pageSize, args...)
 }
 
+// OrphanLogicalDocumentGroup is one dataset id that logical documents still point
+// at while no `rgx_dataset_link` row carries it.
+type OrphanLogicalDocumentGroup struct {
+	TenantID  string
+	DatasetID string
+	Documents int64
+}
+
+// orphanLogicalDocumentGate is the single definition of "orphan": the document's
+// dataset id has no link in its own tenant. Both the report and the cleanup read it
+// from here, so the two can never disagree about which rows are in scope.
+const orphanLogicalDocumentGate = `
+	FROM rgx_logical_document AS ld
+	LEFT JOIN rgx_dataset_link AS l
+		ON l.tenant_id = ld.tenant_id AND l.id = ld.dataset_id
+	WHERE l.id IS NULL`
+
+// orphanRevisionsGate joins a child table to the orphan documents above, so a row is
+// counted only while its document is unreachable — not merely because its own
+// tenant lost some link.
+func orphanRevisionsGate(from string) string {
+	return `
+	FROM ` + from + ` AS child
+	JOIN rgx_logical_document AS ld
+		ON ld.tenant_id = child.tenant_id AND ld.id = child.logical_document_id
+	LEFT JOIN rgx_dataset_link AS l
+		ON l.tenant_id = ld.tenant_id AND l.id = ld.dataset_id
+	WHERE l.id IS NULL`
+}
+
+func (s *store) ListOrphanLogicalDocumentGroups(ctx context.Context, tenantID string) ([]OrphanLogicalDocumentGroup, error) {
+	query := `SELECT ld.tenant_id, ld.dataset_id, COUNT(*) AS documents ` + orphanLogicalDocumentGate
+	args := []any{}
+	if tenantID != "" {
+		query += ` AND ld.tenant_id = ?`
+		args = append(args, tenantID)
+	}
+	query += ` GROUP BY ld.tenant_id, ld.dataset_id ORDER BY COUNT(*) DESC, ld.dataset_id`
+	rows := make([]OrphanLogicalDocumentGroup, 0)
+	if err := s.WithContext(ctx).Raw(query, args...).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func (s *store) CountOrphanLogicalDocumentRevisions(ctx context.Context, tenantID string) (int64, int64, error) {
+	tenantGate := ""
+	args := []any{}
+	if tenantID != "" {
+		tenantGate = ` AND ld.tenant_id = ?`
+		args = append(args, tenantID)
+	}
+	var versions, attempts int64
+	if err := s.WithContext(ctx).
+		Raw(`SELECT COUNT(*) `+orphanRevisionsGate("rgx_document_version")+tenantGate, args...).
+		Scan(&versions).Error; err != nil {
+		return 0, 0, err
+	}
+	if err := s.WithContext(ctx).
+		Raw(`SELECT COUNT(*) `+orphanRevisionsGate("rgx_version_publish_attempt")+tenantGate, args...).
+		Scan(&attempts).Error; err != nil {
+		return 0, 0, err
+	}
+	return versions, attempts, nil
+}
+
 func (s *store) ListLogicalDocumentsByIDs(ctx context.Context, tenantID string, ids []string) ([]model.LogicalDocument, error) {
 	rows := make([]model.LogicalDocument, 0, len(ids))
 	if len(ids) == 0 {
@@ -255,6 +342,55 @@ func (s *store) UpdateLogicalDocument(ctx context.Context, document *model.Logic
 
 func (s *store) DeleteLogicalDocument(ctx context.Context, tenantID, id string) error {
 	return s.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, id).Delete(&model.LogicalDocument{}).Error
+}
+
+func (s *store) DeleteLogicalDocumentsByDataset(ctx context.Context, tenantID, datasetID string) (int64, int64, int64, error) {
+	if tenantID == "" || datasetID == "" {
+		return 0, 0, 0, nil
+	}
+	var documents, versions, attempts int64
+	err := s.WithinTransaction(ctx, func(tx Store) error {
+		// tx is the same *store type on a transaction-bound DB (see
+		// WithinTransaction), so a type assertion is not needed.
+		txStore, ok := tx.(*store)
+		if !ok {
+			return fmt.Errorf("repository: unexpected transaction store %T", tx)
+		}
+		// One id list, read once: the revision/attempt predicates are by
+		// logical_document_id, and the rows that own them are about to be gone.
+		var ids []string
+		if err := txStore.WithContext(ctx).Model(&model.LogicalDocument{}).
+			Where("tenant_id = ? AND dataset_id = ?", tenantID, datasetID).
+			Pluck("id", &ids).Error; err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		attemptsResult := txStore.WithContext(ctx).
+			Where("tenant_id = ? AND logical_document_id IN ?", tenantID, ids).
+			Delete(&model.VersionPublishAttempt{})
+		if attemptsResult.Error != nil {
+			return attemptsResult.Error
+		}
+		attempts = attemptsResult.RowsAffected
+		versionsResult := txStore.WithContext(ctx).
+			Where("tenant_id = ? AND logical_document_id IN ?", tenantID, ids).
+			Delete(&model.DocumentVersion{})
+		if versionsResult.Error != nil {
+			return versionsResult.Error
+		}
+		versions = versionsResult.RowsAffected
+		docsResult := txStore.WithContext(ctx).
+			Where("tenant_id = ? AND id IN ?", tenantID, ids).
+			Delete(&model.LogicalDocument{})
+		if docsResult.Error != nil {
+			return docsResult.Error
+		}
+		documents = docsResult.RowsAffected
+		return nil
+	})
+	return documents, versions, attempts, err
 }
 
 func (s *store) CreateDocumentVersion(ctx context.Context, version *model.DocumentVersion) error {

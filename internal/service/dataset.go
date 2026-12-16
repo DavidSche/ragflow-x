@@ -301,6 +301,12 @@ type DatasetDeleteOutcome struct {
 	EngineRefused bool
 	// EngineMessage is the engine's own sentence, kept verbatim for the audit.
 	EngineMessage string
+	// LogicalDocuments / DocumentVersions / PublishAttempts count the rows the
+	// cascade removed with the dataset (doc/419 row 17). Zero means the dataset
+	// had no governed document.
+	LogicalDocuments int64
+	DocumentVersions int64
+	PublishAttempts  int64
 }
 
 // DeleteDataset removes the dataset from RAGFlow and drops its link.
@@ -330,6 +336,18 @@ func (s *Service) DeleteDataset(ctx context.Context, tenantID, datasetID string)
 	}
 	if err := s.Store.DeleteDocumentOwnershipByDataset(ctx, tenantID, datasetID); err != nil {
 		return outcome, httperr.Internal("delete document ownership failed")
+	}
+	// The dataset's logical documents go with it: a logical document has no
+	// meaning without its dataset — every revision points at a dataset-scoped
+	// engine id and every read route resolves the dataset — and leaving them
+	// behind made `GET /logical-documents/{id}` answer 200 with a dataset_id that
+	// is a 404 (845 of 1 261 rows on 151, 2026-12-16; doc/419 row 17).
+	if documents, versions, attempts, err := s.Store.DeleteLogicalDocumentsByDataset(ctx, tenantID, datasetID); err != nil {
+		return outcome, httperr.Internal("delete logical documents failed")
+	} else if documents > 0 {
+		outcome.LogicalDocuments = documents
+		outcome.DocumentVersions = versions
+		outcome.PublishAttempts = attempts
 	}
 	if err := s.Store.DeleteDatasetLinkByTenant(ctx, tenantID, datasetID); err != nil {
 		return outcome, err

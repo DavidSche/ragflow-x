@@ -218,10 +218,21 @@ func (h *Handler) DeleteDataset(c *gin.Context) {
 		return
 	}
 	// Same reasoning as agent delete: the engine's refusal is the audit's detail, because the
-	// row is gone by the time anyone reads the log.
+	// row is gone by the time anyone reads the log. The cascade counts (doc/419 row 17) are
+	// recorded too: "how many logical documents went with this dataset" is what an operator
+	// asks after the fact, and only this row remembers the number.
 	detail := ""
-	if outcome.EngineRefused {
-		if encoded, mErr := json.Marshal(map[string]string{"engine_refused": outcome.EngineMessage}); mErr == nil {
+	if outcome.EngineRefused || outcome.LogicalDocuments > 0 {
+		recorded := map[string]any{}
+		if outcome.EngineRefused {
+			recorded["engine_refused"] = outcome.EngineMessage
+		}
+		if outcome.LogicalDocuments > 0 {
+			recorded["logical_documents"] = outcome.LogicalDocuments
+			recorded["document_versions"] = outcome.DocumentVersions
+			recorded["version_publish_attempts"] = outcome.PublishAttempts
+		}
+		if encoded, mErr := json.Marshal(recorded); mErr == nil {
 			detail = string(encoded)
 		}
 	}

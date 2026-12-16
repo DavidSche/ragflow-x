@@ -1,7 +1,7 @@
 # 运维 Runbook 与故障演练 SOP
 
 > 日期：2026-12-12\
-> 适用版本：RAGFlow-X v0.7.6（迁移 v214 起；v0.2.0 起的升级路径见第 16 节，167 起的每次迁移见 `internal/db/migrate.go` 的版本表）
+> 适用版本：RAGFlow-X v0.7.6（迁移 v215 起；v0.7.6 发行包止于 214，215 随下一版发布；v0.2.0 起的升级路径见第 16 节，167 起的每次迁移见 `internal/db/migrate.go` 的版本表）
 > 状态：SOP 已发布；真实环境演练记录仍为空，必须按第 13 节证据模板归档后才可宣布运维验收完成。
 > 说明：文中 `doc/NNN` 为对应设计记录的编号，用作出处。
 
@@ -99,7 +99,7 @@
 
 ### 升级后
 
-1. 确认迁移版本与预期一致：v0.7.6 应为 **214**（166 及之前的每一步见 §16.2，167–214 的每次变更与回滚影响见
+1. 确认迁移版本与预期一致：v0.7.6 应为 **215**（v0.7.6 发行包为 **214**，215 随下一版发布；166 及之前的每一步见 §16.2，167–215 的每次变更与回滚影响见
    `internal/db/migrate.go` 的版本表）。
 2. 执行第 3 节健康检查。
 3. 用真实 API Key 分别 smoke Chat、Search App、Agent 的授权、拒绝和配额路径。
@@ -561,3 +561,34 @@ cd web && npx tsc -p tsconfig.app.json --noEmit && npx vitest run   # 仓库 tsc
 这个上限后所有计数都是下界，覆盖率偏低而不是偏高；数据集页不受影响，因为它读全集并各自
 带 truncation 标志。
 
+## 19. 删库之后的孤儿逻辑文档（2026-12-16 增补）
+
+一个数据集被删除时，它的逻辑文档也必须一起消失。这不是「文档比库活得久」的历史可追溯：
+每一条修订都指向数据集内的引擎文档 id，每一条读路由都要先解析那个数据集，所以留在树上的
+文档只能被读成 200、而它的 `dataset_id` 读出来是 404。`doc/419` row 17 的实测：151 测试库上
+866 条逻辑文档指向 178 个已经不存在的库，其修订与发布尝试都是 0 条——是删库漏下的空壳。
+
+**新删的库不再产生孤儿**：`DeleteDataset` 与引擎侧先丢库时的对账（`ReconcileExternalResources`）
+都在同一个事务里删掉 `rgx_logical_document` / `rgx_document_version` / `rgx_version_publish_attempt`，
+`dataset.delete` 审计里带 `logical_documents` / `document_versions` / `version_publish_attempts` 三个计数。
+两条路径都改是刻意的：删链接的路有两条，只改一条就会留下第二份副本。
+
+**存量按「先报数、人工确认后再执行」处理。** 报数（只读，不动数据）：
+
+```bash
+go run ./cmd/orphan-documents -config config/config.yaml
+```
+
+输出孤儿文档总数、它们的修订数、发布尝试数、以及每个已消失数据集的 id 与文档条数。人工看过
+这份清单、决定清理之后，**只把清单里点过名的 id** 交给它（`--yes` 与 `--dataset-ids` 缺一不可）：
+
+```bash
+go run ./cmd/orphan-documents -config config/config.yaml   --dataset-ids=<报告里的 id>,<报告里的 id> --yes
+```
+
+三条硬规矩：没有 `--dataset-ids` 时 `--yes` 直接报错（不按模式删）；报告里没有的 id 直接报错
+退出（打字错误不会变成删除），且按报告里的租户删，不做跨租户动作；删除用的是与级联同一个
+仓储方法 `DeleteLogicalDocumentsByDataset`，重复执行是 0 行的空操作。
+
+**通过标准**：清理后重跑报数命令，孤儿文档数为 0；`GET /api/v1/logical-documents/{id}` 对已删
+数据集下的文档返回 404。

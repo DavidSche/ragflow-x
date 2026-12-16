@@ -30,6 +30,14 @@ func (s *Service) ReconcileExternalResources(ctx context.Context, tenantID strin
 		if _, found := liveDatasetIDs[link.RAGFlowDatasetID]; found {
 			continue
 		}
+		// The same cascade DeleteDataset runs, in the same order: this is the second path
+		// that removes a link, and change_event_dataset_lifecycle.go's rule — fixing one
+		// path is how the second copy survives — applies to documents as much as to events.
+		// A dataset that left the engine out-of-band leaves logical documents whose reads
+		// all resolve this link, so they go with it (doc/419 row 17).
+		if _, _, _, err := s.Store.DeleteLogicalDocumentsByDataset(ctx, tenantID, link.ID); err != nil {
+			return err
+		}
 		if err := s.Store.DeleteDatasetLinkByTenant(ctx, tenantID, link.ID); err != nil {
 			return err
 		}

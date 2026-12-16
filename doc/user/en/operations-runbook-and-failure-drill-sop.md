@@ -1,6 +1,7 @@
 # Operations Runbook and Failure Drill SOP
 
-> Updated: 2026-12-13 | Applies to: RAGFlow-X v0.7.6 (schema migration v214 and later)
+> Updated: 2026-12-16 | Applies to: RAGFlow-X v0.7.6 (schema migration v215 and later)
+> — the published v0.7.6 artifact stops at 214; 215 ships with the next release.
 > Note: `doc/NNN` identifiers are provenance references to the design record behind each procedure.
 
 ## Audience and boundaries
@@ -43,8 +44,10 @@ Do not bypass approvals to modify production data.
 4. Call `POST /api/v1/system/capabilities/verify` and confirm the engine
    version band and capability state before touching storage.
 5. Apply migrations with the migration account. v0.7.6 brings the schema to
-   **214**; every step is forward-only and re-runnable (steps through 166 are in the
-   migration map below, 167–214 in the version table in `internal/db/migrate.go`).
+   **215**; every step is forward-only and re-runnable (steps through 166 are in the
+   migration map below, 167–215 in the version table in `internal/db/migrate.go`).
+   The published v0.7.6 artifact stops at **214**; 215 arrives with the next release,
+   so a v0.7.6 upgrade correctly ends on whichever of the two its binary carries.
 6. Start the new version with the runtime account.
 7. Verify health, audit verification, task workers, gateway, and UI login.
 8. Keep the previous artifact available for rollback.
@@ -314,3 +317,41 @@ Record each drill with:
 - Follow-up actions
 
 Do not declare production operational acceptance complete without archived evidence.
+
+## Orphan logical documents after a dataset delete (2026-12-16)
+
+Deleting a dataset must take its logical documents with it. These are not history worth
+keeping: every revision points at a document id inside the dataset and every read route
+resolves that dataset first, so a surviving row answers 200 while its own `dataset_id`
+answers 404. `doc/419` row 17 measured this on the 151 test deployment: 866 logical
+documents pointed at 178 datasets that no longer existed, with zero revisions and zero
+publish attempts — shells the delete never closed.
+
+**New deletes no longer leave orphans.** `DeleteDataset` and the engine-side sweep
+(`ReconcileExternalResources`, for a dataset the engine lost out of band) both remove
+`rgx_logical_document` / `rgx_document_version` / `rgx_version_publish_attempt` in one
+transaction, and the `dataset.delete` audit row carries `logical_documents` /
+`document_versions` / `version_publish_attempts`. Both paths are patched on purpose: there
+are two ways a link goes away, and fixing one is how the second copy survives.
+
+**Existing rows are counted first and removed only on a human's word.** Read-only report:
+
+```bash
+go run ./cmd/orphan-documents -config config/config.yaml
+```
+
+It prints the orphan document count, their revisions and publish attempts, and each gone
+dataset id with its document count. After reviewing that list and deciding to clean up,
+pass **only ids named in the report** together with `--yes`:
+
+```bash
+go run ./cmd/orphan-documents -config config/config.yaml   --dataset-ids=<id from the report>,<id from the report> --yes
+```
+
+Three rules: `--yes` without `--dataset-ids` is an error (nothing is deleted by pattern); an
+id that is not in the report is an error, not a delete, and each id is removed under the
+tenant the report gives it; the delete is the same repository method the cascade uses
+(`DeleteLogicalDocumentsByDataset`), so repeating it is a no-op.
+
+**Pass criteria**: rerun the report — zero orphan documents; and
+`GET /api/v1/logical-documents/{id}` answers 404 for a document of a deleted dataset.
