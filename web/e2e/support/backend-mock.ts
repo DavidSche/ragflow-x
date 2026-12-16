@@ -39,6 +39,14 @@ export async function mockBackend(
     reportTemplates?: unknown[];
     /** `/trial-runs` — the trial run history (`{ items }`). */
     trialRuns?: unknown[];
+    /** `/logical-documents/:id/versions` — the revision timeline (`{ items }`). */
+    documentVersions?: unknown[];
+    /** `/system/capabilities` — the capability report rendered on the sync tab. */
+    capabilities?: unknown;
+    /** `/teams/:id` — the team the member list belongs to. */
+    team?: unknown;
+    /** `/teams/:id/users` — the member rows (`data` is the array itself). */
+    teamMembers?: unknown[];
   } = {},
 ): Promise<void> {
   await page.route("**/api/v1/**", async (route) => {
@@ -294,6 +302,58 @@ export async function mockBackend(
         contentType: "application/json",
         body: json({ items: options.trialRuns ?? [] }),
       });
+      return;
+    }
+
+    // Revision timeline, capability report and team members (doc/419 row 10/23, third
+    // slice). The capability table sits under a tab that also renders the RAGFlow sync
+    // panel, so its four reads are answered with empty shapes: a panel that crashed on
+    // a `null` body would take the table under test down with it.
+    if (/^\/api\/v1\/logical-documents\/[^/]+\/versions$/.test(path) && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json({ items: options.documentVersions ?? [] }),
+      });
+      return;
+    }
+    if (path === "/api/v1/system/capabilities" && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json(options.capabilities ?? null),
+      });
+      return;
+    }
+    if (path.startsWith("/api/v1/system/ragflow/sync/") && method === "GET") {
+      const empty = path.includes("/mappings")
+        ? []
+        : path.includes("/runs") || path.includes("/resources")
+          ? { items: [] }
+          : {};
+      await route.fulfill({ status: 200, contentType: "application/json", body: json(empty) });
+      return;
+    }
+    if (options.teamMembers && /^\/api\/v1\/teams\/[^/]+\/users$/.test(path) && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json(options.teamMembers ?? []),
+      });
+      return;
+    }
+    if (options.team && /^\/api\/v1\/teams\/[^/]+$/.test(path) && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json(options.team ?? null),
+      });
+      return;
+    }
+    // Only when this spec is about a team: `/users` is asked for by other pages too,
+    // and an empty list is not the same answer as "no stub".
+    if (options.teamMembers && path === "/api/v1/users" && method === "GET") {
+      await route.fulfill({ status: 200, contentType: "application/json", body: json({ items: [] }) });
       return;
     }
 
