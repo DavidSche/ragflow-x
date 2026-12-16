@@ -10,6 +10,26 @@
 
 ## [Unreleased]
 
+### 体验（宽表在手机上不再让人横着拖：三张自绘表接上堆叠外壳）
+
+`doc/419` row 10/23。`StackedTable` 早就在 `web/src/components/ui/stacked-table.tsx`，但只有用量页的两张表在用它，
+引用审核、答案质量、引用影响这三张表在 390px 上仍是一张必须横拖的宽表。这一片把外壳缺的两件补上，
+然后接这三张表：
+
+- `StackedTable` 新增 `rowProps`（`data-testid`/`data-version`/`data-online` 这类行属性必须落在 `<tr>` 上，
+  调用方拿不到那个元素，缺它就只能整表手写）与 `footer`（合计尾行按**列键**取值，不按位置；body 与
+  `<tfoot>` 共用同一个 `StackedCell`，尾行跟着一起堆叠）；
+- `CitationAuditCard`（运行表，6 列）、`AnswerQualityProxyCard`（周表，7 列 + 合计尾行）、
+  `CitationImpactCard`（修订表，5 列 + 行属性）接入外壳。质量表的四个比率连同「分母是哪两个计数」
+  收进单处 `RATE_DENOMINATORS`，走查表的人不必再从渲染代码里反推；
+- 断点仍是 `md`（768px），没有 `useIsMobile()` 分叉组件树：同一份 DOM 两种布局，值不会漂；
+- 真机读数 `web/e2e/knowledge-tables-mobile.spec.ts`（`mobile-chrome` 390×844）：三张表 `tr` 计算值
+  `block`、`thead th` 无盒子、`table.scrollWidth ≤ 容器 clientWidth`、页面 `scrollWidth ≤ innerWidth`、
+  首行标签数 > 1、合计尾行同样 `block`；桌面控制组反向断言仍是 `table-row`、表头在、标签 0。
+
+没做：分页、筛选、行选中、可展开明细一律不接管；其余自绘表格（连接器运行、数据集文档、报告中心、
+系统面板等，约 16 个文件）按同一模式续做。
+
 ### 修复（删库要把库里的文档一起带走，存量先报数再清）
 
 `doc/419` row 17：删掉一个数据集之后，它的逻辑文档还在——`GET /api/v1/logical-documents/{id}`
