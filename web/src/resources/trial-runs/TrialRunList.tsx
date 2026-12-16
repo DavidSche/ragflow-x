@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useCreatePath, useNavigate, useTranslate } from "ra-core";
 import { Loader2, RefreshCw, FlaskConical } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { StackedTable, type StackedTableColumn } from "@/components/ui/stacked-table";
 import { ApiError } from "@/lib/api";
 import { formatHitRate, listTrialRuns, type TrialRun } from "./types";
 
@@ -49,6 +50,51 @@ export const TrialRunList = () => {
     return () => window.clearInterval(timer);
   }, [load, runs]);
 
+  // One row opens the run's detail page, so the row itself is the link: the shell
+  // needs `onRowClick` for that, and the columns stay declarative.
+  const columns: StackedTableColumn<TrialRun>[] = [
+    {
+      key: "assistant",
+      label: t("scenarioTemplates.trial.columnAssistant"),
+      render: (run) => run.config_snapshot?.assistant_name || run.assistant_id,
+    },
+    {
+      key: "template",
+      label: t("scenarioTemplates.trial.columnTemplate"),
+      render: (run) => (
+        <>
+          {run.config_snapshot?.template_name || run.scenario_template_id}
+          {run.template_version ? ` · v${run.template_version}` : ""}
+        </>
+      ),
+    },
+    {
+      key: "status",
+      label: t("scenarioTemplates.trial.columnStatus"),
+      render: (run) => (
+        <span className={`rounded px-2 py-0.5 text-xs ${STATUS_STYLES[run.status] ?? ""}`}>
+          {t(`scenarioTemplates.trial.status.${run.status}`)}
+        </span>
+      ),
+    },
+    {
+      key: "cases",
+      label: t("scenarioTemplates.trial.columnCases"),
+      render: (run) => run.summary?.cases ?? 0,
+    },
+    {
+      key: "hit_rate",
+      label: t("scenarioTemplates.trial.columnHitRate"),
+      render: (run) => formatHitRate(run.summary, t("scenarioTemplates.trial.hitUndefined")),
+    },
+    {
+      key: "created",
+      label: t("scenarioTemplates.trial.columnCreated"),
+      className: "text-muted-foreground",
+      render: (run) => new Date(run.created_at).toLocaleString(),
+    },
+  ];
+
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4 p-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
@@ -84,49 +130,14 @@ export const TrialRunList = () => {
       ) : null}
 
       {runs.length > 0 ? (
-        <div className="overflow-x-auto rounded border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2">{t("scenarioTemplates.trial.columnAssistant")}</th>
-                <th className="px-3 py-2">{t("scenarioTemplates.trial.columnTemplate")}</th>
-                <th className="px-3 py-2">{t("scenarioTemplates.trial.columnStatus")}</th>
-                <th className="px-3 py-2">{t("scenarioTemplates.trial.columnCases")}</th>
-                <th className="px-3 py-2">{t("scenarioTemplates.trial.columnHitRate")}</th>
-                <th className="px-3 py-2">{t("scenarioTemplates.trial.columnCreated")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.map((run) => (
-                <tr
-                  key={run.id}
-                  className="cursor-pointer border-t hover:bg-muted/40"
-                  onClick={() => navigate(createPath({ resource: "trial-runs", type: "show", id: run.id }))}
-                >
-                  <td className="px-3 py-2">
-                    {run.config_snapshot?.assistant_name || run.assistant_id}
-                  </td>
-                  <td className="px-3 py-2">
-                    {run.config_snapshot?.template_name || run.scenario_template_id}
-                    {run.template_version ? ` · v${run.template_version}` : ""}
-                  </td>
-                  <td className="px-3 py-2">
-                    <span className={`rounded px-2 py-0.5 text-xs ${STATUS_STYLES[run.status] ?? ""}`}>
-                      {t(`scenarioTemplates.trial.status.${run.status}`)}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2">{run.summary?.cases ?? 0}</td>
-                  <td className="px-3 py-2">
-                    {formatHitRate(run.summary, t("scenarioTemplates.trial.hitUndefined"))}
-                  </td>
-                  <td className="px-3 py-2 text-muted-foreground">
-                    {new Date(run.created_at).toLocaleString()}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <StackedTable
+          testId="trial-runs"
+          minWidth="md:min-w-[820px]"
+          rows={runs}
+          rowKey={(run) => run.id}
+          onRowClick={(run) => navigate(createPath({ resource: "trial-runs", type: "show", id: run.id }))}
+          columns={columns}
+        />
       ) : null}
     </div>
   );

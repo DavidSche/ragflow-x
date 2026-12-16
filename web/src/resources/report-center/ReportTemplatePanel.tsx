@@ -36,6 +36,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useGetIdentity, useLocaleState, useTranslate } from "ra-core";
 import { FileCog, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { StackedTable, type StackedTableColumn } from "@/components/ui/stacked-table";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, ApiError, unwrap } from "../../lib/api";
 import { PLATFORM_TENANT_ID } from "../../lib/tenant";
@@ -158,6 +159,118 @@ export function ReportTemplatePanel({ canManage }: ReportTemplatePanelProps) {
     }
   };
 
+  /**
+   * Two different "cannot edit here": the row itself is not editable (platform
+   * baseline, retired, someone else's), or this caller lacks
+   * `manage:report-template`. Both print a reason — a hidden button with no
+   * explanation reads as a missing feature rather than a permission.
+   */
+  const editBlocker = (group: TemplateGroup) =>
+    reportTemplateEditBlocker(t, group.newest) ??
+    (!canManage && group.newest.editable ? t("reportCenter.template_readonly") : null);
+
+  const columns: StackedTableColumn<TemplateGroup>[] = [
+    {
+      key: "name",
+      label: t("reportCenter.template_col_name"),
+      render: (group) => (
+        <>
+          <div className="font-medium">{reportTemplateName(group.newest, locale)}</div>
+          <div className="text-xs text-muted-foreground">{group.key}</div>
+        </>
+      ),
+    },
+    {
+      key: "source",
+      label: t("reportCenter.template_col_source"),
+      render: (group) => (
+        <span data-testid={`template-source-${group.key}`}>
+          {reportTemplateSourceLabel(t, group.newest.source)}
+        </span>
+      ),
+    },
+    {
+      key: "version",
+      label: t("reportCenter.template_col_version"),
+      className: "tabular-nums",
+      render: (group) => (
+        <span data-testid={`template-version-${group.key}`}>
+          {t("reportCenter.template_version_value", {
+            version: String(group.newest.version),
+            count: String(group.versions),
+          })}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      label: t("reportCenter.template_col_status"),
+      render: (group) => {
+        const blocker = editBlocker(group);
+        return (
+          <>
+            <span data-testid={`template-status-${group.key}`}>
+              {reportTemplateStatusLabel(t, group.newest.status)}
+            </span>
+            {blocker && (
+              // The reason replaces the action: a disabled button with no
+              // explanation reads as a permission bug.
+              <div className="text-xs text-muted-foreground">{blocker}</div>
+            )}
+          </>
+        );
+      },
+    },
+    {
+      key: "actions",
+      label: t("reportCenter.template_col_actions"),
+      align: "right",
+      render: (group) => (
+        <div className="flex flex-wrap justify-end gap-2">
+          {/* No fork inside the platform tenant: the write would land on the
+              baseline itself (live 2026-11-19: "克隆" minted a byte-identical
+              platform v3, so every workspace's newest baseline moved). */}
+          {canManage && !platformTenant && group.newest.source === "platform" && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void clone(group.key)}
+              disabled={busy === group.key}
+              data-testid={`template-clone-${group.key}`}
+            >
+              {t("reportCenter.template_clone")}
+            </Button>
+          )}
+          {canManage && group.newest.editable && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setNotice("");
+                setEditing({ mode: "edit", group });
+              }}
+              disabled={busy === group.key}
+              data-testid={`template-edit-${group.key}`}
+            >
+              {t("reportCenter.template_edit")}
+            </Button>
+          )}
+          {canManage && group.newest.editable && !group.retired && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void retire(group.key)}
+              disabled={busy === group.key}
+              data-testid={`template-retire-${group.key}`}
+            >
+              {t("reportCenter.template_retire")}
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
   return (
     <section className="rounded-lg border p-4" data-testid="report-template-panel">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
@@ -216,100 +329,13 @@ export function ReportTemplatePanel({ canManage }: ReportTemplatePanelProps) {
       ) : groups.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("reportCenter.template_empty")}</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50 text-left">
-              <tr>
-                <th className="px-3 py-2 font-medium">{t("reportCenter.template_col_name")}</th>
-                <th className="px-3 py-2 font-medium">{t("reportCenter.template_col_source")}</th>
-                <th className="px-3 py-2 font-medium">{t("reportCenter.template_col_version")}</th>
-                <th className="px-3 py-2 font-medium">{t("reportCenter.template_col_status")}</th>
-                <th className="px-3 py-2 text-right font-medium">{t("reportCenter.template_col_actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {groups.map((group) => {
-                // Two different "cannot edit here": the row itself is not editable
-                // (platform baseline, retired, someone else's), or this caller lacks
-                // `manage:report-template`. Both print a reason — a hidden button with
-                // no explanation reads as a missing feature rather than a permission.
-                const blocker =
-                  reportTemplateEditBlocker(t, group.newest) ??
-                  (!canManage && group.newest.editable ? t("reportCenter.template_readonly") : null);
-                return (
-                  <tr key={group.key} className="border-t">
-                    <td className="px-3 py-2">
-                      <div className="font-medium">{reportTemplateName(group.newest, locale)}</div>
-                      <div className="text-xs text-muted-foreground">{group.key}</div>
-                    </td>
-                    <td className="px-3 py-2" data-testid={`template-source-${group.key}`}>
-                      {reportTemplateSourceLabel(t, group.newest.source)}
-                    </td>
-                    <td className="px-3 py-2 tabular-nums" data-testid={`template-version-${group.key}`}>
-                      {t("reportCenter.template_version_value", {
-                        version: String(group.newest.version),
-                        count: String(group.versions),
-                      })}
-                    </td>
-                    <td className="px-3 py-2">
-                      <span data-testid={`template-status-${group.key}`}>
-                        {reportTemplateStatusLabel(t, group.newest.status)}
-                      </span>
-                      {blocker && (
-                        // The reason replaces the action: a disabled button with no
-                        // explanation reads as a permission bug.
-                        <div className="text-xs text-muted-foreground">{blocker}</div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="flex justify-end gap-2">
-                        {/* No fork inside the platform tenant: the write would land on the
-                            baseline itself (live 2026-11-19: "克隆" minted a byte-identical
-                            platform v3, so every workspace's newest baseline moved). */}
-                        {canManage && !platformTenant && group.newest.source === "platform" && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => void clone(group.key)}
-                            disabled={busy === group.key}
-                            data-testid={`template-clone-${group.key}`}
-                          >
-                            {t("reportCenter.template_clone")}
-                          </Button>
-                        )}
-                        {canManage && group.newest.editable && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                              setNotice("");
-                              setEditing({ mode: "edit", group });
-                            }}
-                            disabled={busy === group.key}
-                            data-testid={`template-edit-${group.key}`}
-                          >
-                            {t("reportCenter.template_edit")}
-                          </Button>
-                        )}
-                        {canManage && group.newest.editable && !group.retired && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => void retire(group.key)}
-                            disabled={busy === group.key}
-                            data-testid={`template-retire-${group.key}`}
-                          >
-                            {t("reportCenter.template_retire")}
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <StackedTable
+          testId="report-templates"
+          minWidth="md:min-w-[720px]"
+          rows={groups}
+          rowKey={(group) => group.key}
+          columns={columns}
+        />
       )}
       <p className="mt-3 text-xs text-muted-foreground">{t("reportCenter.template_retire_note")}</p>
 

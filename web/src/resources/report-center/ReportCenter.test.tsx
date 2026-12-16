@@ -535,8 +535,12 @@ describe("ReportCenter", () => {
     expect(await screen.findByText("制度符合性分析报告")).toBeTruthy();
     const cells = Array.from(container.querySelectorAll("td")).map((td) => (td.textContent ?? "").trim());
     expect(cells).not.toContain("analysis");
-    const cell = screen.getByText("制度符合性分析报告").closest("td");
-    expect(cell?.getAttribute("title")).toBe("analysis");
+    // The key travels as hover text. Since the table went through `StackedTable`
+    // (doc/419 row 10/23) that title sits on the value span rather than the `<td>`:
+    // a cell-level attribute cannot survive a shell whose cell is a label+value pair.
+    const name = screen.getByText("制度符合性分析报告");
+    expect(name.getAttribute("title")).toBe("analysis");
+    expect(name.closest("td")).not.toBeNull();
   });
 
   it("falls back to the template key when the catalogue cannot be read", async () => {

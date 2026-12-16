@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { StackedTable, type StackedTableColumn } from "@/components/ui/stacked-table";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { api, ApiError, unwrap } from "../../lib/api";
 import { ReportDetailDrawer } from "./ReportDetailDrawer";
@@ -221,6 +222,116 @@ export function ReportCenter() {
     }
   };
 
+  // The list is the workspace's own audit trail, so its columns keep their
+  // existing shapes: title + question, the catalogue name with the key as the
+  // hover, and three row actions. Only the shell changed (doc/419 row 10/23).
+  const columns: StackedTableColumn<ReportRow>[] = [
+    {
+      key: "title",
+      label: t("reportCenter.col_title"),
+      className: "max-w-[28rem]",
+      render: (row) => (
+        <>
+          <button
+            type="button"
+            className="truncate text-left font-medium hover:underline"
+            title={row.title}
+            onClick={() => setDetailRow(row)}
+          >
+            {row.title}
+          </button>
+          {row.status === "archived" && (
+            // In the `all` view an archived row has to say so, or it looks
+            // like any other report that simply will not accept a rerun.
+            <span
+              className="ml-2 rounded bg-muted px-1 text-[10px] text-muted-foreground align-middle"
+              data-testid={`report-archived-badge-${row.id}`}
+            >
+              {t("reportCenter.archived_badge")}
+            </span>
+          )}
+          {row.question && (
+            <div className="truncate text-xs text-muted-foreground" title={row.question}>
+              {row.question}
+            </div>
+          )}
+        </>
+      ),
+    },
+    {
+      key: "template",
+      label: t("reportCenter.col_template"),
+      render: (row) => (
+        // The key stays reachable as the hover text: the catalogue name is what an
+        // operator reads, the key is what a `curl` needs.
+        <span title={row.template_key}>
+          {templateNames[row.template_key] ?? row.template_key}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      label: t("reportCenter.col_status"),
+      render: (row) => reportDeliveryLabel(t, row),
+    },
+    {
+      key: "created",
+      label: t("reportCenter.col_created"),
+      className: "text-xs text-muted-foreground",
+      render: (row) => formatTime(row.created_at),
+    },
+    {
+      key: "expires",
+      label: t("reportCenter.col_expires"),
+      className: "text-xs text-muted-foreground",
+      render: (row) => formatTime(row.expires_at),
+    },
+    {
+      key: "actions",
+      label: t("reportCenter.col_actions"),
+      align: "right",
+      render: (row) => {
+        const openPath = reportOpenPath(row);
+        return (
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setReader({ row, revision: 0 })}
+              disabled={!row.current_revision_id}
+              title={
+                row.current_revision_id
+                  ? t("reportCenter.read")
+                  : t("reportCenter.read_unavailable")
+              }
+              data-testid={`report-read-${row.id}`}
+            >
+              <BookOpen className="size-4" />
+              {t("reportCenter.read")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!openPath}
+              title={openPath ? t("reportCenter.open") : t("reportCenter.open_unavailable")}
+              onClick={() => openPath && navigate(openPath)}
+            >
+              {t("reportCenter.open")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setPendingDelete(row)}
+              aria-label={t("reportCenter.delete")}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </div>
+        );
+      },
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-6 p-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -416,96 +527,13 @@ export function ReportCenter() {
           )}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50 text-left">
-              <tr>
-                <th className="px-3 py-2 font-medium">{t("reportCenter.col_title")}</th>
-                <th className="px-3 py-2 font-medium">{t("reportCenter.col_template")}</th>
-                <th className="px-3 py-2 font-medium">{t("reportCenter.col_status")}</th>
-                <th className="px-3 py-2 font-medium">{t("reportCenter.col_created")}</th>
-                <th className="px-3 py-2 font-medium">{t("reportCenter.col_expires")}</th>
-                <th className="px-3 py-2 text-right font-medium">{t("reportCenter.col_actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((row) => {
-                const openPath = reportOpenPath(row);
-                return (
-                  <tr key={row.id} className="border-t">
-                    <td className="max-w-[28rem] px-3 py-2">
-                      <button
-                        type="button"
-                        className="truncate text-left font-medium hover:underline"
-                        title={row.title}
-                        onClick={() => setDetailRow(row)}
-                      >
-                        {row.title}
-                      </button>
-                      {row.status === "archived" && (
-                        // In the `all` view an archived row has to say so, or it looks
-                        // like any other report that simply will not accept a rerun.
-                        <span
-                          className="ml-2 rounded bg-muted px-1 text-[10px] text-muted-foreground align-middle"
-                          data-testid={`report-archived-badge-${row.id}`}
-                        >
-                          {t("reportCenter.archived_badge")}
-                        </span>
-                      )}
-                      {row.question && (
-                        <div className="truncate text-xs text-muted-foreground" title={row.question}>
-                          {row.question}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2" title={row.template_key}>
-                      {templateNames[row.template_key] ?? row.template_key}
-                    </td>
-                    <td className="px-3 py-2">{reportDeliveryLabel(t, row)}</td>
-                    <td className="px-3 py-2 text-xs text-muted-foreground">{formatTime(row.created_at)}</td>
-                    <td className="px-3 py-2 text-xs text-muted-foreground">{formatTime(row.expires_at)}</td>
-                    <td className="px-3 py-2">
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setReader({ row, revision: 0 })}
-                          disabled={!row.current_revision_id}
-                          title={
-                            row.current_revision_id
-                              ? t("reportCenter.read")
-                              : t("reportCenter.read_unavailable")
-                          }
-                          data-testid={`report-read-${row.id}`}
-                        >
-                          <BookOpen className="size-4" />
-                          {t("reportCenter.read")}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={!openPath}
-                          title={openPath ? t("reportCenter.open") : t("reportCenter.open_unavailable")}
-                          onClick={() => openPath && navigate(openPath)}
-                        >
-                          {t("reportCenter.open")}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setPendingDelete(row)}
-                          aria-label={t("reportCenter.delete")}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <StackedTable
+          testId="report-list"
+          minWidth="md:min-w-[900px]"
+          rows={visible}
+          rowKey={(row) => row.id}
+          columns={columns}
+        />
       )}
 
       {(total > PAGE_SIZE || page > 1) && (
