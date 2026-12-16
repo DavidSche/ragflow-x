@@ -30,6 +30,26 @@
 没做：分页、筛选、行选中、可展开明细一律不接管；其余自绘表格（连接器运行、数据集文档、报告中心、
 系统面板等，约 16 个文件）按同一模式续做。
 
+### 体验（同一个外壳再接三张：报告列表、模板治理、试用运行）
+
+同一片的续做。三张表逼出了外壳缺的另外两件：
+
+- `align: "right"`——两张表的操作列表头原本是 `text-right`，按钮靠调用方自己的 flex 顶到右边。
+  缺这枚开关，接入后表头会跳去左边而按钮留在右边；
+- `onRowClick`——试用运行整行点击进详情。卡片化之后整行必须还点得动，否则同一行在桌面是链接、
+  在手机上是死块。两条都只落在 `<tr>`/`<th>`/`<td>` 上，没有 `renderRow` 逃生口，也没有
+  `useIsMobile()` 分叉：宽表与卡片仍是同一份 DOM；
+
+接入 `ReportCenter`（报告列表，6 列 + 归档徽章 + 阅读/打开/删除三枚行操作）、`ReportTemplatePanel`
+（模板治理，5 列，`editBlocker` 提成函数供状态列与操作列共用）、`TrialRunList`（试用运行，6 列）。
+唯一改掉的 DOM 契约是报告列表的模板列：`title={row.template_key}` 从 `<td>` 挪到值 span——标签+值
+结构里读不出单元格属性——单测改成断言同一个意图（悬停出 key）而不是同一个元素。
+
+真机读数 `web/e2e/panels-tables-mobile.spec.ts`（`mobile-chrome` 390×844）：两张报告表 `tr` 计算值
+`block`、`table.scrollWidth ≤ 容器 clientWidth`、页面不溢出、表头 0 个、首行标签数 > 1，操作列按钮可见；
+试用运行点第一张卡片后 URL 落到 `/trial-runs/run-1/show`（「有 `cursor-pointer` 类」不算证据——点了
+没反应也算过）。桌面控制组反向断言仍是 `table-row`、表头在、标签 0。
+
 ### 修复（删库要把库里的文档一起带走，存量先报数再清）
 
 `doc/419` row 17：删掉一个数据集之后，它的逻辑文档还在——`GET /api/v1/logical-documents/{id}`
