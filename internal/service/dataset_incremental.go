@@ -967,8 +967,14 @@ func (s *Service) syncIncrementalLedgerForDataset(ctx context.Context, tenantID 
 	// its *siblings*, and a per-row scan of the whole ledger would make the sweep
 	// quadratic in the number of revisions a dataset has accumulated.
 	bySourceKey := make(map[string][]*model.IncrementalLedger, len(rows))
+	// ledgerRowPointers is the same rows as one slice: the name reconcile needs the whole
+	// dataset, not one source, because the canonical name is decided dataset-wide
+	// (incremental_names.go#datasetNameSpace).
+	ledgerRowPointers := make([]*model.IncrementalLedger, 0, len(rows))
 	for index := range rows {
-		bySourceKey[rows[index].SourceKey] = append(bySourceKey[rows[index].SourceKey], &rows[index])
+		row := &rows[index]
+		ledgerRowPointers = append(ledgerRowPointers, row)
+		bySourceKey[row.SourceKey] = append(bySourceKey[row.SourceKey], row)
 	}
 	// D2-a: the debt sweep asks the release table which engine documents are retired
 	// (incremental_governed.go). One read for the scan; an unreadable table makes the
@@ -1072,7 +1078,7 @@ func (s *Service) syncIncrementalLedgerForDataset(ctx context.Context, tenantID 
 			// the name is handed over here, after the release table and the ledger both
 			// agree on which revision is served. Logged, not failed: see
 			// incremental_names.go for why a cosmetic rename may not redden a scan.
-			if nameErr := s.reconcileIncrementalRevisionNames(ctx, dataset, bySourceKey[row.SourceKey], row, docByID); nameErr != nil {
+			if _, nameErr := s.reconcileIncrementalRevisionNames(ctx, dataset, ledgerRowPointers, row, docByID); nameErr != nil {
 				logger.Warn("failed to reconcile source revision names",
 					"dataset_id", dataset.ID, "source_key", row.SourceKey, "error", nameErr)
 			}

@@ -3780,6 +3780,10 @@ const docTemplate = `{
                     "name": {
                         "type": "string"
                     },
+                    "name_checked_at": {
+                        "description": "NameCheckedAt is when the converge pass last ran this source's revision-name\nreconciliation to completion. NULL means \"not looked at yet\", which is what\nthe converge scope reads: a settled dataset carrying name debt has no other\nsignal (doc/411 T13, doc/develop/419 row 20). The extended rationale — why\nthe stamp is written by a targeted update and why the field stays out of\n` + "`" + `UpdateIncrementalLedger` + "`" + ` — lives on ` + "`" + `TouchIncrementalLedgerNameChecked` + "`" + `.",
+                        "type": "string"
+                    },
                     "parse_task_id": {
                         "type": "string"
                     },

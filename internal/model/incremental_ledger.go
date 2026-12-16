@@ -77,8 +77,15 @@ type IncrementalLedger struct {
 	LastSeenAt         *time.Time `gorm:"column:last_seen_at" json:"last_seen_at"`
 	TombstonedAt       *time.Time `gorm:"column:tombstoned_at" json:"tombstoned_at"`
 	PurgeAfterAt       *time.Time `gorm:"column:purge_after_at;index" json:"purge_after_at"`
-	CreatedAt          time.Time  `gorm:"column:created_at" json:"created_at"`
-	UpdatedAt          time.Time  `gorm:"column:updated_at" json:"updated_at"`
+	// NameCheckedAt is when the converge pass last ran this source's revision-name
+	// reconciliation to completion. NULL means "not looked at yet", which is what
+	// the converge scope reads: a settled dataset carrying name debt has no other
+	// signal (doc/411 T13, doc/develop/419 row 20). The extended rationale — why
+	// the stamp is written by a targeted update and why the field stays out of
+	// `UpdateIncrementalLedger` — lives on `TouchIncrementalLedgerNameChecked`.
+	NameCheckedAt *time.Time `gorm:"column:name_checked_at" json:"name_checked_at"`
+	CreatedAt     time.Time  `gorm:"column:created_at" json:"created_at"`
+	UpdatedAt     time.Time  `gorm:"column:updated_at" json:"updated_at"`
 }
 
 func (IncrementalLedger) TableName() string { return "rgx_incremental_ledger" }

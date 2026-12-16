@@ -56,6 +56,7 @@ type Mock struct {
 	lastDocumentParseConfig         *DocumentParseConfigUpdate
 	lastParseDocumentIDs            []string
 	lastIngestDocumentIDs           []string
+	renameCalls                     int
 	memorySearchCalls               int
 	lastMemorySearchParams          *MemorySearchParams
 	lastAgentMessages               []Message
@@ -691,6 +692,11 @@ func (m *Mock) ReplaceDatasetDocumentMetadata(ctx context.Context, datasetID, do
 // validated the way the engine validates it (non-empty, not taken by another
 // document in the same dataset) and the previous name stops being servable. The
 // mock holds no chunk name field, so there is nothing else to rewrite here.
+//
+// The call count is kept because a test that asks "did the system write to the engine"
+// must not answer it from the system's own intentions: a rename that was planned and
+// skipped and a rename that never ran are the same absence of an effect, and only the
+// engine-side count tells them apart (doc/develop/419 row 21).
 func (m *Mock) RenameDocument(ctx context.Context, datasetID, documentID, name string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -710,10 +716,19 @@ func (m *Mock) RenameDocument(ctx context.Context, datasetID, documentID, name s
 	for _, doc := range docs {
 		if doc.id == documentID {
 			doc.name = name
+			m.renameCalls++
 			return nil
 		}
 	}
 	return fmt.Errorf("document not found: %s", documentID)
+}
+
+// RenameDocumentCalls reports how many renames this mock has carried out, which is the
+// only honest answer to "did the system touch the engine's names" in a test.
+func (m *Mock) RenameDocumentCalls() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.renameCalls
 }
 
 // BatchUpdateDatasetMetadata mirrors the documented

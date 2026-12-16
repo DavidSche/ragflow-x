@@ -4400,6 +4400,26 @@ var migrations = []Migration{
 			return tx.AutoMigrate(&model.Job{})
 		},
 	},
+	{
+		Version: 215,
+		Name:    "incremental_ledger_name_checked_at",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/411 T13 / doc/develop/419 row 20: name debt has no signal of its own.
+			// The converge pass narrows to the datasets that still have something it can
+			// move, and an attempt that was never made leaves all of those signals quiet —
+			// so a settled dataset whose engine names do not match the ledger waited for
+			// the periodic full sweep, and before the window was keyed per tenant it waited
+			// a window per tenant on the instance. Recording "the attempt ran" is the only
+			// local evidence that can pull that dataset into the next pass without asking
+			// the engine about every dataset on every pass.
+			//
+			// Nullable, and not backfilled: every row written before this migration has
+			// genuinely not been looked at by this rule, so NULL is the truth about it and
+			// the first pass after the upgrade will revisit those datasets once (then stamp
+			// them). A defaulted timestamp would be a claim about an attempt nobody ran.
+			return tx.AutoMigrate(&model.IncrementalLedger{})
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`

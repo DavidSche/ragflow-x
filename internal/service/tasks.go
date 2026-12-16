@@ -111,11 +111,13 @@ func (s *Service) SyncTaskProgress(ctx context.Context, tenantID string) error {
 	// once per tenant with the set of links this scan is walking, which is the same
 	// answer for the cost of one pass and one way to fail.
 	linksByTenant := make(map[string]map[string]struct{}, len(links))
+	linksOfTenant := make(map[string][]model.DatasetLink, len(links))
 	for _, link := range links {
 		if linksByTenant[link.TenantID] == nil {
 			linksByTenant[link.TenantID] = make(map[string]struct{})
 		}
 		linksByTenant[link.TenantID][link.ID] = struct{}{}
+		linksOfTenant[link.TenantID] = append(linksOfTenant[link.TenantID], link)
 	}
 	for tenant, linked := range linksByTenant {
 		if err := s.markTasksWithoutDatasetLink(ctx, tenant, linked); err != nil {
@@ -124,6 +126,10 @@ func (s *Service) SyncTaskProgress(ctx context.Context, tenantID string) error {
 		}
 	}
 	walked := s.convergeScope(ctx, tenantID, links)
+	walkedIDs := make(map[string]struct{}, len(walked))
+	for _, link := range walked {
+		walkedIDs[link.ID] = struct{}{}
+	}
 	for _, link := range walked {
 		documents, err := s.RAGFlow.ListDocuments(ctx, link.RAGFlowDatasetID)
 		if err != nil {
@@ -158,6 +164,17 @@ func (s *Service) SyncTaskProgress(ctx context.Context, tenantID string) error {
 		// "one failure costs the batch" defect the ledger loop already refuses.
 		if err := s.projectParseTasks(ctx, &link, documents, rows); err != nil {
 			logger.Warn("parse task projection failed", "dataset_id", link.ID, "error", err)
+			failures = append(failures, err)
+		}
+	}
+	// The name audit runs after the walk, per tenant, over the datasets this pass did
+	// *not* scan: their names were not looked at by anything above, and a name changed
+	// in the engine's own UI leaves no row state behind to notice (419 row 21). It is
+	// cheap by construction — one listing per dataset per tenant window — and its
+	// findings are reported like the scan's rename debt: logged, not failed.
+	for tenant, tenantLinks := range linksOfTenant {
+		if _, err := s.auditIncrementalRevisionNames(ctx, tenant, tenantLinks, walkedIDs); err != nil {
+			logger.Warn("converge name audit failed", "tenant_id", tenant, "error", err)
 			failures = append(failures, err)
 		}
 	}
@@ -198,12 +215,41 @@ func (s *Service) convergeScope(ctx context.Context, tenantID string, links []mo
 			walked = datasetLinksInScope(links, unsettled)
 		}
 	}
+	if fullSweep {
+		// A full pass walks every dataset and reconciles every settled source's names, so
+		// it is also the audit's evidence: it restarts the tenants' audit windows, which
+		// keeps the audit from listing a dataset that was scanned seconds ago
+		// (incremental_name_audit.go). An all-tenant pass has to say so for every tenant
+		// it walked, because the window is theirs, not the pass's.
+		if tenantID == "" {
+			for _, tenant := range datasetLinkTenants(links) {
+				s.claimConvergeNameAudit(now, tenant)
+			}
+		} else {
+			s.claimConvergeNameAudit(now, tenantID)
+		}
+	}
 	// One line per pass, so "the converge pass felt slow/fast" always has an
 	// answer in the logs: how many datasets the tenant has, and how many this
 	// pass actually walked.
 	logger.Debug("converge pass scope", "tenant_id", tenantID, "full_sweep", fullSweep,
 		"linked_datasets", linked, "walked_datasets", len(walked))
 	return walked
+}
+
+// datasetLinkTenants lists the tenants a link set spans, once each, in the order they
+// first appear. It answers "whose windows does this all-tenant pass restart".
+func datasetLinkTenants(links []model.DatasetLink) []string {
+	seen := make(map[string]struct{}, len(links))
+	tenants := make([]string, 0, len(links))
+	for _, link := range links {
+		if _, ok := seen[link.TenantID]; ok {
+			continue
+		}
+		seen[link.TenantID] = struct{}{}
+		tenants = append(tenants, link.TenantID)
+	}
+	return tenants
 }
 
 // convergeFullSweepDue reports whether this tenant's pass must walk every

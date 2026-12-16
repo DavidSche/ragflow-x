@@ -25,6 +25,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ragflow-x/ragflow-x/internal/config"
+	"github.com/ragflow-x/ragflow-x/internal/db"
+	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/jwt"
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
@@ -140,6 +144,86 @@ func TestConvergePassListsNothingWhenNothingIsUnsettled(t *testing.T) {
 	}
 	if listed := f.engine.takeListed(); len(listed) != 0 {
 		t.Fatalf("a pass with nothing to move still listed %v", listed)
+	}
+}
+
+// TestConvergePassWalksADatasetWhoseNamesWereNeverReconciled pins doc/develop/419 row
+// 20 on the live shape: a *settled* dataset whose engine names no pass has ever
+// reconciled. Name debt produces no row state — the source is settled, the release
+// table has decided, the change event is closed — so before `name_checked_at` existed
+// the only thing that could reach it was the periodic full sweep, and on 151 one such
+// dataset waited twelve hours for that window. A cleared stamp is exactly that state
+// (it is what a row written before migration 215 carries), so the test clears it and
+// asks the narrowed pass to be the thing that fixes it.
+func TestConvergePassWalksADatasetWhoseNamesWereNeverReconciled(t *testing.T) {
+	gdb, err := db.Open(config.Database{Driver: "sqlite", DSN: testSQLiteDSN(t, "name-debt.db")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(gdb); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	svc := New(repository.NewStore(gdb), ragflow.NewMock(), jwt.NewManager("secret", 24), "key")
+	t.Cleanup(func() { _ = svc.Store.Close() })
+	if err := svc.BootstrapAdmin(ctx, "admin", "admin123"); err != nil {
+		t.Fatal(err)
+	}
+	tenant, err := svc.CreateTenant(ctx, t.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataset, err := svc.CreateDataset(ctx, tenant.ID, "Name Debt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := &convergeListingClient{Client: svc.RAGFlow}
+	svc.RAGFlow = engine
+	if _, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "doc.md",
+		"connector:name-debt:1", []byte("body")); err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	// The first pass is a full sweep: it settles the source and reconciles its names,
+	// which stamps the row.
+	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+		t.Fatalf("settling pass: %v", err)
+	}
+	engine.takeListed()
+
+	links, err := svc.Store.ListAllDatasetLinks(ctx, repository.DatasetFilter{TenantID: tenant.ID})
+	if err != nil || len(links) != 1 {
+		t.Fatalf("dataset links: %v %d", err, len(links))
+	}
+	engineDatasetID := links[0].RAGFlowDatasetID
+
+	if err := gdb.WithContext(ctx).Exec(
+		"UPDATE rgx_incremental_ledger SET name_checked_at = NULL WHERE dataset_id = ?", dataset.ID).Error; err != nil {
+		t.Fatalf("clear the name stamp: %v", err)
+	}
+	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+		t.Fatalf("narrowed pass carrying name debt: %v", err)
+	}
+	if listed := engine.takeListed(); len(listed) != 1 || listed[0] != engineDatasetID {
+		t.Fatalf("narrowed pass listed %v, want only %s", listed, engineDatasetID)
+	}
+
+	// One pass, not every pass: walking the dataset runs the reconciliation, which
+	// stamps the row, which takes the dataset back out of the scope. A rule that listed
+	// it forever would be the full sweep wearing the narrowed one's name.
+	var row model.IncrementalLedger
+	if err := gdb.WithContext(ctx).
+		Where("dataset_id = ? AND state = ?", dataset.ID, model.IncrementalStateActive).
+		First(&row).Error; err != nil {
+		t.Fatalf("read the settled row: %v", err)
+	}
+	if row.NameCheckedAt == nil {
+		t.Fatal("the pass reconciled the names and did not stamp them, so the dataset stays in every pass")
+	}
+	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+		t.Fatalf("pass after the stamp: %v", err)
+	}
+	if listed := engine.takeListed(); len(listed) != 0 {
+		t.Fatalf("a stamped dataset was listed again: %v", listed)
 	}
 }
 

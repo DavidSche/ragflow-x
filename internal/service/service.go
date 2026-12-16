@@ -148,6 +148,15 @@ type Service struct {
 	convergeFullSweepMu     sync.Mutex
 	convergeFullSweptAt     map[string]time.Time
 	convergeFullSweepWindow time.Duration
+	// convergeNameAuditMu guards the name audit's cadence (incremental_name_audit.go,
+	// doc/develop/419 row 21): when each tenant's engine names were last re-read. Same
+	// reasoning as the full sweep's map — a window belongs to a tenant, never to the
+	// process — and there is deliberately no budget on top of it: "every dataset once per
+	// window" is a bound an operator can state, while a budget's datasets/budget windows
+	// is the prize arithmetic the full sweep already had to be cured of.
+	convergeNameAuditMu     sync.Mutex
+	convergeNameAuditedAt   map[string]time.Time
+	convergeNameAuditWindow time.Duration
 	// connectorRegistry holds the built-in data-source providers (doc/225 §8).
 	connectorRegistry *connectorpkg.Registry
 	// connectorMu guards connectorConfig/connectorSem; the semaphore enforces the
@@ -200,6 +209,7 @@ func New(store repository.Store, ragClient ragflow.Client, jm *jwt.Manager, encr
 	svc.connectorRegistry = connectorpkg.NewRegistry()
 	svc.defaultCapabilities = newDefaultModelCapabilityRegistry()
 	svc.convergeFullSweepWindow = convergeFullSweepDefaultWindow
+	svc.convergeNameAuditWindow = convergeNameAuditDefaultWindow
 	return svc
 }
 

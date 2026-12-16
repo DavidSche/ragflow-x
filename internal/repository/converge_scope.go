@@ -9,19 +9,25 @@ package repository
 // waited behind datasets that had nothing left to move.
 //
 // This file answers the narrowing question in one place: for a tenant, which
-// datasets still have work this pass can move? Three signals, because no single
+// datasets still have work this pass can move? Four signals, because no single
 // table holds the answer (doc/409 T25, `.thinkrail/context/TASK-t25-converge-pass.md`):
 //
 //   - an open parse task — the upload path and the manual re-parse path both
 //     create one, and the manual one never touches the ledger;
 //   - a ledger row in a state the pass can still move (`parsing`, and
 //     `needs_review` — which only a later successful verification clears);
-//   - an unsettled change event — the verdict pass exists to close these.
+//   - an unsettled change event — the verdict pass exists to close these;
+//   - an active source whose revision names the pass has never reconciled
+//     (`name_checked_at IS NULL`). Names are the one debt that produces no row
+//     state: a rename nobody attempted leaves the ledger settled, the release
+//     table decided and the change event closed, so without this signal a
+//     settled dataset with wrong engine names was reachable only by the periodic
+//     full sweep (doc/411 T13, doc/develop/419 row 20).
 //
 // Everything else is the full-sweep path's business, which is why the caller
 // still runs a full pass periodically: a superseded revision left to settle only
-// becomes visible after its edit was published, when all three signals above are
-// already quiet.
+// becomes visible after its edit was published, when all of the signals above
+// are already quiet.
 
 import (
 	"context"
@@ -33,8 +39,8 @@ import (
 // ListUnsettledDatasetIDs returns the ids of the tenant's datasets that still
 // have something the converge pass can move, sorted for a stable log line.
 //
-// Three small distinct queries rather than one UNION: each one is a different
-// table with its own indexes, and a single raw statement would have to spell the
+// Small distinct queries rather than one UNION: each one is a different table
+// with its own indexes, and a single raw statement would have to spell the
 // status sets twice — a second copy of `OpenTaskStatuses()` /
 // `ChangeEventOpenStatuses()` / `IncrementalUnsettledStates()` that could drift
 // from the writers.
@@ -67,6 +73,16 @@ func (s *store) ListUnsettledDatasetIDs(ctx context.Context, tenantID string) ([
 	if err := collect(&model.ChangeEvent{},
 		"tenant_id = ? AND status IN ?",
 		tenantID, model.ChangeEventOpenStatuses()); err != nil {
+		return nil, err
+	}
+	// The name debt. `state = active` and not `state IN unsettled`: the row is
+	// settled, which is exactly why no other signal sees it. `name_checked_at` is
+	// stamped once the reconciliation has run to completion, so this pulls the
+	// dataset into one pass and not into every pass — a rename blocked by a document
+	// the ledger does not know about stays the periodic full sweep's business.
+	if err := collect(&model.IncrementalLedger{},
+		"tenant_id = ? AND state = ? AND name_checked_at IS NULL",
+		tenantID, model.IncrementalStateActive); err != nil {
 		return nil, err
 	}
 	out := make([]string, 0, len(seen))

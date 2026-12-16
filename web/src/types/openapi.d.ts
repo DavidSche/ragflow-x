@@ -12201,6 +12201,15 @@ export type components = {
              */
             mapping_tag?: string;
             name?: string;
+            /**
+             * @description NameCheckedAt is when the converge pass last ran this source's revision-name
+             *     reconciliation to completion. NULL means "not looked at yet", which is what
+             *     the converge scope reads: a settled dataset carrying name debt has no other
+             *     signal (doc/411 T13, doc/develop/419 row 20). The extended rationale — why
+             *     the stamp is written by a targeted update and why the field stays out of
+             *     `UpdateIncrementalLedger` — lives on `TouchIncrementalLedgerNameChecked`.
+             */
+            name_checked_at?: string;
             parse_task_id?: string;
             parser_policy_hash?: string;
             previous_document_id?: string;

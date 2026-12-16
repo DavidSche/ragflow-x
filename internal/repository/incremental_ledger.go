@@ -106,6 +106,23 @@ func (s *store) CreateIncrementalLedger(ctx context.Context, ledger *model.Incre
 	return s.WithContext(ctx).Create(ledger).Error
 }
 
+// TouchIncrementalLedgerNameChecked stamps `name_checked_at` on one row.
+//
+// A targeted UPDATE rather than a read-modify-write of the whole row: the converge
+// pass wrote its observation of this row earlier in the same pass, so replaying that
+// copy here would undo whatever the settle did in between — and bumping `version`
+// would make a concurrent settle's optimistic lock fail over a cosmetic stamp.
+// Missing row (deleted between the scan and the stamp) is not an error: there is
+// nothing left to take out of the scope.
+func (s *store) TouchIncrementalLedgerNameChecked(ctx context.Context, id string, at time.Time) error {
+	if id == "" {
+		return gorm.ErrInvalidValue
+	}
+	return s.WithContext(ctx).Model(&model.IncrementalLedger{}).
+		Where("id = ?", id).
+		UpdateColumn("name_checked_at", at.UTC()).Error
+}
+
 func (s *store) UpdateIncrementalLedger(ctx context.Context, ledger *model.IncrementalLedger) error {
 	if ledger == nil {
 		return gorm.ErrInvalidValue

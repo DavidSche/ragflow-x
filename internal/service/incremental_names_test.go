@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
@@ -128,7 +129,7 @@ func TestReconcileIncrementalRevisionNamesRestoresCanonicalName(t *testing.T) {
 	if current == nil {
 		t.Fatalf("no active ledger row: %+v", rows)
 	}
-	if err := svc.reconcileIncrementalRevisionNames(ctx, link, group, current, docByID); err != nil {
+	if _, err := svc.reconcileIncrementalRevisionNames(ctx, link, group, current, docByID); err != nil {
 		t.Fatalf("second reconcile must be a no-op: %v", err)
 	}
 	if after := engineDocumentNames(t, svc, tenant.ID, dataset.ID); !sameDocumentNames(after, names) {
@@ -197,6 +198,19 @@ func TestReconcileIncrementalRevisionNamesSurvivesEngineRefusal(t *testing.T) {
 	}
 	if refusing.attempts[1] != "policy.md" {
 		t.Fatalf("the active revision must be renamed back to the source name, got %q", refusing.attempts[1])
+	}
+	// The attempt is stamped even though the engine refused it. That is the difference
+	// between "the pass never looked" (name debt, one narrowed pass is owed) and "the
+	// pass looked and the engine said no" (the periodic full sweep retries it): a stamp
+	// left unset on failure would list this dataset on every pass forever, which is the
+	// full sweep under another name (doc/develop/419 row 20).
+	for _, row := range rows {
+		if row.RAGFlowDocumentID != second.ID {
+			continue
+		}
+		if row.NameCheckedAt == nil {
+			t.Fatalf("a refused rename must still stamp the attempt: %+v", row)
+		}
 	}
 }
 
@@ -273,7 +287,7 @@ func TestReconcileIncrementalRevisionNamesLeavesALegacyHolderAlone(t *testing.T)
 
 	recording := &refusingRenameClient{Client: svc.RAGFlow}
 	svc.RAGFlow = recording
-	if err := svc.reconcileIncrementalRevisionNames(ctx, link, []*model.IncrementalLedger{current}, current, docByID); err != nil {
+	if _, err := svc.reconcileIncrementalRevisionNames(ctx, link, []*model.IncrementalLedger{current}, current, docByID); err != nil {
 		t.Fatalf("a holder outside the ledger must not fail the scan: %v", err)
 	}
 	if len(recording.attempts) != 0 {
@@ -291,21 +305,191 @@ func TestReconcileIncrementalRevisionNamesLeavesALegacyHolderAlone(t *testing.T)
 	}
 }
 
-// TestReportOutsideLedgerHolderSpeaksOncePerHolder pins the volume rule: the diagnosis is
+// TestReportCanonicalNameHeldSpeaksOncePerHolder pins the volume rule: the diagnosis is
 // a fact about a source, not an event of a scan. On 151 the un-deduplicated version wrote
 // 255 INFO lines per pass — the same storm as the warning it replaced, only quieter.
-func TestReportOutsideLedgerHolderSpeaksOncePerHolder(t *testing.T) {
+func TestReportCanonicalNameHeldSpeaksOncePerHolder(t *testing.T) {
 	const dataset, source, canonical = "ds-1", "connector:legacy:1", "policy.md"
-	if !reportOutsideLedgerHolder(dataset, source, canonical, "doc-a") {
+	if !reportCanonicalNameHeld(dataset, source, canonical, "doc-a") {
 		t.Fatal("the first sighting must be reported")
 	}
-	if reportOutsideLedgerHolder(dataset, source, canonical, "doc-a") {
+	if reportCanonicalNameHeld(dataset, source, canonical, "doc-a") {
 		t.Fatal("the same holder must not be reported twice")
 	}
-	if !reportOutsideLedgerHolder(dataset, source, canonical, "doc-b") {
+	if !reportCanonicalNameHeld(dataset, source, canonical, "doc-b") {
 		t.Fatal("a different holder is a new fact and must be reported")
 	}
-	if !reportOutsideLedgerHolder(dataset, "connector:legacy:2", canonical, "doc-a") {
+	if !reportCanonicalNameHeld(dataset, "connector:legacy:2", canonical, "doc-a") {
 		t.Fatal("another source is a new fact and must be reported")
+	}
+}
+
+// TestTheAuditAndTheReconcileReadOneRule pins the reason the naming rule became a plan
+// (doc/develop/419 row 21): the reconcile executes it and the audit compares the engine
+// against it, so a dataset the reconcile has just finished must read as "no drift" to the
+// audit. Two implementations of the rule would fail this only when the two disagree about
+// some shape of history — which is exactly the bug this test exists to make impossible.
+func TestTheAuditAndTheReconcileReadOneRule(t *testing.T) {
+	svc, ctx, tenant, dataset := createIncrementalFixture(t)
+	sourceKey := "connector:policy:1"
+	link, err := svc.Store.GetDatasetLink(ctx, tenant.ID, dataset.ID)
+	if err != nil || link == nil {
+		t.Fatalf("dataset link: %v", err)
+	}
+	engineDatasetID := link.RAGFlowDatasetID
+
+	documents := make([]string, 0, 3)
+	for _, body := range []string{"v1", "v2", "v3"} {
+		uploaded, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "policy.md", sourceKey, []byte(body))
+		if err != nil {
+			t.Fatalf("upload %s: %v", body, err)
+		}
+		documents = append(documents, uploaded.ID)
+		if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+			t.Fatalf("sync after %s: %v", body, err)
+		}
+	}
+	// Every document wears an engine-chosen name before the reconcile: the uploader's
+	// duplicate answers, and one hand-renamed archived revision.
+	for index, documentID := range documents {
+		if index == 0 {
+			continue
+		}
+		renameEmulatingEngine(t, svc, engineDatasetID, documentID, "policy("+string(rune('0'+index))+").md")
+	}
+	rows, err := svc.Store.ListIncrementalLedger(ctx, tenant.ID, dataset.ID)
+	if err != nil || len(rows) == 0 {
+		t.Fatalf("read ledger: %v (%d rows)", err, len(rows))
+	}
+	group := make([]*model.IncrementalLedger, 0, len(rows))
+	var current *model.IncrementalLedger
+	for index := range rows {
+		group = append(group, &rows[index])
+		if rows[index].State == model.IncrementalStateActive {
+			current = &rows[index]
+		}
+	}
+	if current == nil {
+		t.Fatalf("no active ledger row: %+v", rows)
+	}
+	docByID := engineDocumentsByID(t, svc, engineDatasetID)
+	// Before the reconcile the audit must see the drift — otherwise the comparison is not
+	// reading the engine at all.
+	if served := incrementalServedRevisions(rows, docByID); len(served) != 1 || !served[0].drifted {
+		t.Fatalf("the audit did not see the drifted names: %+v", served)
+	}
+	if _, err := svc.reconcileIncrementalRevisionNames(ctx, link, group, current, docByID); err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	// And after it, the same comparison — re-read from the engine, not from the map the
+	// reconcile mutated — must find nothing to fix.
+	fresh := engineDocumentsByID(t, svc, engineDatasetID)
+	if served := incrementalServedRevisions(rows, fresh); len(served) != 1 || served[0].drifted {
+		t.Fatalf("the audit still sees drift after the reconcile: %+v", served)
+	}
+}
+
+// TestDatasetNameSpaceGivesEveryClaimantAName is doc/develop/419 row 25 as a rule rather
+// than a patch. The ledger's uniqueness key carries the source (a connector instance), the
+// engine's name space is one flat list per dataset, so two sources may legitimately want
+// `mysql:rgx_src:id=1.md` and the engine will refuse the second one forever (measured on
+// 151: 65 sources in 9 datasets, every window). The rule under test: the claimant with the
+// oldest (created_at, source_key) keeps the ledger's name verbatim, every other claimant
+// wears `<stem> (src <discriminator>)<ext>`, and the answer does not depend on which row
+// was read first, on how many claimants there are, or on a retired revision's opinion.
+func TestDatasetNameSpaceGivesEveryClaimantAName(t *testing.T) {
+	base := time.Date(2026, 12, 16, 1, 0, 0, 0, time.UTC)
+	const name = "mysql:rgx_src:id=1.md"
+	row := func(sourceKey string, createdAt time.Time, state string) *model.IncrementalLedger {
+		return &model.IncrementalLedger{SourceKey: sourceKey, Name: name, State: state, CreatedAt: createdAt}
+	}
+	older := row("connector:123332fd000000000000000000000000:rgx_src", base, model.IncrementalStateActive)
+	newer := row("connector:6203c79c000000000000000000000000:rgx_src", base.Add(time.Minute), model.IncrementalStateActive)
+	third := row("connector:574f2d73000000000000000000000000:rgx_src", base.Add(2*time.Minute), model.IncrementalStateActive)
+	retired := row("connector:aaaa0000000000000000000000000000:rgx_src", base.Add(-time.Hour), model.IncrementalStateReplaced)
+
+	want := map[*model.IncrementalLedger]string{
+		older: name,
+		newer: "mysql:rgx_src:id=1 (src 6203c79c).md",
+		third: "mysql:rgx_src:id=1 (src 574f2d73).md",
+	}
+	// Every read order must answer the same: a rule that depended on the first row read
+	// would rename documents back and forth as the ledger's order changed.
+	claimants := []*model.IncrementalLedger{older, newer, third}
+	for offset := range claimants {
+		ordered := append(append([]*model.IncrementalLedger{}, claimants[offset:]...), claimants[:offset]...)
+		space := newDatasetNameSpace(ordered)
+		for _, claim := range claimants {
+			if got := space.canonicalName(claim.SourceKey, claim.Name); got != want[claim] {
+				t.Fatalf("read order %d: source %s wears %q, want %q", offset, claim.SourceKey, got, want[claim])
+			}
+		}
+	}
+	// Admitting a fourth claimant does not disturb the names already handed out.
+	space := newDatasetNameSpace([]*model.IncrementalLedger{third, newer, older})
+	if got := space.canonicalName(newer.SourceKey, newer.Name); got != want[newer] {
+		t.Fatalf("a third claimant renamed an existing one: %q", got)
+	}
+	// A retired revision does not claim a name: it is archived as `name (rev N).ext`.
+	if got := newDatasetNameSpace([]*model.IncrementalLedger{retired, newer}).canonicalName(newer.SourceKey, newer.Name); got != name {
+		t.Fatalf("a retired revision took the bare name: %q", got)
+	}
+	// The same instant is broken by source key, so the answer is still total.
+	sameInstant := row("connector:00000000000000000000000000000001:rgx_src", base.Add(time.Minute), model.IncrementalStateActive)
+	space = newDatasetNameSpace([]*model.IncrementalLedger{newer, sameInstant})
+	if got := space.canonicalName(newer.SourceKey, newer.Name); got != want[newer] {
+		t.Fatalf("an equal created_at was not broken by source key: %q", got)
+	}
+	if got := space.canonicalName(sameInstant.SourceKey, sameInstant.Name); got != name {
+		t.Fatalf("the smaller source key did not win the tie: %q", got)
+	}
+	// Losing the bare-name holder promotes the next claimant, which is one rename and the
+	// only way this rule ever moves a document that was already named.
+	space = newDatasetNameSpace([]*model.IncrementalLedger{newer, third})
+	if got := space.canonicalName(newer.SourceKey, newer.Name); got != name {
+		t.Fatalf("the next claimant did not inherit the bare name: %q", got)
+	}
+	if got := space.canonicalName(third.SourceKey, third.Name); got != want[third] {
+		t.Fatalf("the third claimant's name moved: %q", got)
+	}
+}
+
+// TestSourceDiscriminatorIsReadableAndStable pins the shape of the qualifier: the connector
+// instance, because that is what actually differs, and a digest only for a source that has
+// no instance id (a document uploaded by hand, a REST page, an S3 object).
+func TestSourceDiscriminatorIsReadableAndStable(t *testing.T) {
+	if got := sourceDiscriminator("connector:6203c79c11aa22bb33cc44dd55ee66ff:rgx_src"); got != "6203c79c" {
+		t.Fatalf("connector discriminator is %q, want the first 8 of the instance id", got)
+	}
+	if got := sourceDiscriminator("connector:short:x"); got != "short" {
+		t.Fatalf("a short instance id was cut oddly: %q", got)
+	}
+	first := sourceDiscriminator("doc:42")
+	second := sourceDiscriminator("doc:43")
+	if len(first) != 8 || first == second {
+		t.Fatalf("non-connector discriminators are not distinct 8-hex: %q / %q", first, second)
+	}
+	if again := sourceDiscriminator("doc:42"); again != first {
+		t.Fatalf("the discriminator is not stable across calls: %q then %q", first, again)
+	}
+}
+
+// TestQualifiedNamesArchiveTheirRevisions keeps the two rules composable: a source that has
+// to qualify its name still archives its retired revisions by revision, so the qualified
+// source is checkable by the same invariant as any other ("the names of a source are
+// exactly these").
+func TestQualifiedNamesArchiveTheirRevisions(t *testing.T) {
+	canonical := "mysql:rgx_src:id=1 (src 6203c79c).md"
+	current := &model.IncrementalLedger{ID: "row-2", Revision: 2, State: model.IncrementalStateActive, RAGFlowDocumentID: "doc-2"}
+	retired := &model.IncrementalLedger{ID: "row-1", Revision: 1, State: model.IncrementalStateReplaced, RAGFlowDocumentID: "doc-1"}
+	plan := incrementalRevisionNamePlan(canonical, current, []*model.IncrementalLedger{current, retired})
+	if len(plan) != 2 {
+		t.Fatalf("plan has %d assignments, want the retired revision and the served one", len(plan))
+	}
+	if plan[0].name != "mysql:rgx_src:id=1 (src 6203c79c) (rev 1).md" {
+		t.Fatalf("archived name is %q, want the revision suffix after the qualifier", plan[0].name)
+	}
+	if plan[1].name != canonical || !plan[1].canonical {
+		t.Fatalf("the served revision wears %q (canonical=%v), want %q", plan[1].name, plan[1].canonical, canonical)
 	}
 }

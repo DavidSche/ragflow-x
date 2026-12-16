@@ -178,8 +178,9 @@ type DatasetRepo interface {
 	ListAllDatasetLinks(ctx context.Context, filter DatasetFilter) ([]model.DatasetLink, error)
 	// ListUnsettledDatasetIDs returns the tenant's datasets that still have work
 	// the converge pass can move (open parse task / ledger parsing / unsettled
-	// change event). See converge_scope.go for why the pass narrows to these and
-	// why a full sweep still has to run periodically.
+	// change event / a source whose revision names were never reconciled). See
+	// converge_scope.go for why the pass narrows to these and why a full sweep
+	// still has to run periodically.
 	ListUnsettledDatasetIDs(ctx context.Context, tenantID string) ([]string, error)
 	// CountDatasetSharedUsage reports which chats/search apps/releases already
 	// consume a dataset, so a capability check can warn before a repair.
@@ -207,6 +208,13 @@ type DatasetRepo interface {
 	DeleteIncrementalLedgerBySourceKeyPrefix(ctx context.Context, tenantID, datasetID, prefix string) (int64, error)
 	CreateIncrementalLedger(ctx context.Context, ledger *model.IncrementalLedger) error
 	UpdateIncrementalLedger(ctx context.Context, ledger *model.IncrementalLedger) error
+	// TouchIncrementalLedgerNameChecked records that the revision-name
+	// reconciliation ran to completion for one ledger row, which is what takes the
+	// dataset back out of the converge scope (see IncrementalLedger.NameCheckedAt).
+	// A targeted update, not UpdateIncrementalLedger: the scan wrote its observation
+	// of this row earlier in the pass, and this stamp must not replay that copy — or
+	// bump `version` and make a concurrent settle's optimistic lock fail.
+	TouchIncrementalLedgerNameChecked(ctx context.Context, id string, at time.Time) error
 	GetIncrementalLedgerByDocument(ctx context.Context, tenantID, ragflowDocumentID string) (*model.IncrementalLedger, error)
 	// CountLiveIncrementalLedgerByContentHash counts the sources of one tenant that still
 	// own a given byte sequence. It exists so a content snapshot (doc/376) can be removed
