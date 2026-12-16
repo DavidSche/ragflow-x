@@ -50,6 +50,24 @@
 试用运行点第一张卡片后 URL 落到 `/trial-runs/run-1/show`（「有 `cursor-pointer` 类」不算证据——点了
 没反应也算过）。桌面控制组反向断言仍是 `table-row`、表头在、标签 0。
 
+### 体验（同一个外壳再接三张：版本时间线、能力面板、团队成员）
+
+同一片的第四段。这三张不是「又多几列」，而是三种前两段没有的形状：
+
+- `DocumentVersionTimeline`（逻辑文档的修订表）：列由 `VERSION_TIMELINE` **生成**（连同固定的五列共十一列），
+  `<tr>` 带 `data-version`、单元格带 `data-produced`/`data-state`。单元格属性因此挂在值元素上而不是外壳生成的
+  `<td>`——调用方够不到那个 `<td>`，而这些属性正是既有断言认格子的方式，16 条单测一条没改；
+- `RagflowCapabilityPanel`（升级前的四个状态词）：全产品最窄的表，手机上一行一张小卡，桌面仍是同一张表；
+- `TeamShow` 成员表：它原本手写了 `hidden md:table-cell` 把「状态」「租户」两列在手机上**整列丢掉**，
+  空态是一行 `colSpan`。接外壳后两列回到手机上（带标签的行），`colSpan` 那行移到表外。列数随管理员权限变，
+  所以列数组是构造出来的。
+
+外壳这一段**没有再改**：`rowProps` 与声明式列已经够用——这说明前两段补的那几件是通用件，不是为某一张表定制。
+
+真机读数 `web/e2e/resource-tables-mobile.spec.ts`（`mobile-chrome` 390×844）：三张表 `tr` 计算值 `block`、
+`table.scrollWidth ≤ 容器 clientWidth`、页面不溢出、`thead` 0 个，标签数分别 > 8 / 恰好 4 / 首行 5 格全在；
+版本时间线的行 `data-version` 与对比选择上的 `data-version` 堆叠后仍在。桌面控制组反向断言仍是 `table-row`。
+
 ### 修复（删库要把库里的文档一起带走，存量先报数再清）
 
 `doc/419` row 17：删掉一个数据集之后，它的逻辑文档还在——`GET /api/v1/logical-documents/{id}`
