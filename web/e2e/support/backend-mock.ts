@@ -33,6 +33,12 @@ export async function mockBackend(
     logicalDocumentStatus?: unknown;
     /** `/logical-documents/:id/citation-impact` — the citation table's rows. */
     citationImpact?: unknown;
+    /** `/reports` — the report list page (`{ items, total, page, page_size }`). */
+    reports?: unknown;
+    /** `/report-templates` — flat version rows; the panel groups them by key. */
+    reportTemplates?: unknown[];
+    /** `/trial-runs` — the trial run history (`{ items }`). */
+    trialRuns?: unknown[];
   } = {},
 ): Promise<void> {
   await page.route("**/api/v1/**", async (route) => {
@@ -238,6 +244,55 @@ export async function mockBackend(
         status: 200,
         contentType: "application/json",
         body: json(options.citationImpact ?? null),
+      });
+      return;
+    }
+
+    // Report centre and trial runs (doc/419 row 10/23, second slice). All three
+    // tables ask for their own rows; a page that renders an empty table would
+    // measure as a perfectly non-overlapping one.
+    if (path === "/api/v1/reports" && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json(
+          options.reports ?? { items: [], total: 0, page: 1, page_size: 20 },
+        ),
+      });
+      return;
+    }
+    if (path === "/api/v1/report-templates" && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json(options.reportTemplates ?? []),
+      });
+      return;
+    }
+    if (path === "/api/v1/report-metrics/trend" && method === "GET") {
+      // A trend the server declines to compute must not fail the list, so the
+      // minimum here is the empty-but-valid bucket list rather than a 500.
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json({
+          view: "own",
+          bucket: "day",
+          from: "2026-03-01T00:00:00Z",
+          to: "2026-03-08T00:00:00Z",
+          days: 7,
+          truncated: false,
+          buckets: [],
+          totals: { revisions: 3, published: 2 },
+        }),
+      });
+      return;
+    }
+    if (path === "/api/v1/trial-runs" && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json({ items: options.trialRuns ?? [] }),
       });
       return;
     }
