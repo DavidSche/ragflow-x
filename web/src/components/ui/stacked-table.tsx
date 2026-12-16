@@ -11,8 +11,16 @@ export interface StackedTableColumn<Row> {
   key: string;
   label: ReactNode;
   render: (row: Row) => ReactNode;
-  /** Cell classes (mono ids, right-aligned numbers, ...), applied on both layouts. */
+  /** Cell classes (mono ids, limits, ...), applied on both layouts. */
   className?: string;
+  /**
+   * Right-align both the header and the cell.
+   *
+   * The actions column is the reason: its buttons are pushed right by the caller's
+   * own flex container, so without this the header alone would jump left the
+   * moment the table is written through the shell.
+   */
+  align?: "right";
   /**
    * Drop this column below `md`. Only for a column whose value a phone cannot
    * act on anyway; anything an operator needs on the go must stay.
@@ -44,6 +52,12 @@ interface StackedTableProps<Row> {
    * by hand to be stacked.
    */
   rowProps?: (row: Row) => Record<string, string>;
+  /**
+   * A row that opens something: the whole record is the target (`TrialRunList`
+   * navigates to the run's detail page). The card below `md` has to stay clickable
+   * too, or the same row is a link on a desktop and dead weight on a phone.
+   */
+  onRowClick?: (row: Row) => void;
   footer?: StackedTableFooter;
   /**
    * Minimum table width from `md` up, e.g. `md:min-w-[900px]`: a wide table is
@@ -71,6 +85,7 @@ function StackedCell<Row>({
         "px-2 py-2 max-md:flex max-md:items-start max-md:justify-between max-md:gap-3",
         "max-md:whitespace-normal max-md:px-0 max-md:py-0.5",
         column.mobileHidden && "max-md:hidden",
+        column.align === "right" && "text-right",
         column.className,
       )}
     >
@@ -108,6 +123,7 @@ export function StackedTable<Row>({
   rows,
   rowKey,
   rowProps,
+  onRowClick,
   footer,
   minWidth,
   testId,
@@ -121,7 +137,11 @@ export function StackedTable<Row>({
             {columns.map((column) => (
               <th
                 key={column.key}
-                className={cn("px-2 py-2 font-medium", column.mobileHidden && "max-md:hidden")}
+                className={cn(
+                  "px-2 py-2 font-medium",
+                  column.mobileHidden && "max-md:hidden",
+                  column.align === "right" && "text-right",
+                )}
                 scope="col"
               >
                 {column.label}
@@ -133,7 +153,8 @@ export function StackedTable<Row>({
           {rows.map((row) => (
             <tr
               key={rowKey(row)}
-              className={cn("border-b last:border-0", STACKED_ROW)}
+              className={cn("border-b last:border-0", STACKED_ROW, onRowClick && "cursor-pointer")}
+              onClick={onRowClick ? () => onRowClick(row) : undefined}
               {...rowProps?.(row)}
             >
               {columns.map((column) => (

@@ -117,4 +117,51 @@ describe("StackedTable", () => {
     expect(footerRow.children[1].textContent).toBe("usage.requests9");
     expect(footerRow.children[2].textContent).toBe("");
   });
+
+  it("right-aligns a column whose values are already pushed right", () => {
+    const { container } = render(
+      <StackedTable
+        testId="stack"
+        rows={rows}
+        rowKey={(row) => row.id}
+        columns={[
+          ...columns,
+          { key: "act", label: "actions", align: "right" as const, render: () => "run" },
+        ]}
+      />,
+    );
+    const header = container.querySelectorAll("thead th")[3] as HTMLElement;
+    const cell = container.querySelectorAll("tbody tr")[0].children[3] as HTMLElement;
+    expect(header.className).toContain("text-right");
+    expect(cell.className).toContain("text-right");
+    // The alignment is a property of the column, not of a cell class the caller
+    // repeats on every row.
+    const other = container.querySelectorAll("thead th")[0] as HTMLElement;
+    expect(other.className).not.toContain("text-right");
+  });
+
+  it("keeps a click-to-open row clickable once it is a card", () => {
+    const opened: string[] = [];
+    const { container } = render(
+      <StackedTable
+        testId="stack"
+        rows={rows}
+        rowKey={(row) => row.id}
+        columns={columns}
+        onRowClick={(row) => opened.push(row.id)}
+      />,
+    );
+    const row = container.querySelectorAll("tbody tr")[1] as HTMLElement;
+    expect(row.className).toContain("cursor-pointer");
+    row.click();
+    expect(opened).toEqual(["b"]);
+
+    // The totals row is not a record, so it must not inherit the callback.
+    const plain = render(
+      <StackedTable testId="stack" rows={rows} rowKey={(row) => row.id} columns={columns} />,
+    );
+    const plainRow = plain.container.querySelectorAll("tbody tr")[0] as HTMLElement;
+    expect(plainRow.className).not.toContain("cursor-pointer");
+    expect(plainRow.onclick).toBeNull();
+  });
 });
