@@ -10,6 +10,127 @@
 
 ## [Unreleased]
 
+### 修复（删库要把库里的文档一起带走，存量先报数再清）
+
+`doc/419` row 17：删掉一个数据集之后，它的逻辑文档还在——`GET /api/v1/logical-documents/{id}`
+照答 200，而 `dataset_id` 指向的库已经是 404。151 测试库上量到的形状是 866 条孤儿文档挂在 178 个
+已消失的库上，修订与发布尝试都是 0 条：不是能被打开的历史，是删库漏下的空壳。判定的依据是数据
+模型本身——每一条修订都指向数据集内的引擎文档 id，每一条读路由都要先解析那个数据集——所以这些行
+没有独立意义，删库时应当级联。
+
+- `Repository.DeleteLogicalDocumentsByDataset`：一个事务里删 `rgx_logical_document` +
+  `rgx_document_version` + `rgx_version_publish_attempt`（先取一次 id 列表，再按 id 删子表）；
+- **两条删链接路径都调它**：`Service.DeleteDataset` 与 `Service.ReconcileExternalResources`
+  （引擎侧先丢库时）。删链接的路有两条，只改一条就会留下第二份副本，这是
+  `change_event_dataset_lifecycle.go` 已有的规矩，这次让它也覆盖文档；
+- `DatasetDeleteOutcome` 增加 `LogicalDocuments` / `DocumentVersions` / `PublishAttempts`，写进
+  `dataset.delete` 审计的 detail——「这次删库带走了多少文档」只有那一行会记得；
+- 存量 866 条按「先报数、人工确认后再执行」处理，本轮**未删除**：新增 `cmd/orphan-documents`，
+  默认只打表（孤儿数 / 修订数 / 尝试数 / 每个消失的库），`--dataset-ids=<报告里的 id> --yes`
+  才动手，且只接受报告里出现过的 id、按报告里的租户删；
+- 报数与清理共用一份「什么算孤儿」的定义（`orphanLogicalDocumentGate`：文档的 `dataset_id`
+  在本租户没有对应 `rgx_dataset_link`），两者不会各说一套；
+- 用例：`dataset_delete_cascade_test.go`、`reconciliation_test.go`（第二条路径）、
+  `orphan_logical_document_test.go`（报告口径：活库、别的租户、活文档的修订都不算孤儿）。
+
+
+### 新增（被拒之后要能自己降速：配额响应带剩余次数与重置时刻，430 带 `Retry-After`）
+
+`doc/419` row 15 的前提只对了一半：`X-Quota-Requests-Remaining` 在放行与 430 上其实都已经回填（桶维度的合并结果
+在 `PreauthorizeGatewayQuotaWithBucket` 里就写进了 `QuotaResult`，151 实测 2 → 1 → 0）。真正缺的是**被拒绝之后
+拿什么自己降速**：430 跟 429 一样只给一个错误码，不说「什么时候能再来」，客户端只能订一个猜出来的退避。
+
+- `QuotaResult.ResetAt`：由 `quotaResetAt()` 在 service 里算成下个 UTC 月首，key 维度与桶维度合并时透传；
+- 三条网关路由（chat / search-app / agent）的配额失败收敛到一个出口 `Handler.gatewayQuotaFailed`：写
+  `Retry-After`（秒）与 `X-Quota-Reset`（RFC3339 时刻）；放行响应在 `!ResetAt.IsZero()` 时也带 `X-Quota-Reset`；
+- **`Retry-After` 只在额度真用完时发**（42930 / 42931）。50239（账本不可用）不发：「下月再来」对一次数据库
+  故障是谎话，那种失败重试就可能成功；
+- 430 也进 `gateway.quota_exceeded` 审计——旧代码只记 429，桶维度耗尽连一条审计都不留，这是顺手补的第二处；
+- `X-Quota-Reset` / `Retry-After` 进 CORS `ExposedHeaders`，否则浏览器里的客户端读不到头。
+
+实测（151，`ragflow-x:test-20261216`，2026-12-16；读数经路由 `probe-quota` 打在 GPUStack 本地池 `:18081` 上，
+`:18082` 的 AMD 外部池在连打若干次后进了冷却，别用做探针）：租户额度 9（本月已花 6），第 1 次 `200` 带
+`X-Quota-Requests-Remaining: 1`，第 2 次 `200` 带 `0`，第 3 次 `430 / 42931` 带 `Retry-After: 1356013` 与
+`X-Quota-Reset: 2027-01-01T00:00:00Z`；同一批 430 在 `/api/v1/audit` 里各留下一条 `gateway.quota_exceeded`。
+
+### 修复（额度改回 0 之后桶还锁着：设置说「不限」时把桶收回去，而不是视而不见）
+
+`doc/419` row 16：`convergeGatewayTenantBucket` 在 `limits.Unlimited()` 分支直接返回，于是「月度额度 3 改回 0」
+不会解锁已经存在的桶行，那个租户永远每月只能打 3 次（上一轮探针亲历，最后是手工删桶行才复原）。
+
+- 新增 `Repository.ReleaseQuotaBucketLimits`：**UPDATE 到 0/0**，不 DELETE——删行会把当月用量一起删掉，而
+  「额度拿掉了、这个月已经花掉多少」是运维要看的账；也不走 `EnsureQuotaBucketLimits(…, 0, 0)`，那会给从没配过
+  额度的租户留一行 0/0 的空行；
+- `Unlimited` 的两种含义分开：**设置说 0**（设置权威发过话，它自己种的桶要收回来）与**根本没有设置修订**
+  （没人发过话——没走过向导的库、测试夹具——那里的桶行是别人写的，不该被 converge 抹掉）。
+  `gatewayTenantQuotaLimitsOf` 因此多返回一个 `configured`；这条区分是三个既有用例抓出来的
+  （`TestGatewayQuotaWithBucketComposite` 等直接 seed 桶行模拟「有人配过额度」，converge 一跑就把它清了）。
+
+- 设置面板里那句说明同步改口：`gateway.monthly_tokens` 的 `Impact` 原文是「0 意味着不限（已收敛的桶会保留原上
+  限直到再次调高）」——那正是这次修掉的谎，改成「0 意味着不限并收回此前设的上限（保留当月已用）」，
+  `gateway.monthly_requests` 同。运维读的若是旧文案，就会以为只能往上调。
+
+实测（同一台）：额度 9 → 第 3 次 `430` → 改回 0（设置修订 46）→ 65 秒后同一个 key 再打一次 `200`，响应里没有任何
+配额头（不限即不承诺），`requests_used` 保留当月用量。用例：`TestTenantAllowanceClearedFromSettingsReleasesTheBucket`、
+`TestTenantBucketWithoutSettingsAuthorityIsNotReleased`（没有设置修订时不动别人写的桶行）、
+`TestQuotaResultCarriesTheMonthlyResetInstant`、`TestE2E_GatewayTenantBucketHeadersAndReset`。
+
+### 修复（同一个库里两个源抢一个名字：改成一条确定性规则，而不是一个例外）
+
+账本的唯一键是 `(tenant, dataset, source_key)`，`source_key` 里带连接器实例；引擎的名字空间只有一个库。
+规范名 `<db>:<table>:id=N.md` 丢掉了实例这一段，于是同一个库里的三个 MySQL 连接器实例各产出
+`mysql:rgx_src:id=1.md`：第一个拿到原名，其余只能戴 `… (rev 1).md` 或被引擎追加 `…(1).md`——改不完，也不算错。
+151 上一轮量到的 65 个 `refused_sources` 全部是这一类（150 条持有者对，持有者 150/150 都是**另一个** `source_key`
+的账本行）。
+
+- 规则抽成一处数据：`newDatasetNameSpace` 让库里 `state = active` 的行按 `(created_at 升序, source_key 升序)`
+  抢名字，赢的戴原名，其余戴 `名 (src <判别符>).ext`；判别符取连接器实例 id 前 8 位，没有实例的源才退化成摘要
+  ——运维要能把文件名对回一条连接；
+- **规则是行集合的纯函数**：换一个读入顺序必须给出同一套名字，否则每轮窗口互相改名。用例按多种顺序跑同一个集合；
+- 只有 `active` 行声明名字（被替换的 revision 已经归档成 `名 (rev N).ext`，再抢原名就是两种答案）；
+- 改名通道仍然只有一条：reconcile 接收**整库的行**（「还有谁在抢这个名字」从一个源的兄弟行里读不出来），
+  审计 `incrementalServedRevisions` 先给戴限定词的源让位——先腾名字，再要名字。
+
+实测（`ragflow-x:test-20261216` 部署 151）：全量扫描 #1 写 298 次 `PATCH`，链路库 `3b81ca55…`（5 个 MySQL 实例 /
+24 个文档）变成 4 个原名 + 20 个 `(src 123332fd / 574f2d73 / 67d4e3f7 / 89b94f35 / db19abe8)`；两个审计窗口
+`drifted_sources 0 / refused_sources 0 / restore_failures 0`（`refused_sources` 由 65 归零）；全量扫描 #2
+`PATCH` **0** 次，438 个文档的 `(dataset, id, name)` 快照 sha256 与扫描 #1 之后一致。最终形状：`(src …)` 149 个、
+`(rev N)` 归档 21 个、**同一个库内重名 0 个**。留在外面的是「引擎里有、账本里没有」的历史（40 个仍戴引擎 `(1)`
+的文档全在 3 个账本里一行都没有的删除演练库里），那是要不要把历史入账的决定，不是改名规则。
+
+### 新增（名字被改坏之后：一个窗口内改回来，并且报告说得清「改回来了」还是「被拒绝」）
+
+上上条让「从没核对过名字」的库进了窄查询。它管不到另一种债：**核对过、当时也对，之后名字在账本背后被改了**
+——运维在引擎自己的界面里改名，或者第二个客户端上传同名文件让引擎追加 `(1)`。这种行是 settled、有戳，对四条
+converge 信号全部隐形，唯一会碰到它的是 15 分钟一次的全量扫描。
+
+- 每租户一个 **5 分钟**窗口，窗口内对每个链路库做一次列表比对（引擎 list 本来就在手上），漂移交给**同一个**
+  `reconcileIncrementalRevisionNames` 恢复——全库仍然只有一条 rename 通道，审计自己不写名字；
+- 命名规则抽成一份**数据**：`incrementalRevisionNamePlan` 算出「谁该叫什么」，reconcile 只执行，审计用同一张
+  表比对。两处各写一遍，迟早会「审计说对、reconcile 说错」，而那种分歧在真机上表现为永远改不完的名字；
+- **没有 batch 预算**。写过一版「每窗口 20 个库」，被算术否掉：151 上 44 个链路库，⌈44/20⌉ = 3 个窗口
+  ≈ 15 分钟，正好等于它要替代的全量扫描。预算不是界，是另一个窗口；唯一的旋钮是窗口，成本也因此可以说清：
+  每库每窗口一次列表；
+- 窗口按租户（与全量扫描同一个理由）；一次全量扫描也算一次审计，并重启该租户的窗口——刚走过的库不必再列一遍。
+
+**顺手修掉了报告口径。** 旧汇总行把「reconcile 没报错」当成「已恢复」，151 上读成 `restored_sources: 66`，
+而同一窗口引擎侧只有 **2** 条 `PATCH …/documents/<id>`。原因不神秘：规范名被**本库另一个文档**占着时，
+reconcile 走「报告并放过」分支，不报错也不改名。`reconcileIncrementalRevisionNames` 于是返回结果而不是只有
+一个 error（`renamed` / `refused`），汇总行分成 `drifted_sources` / `restored_renames` / `refused_sources` /
+`restore_failures`。用例钉住：被拒绝的源必须是 `restored_renames=0 refused_sources=1 restore_failures=0`，
+引擎改名次数不变，戳照样前进（「试过了」就是戳的含义）。
+
+实测（`ragflow-x:test-20261216` 部署 151）：`03:21:06Z` 把在役文档改成 `renamed-again-by-an-operator.md`，
+`03:24:31` 的那一轮（PATCH 请求日志 `03:24:29Z`）改回 `postgresql:rgx_src:id=1.md`，引擎回读确认——**3m23s，
+一个窗口之内**。同一窗口 `drifted_sources 66 / restored_renames 1 / refused_sources 65 / restore_failures 0`；
+`listing the engine failed`、`failed to reconcile`、`duplicated document name` 都是 0。
+
+**这一轮还量出了一条设计缺口，没有修**：65 个「拒绝」全部是同一个库里两个源抢同一个规范名。150 条持有者
+（(库, 源, 文档) 三元组）join 账本后 **150/150 是另一个 `source_key` 的账本行、150/150 同名**，没有一条是
+「账本之前的历史文档」。根因在身份的定义处：账本唯一键带连接器实例（`connector:<id>:<provider key>`），
+而引擎的名字空间只有一个库，规范名却又把实例这一段丢掉了——同一库里三个 MySQL 实例各产
+`mysql:rgx_src:id=1.md … id=4.md`。修它要改 `doc/408` §6 与 411 T13 的命名契约（`doc/develop/419` row 25）。
+
 ### 工程（tag 的 CI 不再依赖一台可能不被分配的 macOS 机器）
 
 `v0.7.6` 的 tag CI 跑了 17 个 job，唯一红的是 `go-build (macos-latest)`——它**一步都没跑**：`started`
@@ -100,6 +221,45 @@ run `49630766548` 立刻复现：`s01a.secret-scan-selftest` 0s 红，附注写
 `…SOP-0001.md` / `…SOP-0001(1).md` / `…SOP-0001(2).md` 收敛成 `…SOP-0001.md`（在役）+
 `…SOP-0001 (rev 1).md` + `…SOP-0001 (rev 2).md`（停用），再扫一遍名字不动；
 `failed to reconcile source revision names` 与 `duplicated document name` 都是 0 条。
+
+### 修复（名字债没有任何信号：settled 之后从没核对过名字的库，等一个窗口也等不到）
+
+上一条把「窗口」修好了，但它只解决了「库什么时候被走到」，没解决「**怎么知道哪个库的名字还没核对过**」。
+判断依据只能来自账本行本身，而这类行长得和其它健康行一模一样：`state=active`、没有开放任务、没有开放变更
+事件、解析早已完成。于是四条东西全都安静——而它恰恰是**从没被核对过名字**的那种库。这属于「债存在、债不
+表达」，不是调度问题。
+
+- 账本新增 `name_checked_at`（迁移 **215**，可空、不回填：NULL 就是「从没核对过」这句真话）；
+- `ListUnsettledDatasetIDs` 从三条 distinct 查询扩到四条，第四条是
+  `tenant_id = ? AND state = 'active' AND name_checked_at IS NULL`。选 `active` 而不是 unsettled，正因为
+  这行**是** settled 的——那才是所有其它信号都看不见它的原因；
+- 核对跑到扫尾就落戳，**包括引擎拒绝改名的那一次**：戳的含义是「这一轮试过了」，不是「名字对了」。把失败
+  也当成债留在列表里，等于把定期全量扫描换个名字重新实现一遍；
+- 落戳是定向 `UpdateColumn`，不走 `UpdateIncrementalLedger`：后者会把扫描开头读到的整行重放回去（擦掉并发
+  settle 写的状态），并 `version + 1` 让对方的乐观锁失败。这个字段也因此不进 `UpdateIncrementalLedger` 的
+  字段表——扫描写行发生在改名之前，带上它就会把开始时读到的 NULL 写回去、抹掉刚落的戳。
+
+实测（`ragflow-x:test-20261216` 部署 151）：44 个链路库的 active 行部署前全 NULL，第一轮全量后
+`stamped_datasets = 29`、`still_owed = 0`（其余 15 个库没有 active 行）；`17588065…` 的 10 条 active 源在
+`00:50:34` 一次落戳且规范名未变；间隔 3 分钟的两次读数里没有库的戳再前进——**这是节奏，不是奖品**。
+唯一还在前进的 `19e22230…` 是被另一条既有信号（账本里一行 `needs_review`）留下的，恰好证明四条信号是并集、
+各按自己的理由独立工作。18 分钟窗口内 `duplicated document name` / `failed to reconcile` 都是 0。
+
+**没有解决的**：一个库核对过之后被别的客户端改名，四条信号依然全不亮（要等下一次全量）。
+两条债的区别写在 `doc/develop/419` row 20/21。
+
+### 工程（加一条迁移就会挪动四份 SOP 的适用版本）
+
+`internal/db` 的 `TestUserDocVersionHeadings` 把两个运维 SOP 与两个审计 SOP 的开头行钉在「最新发版号 +
+`LatestMigrationVersion()`」上。它这次红了，红得对：迁移 215 落地后四份文档还写着 214。
+
+- 四份 SOP 的适用版本行与升级后的预期迁移数改到 **215**，并写明「v0.7.6 发行包止于 214，215 随下一版发布」
+  ——否则一个拿着 v0.7.6 发行包的运维会以为正确的升级失败了；
+- 同一条迁移会让 `internal/docs/{docs.go,swagger.json,swagger.yaml}` 与 `web/src/types/openapi.d.ts` 一起
+  漂移（新字段进了公开 schema）：`bash scripts/release-gate/openapi.sh gen internal/docs` 与
+  `cd web && npm run gen:types` 重出，`s25.openapi-freshness` / `s35.fe-types-fresh` 重新全绿。
+- 新字段的说明只留三行：`swag` 会把 Go 注释抬进公开 OpenAPI，长理由写在
+  `TouchIncrementalLedgerNameChecked` 上，而不是写给 API 消费者看。
 
 ## [0.7.6] - 2026-12-15
 
