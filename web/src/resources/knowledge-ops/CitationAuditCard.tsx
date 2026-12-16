@@ -3,6 +3,7 @@ import { useTranslate } from "ra-core";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StackedTable } from "@/components/ui/stacked-table";
 import { api } from "../../lib/api";
 
 // QA-2: the weekly chat citation sample (doc/301 §5.10 / T19).
@@ -231,53 +232,69 @@ export function CitationAuditCard() {
                 </span>
               </div>
             ) : null}
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs text-muted-foreground">
-                    <th className="px-3 py-2">{t("knowledgeOps.audit_period")}</th>
-                    <th className="px-3 py-2">{t("knowledgeOps.audit_status_column")}</th>
-                    <th className="px-3 py-2">{t("knowledgeOps.audit_pass_rate")}</th>
-                    <th className="px-3 py-2">{t("knowledgeOps.audit_failed")}</th>
-                    <th className="px-3 py-2">{t("knowledgeOps.audit_skipped")}</th>
-                    <th className="px-3 py-2">{t("knowledgeOps.audit_tokens")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {runs.map((run) => (
-                    <tr key={run.id} className="border-t">
-                      <td className="px-3 py-2 align-top text-xs">{run.period_start}</td>
-                      <td className="px-3 py-2 align-top text-xs">{auditStatusLabel(run.status, t)}</td>
-                      <td className="px-3 py-2 align-top" data-testid={`audit-pass-${run.id}`}>
-                        <div
-                          className={
-                            run.judged
-                              ? "text-sm font-medium"
-                              : "text-sm text-muted-foreground"
-                          }
-                        >
-                          {formatAuditRate(run.passed, run.judged, t)}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {t("knowledgeOps.audit_denominator", {
-                            numerator: run.passed,
-                            denominator: run.judged,
-                          })}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2 align-top text-sm">{run.failed}</td>
-                      <td className="px-3 py-2 align-top text-sm">{run.skipped}</td>
-                      <td className="px-3 py-2 align-top text-xs text-muted-foreground">
-                        {t("knowledgeOps.audit_token_split", {
-                          input: run.tokens_in,
-                          output: run.tokens_out,
+            <StackedTable
+              testId="citation-audit"
+              minWidth="md:min-w-[720px]"
+              rowKey={(run) => run.id}
+              rows={runs}
+              columns={[
+                {
+                  key: "period",
+                  label: t("knowledgeOps.audit_period"),
+                  className: "text-xs",
+                  render: (run) => run.period_start,
+                },
+                {
+                  key: "status",
+                  label: t("knowledgeOps.audit_status_column"),
+                  className: "text-xs",
+                  render: (run) => auditStatusLabel(run.status, t),
+                },
+                {
+                  key: "pass_rate",
+                  label: t("knowledgeOps.audit_pass_rate"),
+                  render: (run) => (
+                    <div data-testid={`audit-pass-${run.id}`}>
+                      <div
+                        className={
+                          run.judged
+                            ? "text-sm font-medium"
+                            : "text-sm text-muted-foreground"
+                        }
+                      >
+                        {formatAuditRate(run.passed, run.judged, t)}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {t("knowledgeOps.audit_denominator", {
+                          numerator: run.passed,
+                          denominator: run.judged,
                         })}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: "failed",
+                  label: t("knowledgeOps.audit_failed"),
+                  render: (run) => run.failed,
+                },
+                {
+                  key: "skipped",
+                  label: t("knowledgeOps.audit_skipped"),
+                  render: (run) => run.skipped,
+                },
+                {
+                  key: "tokens",
+                  label: t("knowledgeOps.audit_tokens"),
+                  className: "text-xs text-muted-foreground",
+                  render: (run) =>
+                    t("knowledgeOps.audit_token_split", {
+                      input: run.tokens_in,
+                      output: run.tokens_out,
+                    }),
+                },
+              ]}
+            />
             {latest?.failure_reason ? (
               <p className="text-xs text-destructive" data-testid="citation-audit-failure">
                 {latest.failure_reason}

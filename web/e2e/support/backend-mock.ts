@@ -25,6 +25,14 @@ export async function mockBackend(
     usageDetails?: unknown[];
     /** Rows for `/usage/attribution` (one per project+assistant+scenario). */
     usageAttribution?: unknown[];
+    /** `/knowledge-ops/citation-audit/runs` — the `{ runs: [...] }` envelope, not the array. */
+    citationAuditRuns?: unknown;
+    /** `/knowledge-ops/answer-quality` — `{ weeks: [...], totals, bias }`. */
+    answerQuality?: unknown;
+    /** `/logical-documents/:id/status` — the document status page's own body. */
+    logicalDocumentStatus?: unknown;
+    /** `/logical-documents/:id/citation-impact` — the citation table's rows. */
+    citationImpact?: unknown;
   } = {},
 ): Promise<void> {
   await page.route("**/api/v1/**", async (route) => {
@@ -186,6 +194,50 @@ export async function mockBackend(
         status: 200,
         contentType: "application/json",
         body: json({ models: [], scenarios: [], users: [], keys: [], chats: [], tenants: [], projects: [], assistants: [], releases: [] }),
+      });
+      return;
+    }
+
+    // Knowledge-ops (doc/419 row 10/23): the audit and quality cards are requested
+    // by the cards themselves, so a spec that stubbed only the board would measure
+    // two empty tables — and an empty table never overflows.
+    if (path === "/api/v1/knowledge-ops/citation-audit/runs" && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json(options.citationAuditRuns ?? { runs: [] }),
+      });
+      return;
+    }
+    if (/^\/api\/v1\/knowledge-ops\/citation-audit\/runs\/[^/]+\/findings$/.test(path) && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json({ findings: [], total: 0 }),
+      });
+      return;
+    }
+    if (path === "/api/v1/knowledge-ops/answer-quality" && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json(options.answerQuality ?? null),
+      });
+      return;
+    }
+    if (/^\/api\/v1\/logical-documents\/[^/]+\/status$/.test(path) && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json(options.logicalDocumentStatus ?? null),
+      });
+      return;
+    }
+    if (/^\/api\/v1\/logical-documents\/[^/]+\/citation-impact$/.test(path) && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json(options.citationImpact ?? null),
       });
       return;
     }

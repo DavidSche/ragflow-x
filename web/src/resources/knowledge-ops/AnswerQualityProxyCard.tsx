@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslate } from "ra-core";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StackedTable } from "@/components/ui/stacked-table";
 import { api } from "../../lib/api";
 
 // Q&A proxy metrics (doc/301 §5.9 QA-3 / T20).
@@ -101,28 +103,69 @@ function weekLabel(bucket: QualityBucket): string {
   return bucket.week_start.slice(0, 10);
 }
 
-/** One metric cell: rate on top, denominator underneath. */
-function RateCell({
+/** The four rate columns and the two counts each one divides, in one place. */
+type RateKey =
+  | "abstain_rate"
+  | "citation_missing_rate"
+  | "false_answer_proxy"
+  | "feedback_coverage";
+
+const RATE_DENOMINATORS: Record<
+  RateKey,
+  { numerator: keyof QualityBucket; denominator: keyof QualityBucket }
+> = {
+  abstain_rate: { numerator: "abstained", denominator: "turns" },
+  citation_missing_rate: { numerator: "citations_missing", denominator: "answered" },
+  false_answer_proxy: { numerator: "negative_answered", denominator: "feedback_answered" },
+  feedback_coverage: { numerator: "feedback_answered", denominator: "answered" },
+};
+
+/** One metric value: rate on top, denominator underneath. */
+function RateValue({
   rate,
   hint,
   label,
   unavailableLabel,
-  t,
 }: {
   rate: string;
   hint: string;
   label: string;
   unavailableLabel: string;
-  t: (key: string, options?: Record<string, unknown>) => string;
 }) {
   const unavailable = rate === unavailableLabel;
   return (
-    <td className="px-3 py-2 align-top" data-testid={`quality-cell-${label}`}>
+    <div data-testid={`quality-cell-${label}`}>
       <div className={unavailable ? "text-sm text-muted-foreground" : "text-sm font-medium"}>
         {rate}
       </div>
       <div className="text-xs text-muted-foreground">{hint}</div>
-    </td>
+    </div>
+  );
+}
+
+/** The two similarity quantiles: three decimals, plus the sample count they rest on. */
+function QuantileValue({
+  value,
+  samples,
+  t,
+  testId,
+}: {
+  value: number | null | undefined;
+  samples: number;
+  t: (key: string, options?: Record<string, unknown>) => string;
+  testId?: string;
+}) {
+  return (
+    <div data-testid={testId}>
+      <div className="text-sm font-medium">
+        {value === null || value === undefined
+          ? t("knowledgeOps.quality_ratio_unavailable")
+          : value.toFixed(3)}
+      </div>
+      <div className="text-xs text-muted-foreground">
+        {t("knowledgeOps.quality_similarity_hint", { count: samples })}
+      </div>
+    </div>
   );
 }
 
@@ -163,6 +206,43 @@ export function AnswerQualityProxyCard({ weeks = 8 }: { weeks?: number }) {
   const unavailable = t("knowledgeOps.quality_ratio_unavailable");
   const totals = payload?.totals;
 
+  /** A rate cell: the ratio, plus the two counts it was divided from. */
+  const rateValue = (bucket: QualityBucket, key: RateKey, labelPrefix = "") => {
+    const spec = RATE_DENOMINATORS[key];
+    return (
+      <RateValue
+        label={`${labelPrefix}${key}`}
+        unavailableLabel={unavailable}
+        rate={formatRate(bucket[key], t)}
+        hint={denominator(
+          bucket[spec.numerator] as number,
+          bucket[spec.denominator] as number,
+          t,
+        )}
+      />
+    );
+  };
+
+  /** The totals row, keyed by column: a footer is a row of values, not a record. */
+  const footerCells = (bucket: QualityBucket): Record<string, ReactNode> => ({
+    week: t("knowledgeOps.quality_week_total"),
+    abstain_rate: rateValue(bucket, "abstain_rate", "total_"),
+    citation_missing_rate: rateValue(bucket, "citation_missing_rate", "total_"),
+    false_answer_proxy: rateValue(bucket, "false_answer_proxy", "total_"),
+    feedback_coverage: rateValue(bucket, "feedback_coverage", "total_"),
+    similarity_p50: (
+      <QuantileValue
+        t={t}
+        value={bucket.similarity_p50}
+        samples={bucket.similarity_samples}
+        testId="quality-cell-total_similarity"
+      />
+    ),
+    similarity_p90: (
+      <QuantileValue t={t} value={bucket.similarity_p90} samples={bucket.similarity_samples} />
+    ),
+  });
+
   return (
     <Card data-testid="answer-quality-proxy">
       <CardHeader>
@@ -194,134 +274,65 @@ export function AnswerQualityProxyCard({ weeks = 8 }: { weeks?: number }) {
                 <span>{t("knowledgeOps.quality_clamped", { weeks: payload.bias.window_weeks })}</span>
               ) : null}
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs text-muted-foreground">
-                    <th className="px-3 py-2">{t("knowledgeOps.quality_week")}</th>
-                    <th className="px-3 py-2">{t("knowledgeOps.quality_abstain_rate")}</th>
-                    <th className="px-3 py-2">{t("knowledgeOps.quality_citation_missing_rate")}</th>
-                    <th className="px-3 py-2">{t("knowledgeOps.quality_false_answer_proxy")}</th>
-                    <th className="px-3 py-2">{t("knowledgeOps.quality_feedback_coverage")}</th>
-                    <th className="px-3 py-2">{t("knowledgeOps.quality_similarity_p50")}</th>
-                    <th className="px-3 py-2">{t("knowledgeOps.quality_similarity_p90")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {payload.weeks.map((week) => (
-                    <tr key={week.week_start} className="border-t">
-                      <td className="px-3 py-2 align-top text-xs">{weekLabel(week)}</td>
-                      <RateCell
-                        label="abstain_rate"
-                        t={t}
-                        unavailableLabel={unavailable}
-                        rate={formatRate(week.abstain_rate, t)}
-                        hint={denominator(week.abstained, week.turns, t)}
-                      />
-                      <RateCell
-                        label="citation_missing_rate"
-                        t={t}
-                        unavailableLabel={unavailable}
-                        rate={formatRate(week.citation_missing_rate, t)}
-                        hint={denominator(week.citations_missing, week.answered, t)}
-                      />
-                      <RateCell
-                        label="false_answer_proxy"
-                        t={t}
-                        unavailableLabel={unavailable}
-                        rate={formatRate(week.false_answer_proxy, t)}
-                        hint={denominator(week.negative_answered, week.feedback_answered, t)}
-                      />
-                      <RateCell
-                        label="feedback_coverage"
-                        t={t}
-                        unavailableLabel={unavailable}
-                        rate={formatRate(week.feedback_coverage, t)}
-                        hint={denominator(week.feedback_answered, week.answered, t)}
-                      />
-                      <td className="px-3 py-2 align-top" data-testid="quality-cell-similarity_p50">
-                        <div className="text-sm font-medium">
-                          {week.similarity_p50 === null || week.similarity_p50 === undefined
-                            ? unavailable
-                            : week.similarity_p50.toFixed(3)}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {t("knowledgeOps.quality_similarity_hint", {
-                            count: week.similarity_samples,
-                          })}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2 align-top" data-testid="quality-cell-similarity_p90">
-                        <div className="text-sm font-medium">
-                          {week.similarity_p90 === null || week.similarity_p90 === undefined
-                            ? unavailable
-                            : week.similarity_p90.toFixed(3)}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {t("knowledgeOps.quality_similarity_hint", {
-                            count: week.similarity_samples,
-                          })}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                  {totals ? (
-                    <tr className="border-t bg-muted/40">
-                      <td className="px-3 py-2 align-top text-xs font-medium">
-                        {t("knowledgeOps.quality_week_total")}
-                      </td>
-                      <RateCell
-                        label="total_abstain_rate"
-                        t={t}
-                        unavailableLabel={unavailable}
-                        rate={formatRate(totals.abstain_rate, t)}
-                        hint={denominator(totals.abstained, totals.turns, t)}
-                      />
-                      <RateCell
-                        label="total_citation_missing_rate"
-                        t={t}
-                        unavailableLabel={unavailable}
-                        rate={formatRate(totals.citation_missing_rate, t)}
-                        hint={denominator(totals.citations_missing, totals.answered, t)}
-                      />
-                      <RateCell
-                        label="total_false_answer_proxy"
-                        t={t}
-                        unavailableLabel={unavailable}
-                        rate={formatRate(totals.false_answer_proxy, t)}
-                        hint={denominator(totals.negative_answered, totals.feedback_answered, t)}
-                      />
-                      <RateCell
-                        label="total_feedback_coverage"
-                        t={t}
-                        unavailableLabel={unavailable}
-                        rate={formatRate(totals.feedback_coverage, t)}
-                        hint={denominator(totals.feedback_answered, totals.answered, t)}
-                      />
-                      <td className="px-3 py-2 align-top" data-testid="quality-cell-total_similarity">
-                        <div className="text-sm font-medium">
-                          {totals.similarity_p50 === null || totals.similarity_p50 === undefined
-                            ? unavailable
-                            : totals.similarity_p50.toFixed(3)}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {t("knowledgeOps.quality_similarity_hint", {
-                            count: totals.similarity_samples,
-                          })}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2 align-top">
-                        <div className="text-sm font-medium">
-                          {totals.similarity_p90 === null || totals.similarity_p90 === undefined
-                            ? unavailable
-                            : totals.similarity_p90.toFixed(3)}
-                        </div>
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
+            <StackedTable
+              testId="answer-quality"
+              minWidth="md:min-w-[860px]"
+              rowKey={(week) => week.week_start ?? week.week_end ?? "week"}
+              rows={payload.weeks}
+              footer={totals ? { className: "font-medium", cells: footerCells(totals) } : undefined}
+              columns={[
+                {
+                  key: "week",
+                  label: t("knowledgeOps.quality_week"),
+                  className: "text-xs",
+                  render: (week) => weekLabel(week),
+                },
+                {
+                  key: "abstain_rate",
+                  label: t("knowledgeOps.quality_abstain_rate"),
+                  render: (week) => rateValue(week, "abstain_rate"),
+                },
+                {
+                  key: "citation_missing_rate",
+                  label: t("knowledgeOps.quality_citation_missing_rate"),
+                  render: (week) => rateValue(week, "citation_missing_rate"),
+                },
+                {
+                  key: "false_answer_proxy",
+                  label: t("knowledgeOps.quality_false_answer_proxy"),
+                  render: (week) => rateValue(week, "false_answer_proxy"),
+                },
+                {
+                  key: "feedback_coverage",
+                  label: t("knowledgeOps.quality_feedback_coverage"),
+                  render: (week) => rateValue(week, "feedback_coverage"),
+                },
+                {
+                  key: "similarity_p50",
+                  label: t("knowledgeOps.quality_similarity_p50"),
+                  render: (week) => (
+                    <QuantileValue
+                      t={t}
+                      value={week.similarity_p50}
+                      samples={week.similarity_samples}
+                      testId="quality-cell-similarity_p50"
+                    />
+                  ),
+                },
+                {
+                  key: "similarity_p90",
+                  label: t("knowledgeOps.quality_similarity_p90"),
+                  render: (week) => (
+                    <QuantileValue
+                      t={t}
+                      value={week.similarity_p90}
+                      samples={week.similarity_samples}
+                      testId="quality-cell-similarity_p90"
+                    />
+                  ),
+                },
+              ]}
+            />
           </>
         )}
       </CardContent>

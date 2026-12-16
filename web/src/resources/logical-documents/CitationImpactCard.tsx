@@ -20,6 +20,7 @@ import { useNotify, useParams, useTranslate } from "ra-core";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StackedTable } from "@/components/ui/stacked-table";
 import { RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import { useVisibleReload } from "@/lib/page-freshness";
@@ -173,66 +174,72 @@ export const CitationImpactCard = ({ logicalDocumentID }: { logicalDocumentID?: 
             )}
 
             {verdict !== "unavailable" && revisions.length > 0 && (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead className="text-muted-foreground">
-                    <tr>
-                      <th className="py-1 pr-3 font-medium">
-                        {t("logical_documents.citation_impact_revision")}
-                      </th>
-                      <th className="py-1 pr-3 font-medium">
-                        {t("logical_documents.citation_impact_revision_state")}
-                      </th>
-                      <th className="py-1 pr-3 font-medium">
-                        {t("logical_documents.citation_impact_citations")}
-                      </th>
-                      <th className="py-1 pr-3 font-medium">
-                        {t("logical_documents.citation_impact_sessions")}
-                      </th>
-                      <th className="py-1 pr-3 font-medium">
-                        {t("logical_documents.citation_impact_last_cited")}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {revisions.map((row) => {
-                      const online = isRevisionOnline(row);
+              <StackedTable
+                testId="citation-impact"
+                minWidth="md:min-w-[640px]"
+                rowKey={(row) => row.version_id ?? `v${row.version}`}
+                rowProps={(row) => ({
+                  "data-testid": "citation-impact-revision-row",
+                  "data-version": String(row.version),
+                  "data-online": isRevisionOnline(row) ? "true" : "false",
+                })}
+                rows={revisions}
+                columns={[
+                  {
+                    key: "revision",
+                    label: t("logical_documents.citation_impact_revision"),
+                    className: "font-mono",
+                    render: (row) => (
+                      <>
+                        v{row.version}
+                        {row.status ? ` · ${row.status}` : ""}
+                      </>
+                    ),
+                  },
+                  {
+                    key: "state",
+                    label: t("logical_documents.citation_impact_revision_state"),
+                    render: (row) => (
+                      <Badge variant={isRevisionOnline(row) ? "default" : "outline"}>
+                        {isRevisionOnline(row)
+                          ? t("logical_documents.citation_impact_online")
+                          : t("logical_documents.citation_impact_offline_badge")}
+                      </Badge>
+                    ),
+                  },
+                  {
+                    key: "citations",
+                    label: t("logical_documents.citation_impact_citations"),
+                    className: "font-mono",
+                    render: (row) => (
+                      <span data-testid="citation-impact-revision-citations">{row.citations ?? 0}</span>
+                    ),
+                  },
+                  {
+                    key: "sessions",
+                    label: t("logical_documents.citation_impact_sessions"),
+                    className: "font-mono",
+                    render: (row) => row.sessions ?? 0,
+                  },
+                  {
+                    key: "last_cited",
+                    label: t("logical_documents.citation_impact_last_cited"),
+                    className: "font-mono",
+                    render: (row) => {
                       const citedAt = impactTimestamp(row.last_cited_at);
                       return (
-                        <tr
-                          key={row.version_id ?? `v${row.version}`}
-                          data-testid="citation-impact-revision-row"
-                          data-version={row.version}
-                          data-online={online ? "true" : "false"}
-                        >
-                          <td className="py-1 pr-3 font-mono">
-                            v{row.version}
-                            {row.status ? ` · ${row.status}` : ""}
-                          </td>
-                          <td className="py-1 pr-3">
-                            <Badge variant={online ? "default" : "outline"}>
-                              {online
-                                ? t("logical_documents.citation_impact_online")
-                                : t("logical_documents.citation_impact_offline_badge")}
-                            </Badge>
-                          </td>
-                          <td className="py-1 pr-3 font-mono" data-testid="citation-impact-revision-citations">
-                            {row.citations ?? 0}
-                          </td>
-                          <td className="py-1 pr-3 font-mono">{row.sessions ?? 0}</td>
-                          <td className="py-1 pr-3 font-mono" data-produced={Boolean(citedAt)}>
-                            {citedAt ?? (
-                              <span className="text-muted-foreground">
-                                {t("logical_documents.citation_impact_never_cited")}
-                              </span>
-                            )}
-                          </td>
-                        </tr>
+                        <span data-produced={Boolean(citedAt)}>
+                          {citedAt ?? (
+                            <span className="text-muted-foreground">
+                              {t("logical_documents.citation_impact_never_cited")}
+                            </span>
+                          )}
+                        </span>
                       );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                    },
+                  },
+                ]}
+              />
             )}
 
             {verdict !== "unavailable" && (
