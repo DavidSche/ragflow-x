@@ -3,6 +3,7 @@ import { useNotify, useTranslate } from "ra-core";
 import { Button } from "@/components/ui/button";
 import { Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, ApiError, unwrap } from "../../lib/api";
+import { StackedTable, type StackedTableColumn } from "@/components/ui/stacked-table";
 
 interface CapabilityReport {
   provider: string;
@@ -104,6 +105,29 @@ export const RagflowCapabilityPanel = () => {
     );
   }
 
+  // Four columns of status words. On a phone each row is a small card instead of a
+  // 520px-wide strip that had to be dragged: these are exactly the readings an
+  // operator checks on a phone after an upgrade.
+  const columns: StackedTableColumn<CapabilityReport["items"][number]>[] = [
+    { key: "name", label: t("system.capability_name"), render: (item) => item.name },
+    {
+      key: "api_profile",
+      label: t("system.capability_api_profile"),
+      className: "text-muted-foreground",
+      render: (item) => item.api_profile,
+    },
+    {
+      key: "status",
+      label: t("system.capability_status"),
+      render: (item) => <StatusBadge value={item.status} />,
+    },
+    {
+      key: "runtime",
+      label: t("system.capability_runtime"),
+      render: (item) => <StatusBadge value={item.runtime_health} />,
+    },
+  ];
+
   return (
     <section className="mt-4 rounded border p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -152,28 +176,12 @@ export const RagflowCapabilityPanel = () => {
       ) : null}
 
       {report?.items?.length ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs text-muted-foreground">
-              <tr>
-                <th className="py-2">{t("system.capability_name")}</th>
-                <th className="py-2">{t("system.capability_api_profile")}</th>
-                <th className="py-2">{t("system.capability_status")}</th>
-                <th className="py-2">{t("system.capability_runtime")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.items.map((item) => (
-                <tr key={item.name} className="border-t">
-                  <td className="py-2">{item.name}</td>
-                  <td className="py-2 text-muted-foreground">{item.api_profile}</td>
-                  <td className="py-2"><StatusBadge value={item.status} /></td>
-                  <td className="py-2"><StatusBadge value={item.runtime_health} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <StackedTable
+          testId="ragflow-capabilities"
+          rows={report.items}
+          rowKey={(item) => item.name}
+          columns={columns}
+        />
       ) : (
         <div className="text-sm text-muted-foreground">{t("common.empty")}</div>
       )}

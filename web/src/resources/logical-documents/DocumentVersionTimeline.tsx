@@ -37,6 +37,7 @@ import { useNotify, useParams, useTranslate } from "ra-core";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StackedTable, type StackedTableColumn } from "@/components/ui/stacked-table";
 import { RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import { announceDatasetMutation } from "@/lib/dataset-refresh";
@@ -218,6 +219,154 @@ export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocument
   const fromRow = rows?.find((item) => item.id === fromId);
   const toRow = rows?.find((item) => item.id === toId);
 
+  // One `t()` per column, used as both the wide header and the phone label, so the two
+  // vocabularies cannot drift; the timestamp block is generated from `VERSION_TIMELINE`,
+  // so a new timestamp adds a column in both layouts instead of one.
+  const columns: StackedTableColumn<DocumentVersionRow>[] = [
+    {
+      key: "pick",
+      label: t("logical_documents.compare_pick"),
+      render: (row) => (
+        <span
+          className="inline-flex items-center gap-2 whitespace-nowrap"
+          data-testid="logical-document-compare-select"
+          data-version={row.version}
+        >
+          {/*
+           * Two radio groups rather than checkboxes: the URL takes a *direction*
+           * (`from` → `to`), and added/removed swap with it. Each group disables
+           * the revision the other one holds, so "compare a revision with itself"
+           * (400/40350) cannot be built from the UI in the first place.
+           */}
+          {(
+            [
+              { group: "from", labelKey: "logical_documents.compare_from", value: fromId, set: setFromId, blocked: toId },
+              { group: "to", labelKey: "logical_documents.compare_to", value: toId, set: setToId, blocked: fromId },
+            ] as const
+          ).map((picker) => (
+            <label key={picker.group} className="inline-flex items-center gap-1">
+              <input
+                type="radio"
+                className="size-3"
+                name={`logical-document-compare-${picker.group}-${documentID}`}
+                checked={picker.value === row.id}
+                disabled={picker.blocked === row.id}
+                onChange={() => picker.set(row.id)}
+                data-testid={`logical-document-compare-${picker.group}`}
+                data-version={row.version}
+              />
+              {t(picker.labelKey)}
+            </label>
+          ))}
+        </span>
+      ),
+    },
+    {
+      key: "revision",
+      label: t("logical_documents.version_revision"),
+      className: "font-mono",
+      render: (row) => (
+        <>
+          v{row.version}
+          {row.status ? ` · ${row.status}` : ""}
+        </>
+      ),
+    },
+    {
+      key: "product_status",
+      label: t("logical_documents.version_product_status"),
+      render: (row) =>
+        row.product_status ? (
+          <Badge
+            variant={PRODUCT_STATUS_TONE[row.product_status] ?? "outline"}
+            data-testid="logical-document-version-product-status"
+            data-state={row.product_status}
+          >
+            {/* Known statuses get a translated word; an unknown one is printed
+                verbatim, because a word this build does not know is still a
+                fact the backend asserted. */}
+            {knownProductStatus(row.product_status)
+              ? t(`logical_documents.product_status_${knownProductStatus(row.product_status)}`, {
+                  _: row.product_status,
+                })
+              : row.product_status}
+          </Badge>
+        ) : (
+          <span className="text-muted-foreground">{t("logical_documents.not_produced")}</span>
+        ),
+    },
+    {
+      key: "stage",
+      label: t("logical_documents.version_stage"),
+      render: (row) => {
+        const stage = stageText(row);
+        return (
+          <span data-testid="logical-document-version-stage">
+            {stage.recorded ? (
+              knownStage(stage.stage) ? (
+                t(`logical_documents.stage_${stage.stage}`, { _: stage.stage })
+              ) : (
+                stage.stage
+              )
+            ) : (
+              <span className="text-muted-foreground">
+                {t("logical_documents.version_stage_not_recorded")}
+              </span>
+            )}
+          </span>
+        );
+      },
+    },
+    {
+      key: "snapshot",
+      label: t("logical_documents.version_snapshot"),
+      render: (row) => (
+        <span data-testid="logical-document-version-snapshot" data-state={row.content_snapshot_status ?? "absent"}>
+          <SnapshotCell row={row} />
+        </span>
+      ),
+    },
+    ...VERSION_TIMELINE.map((column) => ({
+      key: column.field,
+      label: t(column.labelKey),
+      className: "font-mono",
+      render: (row: DocumentVersionRow) => {
+        const value = row[column.field];
+        return (
+          <span data-testid={`logical-document-version-${column.field}`} data-produced={Boolean(value)}>
+            {value ? (
+              String(value)
+            ) : (
+              <span className="text-muted-foreground">{t("logical_documents.not_produced")}</span>
+            )}
+          </span>
+        );
+      },
+    })),
+    {
+      key: "rollback",
+      label: t("logical_documents.rollback_column"),
+      render: (row) => (
+        <span data-testid="logical-document-version-rollback-cell">
+          {rollbackTargetable(row) && (
+            <button
+              type="button"
+              className="whitespace-nowrap text-xs underline"
+              onClick={() => {
+                setRollbackReceipt(null);
+                setRollbackFor(row.id);
+              }}
+              data-testid="logical-document-rollback-open"
+              data-version={row.version}
+            >
+              {t("logical_documents.rollback_action")}
+            </button>
+          )}
+        </span>
+      ),
+    },
+  ];
+
   return (
     <Card data-testid="logical-document-versions">
       <CardHeader className="pb-2">
@@ -247,148 +396,18 @@ export const DocumentVersionTimeline = ({ logicalDocumentID }: { logicalDocument
           </div>
         )}
         {!failed && rows !== null && rows.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="text-muted-foreground">
-                <tr>
-                  <th className="py-1 pr-3 font-medium">{t("logical_documents.compare_pick")}</th>
-                  <th className="py-1 pr-3 font-medium">{t("logical_documents.version_revision")}</th>
-                  <th className="py-1 pr-3 font-medium">{t("logical_documents.version_product_status")}</th>
-                  <th className="py-1 pr-3 font-medium">{t("logical_documents.version_stage")}</th>
-                  <th className="py-1 pr-3 font-medium">{t("logical_documents.version_snapshot")}</th>
-                  {VERSION_TIMELINE.map((column) => (
-                    <th key={column.field} className="py-1 pr-3 font-medium">
-                      {t(column.labelKey)}
-                    </th>
-                  ))}
-                  <th className="py-1 pr-3 font-medium">{t("logical_documents.rollback_column")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => {
-                  const stage = stageText(row);
-                  const productStatus = knownProductStatus(row.product_status);
-                  return (
-                    <tr key={row.id} data-testid="logical-document-version-row" data-version={row.version}>
-                      <td
-                        className="py-1 pr-3"
-                        data-testid="logical-document-compare-select"
-                        data-version={row.version}
-                      >
-                        <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                          {/*
-                           * Two radio groups rather than checkboxes: the URL takes a *direction*
-                           * (`from` → `to`), and added/removed swap with it. Each group disables
-                           * the revision the other one holds, so "compare a revision with itself"
-                           * (400/40350) cannot be built from the UI in the first place.
-                           */}
-                          {(
-                            [
-                              { group: "from", labelKey: "logical_documents.compare_from", value: fromId, set: setFromId, blocked: toId },
-                              { group: "to", labelKey: "logical_documents.compare_to", value: toId, set: setToId, blocked: fromId },
-                            ] as const
-                          ).map((picker) => (
-                            <label key={picker.group} className="inline-flex items-center gap-1">
-                              <input
-                                type="radio"
-                                className="size-3"
-                                name={`logical-document-compare-${picker.group}-${documentID}`}
-                                checked={picker.value === row.id}
-                                disabled={picker.blocked === row.id}
-                                onChange={() => picker.set(row.id)}
-                                data-testid={`logical-document-compare-${picker.group}`}
-                                data-version={row.version}
-                              />
-                              {t(picker.labelKey)}
-                            </label>
-                          ))}
-                        </span>
-                      </td>
-                      <td className="py-1 pr-3 font-mono">
-                        v{row.version}
-                        {row.status ? ` · ${row.status}` : ""}
-                      </td>
-                      <td className="py-1 pr-3">
-                        {row.product_status ? (
-                          <Badge
-                            variant={PRODUCT_STATUS_TONE[row.product_status] ?? "outline"}
-                            data-testid="logical-document-version-product-status"
-                            data-state={row.product_status}
-                          >
-                            {/* Known statuses get a translated word; an unknown one is printed
-                                verbatim, because a word this build does not know is still a
-                                fact the backend asserted. */}
-                            {productStatus
-                              ? t(`logical_documents.product_status_${productStatus}`, {
-                                  _: row.product_status,
-                                })
-                              : row.product_status}
-                          </Badge>
-                        ) : (
-                          <span className="text-muted-foreground">{t("logical_documents.not_produced")}</span>
-                        )}
-                      </td>
-                      <td className="py-1 pr-3" data-testid="logical-document-version-stage">
-                        {stage.recorded ? (
-                          knownStage(stage.stage) ? (
-                            t(`logical_documents.stage_${stage.stage}`, { _: stage.stage })
-                          ) : (
-                            stage.stage
-                          )
-                        ) : (
-                          <span className="text-muted-foreground">
-                            {t("logical_documents.version_stage_not_recorded")}
-                          </span>
-                        )}
-                      </td>
-                      <td
-                        className="py-1 pr-3"
-                        data-testid="logical-document-version-snapshot"
-                        data-state={row.content_snapshot_status ?? "absent"}
-                      >
-                        <SnapshotCell row={row} />
-                      </td>
-                      {VERSION_TIMELINE.map((column) => {
-                        const value = row[column.field];
-                        return (
-                          <td
-                            key={column.field}
-                            className="py-1 pr-3 font-mono"
-                            data-testid={`logical-document-version-${column.field}`}
-                            data-produced={Boolean(value)}
-                          >
-                            {value ? (
-                              String(value)
-                            ) : (
-                              <span className="text-muted-foreground">
-                                {t("logical_documents.not_produced")}
-                              </span>
-                            )}
-                          </td>
-                        );
-                      })}
-                      <td className="py-1 pr-3" data-testid="logical-document-version-rollback-cell">
-                        {rollbackTargetable(row) && (
-                          <button
-                            type="button"
-                            className="whitespace-nowrap text-xs underline"
-                            onClick={() => {
-                              setRollbackReceipt(null);
-                              setRollbackFor(row.id);
-                            }}
-                            data-testid="logical-document-rollback-open"
-                            data-version={row.version}
-                          >
-                            {t("logical_documents.rollback_action")}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <StackedTable
+            testId="logical-document-versions"
+            minWidth="md:min-w-[880px]"
+            className="text-left text-xs"
+            rows={rows}
+            rowKey={(row) => row.id}
+            rowProps={(row) => ({
+              "data-testid": "logical-document-version-row",
+              "data-version": String(row.version),
+            })}
+            columns={columns}
+          />
         )}
         {!failed && rows !== null && rows.length === 1 && (
           <div className="mt-2 text-xs text-muted-foreground" data-testid="logical-document-compare-single">

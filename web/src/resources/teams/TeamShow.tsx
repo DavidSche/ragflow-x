@@ -4,6 +4,7 @@ import { Show } from "@/components/admin";
 import { useCanAccess, useGetIdentity, useGetList, useNotify, useRecordContext, useTranslate } from "ra-core";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { StackedTable, type StackedTableColumn } from "@/components/ui/stacked-table";
 import { Crown, Link, Save, UserMinus, UserPlus } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
 import { optionalWarning } from "../../lib/optional-error";
@@ -298,6 +299,63 @@ const MembersPanel = () => {
   const memberIds = new Set(members.map((m) => m.id));
   const options = candidates.filter((u) => !memberIds.has(u.id));
 
+  // The member list used to hand-hide 状态 and 租户 below `md` (`hidden md:table-cell`),
+  // so a phone simply could not see them. Stacking removes the need to choose: the
+  // same cell is a labelled row on a phone and a column on a desktop. The remove
+  // column only exists for an admin, so the column list is built, not written out.
+  const columns: StackedTableColumn<Member>[] = [
+    {
+      key: "user",
+      label: t("teams.members_user"),
+      className: "font-medium",
+      render: (m) => (
+        <>
+          {m.username}
+          {m.id === record?.owner_id && (
+            <span className="ml-2 inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-600">
+              <Crown className="size-3" /> {t("teams.team_admin")}
+            </span>
+          )}
+        </>
+      ),
+    },
+    {
+      key: "role",
+      label: t("teams.members_role"),
+      render: (m) =>
+        m.id === record?.owner_id ? t("teams.team_admin") : roleName.get(m.role) ?? m.role,
+    },
+    {
+      key: "status",
+      label: t("teams.members_status"),
+      render: (m) => statusText(t, m.status),
+    },
+    {
+      key: "tenant",
+      label: t("teams.members_tenant"),
+      render: (m) => record?.tenant_name ?? m.tenant_name ?? <WorkspaceLabel id={m.tenant_id} />,
+    },
+    ...(isAdmin
+      ? [
+          {
+            key: "remove",
+            label: "",
+            align: "right" as const,
+            render: (m: Member) => (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void removeMember(m.id)}
+                disabled={m.id === record?.owner_id}
+              >
+                <UserMinus /> {t("teams.members_remove")}
+              </Button>
+            ),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <section className="mt-6 space-y-3">
       <h3 className="flex items-center gap-2 text-sm font-semibold">
@@ -322,63 +380,16 @@ const MembersPanel = () => {
           </Button>
         </div>
       )}
-      <div className="overflow-x-auto rounded-md border">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b text-left text-muted-foreground">
-              <th className="p-2">{t("teams.members_user")}</th>
-              <th className="p-2">{t("teams.members_role")}</th>
-              <th className="p-2 hidden md:table-cell">{t("teams.members_status")}</th>
-              <th className="p-2 hidden md:table-cell">{t("teams.members_tenant")}</th>
-              {isAdmin && <th className="p-2" />}
-            </tr>
-          </thead>
-          <tbody>
-            {members.length === 0 ? (
-              <tr>
-                <td colSpan={isAdmin ? 5 : 4} className="p-2">
-                  {t("teams.members_empty")}
-                </td>
-              </tr>
-            ) : (
-              members.map((m) => {
-                const isOwner = m.id === record?.owner_id;
-                return (
-                  <tr key={m.id} className="border-b">
-                    <td className="p-2 font-medium">
-                      {m.username}
-                      {isOwner && (
-                        <span className="ml-2 inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-600">
-                          <Crown className="size-3" /> {t("teams.team_admin")}
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-2">
-                      {isOwner ? t("teams.team_admin") : roleName.get(m.role) ?? m.role}
-                    </td>
-                    <td className="p-2 hidden md:table-cell">{statusText(t, m.status)}</td>
-                    <td className="p-2 hidden md:table-cell">
-                      {record?.tenant_name ?? m.tenant_name ?? <WorkspaceLabel id={m.tenant_id} />}
-                    </td>
-                    {isAdmin && (
-                      <td className="p-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => removeMember(m.id)}
-                          disabled={isOwner}
-                        >
-                          <UserMinus /> {t("teams.members_remove")}
-                        </Button>
-                      </td>
-                    )}
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+      {members.length === 0 ? (
+        // An empty table would print headers with nothing under them; the message
+        // used to be a single `colSpan` row, which is a shape the shared shell has
+        // no business knowing about.
+        <div className="rounded-md border p-2 text-sm text-muted-foreground" data-testid="teams-members-empty">
+          {t("teams.members_empty")}
+        </div>
+      ) : (
+        <StackedTable testId="team-members" minWidth="md:min-w-[640px]" rows={members} rowKey={(m) => m.id} columns={columns} />
+      )}
     </section>
   );
 };
