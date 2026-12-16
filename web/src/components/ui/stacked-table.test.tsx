@@ -81,4 +81,40 @@ describe("StackedTable", () => {
     expect(numericCell.className).toContain("tabular-nums");
     expect(numericCell.className).toContain("max-md:justify-between");
   });
+
+  it("puts a record's own attributes on its row, not on a cell", () => {
+    const { container } = render(
+      <StackedTable
+        testId="stack"
+        rows={rows}
+        rowKey={(row) => row.id}
+        columns={columns}
+        rowProps={(row) => ({ "data-testid": "row", "data-id": row.id })}
+      />,
+    );
+    const row = container.querySelectorAll("tbody tr")[0] as HTMLElement;
+    expect(row.dataset.id).toBe("a");
+    expect(row.getAttribute("data-testid")).toBe("row");
+    expect(row.className).toContain("max-md:block");
+  });
+
+  it("stacks the totals footer like a record, keyed by column", () => {
+    const { container } = render(
+      <StackedTable
+        testId="stack"
+        rows={rows}
+        rowKey={(row) => row.id}
+        columns={columns}
+        footer={{ cells: { name: "total", count: 9 } }}
+      />,
+    );
+    const footerRow = container.querySelector("tfoot tr") as HTMLElement;
+    expect(footerRow.className).toContain("max-md:block");
+    expect(footerRow.className).toContain("bg-muted/40");
+    // Keyed by column, not by position: a footer written as an array would silently
+    // shift under a column added later.
+    expect(footerRow.children[0].textContent).toBe("usage.modeltotal");
+    expect(footerRow.children[1].textContent).toBe("usage.requests9");
+    expect(footerRow.children[2].textContent).toBe("");
+  });
 });
