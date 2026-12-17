@@ -40,6 +40,33 @@ type DocumentVersionInput struct {
 	EffectiveTo       *time.Time `json:"effective_to"`
 	ChangeSummary     string     `json:"change_summary"`
 	SupersedesVersion *int64     `json:"supersedes_version"`
+	// ObservedAt/StagedAt are provenance the caller can only know when it *saw* the
+	// bytes, so they are not request fields — an HTTP client cannot claim when a
+	// revision was observed (doc/306 §11.4: a backfilled timestamp is a lie the
+	// pipeline can never retract).
+	ObservedAt *time.Time `json:"-"`
+	StagedAt   *time.Time `json:"-"`
+	// The three facts below are the same kind of provenance (doc/419 row 8): the engine
+	// configuration the revision was *rendered and embedded under*, which only the
+	// ingestion tail can state because it is the only code that reads the dataset
+	// configuration at the same moment it hands over the bytes. They are not request
+	// fields for the same reason as the timestamps: a client that never parsed anything
+	// must not be able to claim which model did.
+	EmbeddingModelVersion   string `json:"-"`
+	ModelConfigSnapshotJSON string `json:"-"`
+	// MappingVersion/RendererVersion are taken from the mapping tag the upload carried
+	// (`map=<n>;…;rnd=<v>`, see model.SourceMapping.RevisionTag), parsed rather than passed
+	// as second numbers: the tag is what decides whether two revisions are the same one,
+	// and separately threaded values could disagree with it.
+	MappingVersion  int    `json:"-"`
+	RendererVersion string `json:"-"`
+	// ParserPolicyHash is the hash the "is this the same revision" comparison used. The
+	// ledger carries it too — for the source — and the revision carries it for the bytes
+	// that were written under it, which is the only place it survives a policy change.
+	ParserPolicyHash string `json:"-"`
+	// KnowledgeModelVersion is the tag's `model=<n>`: which knowledge model these bytes
+	// were rendered for.
+	KnowledgeModelVersion int `json:"-"`
 }
 
 type SupersedeDocumentVersionInput struct {
@@ -210,17 +237,47 @@ func (s *Service) DeleteLogicalDocument(ctx context.Context, tenantID, userID, d
 	if err != nil {
 		return err
 	}
-	count, err := s.Store.CountDocumentVersions(ctx, tenantID, document.ID)
+	// The refusal is about what is **online**, not about how much history exists.
+	//
+	// The guard used to count revisions and refuse at the first one, which was a
+	// workable rule only while revisions were hand-seeded. Ingestion now registers
+	// one per ingested revision (doc/419 row 26), so counting would refuse to delete
+	// any document that was ever uploaded — including the ordinary case of a draft
+	// nobody published. What must not be deleted is a document whose revision is
+	// serving answers: removing its identity would leave the engine document with no
+	// governance row to point at (and the citations it produced with no document to
+	// name). Drafts, superseded and archived revisions are history of a document that
+	// is being removed, and they go with it in one transaction.
+	online, err := s.Store.CountDocumentVersionsByStatus(ctx, tenantID, document.ID,
+		[]string{model.DocumentVersionActive, model.DocumentVersionPublishing})
 	if err != nil {
 		return err
 	}
-	if count > 0 {
-		return httperr.New(409, 40996, "logical document still has versions")
+	if online > 0 {
+		return httperr.New(409, 40996, "logical document still has an online revision")
 	}
-	if err := s.Store.DeleteLogicalDocument(ctx, tenantID, document.ID); err != nil {
+	previousVersions, err := s.Store.CountDocumentVersions(ctx, tenantID, document.ID)
+	if err != nil {
 		return err
 	}
-	return s.recordDocumentVersionAudit(ctx, tenantID, userID, "logical_document.delete", "logical-document", document.ID, nil)
+	deleted, err := s.Store.DeleteLogicalDocumentWithVersions(ctx, tenantID, document.ID)
+	if err != nil {
+		return err
+	}
+	if deleted.Documents == 0 {
+		// A concurrent delete won the race. The caller asked for absence and gets it;
+		// the audit line below still records the counts this call read, so the two
+		// writes cannot look like one document deleted twice.
+		return nil
+	}
+	return s.recordDocumentVersionAudit(ctx, tenantID, userID, "logical_document.delete", "logical-document", document.ID, map[string]interface{}{
+		"name": document.Name, "dataset_id": document.DatasetID,
+		"versions_deleted": deleted.Versions, "versions_before": previousVersions,
+		"publish_attempts_deleted": deleted.Attempts,
+		// The source identities that pointed at this document went with it, and the
+		// number is the only place anyone can learn that (row 17's second lesson).
+		"source_identities_deleted": deleted.Identities,
+	})
 }
 
 func (s *Service) CreateDocumentVersion(ctx context.Context, tenantID, logicalDocumentID, userID string, input DocumentVersionInput) (*model.DocumentVersion, bool, error) {
@@ -258,6 +315,17 @@ func (s *Service) CreateDocumentVersion(ctx context.Context, tenantID, logicalDo
 		ChangeSummary:     strings.TrimSpace(input.ChangeSummary),
 		SupersedesVersion: input.SupersedesVersion, CreatedBy: userID,
 		CreatedAt: now, UpdatedAt: now,
+		ObservedAt: toUTCTime(input.ObservedAt),
+		StagedAt:   toUTCTime(input.StagedAt),
+		// doc/419 row 8: the engine configuration this revision was rendered under. Empty
+		// for a revision registered by an API client (nobody read a configuration), which
+		// reads as "not recorded" rather than as a claim.
+		EmbeddingModelVersion:   strings.TrimSpace(input.EmbeddingModelVersion),
+		ModelConfigSnapshotJSON: strings.TrimSpace(input.ModelConfigSnapshotJSON),
+		MappingVersion:          input.MappingVersion,
+		RendererVersion:         strings.TrimSpace(input.RendererVersion),
+		ParserPolicyHash:        strings.TrimSpace(input.ParserPolicyHash),
+		KnowledgeModelVersion:   input.KnowledgeModelVersion,
 		// doc/376: the location is recorded only when the file is actually there. The
 		// bytes were written by the upload that produced this hash, so this is a stat, not
 		// a copy — and a revision registered by an API client that never uploaded through

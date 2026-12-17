@@ -12188,6 +12188,23 @@ export type components = {
             id?: string;
             last_seen_at?: string;
             /**
+             * @description Legacy marks a row this product *adopted* rather than wrote: an engine
+             *     document that existed before the ledger did, recognised by content hash and
+             *     recorded so the ledger can be the only description of what is in a dataset
+             *     (doc/develop/419 row 19).
+             *
+             *     It is separate from `revision = 0` on purpose. `0` says "older than every
+             *     revision this source produced through ingestion" — a fact about ordering;
+             *     `legacy` says "nobody uploaded this through us" — a fact about provenance. A
+             *     reader that only wants the served revision needs neither, a purge or an audit
+             *     needs both, and folding them into one bit makes either question unaskable.
+             *
+             *     Defaulted false, not nullable: every row written before migration 216 was
+             *     written by a path that had already recorded its source, so `false` is the
+             *     truth about it rather than a guess.
+             */
+            legacy?: boolean;
+            /**
              * @description MappingTag is the `rgx_source_mapping` revision tag the content was rendered
              *     for (`map/…`), empty for a source that has no mapping row.
              *

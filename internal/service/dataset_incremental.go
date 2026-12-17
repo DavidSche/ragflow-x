@@ -296,6 +296,13 @@ func (s *Service) uploadDocumentWithDatasetConfig(
 	previousDocumentID := ""
 	if ledger != nil {
 		revision = ledger.Revision + 1
+		if revision < 1 {
+			// The newest row of this source is a pre-ledger one (`legacy`, negative
+			// revisions — incremental_legacy.go). Counting up from it would write
+			// revision 0, or a revision an archived adoption already holds; the source's
+			// own revisions start at 1, and if none is left the first one is free again.
+			revision = 1
+		}
 		previousDocumentID = ledger.RAGFlowDocumentID
 	}
 	payload, release, err := upload.enginePayload(name)
@@ -376,6 +383,25 @@ func (s *Service) uploadDocumentWithDatasetConfig(
 		TaskType: model.TaskTypeUpload, Status: model.TaskStatusDone,
 	}); err != nil {
 		logger.Warn("failed to create upload task projection", "document_id", doc.ID, "error", err)
+	}
+	// doc/419 row 26: the revision the ledger just recorded also becomes a governance
+	// revision, so the timeline, `supersede`/`restore` and `rollback` have something to
+	// address. A failure is logged rather than returned: the ledger is what the ingestion
+	// *is*, and it is already durable at this point, while the revision row is its
+	// governance projection — refusing the upload would turn one missing history row into
+	// a lost document. The next revision still registers, and `CreateDocumentVersion`
+	// dedupes by (logical document, content hash), so a retry cannot double-write.
+	// doc/419 row 8: the configuration and the mapping tag are handed over with the bytes
+	// because this is the only frame where they are the facts of *this* revision — a
+	// re-read at registration time could see a dataset somebody edited in between.
+	if err := s.registerIngestedDocumentVersion(ctx, ingestedRevision{
+		TenantID: tenantID, DatasetID: d.ID, SourceKey: sourceKey, Name: name,
+		EngineDocumentID: doc.ID, ContentHash: contentHash,
+		UploaderID: uploaderID, Revision: revision,
+		EngineConfig: config, MappingTag: mappingTag, ParserPolicyHash: policyHash,
+	}); err != nil {
+		logger.Warn("failed to register a governance revision for an ingested document",
+			"dataset_id", d.ID, "source_key", sourceKey, "ragflow_document_id", doc.ID, "error", err)
 	}
 	s.recordIncrementalAudit(ctx, tenantID, uploaderID, "dataset.document.incremental.changed", d.ID, sourceKey, revision)
 	s.invalidateDatasets()
@@ -901,6 +927,14 @@ func (s *Service) reEnableEngineDocument(ctx context.Context, tenantID, datasetI
 // audit record of what used to be online) and moved to `archived`. A revision that is
 // still `active` is retired first, because `active → archived` is not an edge the
 // revision state machine has: the document did go offline, and the sequence says so.
+//
+// A revision that is still `draft` goes straight to `archived`: it was never online, so
+// there is no retirement to record, and `draft → archived` is an edge the state machine
+// does have. Leaving it as a candidate would say a document can still be published after
+// the engine lost it — and it is one of the two states that keep a content snapshot alive
+// (`purgeDocumentSnapshotIfUnreferenced`), so the file would stay on disk with nobody left
+// who may ever read it. `publishing` is deliberately not handled: a publish in flight owns
+// that row until it commits or rolls back, and writing it here would race the publisher.
 func (s *Service) archiveRevisionForEngineDocument(ctx context.Context, tenantID, ragflowDocumentID string) bool {
 	now := time.Now().UTC()
 	s.retireRevisionForEngineDocument(ctx, tenantID, ragflowDocumentID, now)
@@ -910,7 +944,29 @@ func (s *Service) archiveRevisionForEngineDocument(ctx context.Context, tenantID
 			"ragflow_document_id", ragflowDocumentID, "error", err)
 		return false
 	}
-	if version == nil || version.Status != model.DocumentVersionSuperseded {
+	if version == nil {
+		return false
+	}
+	if version.Status == model.DocumentVersionDraft {
+		changed, err := s.Store.UpdateDocumentVersionStatus(ctx, tenantID, version.ID,
+			model.DocumentVersionDraft, model.DocumentVersionArchived)
+		if err != nil {
+			logger.Warn("failed to archive the candidate of a purged document",
+				"document_version_id", version.ID, "error", err)
+			return false
+		}
+		if !changed {
+			return false
+		}
+		version.Status = model.DocumentVersionArchived
+		version.UpdatedAt = now
+		if err := s.Store.UpdateDocumentVersion(ctx, version); err != nil {
+			logger.Warn("failed to stamp the archived candidate",
+				"document_version_id", version.ID, "error", err)
+		}
+		return true
+	}
+	if version.Status != model.DocumentVersionSuperseded {
 		return false
 	}
 	changed, err := s.Store.UpdateDocumentVersionStatus(ctx, tenantID, version.ID, model.DocumentVersionSuperseded, model.DocumentVersionArchived)
@@ -1065,6 +1121,13 @@ func (s *Service) syncIncrementalLedgerForDataset(ctx context.Context, tenantID 
 			return nil, err
 		}
 		if row.State == model.IncrementalStateActive && status == model.TaskStatusDone {
+			// Readers' half of the same fact (doc/419 row 26): the engine document is
+			// enabled, verified and served, so the revision registered at ingestion becomes
+			// the live one — before the settle below, which must see the revision it
+			// replaces as retired before it may disable that engine document.
+			if err := s.activateIngestedRevision(ctx, tenantID, bySourceKey[row.SourceKey], row, time.Now().UTC(), &governed); err != nil {
+				failures = append(failures, fmt.Errorf("activate the ingested revision of %s: %w", row.SourceKey, err))
+			}
 			// Taking the older revisions offline is the *debt* of the write above, not
 			// part of it (doc/364 §3): this row is the commit, and the engine call that
 			// follows can fail without making the commit wrong. It therefore runs for
@@ -1111,7 +1174,13 @@ func (s *Service) verifyIncrementalChunkSample(ctx context.Context, dataset *mod
 	return nil
 }
 
-func (s *Service) markIncrementalLedgerDeleted(ctx context.Context, tenantID, datasetID string, documentIDs []string) {
+// markIncrementalLedgerDeleted records one write per document the engine no longer has:
+// the ledger row becomes a tombstone with no purge deadline (`deleted` means "a human said
+// so"), the revision takes the retention edge, and the copy of the bytes goes once nothing
+// else points at them. It returns how many revisions it archived, because the purge path
+// reports that number and asking twice would count the same row as zero.
+func (s *Service) markIncrementalLedgerDeleted(ctx context.Context, tenantID, datasetID string, documentIDs []string) int {
+	archived := 0
 	deleted := make(map[string]struct{}, len(documentIDs))
 	for _, documentID := range documentIDs {
 		deleted[documentID] = struct{}{}
@@ -1119,7 +1188,7 @@ func (s *Service) markIncrementalLedgerDeleted(ctx context.Context, tenantID, da
 	rows, err := s.Store.ListIncrementalLedger(ctx, tenantID, datasetID)
 	if err != nil {
 		logger.Warn("failed to inspect incremental ledger after deletion", "dataset_id", datasetID, "error", err)
-		return
+		return archived
 	}
 	now := time.Now().UTC()
 	for _, row := range rows {
@@ -1137,11 +1206,20 @@ func (s *Service) markIncrementalLedgerDeleted(ctx context.Context, tenantID, da
 			logger.Warn("failed to mark incremental ledger deleted", "source_key", row.SourceKey, "error", err)
 			continue
 		}
+		// The engine document these rows name is gone, so the revision behind it takes the same
+		// retention edge the purge path writes: an `active` revision says "readers can see this
+		// document", and the release table must not say that about a document the engine no
+		// longer has. It also has to happen before the byte check below, which only keeps a
+		// copy for revisions that could still ask for it.
+		if s.archiveRevisionForEngineDocument(ctx, tenantID, row.RAGFlowDocumentID) {
+			archived++
+		}
 		// doc/376: the tombstone is a record of what was here; the copy of what was here
 		// goes with the source, unless a revision row or another live source still points
 		// at the same bytes (snapshots are shared by hash).
 		s.purgeDocumentSnapshotIfUnreferenced(ctx, tenantID, row.ContentSHA256)
 	}
+	return archived
 }
 
 // DueTombstoneError reports the documents a plain delete may not remove: their
@@ -1619,10 +1697,10 @@ func (s *Service) PurgeExpiredTombstones(
 			}
 			result.UpstreamDeleted = append(result.UpstreamDeleted, row.RAGFlowDocumentID)
 		}
-		s.markIncrementalLedgerDeleted(ctx, tenantID, d.ID, []string{row.RAGFlowDocumentID})
-		if s.archiveRevisionForEngineDocument(ctx, tenantID, row.RAGFlowDocumentID) {
-			result.Archived++
-		}
+		// One call, because the marking and the retention edge are one write: asking
+		// `archiveRevisionForEngineDocument` again here would find the revision already
+		// archived and report zero.
+		result.Archived += s.markIncrementalLedgerDeleted(ctx, tenantID, d.ID, []string{row.RAGFlowDocumentID})
 		result.Purged = append(result.Purged, row.RAGFlowDocumentID)
 	}
 	if len(requested) > 0 {

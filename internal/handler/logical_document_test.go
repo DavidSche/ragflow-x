@@ -111,10 +111,44 @@ func TestLogicalDocumentRoutes(t *testing.T) {
 		t.Fatalf("unexpected version page: %+v", versionBody.Data)
 	}
 
+	// The delete guard protects a revision that is **online**, not a revision row that exists
+	// (doc/419 row 26 moved it): a draft is history of the document being removed, so it
+	// deletes together with its document. A throwaway document, because the assertions below
+	// keep operating on the one this test listed.
+	throwawayPayload, _ := json.Marshal(service.LogicalDocumentInput{
+		DatasetID: dataset.ID, Name: "Draft Only", SourceURI: "connector:draft-only",
+	})
+	recorder = httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/logical-documents", bytes.NewReader(throwawayPayload)))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("create the draft-only document: status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	var throwawayBody struct {
+		Data model.LogicalDocument `json:"data"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &throwawayBody); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.CreateDocumentVersion(t.Context(), tenant.ID, throwawayBody.Data.ID, "admin", service.DocumentVersionInput{
+		RAGFlowDocumentID: "ragflow-doc-draft", ContentHash: "9999999999999999999999999999999999999999999999999999999999999999",
+		EffectiveFrom: from, ChangeSummary: "draft only",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	recorder = httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodDelete, "/api/v1/logical-documents/"+throwawayBody.Data.ID, nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("delete a document whose only revision is a draft: status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+
+	// An online revision is the refusal: retrieval is answering from it.
+	if changed, err := svc.Store.UpdateDocumentVersionStatus(t.Context(), tenant.ID, version.ID, version.Status, model.DocumentVersionActive); err != nil || !changed {
+		t.Fatalf("put the revision online: changed=%t err=%v", changed, err)
+	}
 	recorder = httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodDelete, "/api/v1/logical-documents/"+createBody.Data.ID, nil))
 	if recorder.Code != http.StatusConflict {
-		t.Fatalf("delete with versions: status=%d body=%s", recorder.Code, recorder.Body.String())
+		t.Fatalf("delete with an online revision: status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 
 	updated := "updated"

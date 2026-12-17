@@ -954,6 +954,31 @@ func (c *HTTPClient) GetDocumentContent(ctx context.Context, documentID string) 
 	return data, resp.Header.Get("Content-Type"), nil
 }
 
+// DownloadDocument reads the original bytes of one engine document.
+//
+// The route answers `application/octet-stream` with the file as it was uploaded. The
+// `/download` suffix people reach for first is a 404 on the builds this project
+// supports, and the `/preview` route behind GetDocumentContent serves what the engine
+// extracted rather than the file, so neither may stand in for this one when the answer
+// has to be "these are the bytes we recorded" (doc/develop/419 row 19).
+func (c *HTTPClient) DownloadDocument(ctx context.Context, datasetID, documentID string) ([]byte, error) {
+	resp, err := c.doRawRequest(ctx, http.MethodGet,
+		"/datasets/"+url.PathEscape(datasetID)+"/documents/"+url.PathEscape(documentID), nil, "")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(resp.Body)
+		return nil, NewErrorFromHTTPResponse(resp, b)
+	}
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, wrapError("read ragflow document bytes", err)
+	}
+	return data, nil
+}
+
 func (c *HTTPClient) DeleteChunks(ctx context.Context, datasetID, documentID string, chunkIDs []string) error {
 	body, _ := json.Marshal(map[string]interface{}{"chunk_ids": chunkIDs})
 	path := "/datasets/" + url.PathEscape(datasetID) + "/documents/" + url.PathEscape(documentID) + "/chunks"

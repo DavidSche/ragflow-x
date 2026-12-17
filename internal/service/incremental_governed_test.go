@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
@@ -111,39 +112,40 @@ func governedLedgerPair(t *testing.T, liveStatus string) (*Service, context.Cont
 		t.Fatalf("upload the newer revision: %v", err)
 	}
 
-	logical, err := svc.CreateLogicalDocument(ctx, tenant.ID, "admin", LogicalDocumentInput{
-		DatasetID: dataset.ID, Name: "Governed Policy", SourceURI: sourceKey,
-	})
+	logical, err := svc.Store.GetDocumentVersionByRAGFlowDocument(ctx, tenant.ID, older.ID)
 	if err != nil {
-		t.Fatalf("create logical document: %v", err)
+		t.Fatalf("read the revision ingestion registered: %v", err)
 	}
-	version, _, err := svc.CreateDocumentVersion(ctx, tenant.ID, logical.ID, "admin", documentVersionInput(
-		"7777777777777777777777777777777777777777777777777777777777777777",
-		time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC), nil,
-	))
-	if err != nil {
-		t.Fatalf("create version: %v", err)
+	if logical == nil {
+		// Ingestion registers one revision per ingested revision (doc/419 row 26), so the
+		// proof that the release table can speak about this engine document is a fact about
+		// the upload, not something this fixture may mint a second time: two rows behind one
+		// engine document would make every reader's answer depend on row order.
+		t.Fatalf("no revision was registered for the older engine document")
 	}
-	version.RAGFlowDocumentID = older.ID
-	if err := svc.Store.UpdateDocumentVersion(ctx, version); err != nil {
-		t.Fatalf("bind the governed revision to the older document: %v", err)
-	}
-	if liveStatus == model.DocumentVersionActive || liveStatus == model.DocumentVersionSuperseded {
-		if err := svc.TransitionDocumentVersion(ctx, tenant.ID, "admin", version.ID, model.DocumentVersionPublishing, "hold it"); err != nil {
-			t.Fatalf("prepare revision: %v", err)
+	version := logical
+	// The status is written straight to the row, because that is the state the test is
+	// about. Where the case means "a person published this", the attempt row the publish
+	// path leaves behind is seeded as well: the scan reads its presence to tell a revision
+	// it activated from one a decision put online (see `activateIngestedRevision`).
+	if liveStatus != version.Status {
+		if changed, err := svc.Store.UpdateDocumentVersionStatus(ctx, tenant.ID, version.ID, version.Status, liveStatus); err != nil || !changed {
+			t.Fatalf("move the registered revision to %s: changed=%t err=%v", liveStatus, changed, err)
 		}
-		if changed, err := svc.Store.UpdateDocumentVersionStatus(ctx, tenant.ID, version.ID, model.DocumentVersionPublishing, model.DocumentVersionActive); err != nil || !changed {
-			t.Fatalf("activate revision: changed=%t err=%v", changed, err)
-		}
-		if liveStatus == model.DocumentVersionSuperseded {
-			if changed, err := svc.Store.UpdateDocumentVersionStatus(ctx, tenant.ID, version.ID, model.DocumentVersionActive, model.DocumentVersionSuperseded); err != nil || !changed {
-				t.Fatalf("retire revision: changed=%t err=%v", changed, err)
-			}
-		}
+		version.Status = liveStatus
 	}
-	if liveStatus == model.DocumentVersionPublishing {
-		if err := svc.TransitionDocumentVersion(ctx, tenant.ID, "admin", version.ID, model.DocumentVersionPublishing, "publishing now"); err != nil {
-			t.Fatalf("start publishing: %v", err)
+	if liveStatus == model.DocumentVersionActive || liveStatus == model.DocumentVersionPublishing {
+		now := time.Now().UTC()
+		attemptState := model.VersionPublishCommitted
+		if liveStatus == model.DocumentVersionPublishing {
+			attemptState = model.VersionPublishPreparing
+		}
+		if err := svc.Store.CreateVersionPublishAttempt(ctx, &model.VersionPublishAttempt{
+			ID: id.New(), TenantID: tenant.ID, LogicalDocumentID: version.LogicalDocumentID,
+			NewVersionID: version.ID, State: attemptState, SourceStatus: model.DocumentVersionDraft,
+			Attempts: 1, CreatedAt: now, UpdatedAt: now, Kind: "publish",
+		}); err != nil {
+			t.Fatalf("seed the publish attempt: %v", err)
 		}
 	}
 	return svc, ctx, tenant, dataset, recorder, older.ID

@@ -222,7 +222,7 @@ func (h *Handler) DeleteDataset(c *gin.Context) {
 	// recorded too: "how many logical documents went with this dataset" is what an operator
 	// asks after the fact, and only this row remembers the number.
 	detail := ""
-	if outcome.EngineRefused || outcome.LogicalDocuments > 0 {
+	if outcome.EngineRefused || outcome.LogicalDocuments > 0 || outcome.Ingestion.Any() {
 		recorded := map[string]any{}
 		if outcome.EngineRefused {
 			recorded["engine_refused"] = outcome.EngineMessage
@@ -231,6 +231,15 @@ func (h *Handler) DeleteDataset(c *gin.Context) {
 			recorded["logical_documents"] = outcome.LogicalDocuments
 			recorded["document_versions"] = outcome.DocumentVersions
 			recorded["version_publish_attempts"] = outcome.PublishAttempts
+		}
+		// The ingestion plane's half of the cascade: an operator asking "what did that
+		// delete take with it" gets four more numbers, and this row is the only place
+		// they survive (doc/419 row 17's second lesson).
+		if outcome.Ingestion.Any() {
+			recorded["ledger_rows"] = outcome.Ingestion.Ledger
+			recorded["source_snapshots"] = outcome.Ingestion.Snapshots
+			recorded["source_identities"] = outcome.Ingestion.Identities
+			recorded["source_event_heads"] = outcome.Ingestion.EventHeads
 		}
 		if encoded, mErr := json.Marshal(recorded); mErr == nil {
 			detail = string(encoded)

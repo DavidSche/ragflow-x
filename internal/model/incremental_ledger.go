@@ -84,8 +84,23 @@ type IncrementalLedger struct {
 	// the stamp is written by a targeted update and why the field stays out of
 	// `UpdateIncrementalLedger` — lives on `TouchIncrementalLedgerNameChecked`.
 	NameCheckedAt *time.Time `gorm:"column:name_checked_at" json:"name_checked_at"`
-	CreatedAt     time.Time  `gorm:"column:created_at" json:"created_at"`
-	UpdatedAt     time.Time  `gorm:"column:updated_at" json:"updated_at"`
+	// Legacy marks a row this product *adopted* rather than wrote: an engine
+	// document that existed before the ledger did, recognised by content hash and
+	// recorded so the ledger can be the only description of what is in a dataset
+	// (doc/develop/419 row 19).
+	//
+	// It is separate from `revision = 0` on purpose. `0` says "older than every
+	// revision this source produced through ingestion" — a fact about ordering;
+	// `legacy` says "nobody uploaded this through us" — a fact about provenance. A
+	// reader that only wants the served revision needs neither, a purge or an audit
+	// needs both, and folding them into one bit makes either question unaskable.
+	//
+	// Defaulted false, not nullable: every row written before migration 216 was
+	// written by a path that had already recorded its source, so `false` is the
+	// truth about it rather than a guess.
+	Legacy    bool      `gorm:"column:legacy;not null;default:false" json:"legacy"`
+	CreatedAt time.Time `gorm:"column:created_at" json:"created_at"`
+	UpdatedAt time.Time `gorm:"column:updated_at" json:"updated_at"`
 }
 
 func (IncrementalLedger) TableName() string { return "rgx_incremental_ledger" }

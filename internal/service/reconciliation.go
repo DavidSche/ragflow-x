@@ -38,6 +38,12 @@ func (s *Service) ReconcileExternalResources(ctx context.Context, tenantID strin
 		if _, _, _, err := s.Store.DeleteLogicalDocumentsByDataset(ctx, tenantID, link.ID); err != nil {
 			return err
 		}
+		// The ingestion plane goes with the link for the same reason (doc/419 row 17's
+		// second lesson). Not in the block above but right next to it: the two halves of
+		// one cascade must not live in two different places a future edit can miss.
+		if _, err := s.Store.DeleteIngestionRowsByDataset(ctx, tenantID, link.ID); err != nil {
+			return err
+		}
 		if err := s.Store.DeleteDatasetLinkByTenant(ctx, tenantID, link.ID); err != nil {
 			return err
 		}

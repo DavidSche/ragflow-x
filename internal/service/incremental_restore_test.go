@@ -10,8 +10,6 @@ package service
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -224,8 +222,7 @@ func tombstoneForRemovalLoop(
 	}
 	// A revision bound to the engine document: without it the row is a legacy/public source, and
 	// the only honest verdict is "no revision, re-scan" (which is a different test).
-	sum := sha256.Sum256([]byte(sourceKey))
-	bindRevisionForRemovalLoop(t, svc, ctx, tenantID, datasetID, document.ID, name, hex.EncodeToString(sum[:]), model.DocumentVersionActive)
+	bindRevisionForRemovalLoop(t, svc, ctx, tenantID, datasetID, document.ID, name, model.DocumentVersionActive)
 	if _, err := svc.TombstoneIncrementalSource(ctx, tenantID, datasetID, sourceKey, "removed by the scan"); err != nil {
 		t.Fatalf("tombstone %s: %v", name, err)
 	}

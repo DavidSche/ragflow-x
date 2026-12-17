@@ -49,6 +49,62 @@ func TestP0_PROVIDER_001_RawDownloadsKeepWireContractAndStructuredErrors(t *test
 }
 
 // ScenarioID: SC-PROVIDER-001
+// DownloadDocument is the only route that answers "what bytes did we record?".
+// The wire contract it must keep: the dataset-scoped document route (no `/download`
+// suffix — that is a 404 on the builds this project supports, and `/preview` serves
+// extracted text instead of the file), the body returned verbatim, and a non-2xx
+// classified as a structured `*Error` rather than an empty success (doc/develop/419
+// row 19 — an empty body would hash to the same value for every document, which is
+// exactly the shape that makes a "these bytes match" claim worthless).
+func TestP1_PROVIDER_DownloadDocumentReturnsTheOriginalBytes(t *testing.T) {
+	want := append([]byte{0x00, 0x01}, []byte("# SOP-0008\r\nbody with non-utf8 ")...)
+	want = append(want, 0xff)
+	want = append(want, '\n')
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.EscapedPath() != "/api/v1/datasets/ds%2Fone/documents/doc%3Fone" {
+			t.Fatalf("path = %s", r.URL.EscapedPath())
+		}
+		if r.Method != http.MethodGet {
+			t.Fatalf("method = %s", r.Method)
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = w.Write(want)
+	}))
+	defer srv.Close()
+
+	client := NewHTTPClient(srv.URL, "key", 2*time.Second, 1)
+	got, err := client.DownloadDocument(context.Background(), "ds/one", "doc?one")
+	if err != nil {
+		t.Fatalf("download: %v", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("bytes = %q, want %q", got, want)
+	}
+}
+
+// ScenarioID: SC-PROVIDER-001
+func TestP1_PROVIDER_DownloadDocumentRefusesAMissingDocument(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"code":102,"message":"document not found","data":null}`))
+	}))
+	defer srv.Close()
+
+	client := NewHTTPClient(srv.URL, "key", 2*time.Second, 1)
+	body, err := client.DownloadDocument(context.Background(), "ds-1", "gone")
+	var providerErr *Error
+	if !errors.As(err, &providerErr) {
+		t.Fatalf("expected *Error, got %T: %v", err, err)
+	}
+	if providerErr.HTTPStatus != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", providerErr.HTTPStatus)
+	}
+	if len(body) != 0 {
+		t.Fatalf("a failed download must not hand back bytes, got %q", body)
+	}
+}
+
+// ScenarioID: SC-PROVIDER-001
 func TestP0_PROVIDER_001_RawDownloadHTTPErrorIsStructured(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)

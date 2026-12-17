@@ -270,9 +270,11 @@ func (s *Service) lookupDocumentSnapshotPath(tenantID, contentHash string) strin
 // this tenant points at them any more.
 //
 // The two reference checks are the whole point: snapshots are shared by content
-// hash, so "this row is gone" does not mean "these bytes can go". A version row
-// keeps the content of a revision even after the engine document was deleted
-// (doc/363: retirement, restore and purge are three different facts), and a ledger
+// hash, so "this row is gone" does not mean "these bytes can go". A *live* version
+// row keeps the content of a revision even after the engine document was deleted
+// (doc/363: retirement, restore and purge are three different facts) — live meaning a
+// revision that is still a candidate or online, because a superseded or archived
+// revision is history and nothing will ever read its bytes again; and a ledger
 // row in any state except `deleted` still describes a source this tenant owns.
 // Deleting on the first reference would break the other readers silently — the file
 // is only noticed when someone opens an archived revision and finds nothing.
@@ -285,7 +287,10 @@ func (s *Service) purgeDocumentSnapshotIfUnreferenced(ctx context.Context, tenan
 	if !ok {
 		return
 	}
-	versions, err := s.Store.CountDocumentVersionsByContentHash(ctx, tenantID, strings.ToLower(strings.TrimSpace(contentHash)))
+	versions, err := s.Store.CountDocumentVersionsByContentHashInStatuses(ctx, tenantID,
+		strings.ToLower(strings.TrimSpace(contentHash)), []string{
+			model.DocumentVersionDraft, model.DocumentVersionPublishing, model.DocumentVersionActive,
+		})
 	if err != nil {
 		logger.Warn("failed to count revisions before purging a snapshot", "tenant_id", tenantID, "error", err)
 		return

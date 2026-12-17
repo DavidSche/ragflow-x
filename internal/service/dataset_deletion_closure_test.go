@@ -12,40 +12,34 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
 )
 
-// bindRevisionForRemovalLoop creates a logical document plus one revision bound to
-// `engineDocID` and leaves it at `status` (draft or active). The removal loop
-// identifies a revision by its engine document, so this is the minimum object the
-// loop can act on.
+// bindRevisionForRemovalLoop puts the revision behind one engine document into `status`
+// (draft or active) and returns it. The removal loop identifies a revision by its engine
+// document, so this is the minimum object the loop can act on.
+//
+// It moves the row ingestion registered (doc/419 row 26) rather than minting a second one:
+// `GetDocumentVersionByRAGFlowDocument` returns one row per engine document, so a fixture
+// that added another would make every reader's answer depend on row order — which is how
+// the tombstone tests started passing for the wrong row.
 func bindRevisionForRemovalLoop(
-	t *testing.T, svc *Service, ctx context.Context, tenantID, datasetID, engineDocID, name, hash, status string,
+	t *testing.T, svc *Service, ctx context.Context, tenantID, datasetID, engineDocID, name, status string,
 ) *model.DocumentVersion {
 	t.Helper()
-	logical, err := svc.CreateLogicalDocument(ctx, tenantID, "admin", LogicalDocumentInput{
-		DatasetID: datasetID, Name: name, SourceURI: "connector:" + name,
-	})
+	logical, err := svc.Store.GetDocumentVersionByRAGFlowDocument(ctx, tenantID, engineDocID)
 	if err != nil {
-		t.Fatalf("create logical document: %v", err)
+		t.Fatalf("read the registered revision: %v", err)
 	}
-	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	version, _, err := svc.CreateDocumentVersion(ctx, tenantID, logical.ID, "admin", documentVersionInput(hash, from, nil))
-	if err != nil {
-		t.Fatalf("create version: %v", err)
+	if logical == nil {
+		t.Fatalf("%s must have been registered for the upload", name)
 	}
-	version.RAGFlowDocumentID = engineDocID
-	if err := svc.Store.UpdateDocumentVersion(ctx, version); err != nil {
-		t.Fatalf("bind engine document: %v", err)
+	version := logical
+	if status != version.Status {
+		// The fixture moves the row directly: a real publish would also switch the engine
+		// and commit, and what these tests are about is the state the row is in.
+		if changed, err := svc.Store.UpdateDocumentVersionStatus(ctx, tenantID, version.ID, version.Status, status); err != nil || !changed {
+			t.Fatalf("move the revision to %s: changed=%t err=%v", status, changed, err)
+		}
+		version.Status = status
 	}
-	if status == model.DocumentVersionDraft {
-		return version
-	}
-	if err := svc.TransitionDocumentVersion(ctx, tenantID, "admin", version.ID, model.DocumentVersionPublishing, "initial publish"); err != nil {
-		t.Fatalf("prepare version: %v", err)
-	}
-	if changed, err := svc.Store.UpdateDocumentVersionStatus(ctx, tenantID, version.ID,
-		model.DocumentVersionPublishing, model.DocumentVersionActive); err != nil || !changed {
-		t.Fatalf("activate version: changed=%t err=%v", changed, err)
-	}
-	version.Status = model.DocumentVersionActive
 	return version
 }
 
@@ -65,7 +59,7 @@ func TestTombstoningARemovedSourceRetiresItsRevision(t *testing.T) {
 	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
 		t.Fatalf("verify upload: %v", err)
 	}
-	version := bindRevisionForRemovalLoop(t, svc, ctx, tenant.ID, dataset.ID, document.ID, "Policy", strings.Repeat("a", 64), model.DocumentVersionActive)
+	version := bindRevisionForRemovalLoop(t, svc, ctx, tenant.ID, dataset.ID, document.ID, "Policy", model.DocumentVersionActive)
 
 	if _, err := svc.TombstoneIncrementalSource(ctx, tenant.ID, dataset.ID, sourceKey, "the source no longer lists this file"); err != nil {
 		t.Fatalf("tombstone: %v", err)
@@ -116,7 +110,7 @@ func TestTombstoningLeavesANonActiveRevisionAlone(t *testing.T) {
 	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
 		t.Fatalf("verify upload: %v", err)
 	}
-	version := bindRevisionForRemovalLoop(t, svc, ctx, tenant.ID, dataset.ID, document.ID, "Policy", strings.Repeat("b", 64), model.DocumentVersionDraft)
+	version := bindRevisionForRemovalLoop(t, svc, ctx, tenant.ID, dataset.ID, document.ID, "Policy", model.DocumentVersionDraft)
 
 	if _, err := svc.TombstoneIncrementalSource(ctx, tenant.ID, dataset.ID, sourceKey, "removed"); err != nil {
 		t.Fatalf("tombstone: %v", err)
@@ -144,7 +138,7 @@ func TestRestoreIncrementalSourceRepublishesInsideTheWindow(t *testing.T) {
 	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
 		t.Fatalf("verify upload: %v", err)
 	}
-	version := bindRevisionForRemovalLoop(t, svc, ctx, tenant.ID, dataset.ID, document.ID, "Policy", strings.Repeat("c", 64), model.DocumentVersionActive)
+	version := bindRevisionForRemovalLoop(t, svc, ctx, tenant.ID, dataset.ID, document.ID, "Policy", model.DocumentVersionActive)
 
 	// Only now swap in the recorder: the upload path is the in-memory engine, and the
 	// two engine status calls being measured are the tombstone's and the restore's.
@@ -240,6 +234,11 @@ func TestRestoreIncrementalSourceRefusesTheThreeClosableDoors(t *testing.T) {
 		mutate  func(row *model.IncrementalLedger)
 		code    int
 		message string
+		// dropRevision removes the registered revision, which is what a source tracked
+		// before ingestion registered one per ingest looks like (doc/419 row 26). It is a
+		// fixture, not a product path: without a row of its own the case would be
+		// unreachable, because every upload now leaves one behind.
+		dropRevision bool
 	}{
 		{
 			name:    "window closed",
@@ -264,17 +263,19 @@ func TestRestoreIncrementalSourceRefusesTheThreeClosableDoors(t *testing.T) {
 			message: "only a removed source",
 		},
 		{
-			name:    "inside the window but with no revision left",
-			mutate:  func(row *model.IncrementalLedger) { row.PurgeAfterAt = &future },
-			code:    41176,
-			message: "no document revision",
+			name:         "inside the window but with no revision left",
+			mutate:       func(row *model.IncrementalLedger) { row.PurgeAfterAt = &future },
+			code:         41176,
+			message:      "no document revision",
+			dropRevision: true,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, ctx, tenant, dataset := createIncrementalFixture(t)
 			sourceKey := "connector:policy:1"
-			if _, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "policy.md", sourceKey, []byte("old")); err != nil {
+			document, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "policy.md", sourceKey, []byte("old"))
+			if err != nil {
 				t.Fatalf("upload: %v", err)
 			}
 			if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
@@ -282,6 +283,15 @@ func TestRestoreIncrementalSourceRefusesTheThreeClosableDoors(t *testing.T) {
 			}
 			if _, err := svc.TombstoneIncrementalSource(ctx, tenant.ID, dataset.ID, sourceKey, "removed"); err != nil {
 				t.Fatalf("tombstone: %v", err)
+			}
+			if tc.dropRevision {
+				revision, err := svc.Store.GetDocumentVersionByRAGFlowDocument(ctx, tenant.ID, document.ID)
+				if err != nil || revision == nil {
+					t.Fatalf("read the registered revision: %+v err=%v", revision, err)
+				}
+				if _, err := svc.Store.DeleteLogicalDocumentWithVersions(ctx, tenant.ID, revision.LogicalDocumentID); err != nil {
+					t.Fatalf("drop the registered revision: %v", err)
+				}
 			}
 			row, err := svc.Store.GetIncrementalLedger(ctx, tenant.ID, dataset.ID, sourceKey)
 			if err != nil || row == nil {
@@ -323,7 +333,7 @@ func TestRestoreIncrementalSourceCompletesAHalfFinishedSwitch(t *testing.T) {
 	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
 		t.Fatalf("verify upload: %v", err)
 	}
-	bindRevisionForRemovalLoop(t, svc, ctx, tenant.ID, dataset.ID, document.ID, "Policy", strings.Repeat("d", 64), model.DocumentVersionActive)
+	bindRevisionForRemovalLoop(t, svc, ctx, tenant.ID, dataset.ID, document.ID, "Policy", model.DocumentVersionActive)
 	recorder := &documentStatusRecorder{Client: svc.RAGFlow, disabled: map[string]bool{document.ID: true}}
 	svc.RAGFlow = recorder
 
@@ -453,7 +463,7 @@ func TestPurgeArchivesTheRevisionInsteadOfDeletingIt(t *testing.T) {
 	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
 		t.Fatalf("verify upload: %v", err)
 	}
-	version := bindRevisionForRemovalLoop(t, svc, ctx, tenant.ID, dataset.ID, document.ID, "Policy", strings.Repeat("e", 64), model.DocumentVersionActive)
+	version := bindRevisionForRemovalLoop(t, svc, ctx, tenant.ID, dataset.ID, document.ID, "Policy", model.DocumentVersionActive)
 	if _, err := svc.TombstoneIncrementalSource(ctx, tenant.ID, dataset.ID, sourceKey, "removed"); err != nil {
 		t.Fatalf("tombstone: %v", err)
 	}

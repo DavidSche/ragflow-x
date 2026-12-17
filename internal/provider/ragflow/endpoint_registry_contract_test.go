@@ -322,6 +322,7 @@ func TestInternalEndpointDrillHarness(t *testing.T) {
 // fixture exists.
 var drillableInternalEndpoints = map[string]string{
 	"PATCH /datasets/{dataset_id}/documents/{document_id}":                           "harness (write family covered by metadata replacement and document parse config contracts)",
+	"GET /datasets/{dataset_id}/documents/{document_id}":                             "harness (offline document download contract covers the octet-stream read: dataset-scoped route, bytes verbatim, 404 refused instead of an empty body)",
 	"POST /datasets/{dataset_id}/documents/batch-update-status":                      "live (idempotent round-trip of current enabled state)",
 	"GET /datasets/{dataset_id}/artifacts":                                           "harness (offline dataset artifact GET contract covers the list response)",
 	"GET /datasets/{dataset_id}/artifacts/{page_type}/{slug}":                        "live (read-only artifact detail read; needs an existing slug)",

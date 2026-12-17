@@ -4420,6 +4420,27 @@ var migrations = []Migration{
 			return tx.AutoMigrate(&model.IncrementalLedger{})
 		},
 	},
+	{
+		Version: 216,
+		Name:    "incremental_ledger_legacy",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/develop/419 row 19: an engine document that was put in a dataset before
+			// the ledger existed has no ledger row, so nothing in the product can describe
+			// it — not the status page, not a purge, not the rule that archives a revision
+			// whose name a newer one replaced. The visible damage is a canonical name held
+			// forever by a document the ledger does not know, re-reported on every scan.
+			//
+			// Adopting such a document needs a row that says two things at once: it is
+			// ordered before every ingested revision (`revision = 0`) and nobody uploaded
+			// it through this product (`legacy = true`). Only the second is schema.
+			//
+			// Defaulted false rather than nullable: a row written before this migration
+			// came from a path that had already recorded the source it wrote, so `false`
+			// is the truth about it. Nothing is backfilled — an adopted row is evidence,
+			// and evidence is not something a migration can invent.
+			return tx.AutoMigrate(&model.IncrementalLedger{})
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`

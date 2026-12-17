@@ -745,6 +745,12 @@ func TestIncrementalBatchDoesNotReuploadOnRollback(t *testing.T) {
 // the process that sees sources, so it is the one that has to answer "which logical
 // document is this". Before the change `rgx_source_identity_map` was empty for every
 // sync-managed source, and the status page had nothing to resolve a key with.
+//
+// Since ingestion registers a revision per ingest (doc/419 row 26) the row arrives one
+// step earlier — with the write that creates the document and its revision, and it says
+// so (`manual` for a person's upload, `connector` for the connector's own). The scan's
+// `legacy` origin is now only what its name says: a mapping backfilled for a source the
+// ledger already tracked before any producer wrote one.
 func TestScannerRegistersTheSourceIdentityItObserves(t *testing.T) {
 	svc, ctx, tenant, dataset := createIncrementalFixture(t)
 	sourceKey := "connector:policy:identity"
@@ -761,14 +767,14 @@ func TestScannerRegistersTheSourceIdentityItObserves(t *testing.T) {
 		t.Fatal(err)
 	}
 	if total != 1 || len(rows) != 1 {
-		t.Fatalf("the scan must register exactly one identity for one source: total=%d rows=%+v", total, rows)
+		t.Fatalf("one source is one identity: total=%d rows=%+v", total, rows)
 	}
 	identity := rows[0]
 	if identity.SourceKey != sourceKey || identity.SourceKeyHash != SourceKeyHash(sourceKey) {
 		t.Fatalf("identity must be keyed by the hash of the source key: %+v", identity)
 	}
-	if identity.MappingOrigin != model.SourceIdentityOriginLegacy {
-		t.Fatalf("a mapping the sync backfills is the legacy origin: %+v", identity)
+	if identity.MappingOrigin != model.SourceIdentityOriginManual {
+		t.Fatalf("a person's upload registers the mapping as manual: %+v", identity)
 	}
 	if identity.Confidence != model.SourceIdentityConfidenceExact || identity.Status != model.SourceIdentityActive {
 		t.Fatalf("the document was created for the key, so the mapping is exact and active: %+v", identity)
@@ -807,10 +813,18 @@ func TestScannerRegistersTheSourceIdentityItObserves(t *testing.T) {
 			t.Fatalf("a mapped document must not report its identity as unavailable: %+v", status.Unavailable)
 		}
 	}
-	if status.Publication.ActiveRevision != nil {
-		t.Fatalf("the fixture has no revision, so the identity path is the only one in play: %+v", status.Publication)
+	// The revision the upload registered is reachable through the same identity: the page
+	// does not need the engine id to find it, which is the point of the mapping.
+	if status.Publication.ActiveRevision == nil {
+		t.Fatalf("the ingested revision must be visible through the identity: %+v", status.Publication)
 	}
-	_ = document
+	if status.Publication.ActiveRAGFlowDocument != document.ID {
+		t.Fatalf("the active revision must be the engine document this upload created: got %q want %q",
+			status.Publication.ActiveRAGFlowDocument, document.ID)
+	}
+	if status.Publication.NewestRevisionStatus != model.DocumentVersionActive {
+		t.Fatalf("the scan settled the source, so the revision it registered is online: %+v", status.Publication)
+	}
 
 	// The mapping is registered *once*. A rescan that creates a logical document and
 	// then loses the race on the unique key would leave one orphan document per scan —

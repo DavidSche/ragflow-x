@@ -19,6 +19,7 @@ import (
 type Mock struct {
 	mu                              sync.Mutex
 	datasets                        map[string]*mockDataset
+	datasetConfigs                  map[string]DatasetConfig
 	documents                       map[string][]*mockDocument
 	providers                       map[string]*mockProvider
 	metadata                        map[string]map[string]map[string]interface{}
@@ -304,6 +305,12 @@ type mockDocument struct {
 	createTime   int64
 	updateTime   int64
 	size         int64
+	// content is the file as it was uploaded, so DownloadDocument can answer with
+	// the same bytes the engine would. CreateDocument used to read the stream and
+	// throw it away, which made every content hash in a test a guess: the only
+	// digits a test could check were `size`, and two different files of equal length
+	// were indistinguishable (doc/develop/419 row 19 adopts documents *by* hash).
+	content []byte
 }
 
 type mockChunk struct {
@@ -321,6 +328,7 @@ type mockChunk struct {
 func NewMock() *Mock {
 	mock := &Mock{
 		datasets:                  map[string]*mockDataset{},
+		datasetConfigs:            map[string]DatasetConfig{},
 		documents:                 map[string][]*mockDocument{},
 		providers:                 map[string]*mockProvider{},
 		metadata:                  map[string]map[string]map[string]interface{}{},
@@ -436,14 +444,19 @@ func (m *Mock) CreateDocument(ctx context.Context, datasetID string, doc *Docume
 	// so the streamed bytes are materialised here — the point of streaming is the
 	// server's heap and socket, not the mock's.
 	size := doc.Size
+	var content []byte
 	if doc.Reader != nil {
 		body, err := io.ReadAll(doc.Reader)
 		if err != nil {
 			return nil, err
 		}
+		content = body
 		size = int64(len(body))
+	} else if doc.Content != nil {
+		content = doc.Content
+		size = int64(len(content))
 	}
-	d := &mockDocument{id: id.New(), name: doc.Name, status: "pending", createTime: now, updateTime: now, size: size}
+	d := &mockDocument{id: id.New(), name: doc.Name, status: "pending", createTime: now, updateTime: now, size: size, content: content}
 	ds.docs = append(ds.docs, d)
 	m.documents[datasetID] = ds.docs
 	return &Document{ID: d.id, Name: d.name, Status: d.status, Enabled: "1"}, nil
@@ -809,6 +822,41 @@ func (m *Mock) GetDocumentContent(ctx context.Context, documentID string) ([]byt
 	return nil, "", nil
 }
 
+// DownloadDocument answers with the bytes the document was created from, which is what
+// the engine's dataset download route serves.
+func (m *Mock) DownloadDocument(ctx context.Context, datasetID, documentID string) ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, doc := range m.documents[datasetID] {
+		if doc.id == documentID {
+			if doc.content == nil {
+				return nil, fmt.Errorf("document %s has no bytes in the mock", documentID)
+			}
+			return append([]byte(nil), doc.content...), nil
+		}
+	}
+	return nil, fmt.Errorf("document not found: %s", documentID)
+}
+
+// SeedDocument puts a document into the engine with the given name and bytes, without
+// going through the application's upload path. It is how a test builds the state a real
+// engine is in after documents were ingested outside the ledger's knowledge: the rows
+// exist, the bytes exist, and no ledger row points at them (doc/develop/419 row 19).
+func (m *Mock) SeedDocument(datasetID, name string, content []byte) (Document, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ds, ok := m.datasets[datasetID]
+	if !ok {
+		return Document{}, fmt.Errorf("dataset not found: %s", datasetID)
+	}
+	now := time.Now().UTC().Unix()
+	d := &mockDocument{id: id.New(), name: name, status: "done", createTime: now, updateTime: now,
+		size: int64(len(content)), content: append([]byte(nil), content...)}
+	ds.docs = append(ds.docs, d)
+	m.documents[datasetID] = ds.docs
+	return Document{ID: d.id, Name: d.name, Status: d.status, Enabled: "1", Size: d.size}, nil
+}
+
 func (m *Mock) DeleteChunks(ctx context.Context, datasetID, documentID string, chunkIDs []string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -921,7 +969,39 @@ func (m *Mock) SeedDocumentChunkWithImage(datasetID, documentID, chunkID, conten
 func (m *Mock) GetDatasetConfig(ctx context.Context, datasetID string) (*DatasetConfig, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return &DatasetConfig{ID: datasetID, ChunkMethod: "naive", Permission: "team", ParserConfig: map[string]interface{}{}}, nil
+	config := DatasetConfig{ID: datasetID, ChunkMethod: "naive", Permission: "team", ParserConfig: map[string]interface{}{}}
+	// A seeded configuration overrides the bare default, so a caller can state what the
+	// engine would really answer (an embedding model, a parser config) instead of testing
+	// against an engine that has none. Merge, not replace: `ChunkMethod`/`Permission` are
+	// answered for every dataset in this engine, and a seeded config is a statement about
+	// the parse policy, not a licence to answer "no method".
+	if seeded, ok := m.datasetConfigs[datasetID]; ok {
+		if seeded.ChunkMethod != "" {
+			config.ChunkMethod = seeded.ChunkMethod
+		}
+		if seeded.ParserID != "" {
+			config.ParserID = seeded.ParserID
+		}
+		if seeded.EmbeddingModel != "" {
+			config.EmbeddingModel = seeded.EmbeddingModel
+		}
+		if len(seeded.ParserConfig) > 0 {
+			config.ParserConfig = seeded.ParserConfig
+		}
+	}
+	return &config, nil
+}
+
+// SeedDatasetConfig makes GetDatasetConfig answer as a configured engine would. It exists
+// for the provenance columns of a revision (doc/419 row 8): "what was this embedded and
+// parsed under" can only be tested against an engine that states it.
+func (m *Mock) SeedDatasetConfig(datasetID string, config DatasetConfig) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.datasetConfigs == nil {
+		m.datasetConfigs = map[string]DatasetConfig{}
+	}
+	m.datasetConfigs[datasetID] = config
 }
 
 // GetDatasetGraph serves a deterministic two-node graph so the read-only panel

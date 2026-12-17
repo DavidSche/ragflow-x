@@ -64,6 +64,15 @@ type Client interface {
 	ListDocumentChunks(ctx context.Context, datasetID, documentID string, page, pageSize int) ([]Chunk, int64, error)
 	// GetDocumentContent returns a document's raw file bytes and content type.
 	GetDocumentContent(ctx context.Context, documentID string) ([]byte, string, error)
+	// DownloadDocument returns a document's original bytes from the dataset download
+	// route (`GET /datasets/{id}/documents/{doc_id}`, `application/octet-stream`).
+	//
+	// It exists beside GetDocumentContent because the two are not the same bytes:
+	// that one asks the *preview* route, which serves what the engine extracted, and
+	// a content hash taken from it would describe the parse rather than the document.
+	// Any decision that has to prove "these are the bytes we recorded" — adopting a
+	// pre-ledger document (doc/develop/419 row 19) — must read this one.
+	DownloadDocument(ctx context.Context, datasetID, documentID string) ([]byte, error)
 	// GetChunk fetches a single parsed chunk by RAGFlow dataset/doc/chunk ids.
 	GetChunk(ctx context.Context, datasetID, documentID, chunkID string) (*Chunk, error)
 	// DeleteChunks deletes the given chunks of a document.

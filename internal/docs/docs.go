@@ -3773,6 +3773,10 @@ const docTemplate = `{
                     "last_seen_at": {
                         "type": "string"
                     },
+                    "legacy": {
+                        "description": "Legacy marks a row this product *adopted* rather than wrote: an engine\ndocument that existed before the ledger did, recognised by content hash and\nrecorded so the ledger can be the only description of what is in a dataset\n(doc/develop/419 row 19).\n\nIt is separate from ` + "`" + `revision = 0` + "`" + ` on purpose. ` + "`" + `0` + "`" + ` says \"older than every\nrevision this source produced through ingestion\" — a fact about ordering;\n` + "`" + `legacy` + "`" + ` says \"nobody uploaded this through us\" — a fact about provenance. A\nreader that only wants the served revision needs neither, a purge or an audit\nneeds both, and folding them into one bit makes either question unaskable.\n\nDefaulted false, not nullable: every row written before migration 216 was\nwritten by a path that had already recorded its source, so ` + "`" + `false` + "`" + ` is the\ntruth about it rather than a guess.",
+                        "type": "boolean"
+                    },
                     "mapping_tag": {
                         "description": "MappingTag is the ` + "`" + `rgx_source_mapping` + "`" + ` revision tag the content was rendered\nfor (` + "`" + `map/…` + "`" + `), empty for a source that has no mapping row.\n\nIt sits in the revision identity for the same reason ` + "`" + `ParserPolicyHash` + "`" + ` does:\nan upload that compared only the bytes would answer \"unchanged\" for a document\nrendered by a mapping nobody has seen, which is exactly the failure doc/409 T09\nexists to prevent (the edit becomes a new revision or it does nothing). The\nwidth is 160 because a tag carries four version segments plus the renderer's\nown prefix; a column that cannot hold its producer's value is migration 205's\nmistake and this column is not going to repeat it.",
                         "type": "string"

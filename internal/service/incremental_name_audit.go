@@ -161,6 +161,7 @@ func (s *Service) auditIncrementalRevisionNames(
 	}
 	audited, driftedDatasets, driftedSources := 0, 0, 0
 	restoredRenames, refusedSources, restoreFailures := 0, 0, 0
+	adoptedRows, legacyRefused := 0, 0
 	report := nameAuditReport{linkedDatasets: len(links), candidates: len(candidates)}
 	var failures []error
 	for index := range candidates {
@@ -187,6 +188,22 @@ func (s *Service) auditIncrementalRevisionNames(
 		docByID := make(map[string]ragflow.Document, len(documents))
 		for _, document := range documents {
 			docByID[document.ID] = document
+		}
+		// Pre-ledger documents are adopted *before* the drift test, so this same pass both
+		// records them and frees the canonical names they were holding: the drift the audit
+		// is about to read is the state that adoption just changed, and reading it first
+		// would spend a whole window reporting a name that is about to converge
+		// (incremental_legacy.go, doc/develop/419 row 19).
+		adoption := s.adoptLegacyRevisions(ctx, link, rowPointers, documents, true)
+		adoptedRows += adoption.adopted
+		legacyRefused += adoption.refused
+		failures = append(failures, adoption.errors...)
+		// The adopted documents are already in `docByID` (they were candidates *because*
+		// no row pointed at them), so only the ledger slice grows: the naming rule reads
+		// rows to decide who is archived, and the engine listing it renames through.
+		for _, added := range adoption.added {
+			rows = append(rows, *added)
+			rowPointers = append(rowPointers, added)
 		}
 		datasetDrifted := 0
 		for _, served := range incrementalServedRevisions(rows, docByID) {
@@ -238,12 +255,15 @@ func (s *Service) auditIncrementalRevisionNames(
 	report.restoredRenames = restoredRenames
 	report.refusedSources = refusedSources
 	report.restoreFailures = restoreFailures
+	report.adoptedLegacy = adoptedRows
+	report.refusedLegacy = legacyRefused
 	logger.Info("converge name audit", "tenant_id", tenantID,
 		"linked_datasets", report.linkedDatasets, "candidates", report.candidates,
 		"audited_datasets", report.auditedDatasets,
 		"drifted_datasets", report.driftedDatasets, "drifted_sources", report.driftedSources,
 		"restored_renames", report.restoredRenames, "refused_sources", report.refusedSources,
-		"restore_failures", report.restoreFailures)
+		"restore_failures", report.restoreFailures,
+		"adopted_legacy", report.adoptedLegacy, "refused_legacy", report.refusedLegacy)
 	return report, errors.Join(failures...)
 }
 
@@ -260,6 +280,15 @@ type nameAuditReport struct {
 	restoredRenames int
 	refusedSources  int
 	restoreFailures int
+	// adoptedLegacy counts engine documents this pass recorded as pre-ledger revisions
+	// (incremental_legacy.go). It is not a rename, and not a repair of a drift either:
+	// it is the ledger growing to describe what the dataset already held.
+	adoptedLegacy int
+	// refusedLegacy counts documents that looked like a legacy revision and whose bytes
+	// did not reproduce any recorded one. Reported separately because it is the number an
+	// operator asking "did adoption finish" needs: non-zero means every window will look
+	// at those documents again.
+	refusedLegacy int
 }
 
 // convergeNameAuditDue reports whether this tenant's names are due for a re-read, and

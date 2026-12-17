@@ -307,6 +307,10 @@ type DatasetDeleteOutcome struct {
 	LogicalDocuments int64
 	DocumentVersions int64
 	PublishAttempts  int64
+	// Ingestion is the ingestion plane's half of the same cascade (doc/419 row 17's
+	// second lesson): ledger rows, source snapshots, source identities and source
+	// event heads. They are not history anyone can read once the link is gone.
+	Ingestion repository.DatasetIngestionCascade
 }
 
 // DeleteDataset removes the dataset from RAGFlow and drops its link.
@@ -348,6 +352,19 @@ func (s *Service) DeleteDataset(ctx context.Context, tenantID, datasetID string)
 		outcome.LogicalDocuments = documents
 		outcome.DocumentVersions = versions
 		outcome.PublishAttempts = attempts
+	}
+	// The ingestion plane goes with it too, and it is the same sentence one table
+	// further out: a ledger row is read as "this source still has work" by the
+	// converge scope, a source snapshot pins bytes nothing can prune, a source
+	// identity row answers "which document is this key" for a document that is
+	// about to be gone. 151 held 1 450 / 890 / 666 / 381 of them over 182 vanished
+	// datasets (2026-12-17). Change events are **not** here: they are closed rather
+	// than deleted, so the record that a source change arrived and never published
+	// survives its dataset.
+	if ingestion, err := s.Store.DeleteIngestionRowsByDataset(ctx, tenantID, datasetID); err != nil {
+		return outcome, httperr.Internal("delete ingestion rows failed")
+	} else if ingestion.Any() {
+		outcome.Ingestion = ingestion
 	}
 	if err := s.Store.DeleteDatasetLinkByTenant(ctx, tenantID, datasetID); err != nil {
 		return outcome, err

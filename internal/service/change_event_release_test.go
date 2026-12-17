@@ -9,13 +9,11 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
-	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
 )
 
 func TestChangeEventReleaseVerdictReadsOneWordPerStatus(t *testing.T) {
@@ -194,28 +192,29 @@ func (f *dedupeFixture) ledger(t *testing.T, key string) model.IncrementalLedger
 	return model.IncrementalLedger{}
 }
 
-// mintRevision gives the ledger row's engine document a release row in the given status.
-// It is written directly because a real publish would also switch the engine and commit,
-// and these guards are about what the worker reads, not about how the row got there.
+// mintRevision puts the release row behind one ledger row into the given status.
+// It moves the row ingestion registered (doc/419 row 26) rather than minting a second one:
+// the release table addresses a revision by its engine document
+// (`GetDocumentVersionByRAGFlowDocument`), so two rows for one engine document would make
+// the worker's answer depend on row order. The move is written directly because a real
+// publish would also switch the engine and commit, and these guards are about what the
+// worker reads, not about how the row got there.
 func (f *dedupeFixture) mintRevision(t *testing.T, ledger model.IncrementalLedger, status string) *model.DocumentVersion {
 	t.Helper()
 	ctx := context.Background()
-	now := time.Date(2026, 12, 1, 11, 55, 0, 0, time.UTC)
-	logical := &model.LogicalDocument{
-		ID: id.New(), TenantID: f.conn.TenantID, DatasetID: f.conn.TargetDatasetID,
-		Name: ledger.Name, CreatedBy: "user-1", CreatedAt: now, UpdatedAt: now,
+	revision, err := f.svc.Store.GetDocumentVersionByRAGFlowDocument(ctx, f.conn.TenantID, ledger.RAGFlowDocumentID)
+	if err != nil {
+		t.Fatalf("read the registered revision: %v", err)
 	}
-	if err := f.svc.Store.CreateLogicalDocument(ctx, logical); err != nil {
-		t.Fatalf("create logical document: %v", err)
+	if revision == nil {
+		t.Fatalf("no revision was registered for %s", ledger.RAGFlowDocumentID)
 	}
-	revision := &model.DocumentVersion{
-		ID: id.New(), TenantID: f.conn.TenantID, LogicalDocumentID: logical.ID,
-		RAGFlowDocumentID: ledger.RAGFlowDocumentID, Version: 1, Status: status,
-		EffectiveFrom: now, ContentHash: fmt.Sprintf("hash-%d-%s", ledger.Revision, status),
-		CreatedBy: "user-1", CreatedAt: now, UpdatedAt: now,
-	}
-	if err := f.svc.Store.CreateDocumentVersion(ctx, revision); err != nil {
-		t.Fatalf("create document version: %v", err)
+	if revision.Status != status {
+		changed, err := f.svc.Store.UpdateDocumentVersionStatus(ctx, f.conn.TenantID, revision.ID, revision.Status, status)
+		if err != nil || !changed {
+			t.Fatalf("move the revision to %s: changed=%t err=%v", status, changed, err)
+		}
+		revision.Status = status
 	}
 	return revision
 }

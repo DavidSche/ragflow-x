@@ -127,8 +127,10 @@ func (s *Service) reconcileIncrementalRevisionNames(
 			// code path here will ever move that holder: this function only renames the
 			// revisions of one source. So it is reported and left alone rather than
 			// retried. Retrying cannot converge, and a warning that will never clear
-			// trains the reader to ignore the ones that will. Converging the first kind
-			// needs the legacy revisions adopted into the ledger (doc/develop/419 row 19).
+			// trains the reader to ignore the ones that will. The first kind is closed by
+			// adopting those documents into the ledger (incremental_legacy.go, doc/develop/419
+			// row 19), which turns every one of them into an archived sibling this function can
+			// move; what is reported here is what survived adoption.
 			reportCanonicalNameHeld(dataset.ID, current.SourceKey, canonical, holder)
 		} else if err := s.RAGFlow.RenameDocument(ctx, dataset.RAGFlowDatasetID, assignment.documentID, assignment.name); err != nil {
 			failures = append(failures, fmt.Errorf("restore canonical name %q failed: %w", canonical, err))
@@ -422,7 +424,21 @@ func canonicalNameHolder(docByID map[string]ragflow.Document, canonical string, 
 // because the engine refuses a rename that changes it. The suffix is stable for a
 // given revision, which is what makes the reconcile idempotent and a re-enabled
 // revision converge without a second rule.
+//
+// A pre-ledger revision (doc/develop/419 row 19) has no version number to print: nobody
+// counted it, it is a document that existed before the ledger did. Its place in the archive
+// is the adoption ordinal, which is its negative revision with the sign flipped — `(legacy)`
+// for the first, `(legacy 2)` for the next — so the name still says which document it is
+// while it stops pretending to be a revision this source produced.
 func archivedIncrementalRevisionName(canonical string, revision int64) string {
 	ext := path.Ext(canonical)
-	return fmt.Sprintf("%s (rev %d)%s", strings.TrimSuffix(canonical, ext), revision, ext)
+	stem := strings.TrimSuffix(canonical, ext)
+	if revision <= 0 {
+		ordinal := -revision
+		if ordinal <= 1 {
+			return stem + " (legacy)" + ext
+		}
+		return fmt.Sprintf("%s (legacy %d)%s", stem, ordinal, ext)
+	}
+	return fmt.Sprintf("%s (rev %d)%s", stem, revision, ext)
 }

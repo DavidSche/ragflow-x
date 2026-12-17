@@ -47,6 +47,21 @@ type DocumentVersionRepo interface {
 	// dataset — so the delete is a cascade, not a one-table write. Returns how many
 	// of each row kind were removed (for the caller's audit detail).
 	DeleteLogicalDocumentsByDataset(ctx context.Context, tenantID, datasetID string) (int64, int64, int64, error)
+	// DeleteIngestionRowsByDataset removes the dataset's ledger, source snapshots,
+	// source identities and source event heads in one transaction — the ingestion
+	// plane's half of the same cascade (doc/419 row 17's second lesson; see
+	// dataset_ingestion_cascade.go for why each of the four is unreadable once the
+	// dataset link is gone).
+	DeleteIngestionRowsByDataset(ctx context.Context, tenantID, datasetID string) (DatasetIngestionCascade, error)
+	// DeleteLogicalDocumentWithVersions is the same cascade for one document, and it
+	// exists for the same reason: once ingestion registers a revision per ingested
+	// revision (doc/419 row 26), a single-document delete that removed only the
+	// identity row would orphan every revision the document ever had. The source
+	// identities that point at the document go with it (doc/419 row 17's second
+	// lesson — see dataset_ingestion_cascade.go): leaving them makes the next scan
+	// believe the source is still registered and hand revisions to a document that is
+	// gone.
+	DeleteLogicalDocumentWithVersions(ctx context.Context, tenantID, id string) (DeletedDocumentRows, error)
 	// ListOrphanLogicalDocumentGroups reports the rows that removal paths could not
 	// reach before the cascade existed: logical documents whose dataset link is gone.
 	// It is a report, never a delete — 845 of 1 261 rows on 151 (2026-12-16) are
@@ -57,6 +72,15 @@ type DocumentVersionRepo interface {
 	// hanging off the orphan groups above. Both are what makes a forced cleanup a
 	// decision rather than housekeeping, so the report states them.
 	CountOrphanLogicalDocumentRevisions(ctx context.Context, tenantID string) (versions, attempts int64, err error)
+	// The same two questions for the ingestion and compilation planes, which the
+	// dataset cascade also could not reach before 2026-12-17 (see
+	// dataset_ingestion_cascade.go). `cmd/orphan-ingestion` is their only caller: the
+	// product keeps closed change events and compilation output on purpose, so removing
+	// them is a human's explicit word rather than something a delete path does.
+	ListOrphanIngestionGroups(ctx context.Context, tenantID string) ([]OrphanIngestionGroup, error)
+	ListDanglingSourceIdentities(ctx context.Context, tenantID string) ([]DanglingSourceIdentity, error)
+	DeleteSourceIdentities(ctx context.Context, ids []string) (int64, error)
+	PurgeOrphanIngestionRemainders(ctx context.Context, tenantID, datasetID string) (OrphanIngestionRemainders, error)
 
 	CreateDocumentVersion(ctx context.Context, version *model.DocumentVersion) error
 	GetDocumentVersion(ctx context.Context, tenantID, id string) (*model.DocumentVersion, error)
@@ -73,11 +97,27 @@ type DocumentVersionRepo interface {
 	ListDocumentVersions(ctx context.Context, tenantID, logicalDocumentID string, page, pageSize int) ([]model.DocumentVersion, int64, error)
 	FindDocumentVersionByContentHash(ctx context.Context, tenantID, logicalDocumentID, contentHash string) (*model.DocumentVersion, error)
 	CountDocumentVersions(ctx context.Context, tenantID, logicalDocumentID string) (int64, error)
-	// CountDocumentVersionsByContentHash counts the revisions of one tenant that share a byte
-	// sequence, across logical documents. A content snapshot is addressed by hash (doc/376), so
-	// this is the reference count that decides whether the file may be removed — a draft of one
-	// document and an archived revision of another can be the same bytes.
-	CountDocumentVersionsByContentHash(ctx context.Context, tenantID, contentHash string) (int64, error)
+	// CountDocumentVersionsByStatus is what a delete is allowed to ask: "is any
+	// revision of this document online". A plain count used to answer it, which was
+	// indistinguishable from "this document has history" — fine while revisions were
+	// hand-seeded, wrong the moment ingestion registers one per revision
+	// (doc/419 row 26).
+	CountDocumentVersionsByStatus(ctx context.Context, tenantID, logicalDocumentID string, statuses []string) (int64, error)
+	// CountVersionPublishAttempts answers "has a person published this revision". The
+	// publication path is the only writer that ever reaches `active` (see
+	// `documentVersionTransitionAllowed`), and it always leaves an attempt row behind, so
+	// presence is the structural form of that fact — doc/419 row 26 needs it to know
+	// whether the ingestion chain may retire a live revision or must leave it for the
+	// person who put it online.
+	CountVersionPublishAttempts(ctx context.Context, tenantID, versionID string) (int64, error)
+	// CountDocumentVersionsByContentHashInStatuses counts, across logical documents, the
+	// revisions of one tenant that share a byte sequence *and* could still ask for those
+	// bytes. A content snapshot is addressed by hash (doc/376), so this is the reference
+	// count that decides whether the file may be removed — a draft of one document and an
+	// archived revision of another can be the same bytes. The status filter is the caller's:
+	// a retired revision is history and does not keep a published copy alive, which is why
+	// the count cannot be a bare `content_hash = ?`.
+	CountDocumentVersionsByContentHashInStatuses(ctx context.Context, tenantID, contentHash string, statuses []string) (int64, error)
 	NextDocumentVersionNo(ctx context.Context, tenantID, logicalDocumentID string) (int64, error)
 	ListGovernanceDocumentVersions(ctx context.Context, tenantID, logicalDocumentID string) ([]model.DocumentVersion, error)
 	// ListDocumentVersionsByDataset answers one question for a whole dataset: which
@@ -393,6 +433,64 @@ func (s *store) DeleteLogicalDocumentsByDataset(ctx context.Context, tenantID, d
 	return documents, versions, attempts, err
 }
 
+// DeletedDocumentRows is what one single-document deletion transaction removed, named
+// rather than returned as a four-tuple: the call site records these numbers in the
+// audit line, and `(int64, int64, int64, int64, error)` reads as an invitation to
+// swap two of them.
+type DeletedDocumentRows struct {
+	Documents  int64
+	Versions   int64
+	Attempts   int64
+	Identities int64
+}
+
+// DeleteLogicalDocumentWithVersions removes the document and its history in one
+// transaction, for the same reason `DeleteLogicalDocumentsByDataset` does (doc/419
+// row 17): a document that is gone while its revisions survive is exactly the orphan
+// shape that row existed to remove.
+func (s *store) DeleteLogicalDocumentWithVersions(ctx context.Context, tenantID, id string) (DeletedDocumentRows, error) {
+	var rows DeletedDocumentRows
+	if tenantID == "" || id == "" {
+		return rows, nil
+	}
+	err := s.WithinTransaction(ctx, func(tx Store) error {
+		txStore, ok := tx.(*store)
+		if !ok {
+			return fmt.Errorf("repository: unexpected transaction store %T", tx)
+		}
+		attemptsResult := txStore.WithContext(ctx).
+			Where("tenant_id = ? AND logical_document_id = ?", tenantID, id).
+			Delete(&model.VersionPublishAttempt{})
+		if attemptsResult.Error != nil {
+			return attemptsResult.Error
+		}
+		rows.Attempts = attemptsResult.RowsAffected
+		versionsResult := txStore.WithContext(ctx).
+			Where("tenant_id = ? AND logical_document_id = ?", tenantID, id).
+			Delete(&model.DocumentVersion{})
+		if versionsResult.Error != nil {
+			return versionsResult.Error
+		}
+		rows.Versions = versionsResult.RowsAffected
+		identitiesResult := txStore.WithContext(ctx).
+			Where("tenant_id = ? AND logical_document_id = ?", tenantID, id).
+			Delete(&model.SourceIdentityMap{})
+		if identitiesResult.Error != nil {
+			return identitiesResult.Error
+		}
+		rows.Identities = identitiesResult.RowsAffected
+		docsResult := txStore.WithContext(ctx).
+			Where("tenant_id = ? AND id = ?", tenantID, id).
+			Delete(&model.LogicalDocument{})
+		if docsResult.Error != nil {
+			return docsResult.Error
+		}
+		rows.Documents = docsResult.RowsAffected
+		return nil
+	})
+	return rows, err
+}
+
 func (s *store) CreateDocumentVersion(ctx context.Context, version *model.DocumentVersion) error {
 	return s.WithContext(ctx).Create(version).Error
 }
@@ -435,11 +533,39 @@ func (s *store) CountDocumentVersions(ctx context.Context, tenantID, logicalDocu
 	return count, err
 }
 
-func (s *store) CountDocumentVersionsByContentHash(ctx context.Context, tenantID, contentHash string) (int64, error) {
+func (s *store) CountVersionPublishAttempts(ctx context.Context, tenantID, versionID string) (int64, error) {
+	if tenantID == "" || versionID == "" {
+		return 0, nil
+	}
+	var count int64
+	err := s.WithContext(ctx).Model(&model.VersionPublishAttempt{}).
+		Where("tenant_id = ? AND new_version_id = ?", tenantID, versionID).
+		Count(&count).Error
+	return count, err
+}
+
+func (s *store) CountDocumentVersionsByStatus(ctx context.Context, tenantID, logicalDocumentID string, statuses []string) (int64, error) {
+	if len(statuses) == 0 {
+		return 0, nil
+	}
 	var count int64
 	err := s.WithContext(ctx).Model(&model.DocumentVersion{}).
-		Where("tenant_id = ? AND content_hash = ?", tenantID, contentHash).
+		Where("tenant_id = ? AND logical_document_id = ? AND status IN ?", tenantID, logicalDocumentID, statuses).
 		Count(&count).Error
+	return count, err
+}
+
+func (s *store) CountDocumentVersionsByContentHashInStatuses(ctx context.Context, tenantID, contentHash string, statuses []string) (int64, error) {
+	if len(statuses) == 0 {
+		return 0, nil
+	}
+	var count int64
+	query := s.WithContext(ctx).Model(&model.DocumentVersion{}).
+		Where("tenant_id = ? AND content_hash = ?", tenantID, contentHash)
+	if len(statuses) > 0 {
+		query = query.Where("status IN ?", statuses)
+	}
+	err := query.Count(&count).Error
 	return count, err
 }
 
