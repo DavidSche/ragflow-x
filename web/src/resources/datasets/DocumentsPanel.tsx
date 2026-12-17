@@ -26,6 +26,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { StackedTable } from "@/components/ui/stacked-table";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Loader2,
@@ -722,212 +723,213 @@ export const DocumentsPanel = () => {
             {t("datasets.refresh")}
           </Button>
         </div>
-        <div className="overflow-x-auto rounded-md border">
-          <table className="w-full text-sm" aria-label={t("datasets.aria_doc_list")}>
-            <thead>
-              <tr className="border-b text-left text-muted-foreground">
-                <th className="p-2 w-8" />
-                <th className="p-2">{t("datasets.doc_name")}</th>
-                <th className="p-2 hidden lg:table-cell">{t("datasets.doc_created")}</th>
-                <th className="p-2 hidden md:table-cell">{t("datasets.doc_size")}</th>
-                <th className="p-2 hidden md:table-cell">{t("datasets.doc_chunks")}</th>
-                <th className="p-2 hidden md:table-cell">{t("datasets.doc_tokens")}</th>
-                <th className="p-2 hidden md:table-cell">{t("datasets.doc_enabled")}</th>
-                <th className="p-2">{t("datasets.doc_status")}</th>
-                <th className="p-2">{t("datasets.doc_actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={9} className="p-2 text-muted-foreground">
-                    {t("datasets.chunk_loading")}
-                  </td>
-                </tr>
-              ) : docs.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="p-2">
-                    {t("datasets.doc_empty")}
-                  </td>
-                </tr>
-              ) : (
-                docs.map((doc) => {
+        {loading ? (
+          <div className="rounded-md border p-2 text-sm text-muted-foreground">
+            {t("datasets.chunk_loading")}
+          </div>
+        ) : docs.length === 0 ? (
+          <div className="rounded-md border p-2 text-sm" data-testid="dataset-documents-empty">
+            {t("datasets.doc_empty")}
+          </div>
+        ) : (
+          // doc/399 §8.1: nine columns that used to be dragged sideways on a phone.
+          // The first one is the selection box: it has no header text on either
+          // layout, so the shell prints it without a label instead of a blank field
+          // on every card. The four `md:`-only columns and the one `lg:`-only column
+          // become `mobileHidden` — from `md` up they are back, and the `lg` one now
+          // appears at 768px instead of 1024px, which is the shell's single breakpoint.
+          <StackedTable
+            testId="dataset-documents"
+            ariaLabel={t("datasets.aria_doc_list")}
+            minWidth="md:min-w-[1040px]"
+            rowKey={(doc) => doc.id}
+            rows={docs}
+            rowProps={(doc) => ({ "data-testid": "dataset-document-row", "data-doc-id": doc.id })}
+            columns={[
+              {
+                key: "select",
+                render: (doc) =>
+                  canExecuteDocument ? (
+                    <input
+                      type="checkbox"
+                      checked={selected.has(doc.id)}
+                      onChange={(e: ChangeEvent<HTMLInputElement>) => toggle(doc.id, e.target.checked)}
+                    />
+                  ) : null,
+              },
+              {
+                key: "name",
+                label: t("datasets.doc_name"),
+                render: (doc) => (
+                  <span className="flex items-center gap-1">
+                    <span className="font-medium">{doc.name}</span>
+                    {doc.progress_msg && (
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <button type="button" className="inline-flex items-center text-muted-foreground">
+                            <Info className="size-3.5" />
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-80 max-h-64 overflow-auto text-xs">
+                          <div className="whitespace-pre-wrap break-words text-muted-foreground">
+                            {doc.progress_msg}
+                          </div>
+                        </PopoverContent>
+                      </Popover>
+                    )}
+                  </span>
+                ),
+              },
+              {
+                key: "created_at",
+                label: t("datasets.doc_created"),
+                className: "text-muted-foreground",
+                mobileHidden: true,
+                render: (doc) => formatTime(doc.created_at),
+              },
+              {
+                key: "size",
+                label: t("datasets.doc_size"),
+                mobileHidden: true,
+                render: (doc) => formatBytes(doc.size),
+              },
+              {
+                key: "chunks",
+                label: t("datasets.doc_chunks"),
+                mobileHidden: true,
+                render: (doc) => doc.chunk_count ?? 0,
+              },
+              {
+                key: "tokens",
+                label: t("datasets.doc_tokens"),
+                mobileHidden: true,
+                render: (doc) => doc.token_count ?? 0,
+              },
+              {
+                key: "enabled",
+                label: t("datasets.doc_enabled"),
+                mobileHidden: true,
+                render: (doc) => (
+                  <Badge variant={doc.enabled === false ? "destructive" : "default"}>
+                    {doc.enabled === false ? t("datasets.doc_disable") : t("datasets.doc_enable")}
+                  </Badge>
+                ),
+              },
+              {
+                key: "status",
+                label: t("datasets.doc_status"),
+                render: (doc) => {
                   const s = status(doc.status);
                   const qualityReport = qualityReports[doc.id];
-                  const done =
-                    doc.status === "3" || doc.status === "DONE";
-                  const running =
-                    doc.status === "1" || doc.status === "RUNNING";
+                  const running = doc.status === "1" || doc.status === "RUNNING";
                   return (
-                    <tr key={doc.id} className="border-b align-middle">
-                      <td className="p-2">
-                        {canExecuteDocument ? (
-                          <input
-                            type="checkbox"
-                            checked={selected.has(doc.id)}
-                            onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                              toggle(doc.id, e.target.checked)
-                            }
-                          />
-                        ) : null}
-                      </td>
-                      <td className="p-2">
-                        <div className="flex items-center gap-1">
-                          <span className="font-medium">{doc.name}</span>
-                          {doc.progress_msg && (
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <button
-                                  type="button"
-                                  className="inline-flex items-center text-muted-foreground"
-                                >
-                                  <Info className="size-3.5" />
-                                </button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-80 max-h-64 overflow-auto text-xs">
-                                <div className="whitespace-pre-wrap break-words text-muted-foreground">
-                                  {doc.progress_msg}
-                                </div>
-                              </PopoverContent>
-                            </Popover>
-                          )}
+                    <>
+                      <Badge variant={s.variant as "default" | "secondary" | "destructive" | "outline"}>
+                        {s.text}
+                      </Badge>
+                      {running ? (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {Math.round((doc.progress ?? 0) * 100)}%
                         </div>
-                      </td>
-                      <td className="p-2 hidden lg:table-cell text-muted-foreground">
-                        {formatTime(doc.created_at)}
-                      </td>
-                      <td className="p-2 hidden md:table-cell">
-                        {formatBytes(doc.size)}
-                      </td>
-                      <td className="p-2 hidden md:table-cell">
-                        {doc.chunk_count ?? 0}
-                      </td>
-                      <td className="p-2 hidden md:table-cell">
-                        {doc.token_count ?? 0}
-                      </td>
-                      <td className="p-2 hidden md:table-cell">
-                        <Badge
-                          variant={
-                            doc.enabled === false
-                              ? "destructive"
-                              : "default"
-                          }
-                        >
-                          {doc.enabled === false ? t("datasets.doc_disable") : t("datasets.doc_enable")}
-                        </Badge>
-                      </td>
-                      <td className="p-2">
-                        <Badge
-                          variant={
-                            s.variant as
-                              | "default"
-                              | "secondary"
-                              | "destructive"
-                              | "outline"
-                          }
-                        >
-                          {s.text}
-                        </Badge>
-                        {running ? (
-                          <div className="mt-1 text-xs text-muted-foreground">
-                            {Math.round((doc.progress ?? 0) * 100)}%
-                          </div>
-                        ) : null}
-                        {qualityReport ? (
-                          <div className="mt-1">
-                            <Badge
-                              variant={
-                                qualityReport.quality_status === "FAIL"
-                                  ? "destructive"
-                                  : qualityReport.quality_status === "WARN"
-                                    ? "secondary"
-                                    : "default"
-                              }
-                            >
-                              {qualityReport.quality_status} · {qualityReport.gate_action}
-                            </Badge>
-                          </div>
-                        ) : null}
-                      </td>
-                      <td className="p-2">
-                        <div className="flex items-center gap-0.5">
-                          {canExecuteDocument ? (
-                            <>
-                              <IconButtonWithTooltip
-                                label={t("datasets.doc_parse")}
-                                onClick={() => handleOne("parse", doc)}
-                                disabled={busy || done || running}
-                              >
-                                <Play />
-                              </IconButtonWithTooltip>
-                              <IconButtonWithTooltip
-                                label={t("datasets.doc_stop")}
-                                onClick={() => handleOne("stop", doc)}
-                                disabled={busy || !running}
-                              >
-                                <Square />
-                              </IconButtonWithTooltip>
-                              <IconButtonWithTooltip
-                                label={
-                                  doc.enabled === false ? t("datasets.doc_enable") : t("datasets.doc_disable")
-                                }
-                                onClick={() => handleOne("toggle", doc)}
-                                disabled={busy}
-                              >
-                                <Power />
-                              </IconButtonWithTooltip>
-                              <IconButtonWithTooltip
-                                label={t("datasets.doc_metadata")}
-                                onClick={() =>
-                                  setMetaDoc({
-                                    id: doc.id,
-                                    name: doc.name,
-                                    text: JSON.stringify(doc.metadata ?? {}, null, 2),
-                                  })
-                                }
-                                disabled={busy}
-                              >
-                                <Tags />
-                              </IconButtonWithTooltip>
-                            </>
-                          ) : null}
-                          {canReadDocument ? (
-                            <IconButtonWithTooltip
-                              label={t("datasets.parse_quality_button")}
-                              onClick={() =>
-                                setQualityDoc({ id: doc.id, name: doc.name })
-                              }
-                              disabled={busy}
-                            >
-                              <ShieldCheck />
-                            </IconButtonWithTooltip>
-                          ) : null}
+                      ) : null}
+                      {qualityReport ? (
+                        <div className="mt-1">
+                          <Badge
+                            variant={
+                              qualityReport.quality_status === "FAIL"
+                                ? "destructive"
+                                : qualityReport.quality_status === "WARN"
+                                  ? "secondary"
+                                  : "default"
+                            }
+                          >
+                            {qualityReport.quality_status} · {qualityReport.gate_action}
+                          </Badge>
+                        </div>
+                      ) : null}
+                    </>
+                  );
+                },
+              },
+              {
+                key: "actions",
+                label: t("datasets.doc_actions"),
+                render: (doc) => {
+                  const done = doc.status === "3" || doc.status === "DONE";
+                  const running = doc.status === "1" || doc.status === "RUNNING";
+                  return (
+                    <span className="flex items-center gap-0.5">
+                      {canExecuteDocument ? (
+                        <>
                           <IconButtonWithTooltip
-                            label={t("datasets.doc_chunks_btn")}
-                            onClick={() => void openChunks(doc)}
+                            label={t("datasets.doc_parse")}
+                            onClick={() => handleOne("parse", doc)}
+                            disabled={busy || done || running}
+                          >
+                            <Play />
+                          </IconButtonWithTooltip>
+                          <IconButtonWithTooltip
+                            label={t("datasets.doc_stop")}
+                            onClick={() => handleOne("stop", doc)}
+                            disabled={busy || !running}
+                          >
+                            <Square />
+                          </IconButtonWithTooltip>
+                          <IconButtonWithTooltip
+                            label={doc.enabled === false ? t("datasets.doc_enable") : t("datasets.doc_disable")}
+                            onClick={() => handleOne("toggle", doc)}
                             disabled={busy}
                           >
-                            <ListChecks />
+                            <Power />
                           </IconButtonWithTooltip>
-                          {canExecuteDocument || (canDeleteOwnDocument && doc.owned_by_me) ? (
-                            <IconButtonWithTooltip
-                              label={t("confirm.delete_label")}
-                              onClick={() => handleOne("delete", doc)}
-                              disabled={busy}
-                              className="text-destructive!"
-                            >
-                              <Trash2 />
-                            </IconButtonWithTooltip>
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
+                          <IconButtonWithTooltip
+                            label={t("datasets.doc_metadata")}
+                            onClick={() =>
+                              setMetaDoc({
+                                id: doc.id,
+                                name: doc.name,
+                                text: JSON.stringify(doc.metadata ?? {}, null, 2),
+                              })
+                            }
+                            disabled={busy}
+                          >
+                            <Tags />
+                          </IconButtonWithTooltip>
+                        </>
+                      ) : null}
+                      {canReadDocument ? (
+                        <IconButtonWithTooltip
+                          label={t("datasets.parse_quality_button")}
+                          onClick={() => setQualityDoc({ id: doc.id, name: doc.name })}
+                          disabled={busy}
+                        >
+                          <ShieldCheck />
+                        </IconButtonWithTooltip>
+                      ) : null}
+                      <IconButtonWithTooltip
+                        label={t("datasets.doc_chunks_btn")}
+                        onClick={() => void openChunks(doc)}
+                        disabled={busy}
+                      >
+                        <ListChecks />
+                      </IconButtonWithTooltip>
+                      {canExecuteDocument || (canDeleteOwnDocument && doc.owned_by_me) ? (
+                        <IconButtonWithTooltip
+                          label={t("confirm.delete_label")}
+                          onClick={() => handleOne("delete", doc)}
+                          disabled={busy}
+                          className="text-destructive!"
+                        >
+                          <Trash2 />
+                        </IconButtonWithTooltip>
+                      ) : null}
+                    </span>
                   );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                },
+              },
+            ]}
+          />
+        )}
 
         <Dialog
           open={!!metaDoc}

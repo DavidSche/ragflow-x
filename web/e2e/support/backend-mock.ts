@@ -43,10 +43,34 @@ export async function mockBackend(
     documentVersions?: unknown[];
     /** `/system/capabilities` — the capability report rendered on the sync tab. */
     capabilities?: unknown;
+    /** `/datasets/:id` — the dataset detail page's own record. */
+    dataset?: unknown;
+    /** `/datasets/:id/documents` — the document list (`data` is the array itself). */
+    documents?: unknown[];
+    /** `/connectors/:id` — the connector the run history belongs to. */
+    connector?: unknown;
+    /** `/connectors/:id/runs` — the run history (`{ items, total, page, page_size }`). */
+    connectorRuns?: unknown[];
+    /** `/connectors/:id/runs/:runId` — one run plus its `detail` block. */
+    connectorRunDetails?: Record<string, unknown>;
     /** `/teams/:id` — the team the member list belongs to. */
     team?: unknown;
     /** `/teams/:id/users` — the member rows (`data` is the array itself). */
     teamMembers?: unknown[];
+    /** `/datasets/:id/source-identities` — the identity rows (`{ items }` or an array). */
+    sourceIdentities?: unknown[];
+    /** `/datasets/:id/acl-projections` — the projection rows (`{ items }` or an array). */
+    aclProjections?: unknown[];
+    /** `/system/ragflow/sync/settings` — the one record the whole sync tab hangs off. */
+    syncSetting?: unknown;
+    /** `/system/ragflow/sync/runs` — the run list the items table is opened from. */
+    syncRuns?: unknown[];
+    /** `/system/ragflow/sync/runs/:id/items` — the planned/executed items of that run. */
+    syncRunItems?: unknown[];
+    /** `/system/ragflow/sync/resources` — the binding rows, each with its own actions. */
+    syncResources?: unknown[];
+    /** `/system/ragflow/sync/resources/:type/:tenant/:id/versions` — the version rows. */
+    syncVersions?: unknown[];
   } = {},
 ): Promise<void> {
   await page.route("**/api/v1/**", async (route) => {
@@ -331,9 +355,157 @@ export async function mockBackend(
         : path.includes("/runs") || path.includes("/resources")
           ? { items: [] }
           : {};
+      // With real rows injected the empty envelope above is the wrong answer: each of
+      // these five reads has its own shape and one table hangs off each of them.
+      if (options.syncSetting && path === "/api/v1/system/ragflow/sync/settings") {
+        await route.fulfill({ status: 200, contentType: "application/json", body: json(options.syncSetting) });
+        return;
+      }
+      if (options.syncRuns && path === "/api/v1/system/ragflow/sync/runs") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: json({ items: options.syncRuns, total: options.syncRuns.length }),
+        });
+        return;
+      }
+      if (options.syncRunItems && /^\/api\/v1\/system\/ragflow\/sync\/runs\/[^/]+\/items$/.test(path)) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: json({ items: options.syncRunItems, total: options.syncRunItems.length }),
+        });
+        return;
+      }
+      if (options.syncResources && path === "/api/v1/system/ragflow/sync/resources") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: json({ items: options.syncResources, total: options.syncResources.length }),
+        });
+        return;
+      }
+      if (options.syncVersions && /^\/api\/v1\/system\/ragflow\/sync\/resources\/[^/]+\/[^/]+\/[^/]+\/versions$/.test(path)) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: json({ items: options.syncVersions }),
+        });
+        return;
+      }
       await route.fulfill({ status: 200, contentType: "application/json", body: json(empty) });
       return;
     }
+    // Source governance (doc/419 row 10/23, seventh slice): both tables are asked for
+    // by the panel itself, and `/connectors` is asked for in the same `Promise.all` —
+    // a `null` there does not fail a table, it fails the whole panel into its error
+    // card, which would measure a page with no table at all.
+    if (options.sourceIdentities && /^\/api\/v1\/datasets\/[^/]+\/source-identities$/.test(path) && method === "GET") {
+      const items = options.sourceIdentities;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json({ items, total: items.length, page: 1, page_size: 50 }),
+      });
+      return;
+    }
+    if (options.aclProjections && /^\/api\/v1\/datasets\/[^/]+\/acl-projections$/.test(path) && method === "GET") {
+      const items = options.aclProjections;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json({ items, total: items.length }),
+      });
+      return;
+    }
+    if (options.sourceIdentities && path === "/api/v1/connectors" && method === "GET") {
+      await route.fulfill({ status: 200, contentType: "application/json", body: json({ items: [], total: 0 }) });
+      return;
+    }
+    // The two detail pages below (dataset, connector) mount a dozen sibling panels
+    // each, and every one of them asks for something. Only the tables' own routes are
+    // stubbed with rows; the rest fall through to the empty envelope at the bottom,
+    // which is the state a panel with no data is supposed to survive anyway.
+    if (options.documents && /^\/api\/v1\/datasets\/[^/]+\/documents$/.test(path) && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json(options.documents ?? []),
+      });
+      return;
+    }
+    if (
+      options.documents &&
+      /^\/api\/v1\/datasets\/[^/]+\/parse-quality-reports$/.test(path) &&
+      method === "GET"
+    ) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json({ items: [], total: 0 }),
+      });
+      return;
+    }
+    if (options.dataset && /^\/api\/v1\/datasets\/[^/]+$/.test(path) && method === "GET") {
+      await route.fulfill({ status: 200, contentType: "application/json", body: json(options.dataset) });
+      return;
+    }
+    // The dataset page mounts ten sibling panels next to the document list, and they
+    // do not all survive a `null` payload — `PublishQueuePanel` reads `next.items`
+    // inside a state updater that React runs during the *next* render, so a `null`
+    // there throws past its own `try` and takes the whole page's tree down with it,
+    // including the table this spec measures. They get the emptiest payload that
+    // keeps them rendering; none of them is what is being measured.
+    if (
+      options.documents &&
+      method === "GET" &&
+      (path === "/api/v1/knowledge-profiles" ||
+        /^\/api\/v1\/datasets\/[^/]+\/(publish-queue|publish-attempts|change-events|freshness|freshness\/sources|graph|acl-projections|incremental\/removed|compilation\/runs|artifacts)$/.test(
+          path,
+        ))
+    ) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json({ items: [], total: 0, page: 1, page_size: 20, nodes: [], edges: [] }),
+      });
+      return;
+    }
+    if (
+      options.connectorRuns &&
+      /^\/api\/v1\/connectors\/[^/]+\/runs$/.test(path) &&
+      method === "GET"
+    ) {
+      const items = options.connectorRuns ?? [];
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json({ items, total: items.length, page: 1, page_size: 10 }),
+      });
+      return;
+    }
+    if (options.connectorRuns && /^\/api\/v1\/connectors\/[^/]+\/runs\/[^/]+$/.test(path) && method === "GET") {
+      const runID = path.split("/").pop() ?? "";
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json(options.connectorRunDetails?.[runID] ?? {}),
+      });
+      return;
+    }
+    if (options.connectorRuns && /^\/api\/v1\/connectors\/[^/]+\/tables$/.test(path) && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: json({ items: [], missing: [], pending_new: [] }),
+      });
+      return;
+    }
+    if (options.connector && /^\/api\/v1\/connectors\/[^/]+$/.test(path) && method === "GET") {
+      await route.fulfill({ status: 200, contentType: "application/json", body: json(options.connector) });
+      return;
+    }
+
     if (options.teamMembers && /^\/api\/v1\/teams\/[^/]+\/users$/.test(path) && method === "GET") {
       await route.fulfill({
         status: 200,

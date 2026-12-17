@@ -164,4 +164,79 @@ describe("StackedTable", () => {
     expect(plainRow.className).not.toContain("cursor-pointer");
     expect(plainRow.onclick).toBeNull();
   });
+
+  it("puts a record's detail under it as one full-width row, and nothing while closed", () => {
+    const { container } = render(
+      <StackedTable
+        testId="stack"
+        rows={rows}
+        rowKey={(row) => row.id}
+        columns={columns}
+        renderDetail={(row) => (row.id === "b" ? `${row.name} breakdown` : null)}
+      />,
+    );
+
+    // Closed records contribute no row at all: the open state belongs to the page,
+    // and a shell that always printed an empty `<tr>` would double every list.
+    const detailRows = container.querySelectorAll("tbody tr[data-testid='stack-detail']");
+    expect(detailRows).toHaveLength(1);
+    const detail = detailRows[0] as HTMLElement;
+    expect(detail.textContent).toBe("beta breakdown");
+    // One row for the whole table width, and it stacks like the card above it —
+    // otherwise eight colSpan cells have nowhere to go on a phone.
+    expect(detail.children).toHaveLength(1);
+    expect((detail.children[0] as HTMLElement).getAttribute("colspan")).toBe("3");
+    expect(detail.className).toContain("max-md:block");
+    expect((detail.children[0] as HTMLElement).className).toContain("max-md:block");
+    // It sits under its own record, not under the last one.
+    const order = Array.from(container.querySelectorAll("tbody tr")).map((row) => row.getAttribute("data-testid"));
+    expect(order).toEqual([null, null, "stack-detail"]);
+  });
+
+  it("prints no label for a control column whose header is empty on both layouts", () => {
+    const { container } = render(
+      <StackedTable
+        testId="stack"
+        rows={rows}
+        rowKey={(row) => row.id}
+        columns={[
+          { key: "pick", render: () => "tick" },
+          { key: "name", label: "usage.model", render: (row: Row) => row.name },
+        ]}
+      />,
+    );
+    // One label per record, not one per cell: a blank label would read as an empty
+    // field on every card and inflate any count taken of the stacked layout.
+    const labels = screen.getAllByTestId("stack-mobile-label");
+    expect(labels).toHaveLength(2);
+    expect(labels.map((label) => label.textContent)).toEqual(["usage.model", "usage.model"]);
+    const firstCell = container.querySelectorAll("tbody tr")[0].children[0] as HTMLElement;
+    expect(firstCell.textContent).toBe("tick");
+    expect(within(firstCell).queryAllByTestId("stack-mobile-label")).toHaveLength(0);
+    // The wide layout keeps its own empty `<th>` — there is no name to print.
+    expect(container.querySelectorAll("thead th")[0].textContent).toBe("");
+  });
+
+  it("applies a row class to every record and to nothing else", () => {
+    const { container } = render(
+      <StackedTable
+        testId="stack"
+        rows={rows}
+        rowKey={(row) => row.id}
+        columns={columns}
+        rowClassName="align-top"
+        renderDetail={(row) => (row.id === "b" ? "detail" : null)}
+        footer={{ cells: { name: "total" } }}
+      />,
+    );
+    // Both record rows, so a tall cell (the sync panel's diff block) does not push
+    // the short ones to the middle of the row.
+    const records = Array.from(container.querySelectorAll("tbody tr:not([data-testid='stack-detail'])"));
+    expect(records).toHaveLength(2);
+    for (const record of records) expect(record.className).toContain("align-top");
+    // The detail and the totals row are not records: one is what the record opens,
+    // the other is computed from the whole set.
+    expect(container.querySelector("tr[data-testid='stack-detail']")?.className).not.toContain("align-top");
+    expect(container.querySelector("tfoot tr")?.className).not.toContain("align-top");
+  });
 });

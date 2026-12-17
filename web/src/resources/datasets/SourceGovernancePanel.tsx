@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNotify, useRecordContext, useTranslate } from "ra-core";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StackedTable } from "@/components/ui/stacked-table";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import { announceDatasetMutation, useDatasetFacts } from "@/lib/dataset-refresh";
 
@@ -262,46 +263,62 @@ export function SourceGovernancePanel() {
               {t("datasets.source_identities_empty")}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead className="text-muted-foreground">
-                  <tr>
-                    <th className="py-1 pr-3 font-medium">{t("datasets.identity_source_key")}</th>
-                    <th className="py-1 pr-3 font-medium">{t("datasets.identity_status")}</th>
-                    <th className="py-1 pr-3 font-medium">{t("datasets.identity_confidence")}</th>
-                    <th className="py-1 pr-3 font-medium">{t("datasets.identity_document")}</th>
-                    <th className="py-1 font-medium">{t("datasets.identity_select")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {identities.map((row) => (
-                    <tr key={row.id} data-testid="source-identity-row" data-status={row.status}>
-                      <td className="py-1 pr-3 font-mono">{row.source_key}</td>
-                      <td className="py-1 pr-3">
-                        <Badge variant={identityTone(row.status)} data-testid="source-identity-status">
-                          {t(`datasets.identity_status_${row.status}`, { _: row.status })}
-                        </Badge>
-                      </td>
-                      <td className="py-1 pr-3">{row.confidence}</td>
-                      <td className="py-1 pr-3 font-mono">{row.logical_document_id || "—"}</td>
-                      <td className="py-1">
-                        <input
-                          type="radio"
-                          name="source-identity-selected"
-                          aria-label={row.source_key}
-                          data-testid={`source-identity-select-${row.id}`}
-                          checked={selectedIdentity === row.id}
-                          onChange={() => {
-                            setSelectedIdentity(row.id);
-                            setConfirmTarget(row.logical_document_id);
-                          }}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <StackedTable
+              testId="source-identities"
+              ariaLabel={t("datasets.source_identities")}
+              className="text-xs text-left"
+              rows={identities}
+              rowKey={(row) => row.id}
+              rowProps={(row) => ({ "data-testid": "source-identity-row", "data-status": row.status })}
+              columns={[
+                {
+                  key: "source_key",
+                  label: t("datasets.identity_source_key"),
+                  className: "font-mono",
+                  render: (row) => row.source_key,
+                },
+                {
+                  key: "status",
+                  label: t("datasets.identity_status"),
+                  render: (row) => (
+                    <Badge variant={identityTone(row.status)} data-testid="source-identity-status">
+                      {t(`datasets.identity_status_${row.status}`, { _: row.status })}
+                    </Badge>
+                  ),
+                },
+                {
+                  key: "confidence",
+                  label: t("datasets.identity_confidence"),
+                  render: (row) => row.confidence,
+                },
+                {
+                  key: "document",
+                  label: t("datasets.identity_document"),
+                  className: "font-mono",
+                  render: (row) => row.logical_document_id || "—",
+                },
+                {
+                  // The target of the confirm form below: a radio rather than a row
+                  // click, because picking a mapping and then typing a reason is one
+                  // decision — a selection that also navigated would lose the form.
+                  key: "select",
+                  label: t("datasets.identity_select"),
+                  render: (row) => (
+                    <input
+                      type="radio"
+                      name="source-identity-selected"
+                      aria-label={row.source_key}
+                      data-testid={`source-identity-select-${row.id}`}
+                      checked={selectedIdentity === row.id}
+                      onChange={() => {
+                        setSelectedIdentity(row.id);
+                        setConfirmTarget(row.logical_document_id);
+                      }}
+                    />
+                  ),
+                },
+              ]}
+            />
           )}
 
           <div className="flex flex-wrap items-end gap-2 border-t pt-2">
@@ -489,51 +506,62 @@ export function SourceGovernancePanel() {
               {t("datasets.acl_projections_empty")}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead className="text-muted-foreground">
-                  <tr>
-                    <th className="py-1 pr-3 font-medium">{t("datasets.acl_projection_document")}</th>
-                    <th className="py-1 pr-3 font-medium">{t("datasets.acl_projection_mode")}</th>
-                    <th className="py-1 pr-3 font-medium">{t("datasets.acl_projection_status")}</th>
-                    <th className="py-1 pr-3 font-medium">{t("datasets.acl_projection_observed")}</th>
-                    <th className="py-1 font-medium">{t("datasets.acl_projection_refresh")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {projections.map((row) => (
-                    <tr key={row.id} data-testid="acl-projection-row" data-status={row.acl_status}>
-                      <td className="py-1 pr-3 font-mono">{row.ragflow_document_id}</td>
-                      <td className="py-1 pr-3">{t(`datasets.acl_mode_${row.mode}`, { _: row.mode })}</td>
-                      <td className="py-1 pr-3">
-                        {/* `outdated`/`unavailable` are not failures of the read; a stale
-                            projection fails closed, so the row must not look healthy. */}
-                        <Badge
-                          variant={row.acl_status === "active" ? "default" : "destructive"}
-                          data-testid="acl-projection-status"
-                        >
-                          {t(`datasets.acl_status_${row.acl_status}`, { _: row.acl_status })}
-                        </Badge>
-                      </td>
-                      <td className="py-1 pr-3 font-mono">
-                        {row.acl_observed_at || t("datasets.acl_projection_never")}
-                      </td>
-                      <td className="py-1">
-                        <button
-                          type="button"
-                          className="rounded border px-2 py-0.5"
-                          disabled={busy}
-                          onClick={() => void refreshProjection(row.ragflow_document_id)}
-                          data-testid="acl-projection-refresh"
-                        >
-                          {t("datasets.acl_projection_refresh")}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <StackedTable
+              testId="acl-projections"
+              ariaLabel={t("datasets.acl_projections")}
+              className="text-xs text-left"
+              rows={projections}
+              rowKey={(row) => row.id}
+              rowProps={(row) => ({ "data-testid": "acl-projection-row", "data-status": row.acl_status })}
+              columns={[
+                {
+                  key: "document",
+                  label: t("datasets.acl_projection_document"),
+                  className: "font-mono",
+                  render: (row) => row.ragflow_document_id,
+                },
+                {
+                  key: "mode",
+                  label: t("datasets.acl_projection_mode"),
+                  render: (row) => t(`datasets.acl_mode_${row.mode}`, { _: row.mode }),
+                },
+                {
+                  key: "status",
+                  label: t("datasets.acl_projection_status"),
+                  // `outdated`/`unavailable` are not failures of the read; a stale
+                  // projection fails closed, so the row must not look healthy.
+                  render: (row) => (
+                    <Badge
+                      variant={row.acl_status === "active" ? "default" : "destructive"}
+                      data-testid="acl-projection-status"
+                    >
+                      {t(`datasets.acl_status_${row.acl_status}`, { _: row.acl_status })}
+                    </Badge>
+                  ),
+                },
+                {
+                  key: "observed",
+                  label: t("datasets.acl_projection_observed"),
+                  className: "font-mono",
+                  render: (row) => row.acl_observed_at || t("datasets.acl_projection_never"),
+                },
+                {
+                  key: "refresh",
+                  label: t("datasets.acl_projection_refresh"),
+                  render: (row) => (
+                    <button
+                      type="button"
+                      className="rounded border px-2 py-0.5"
+                      disabled={busy}
+                      onClick={() => void refreshProjection(row.ragflow_document_id)}
+                      data-testid="acl-projection-refresh"
+                    >
+                      {t("datasets.acl_projection_refresh")}
+                    </button>
+                  ),
+                },
+              ]}
+            />
           )}
         </CardContent>
       </Card>

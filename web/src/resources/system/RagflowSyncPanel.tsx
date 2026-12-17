@@ -3,6 +3,7 @@ import { useNotify, useTranslate } from "ra-core";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { StackedTable } from "@/components/ui/stacked-table";
 import { Loader2, PlayCircle, RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap } from "../../lib/api";
 import { NumericRangeField } from "@/components/NumericRangeField";
@@ -915,66 +916,103 @@ export const RagflowSyncPanel = () => {
                   : t("common.empty")}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="text-xs text-muted-foreground">
-                  <tr>
-                    <th className="py-2">{t("system.ragflow_sync_action")}</th>
-                    <th className="py-2">{t("system.ragflow_sync_status")}</th>
-                    <th className="py-2">{t("system.ragflow_sync_conflict")}</th>
-                    <th className="py-2">{t("system.ragflow_sync_state")}</th>
-                    <th className="py-2">{t("system.ragflow_sync_hashes")}</th>
-                    <th className="py-2">{t("system.ragflow_sync_diff")}</th>
-                    <th className="py-2">{t("system.actions")}</th>
-                    <th className="py-2">{t("system.ragflow_sync_select")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {runItems.map((item) => (
-                    <tr key={item.id} className="border-t align-top">
-                      <td className="py-2">{item.resource_type} · {item.action}</td>
-                      <td className="py-2">{item.status}{item.error ? `: ${item.error}` : ""}</td>
-                      <td className="py-2">{item.conflict_type}</td>
-                      <td className="py-2">{item.sync_state}</td>
-                      <td className="py-2 font-mono text-xs text-muted-foreground">
-                        <div>{t("system.ragflow_sync_upstream")}: {(item.upstream_last_synced_hash || "").slice(0, 8)} → {(item.upstream_current_hash || "").slice(0, 8)}</div>
-                        <div>{t("system.ragflow_sync_local")}: {(item.local_last_synced_hash || "").slice(0, 8)} → {(item.local_current_hash || "").slice(0, 8)}</div>
-                      </td>
-                      <td className="max-w-96 py-2">
-                        <pre className="max-h-32 overflow-auto rounded bg-muted p-2 text-xs">
-                          {safeResourceDiff(item.payload_diff || "{}")}
-                        </pre>
-                      </td>
-                      <td className="py-2">
-                        {item.conflict_type !== "none" && (
-                          <div className="flex flex-wrap gap-1">
-                            <Button size="sm" variant="outline" disabled={governingItemID === item.id || item.conflict_type !== "content"} onClick={() => void resolveConflict(item, "use_upstream")}>
-                              {t("system.ragflow_sync_use_upstream")}
-                            </Button>
-                            <Button size="sm" variant="outline" disabled={governingItemID === item.id || item.conflict_type !== "content"} onClick={() => void resolveConflict(item, "use_local")}>
-                              {t("system.ragflow_sync_use_local")}
-                            </Button>
-                            <Button size="sm" variant="outline" disabled={governingItemID === item.id || item.conflict_type !== "content"} onClick={() => void resolveConflict(item, "manual_merge")}>
-                              {t("system.ragflow_sync_manual_merge")}
-                            </Button>
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-2">
-                        <input
-                          type="checkbox"
-                          className="size-4"
-                          aria-label={`${t("system.ragflow_sync_select")} ${item.resource_type}/${item.external_id}`}
-                          checked={selectedItemIDs.includes(item.id)}
-                          disabled={item.action !== "create" || item.status !== "pending"}
-                          onChange={() => toggleSelectedItem(item.id)}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <StackedTable
+              testId="ragflow-sync-items"
+              ariaLabel={t("system.ragflow_sync_tab_runs")}
+              className="text-left"
+              // The diff cell is a `max-h-32` block, so the short cells beside it have
+              // to sit at the top of the row instead of drifting to its middle.
+              rowClassName="align-top"
+              rows={runItems}
+              rowKey={(item) => item.id}
+              rowProps={() => ({ "data-testid": "ragflow-sync-item-row" })}
+              columns={[
+                {
+                  key: "action",
+                  label: t("system.ragflow_sync_action"),
+                  render: (item) => `${item.resource_type} · ${item.action}`,
+                },
+                {
+                  key: "status",
+                  label: t("system.ragflow_sync_status"),
+                  render: (item) => `${item.status}${item.error ? `: ${item.error}` : ""}`,
+                },
+                {
+                  key: "conflict",
+                  label: t("system.ragflow_sync_conflict"),
+                  render: (item) => item.conflict_type,
+                },
+                {
+                  key: "state",
+                  label: t("system.ragflow_sync_state"),
+                  render: (item) => item.sync_state,
+                },
+                {
+                  key: "hashes",
+                  label: t("system.ragflow_sync_hashes"),
+                  className: "font-mono text-xs text-muted-foreground",
+                  // Four hashes, two lines: which side moved is the whole question a
+                  // conflict row asks, so "baseline → this scan" stays one line each.
+                  render: (item) => (
+                    <>
+                      <div>
+                        {t("system.ragflow_sync_upstream")}: {(item.upstream_last_synced_hash || "").slice(0, 8)} →{" "}
+                        {(item.upstream_current_hash || "").slice(0, 8)}
+                      </div>
+                      <div>
+                        {t("system.ragflow_sync_local")}: {(item.local_last_synced_hash || "").slice(0, 8)} →{" "}
+                        {(item.local_current_hash || "").slice(0, 8)}
+                      </div>
+                    </>
+                  ),
+                },
+                {
+                  key: "diff",
+                  label: t("system.ragflow_sync_diff"),
+                  className: "max-w-96",
+                  render: (item) => (
+                    <pre className="max-h-32 overflow-auto rounded bg-muted p-2 text-xs">
+                      {safeResourceDiff(item.payload_diff || "{}")}
+                    </pre>
+                  ),
+                },
+                {
+                  key: "actions",
+                  label: t("system.actions"),
+                  render: (item) =>
+                    item.conflict_type !== "none" ? (
+                      <div className="flex flex-wrap gap-1">
+                        <Button size="sm" variant="outline" disabled={governingItemID === item.id || item.conflict_type !== "content"} onClick={() => void resolveConflict(item, "use_upstream")}>
+                          {t("system.ragflow_sync_use_upstream")}
+                        </Button>
+                        <Button size="sm" variant="outline" disabled={governingItemID === item.id || item.conflict_type !== "content"} onClick={() => void resolveConflict(item, "use_local")}>
+                          {t("system.ragflow_sync_use_local")}
+                        </Button>
+                        <Button size="sm" variant="outline" disabled={governingItemID === item.id || item.conflict_type !== "content"} onClick={() => void resolveConflict(item, "manual_merge")}>
+                          {t("system.ragflow_sync_manual_merge")}
+                        </Button>
+                      </div>
+                    ) : null,
+                },
+                {
+                  // Only a planned `create` row can be imported; every other row's
+                  // box is disabled rather than hidden, so the column says the same
+                  // thing on every record.
+                  key: "select",
+                  label: t("system.ragflow_sync_select"),
+                  render: (item) => (
+                    <input
+                      type="checkbox"
+                      className="size-4"
+                      aria-label={`${t("system.ragflow_sync_select")} ${item.resource_type}/${item.external_id}`}
+                      checked={selectedItemIDs.includes(item.id)}
+                      disabled={item.action !== "create" || item.status !== "pending"}
+                      onChange={() => toggleSelectedItem(item.id)}
+                    />
+                  ),
+                },
+              ]}
+            />
           )}
           {runItemsTotal > 100 && (
             <div className="mt-2 flex items-center justify-end gap-2 text-sm">
@@ -1005,7 +1043,7 @@ export const RagflowSyncPanel = () => {
       )}
 
       {activeTab === "resources" && (
-      <div className="mt-4 overflow-x-auto">
+      <div className="mt-4">
         <div className="mb-3 rounded border p-3">
           <div className="mb-2 text-sm font-medium">
             {selectedRelinkResource
@@ -1077,43 +1115,67 @@ export const RagflowSyncPanel = () => {
             </div>
           </div>
         </div>
-        <table className="w-full text-left text-sm">
-          <thead className="text-xs text-muted-foreground">
-            <tr>
-              <th className="py-2">{t("system.ragflow_sync_resource_type")}</th>
-                    <th className="py-2">{t("system.ragflow_sync_external_id")}</th>
-                    <th className="py-2">{t("system.ragflow_sync_local_id")}</th>
-              <th className="py-2">{t("system.ragflow_sync_lifecycle")}</th>
-              <th className="py-2">{t("system.ragflow_sync_governance")}</th>
-              <th className="py-2">{t("system.ragflow_sync_conflict")}</th>
-              <th className="py-2">{t("system.ragflow_sync_state")}</th>
-              <th className="py-2">{t("system.actions")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {resources.map((resource) => (
-              <tr key={`${resource.resource_type}:${resource.external_tenant_id}:${resource.external_id}`} className="border-t">
-                <td className="py-2">{resource.resource_type}</td>
-                <td className="py-2 text-muted-foreground">{resource.external_id}</td>
-                <td className="py-2 text-muted-foreground">{resource.local_id}</td>
-                <td className="py-2">{resource.binding_lifecycle}</td>
-                <td className="py-2">{resource.governance_state}</td>
-                <td className="py-2">{resource.conflict_type}</td>
-                <td className="py-2">{resource.sync_state}</td>
-                <td className="py-2">
-                  <div className="flex gap-1">
-                    <Button size="sm" variant="outline" onClick={() => void loadVersions(resource)}>
-                      {t("system.ragflow_sync_versions")}
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => selectRelinkResource(resource)}>
-                      {t("system.ragflow_sync_select_relink")}
-                    </Button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <StackedTable
+          testId="ragflow-sync-resources"
+          ariaLabel={t("system.ragflow_sync_tab_resources")}
+          className="text-left"
+          rows={resources}
+          rowKey={(resource) => `${resource.resource_type}:${resource.external_tenant_id}:${resource.external_id}`}
+          rowProps={() => ({ "data-testid": "ragflow-sync-resource-row" })}
+          columns={[
+            {
+              key: "resource_type",
+              label: t("system.ragflow_sync_resource_type"),
+              render: (resource) => resource.resource_type,
+            },
+            {
+              key: "external_id",
+              label: t("system.ragflow_sync_external_id"),
+              className: "text-muted-foreground",
+              render: (resource) => resource.external_id,
+            },
+            {
+              key: "local_id",
+              label: t("system.ragflow_sync_local_id"),
+              className: "text-muted-foreground",
+              render: (resource) => resource.local_id,
+            },
+            {
+              key: "lifecycle",
+              label: t("system.ragflow_sync_lifecycle"),
+              render: (resource) => resource.binding_lifecycle,
+            },
+            {
+              key: "governance",
+              label: t("system.ragflow_sync_governance"),
+              render: (resource) => resource.governance_state,
+            },
+            {
+              key: "conflict",
+              label: t("system.ragflow_sync_conflict"),
+              render: (resource) => resource.conflict_type,
+            },
+            {
+              key: "state",
+              label: t("system.ragflow_sync_state"),
+              render: (resource) => resource.sync_state,
+            },
+            {
+              key: "actions",
+              label: t("system.actions"),
+              render: (resource) => (
+                <div className="flex gap-1">
+                  <Button size="sm" variant="outline" onClick={() => void loadVersions(resource)}>
+                    {t("system.ragflow_sync_versions")}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => selectRelinkResource(resource)}>
+                    {t("system.ragflow_sync_select_relink")}
+                  </Button>
+                </div>
+              ),
+            },
+          ]}
+        />
         {resources.length === 0 && <EmptyHint>{t("system.ragflow_sync_no_bindings")}</EmptyHint>}
       </div>
       )}
@@ -1129,26 +1191,38 @@ export const RagflowSyncPanel = () => {
           ) : versions.length === 0 ? (
             <div className="text-sm text-muted-foreground">{t("common.empty")}</div>
           ) : (
-            <table className="w-full text-left text-sm">
-              <thead className="text-xs text-muted-foreground">
-                <tr>
-                  <th className="py-2">{t("system.ragflow_sync_version")}</th>
-                  <th className="py-2">{t("system.ragflow_sync_upstream_hash")}</th>
-                  <th className="py-2">{t("system.ragflow_sync_credential")}</th>
-                  <th className="py-2">{t("system.ragflow_sync_run")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {versions.map((version) => (
-                  <tr key={version.id} className="border-t">
-                    <td className="py-2">{version.version}</td>
-                    <td className="py-2 font-mono text-xs text-muted-foreground">{version.upstream_hash}</td>
-                    <td className="py-2">{version.source_credential_version}</td>
-                    <td className="py-2 text-muted-foreground">{version.sync_run_id}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <StackedTable
+              testId="ragflow-sync-versions"
+              ariaLabel={t("system.ragflow_sync_versions")}
+              className="text-left"
+              rows={versions}
+              rowKey={(version) => version.id}
+              rowProps={() => ({ "data-testid": "ragflow-sync-version-row" })}
+              columns={[
+                {
+                  key: "version",
+                  label: t("system.ragflow_sync_version"),
+                  render: (version) => version.version,
+                },
+                {
+                  key: "upstream_hash",
+                  label: t("system.ragflow_sync_upstream_hash"),
+                  className: "font-mono text-xs text-muted-foreground",
+                  render: (version) => version.upstream_hash,
+                },
+                {
+                  key: "credential",
+                  label: t("system.ragflow_sync_credential"),
+                  render: (version) => version.source_credential_version,
+                },
+                {
+                  key: "run",
+                  label: t("system.ragflow_sync_run"),
+                  className: "text-muted-foreground",
+                  render: (version) => version.sync_run_id,
+                },
+              ]}
+            />
           )}
         </div>
       )}

@@ -1,6 +1,7 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslate } from "ra-core";
 import { Badge } from "@/components/ui/badge";
+import { StackedTable } from "@/components/ui/stacked-table";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 
@@ -201,6 +202,80 @@ export function ConnectorRunsPanel({ connectorId }: { connectorId: string }) {
     }
   };
 
+  /**
+   * One open run's breakdown: the per-table readings, the budget that stopped the
+   * tail, the unread failures and the pipeline counters. It used to live in a
+   * hand-written `<td colSpan={8}>`; the shell now owns that row, this owns the
+   * content — the only place a phone could never be made to read it.
+   */
+  const runDetail = () => (
+    <div className="space-y-2">
+      {detail === null ? (
+        <span className="text-muted-foreground">{t("connectors.runs.loading_details")}</span>
+      ) : (
+        <div className="space-y-2">
+          <RunTables detail={detail} />
+          {detail.budget ? (
+            <p data-budget-block={detail.budget.max_docs_per_run ?? 0}>
+              {t("connectors.runs.budget", {
+                max: detail.budget.max_docs_per_run ?? 0,
+                published: detail.budget.published ?? 0,
+                deferred: detail.budget.deferred_tables ?? 0,
+              })}
+            </p>
+          ) : null}
+          {detail.failures?.length ? (
+            <div>
+              <p className="font-medium">{t("connectors.runs.failures_title")}</p>
+              <ul className="list-disc pl-5">
+                {detail.failures.map((failure, index) => (
+                  // The message carries the schema-drift pair (`in effect …,
+                  // observed …`), which is the whole reason a reader opens this
+                  // list: a fingerprint difference is unreadable anywhere else.
+                  <li key={`${index}:${failure}`} className="break-all">
+                    <code>{failure}</code>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <div>
+            <p className="font-medium">{t("connectors.runs.pipeline_title")}</p>
+            {detail.pipeline ? (
+              <div className="flex flex-wrap gap-x-4 gap-y-1" data-pipeline-stages={PIPELINE_STAGES.length}>
+                {PIPELINE_STAGES.map((stage) => (
+                  <span key={stage} data-pipeline-stage={stage} data-count={detail.pipeline?.[stage] ?? 0}>
+                    {t(`connectors.runs.pipeline_${stage}`)}: {detail.pipeline?.[stage] ?? 0}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-muted-foreground">{t("connectors.runs.pipeline_absent")}</p>
+            )}
+          </div>
+          <p>
+            {t("connectors.runs.skipped_unchanged")}: {detail.skipped_unchanged ?? 0}
+          </p>
+          {detail.skipped?.length ? (
+            <div>
+              <p className="font-medium">{t("connectors.runs.skipped_items")}</p>
+              <ul className="list-disc pl-5">
+                {detail.skipped.map((item) => (
+                  <li key={`${item.key}:${item.reason}`} className="break-all">
+                    <code>{item.key}</code> — {item.reason}
+                    {/* A skipped object can be a 74-byte logo, and
+                        "(0 MiB)" reads as a bug rather than a size. */}
+                    {item.size ? ` (${skippedBytes(item.size)})` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <section className="space-y-3" aria-label={t("connectors.runs.title")}>
       <div className="flex items-center justify-between">
@@ -217,131 +292,91 @@ export function ConnectorRunsPanel({ connectorId }: { connectorId: string }) {
       {rows.length === 0 && !loading ? (
         <div className="rounded border p-4 text-sm text-muted-foreground">{t("connectors.runs.empty")}</div>
       ) : (
-        <div className="overflow-x-auto rounded border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50 text-left">
-              <tr>
-                <th className="p-2">{t("connectors.runs.started")}</th>
-                <th className="p-2">{t("connectors.runs.trigger")}</th>
-                <th className="p-2">{t("connectors.runs.triggered_by")}</th>
-                <th className="p-2">{t("connectors.status")}</th>
-                <th className="p-2">+ / ~ / -</th>
-                <th className="p-2">{t("connectors.runs.duration")}</th>
-                <th className="p-2">{t("connectors.runs.trace")}</th>
-                <th className="p-2">{t("connectors.runs.details")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((run) => (
-                <Fragment key={run.id}>
-                  <tr className="border-t align-top">
-                    <td className="p-2 whitespace-nowrap">{formatTime(run.started_at ?? run.created_at)}</td>
-                    <td className="p-2">{t(`connectors.runs.trigger_${run.trigger ?? "manual"}`)}</td>
-                    <td className="p-2 break-all font-mono text-xs">{run.triggered_by || "—"}</td>
-                    <td className="p-2">
-                      <Badge variant={runBadgeVariant(run.status)} data-run-status={run.status ?? "pending"}>
-                        {t(`connectors.runs.status_${run.status ?? "pending"}`)}
-                      </Badge>
-                      {run.error_summary ? (
-                        <p className="mt-1 max-w-xs break-words text-xs text-destructive">{run.error_summary}</p>
-                      ) : null}
-                    </td>
-                    <td className="p-2 whitespace-nowrap">
-                      {run.added ?? 0} / {run.changed ?? 0} / {run.deleted ?? 0}
-                      {run.failed ? (
-                        <span className="ml-1 text-destructive">({t("connectors.runs.failed", { count: run.failed })})</span>
-                      ) : null}
-                    </td>
-                    <td className="p-2 whitespace-nowrap">
-                      {run.duration_ms ? `${Math.round(run.duration_ms / 1000)}s` : "—"}
-                    </td>
-                    <td className="p-2">
-                      {run.trace_id ? (
-                        <code className="break-all text-xs">{run.trace_id}</code>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </td>
-                    <td className="p-2">
-                      <Button size="sm" variant="ghost" onClick={() => void toggleDetail(run.id)}>
-                        {expandedID === run.id ? t("connectors.runs.hide_details") : t("connectors.runs.show_details")}
-                      </Button>
-                    </td>
-                  </tr>
-                  {expandedID === run.id ? (
-                    <tr className="border-t bg-muted/30">
-                      <td colSpan={8} className="p-3 text-xs">
-                        {detail === null ? (
-                          <span className="text-muted-foreground">{t("connectors.runs.loading_details")}</span>
-                        ) : (
-                          <div className="space-y-2">
-                            <RunTables detail={detail} />
-                            {detail.budget ? (
-                              <p data-budget-block={detail.budget.max_docs_per_run ?? 0}>
-                                {t("connectors.runs.budget", {
-                                  max: detail.budget.max_docs_per_run ?? 0,
-                                  published: detail.budget.published ?? 0,
-                                  deferred: detail.budget.deferred_tables ?? 0,
-                                })}
-                              </p>
-                            ) : null}
-                            {detail.failures?.length ? (
-                              <div>
-                                <p className="font-medium">{t("connectors.runs.failures_title")}</p>
-                                <ul className="list-disc pl-5">
-                                  {detail.failures.map((failure, index) => (
-                                    // The message carries the schema-drift pair (`in effect …,
-                                    // observed …`), which is the whole reason a reader opens this
-                                    // list: a fingerprint difference is unreadable anywhere else.
-                                    <li key={`${index}:${failure}`} className="break-all">
-                                      <code>{failure}</code>
-                                    </li>
-                                  ))}
-                                </ul>
-                              </div>
-                            ) : null}
-                            <div>
-                              <p className="font-medium">{t("connectors.runs.pipeline_title")}</p>
-                              {detail.pipeline ? (
-                                <div className="flex flex-wrap gap-x-4 gap-y-1" data-pipeline-stages={PIPELINE_STAGES.length}>
-                                  {PIPELINE_STAGES.map((stage) => (
-                                    <span key={stage} data-pipeline-stage={stage} data-count={detail.pipeline?.[stage] ?? 0}>
-                                      {t(`connectors.runs.pipeline_${stage}`)}: {detail.pipeline?.[stage] ?? 0}
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : (
-                                <p className="text-muted-foreground">{t("connectors.runs.pipeline_absent")}</p>
-                              )}
-                            </div>
-                            <p>
-                              {t("connectors.runs.skipped_unchanged")}: {detail.skipped_unchanged ?? 0}
-                            </p>
-                            {detail.skipped?.length ? (
-                              <div>
-                                <p className="font-medium">{t("connectors.runs.skipped_items")}</p>
-                                <ul className="list-disc pl-5">
-                                  {detail.skipped.map((item) => (
-                                    <li key={`${item.key}:${item.reason}`} className="break-all">
-                                      <code>{item.key}</code> — {item.reason}
-                                      {/* A skipped object can be a 74-byte logo, and
-                                          "(0 MiB)" reads as a bug rather than a size. */}
-                                      {item.size ? ` (${skippedBytes(item.size)})` : ""}
-                                    </li>
-                                  ))}
-                                </ul>
-                              </div>
-                            ) : null}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
+        // doc/399 §8.1: an open run's breakdown is a row of its own. The collapsed
+        // state stays here — the shell prints nothing for a run that is closed.
+        <StackedTable
+          testId="connector-runs"
+          minWidth="md:min-w-[1040px]"
+          rowKey={(run) => run.id}
+          rows={rows}
+          rowProps={(run) => ({ "data-testid": "connector-run-row", "data-run-id": run.id })}
+          renderDetail={(run) => (expandedID === run.id ? runDetail() : null)}
+          columns={[
+            {
+              key: "started_at",
+              label: t("connectors.runs.started"),
+              className: "whitespace-nowrap",
+              render: (run) => formatTime(run.started_at ?? run.created_at),
+            },
+            {
+              key: "trigger",
+              label: t("connectors.runs.trigger"),
+              render: (run) => t(`connectors.runs.trigger_${run.trigger ?? "manual"}`),
+            },
+            {
+              key: "triggered_by",
+              label: t("connectors.runs.triggered_by"),
+              className: "break-all font-mono text-xs",
+              render: (run) => run.triggered_by || "—",
+            },
+            {
+              key: "status",
+              label: t("connectors.status"),
+              render: (run) => (
+                <>
+                  <Badge variant={runBadgeVariant(run.status)} data-run-status={run.status ?? "pending"}>
+                    {t(`connectors.runs.status_${run.status ?? "pending"}`)}
+                  </Badge>
+                  {run.error_summary ? (
+                    <p className="mt-1 max-w-xs break-words text-xs text-destructive">{run.error_summary}</p>
                   ) : null}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                </>
+              ),
+            },
+            {
+              key: "counts",
+              label: "+ / ~ / -",
+              className: "whitespace-nowrap",
+              render: (run) => (
+                <>
+                  {run.added ?? 0} / {run.changed ?? 0} / {run.deleted ?? 0}
+                  {run.failed ? (
+                    <span className="ml-1 text-destructive">
+                      ({t("connectors.runs.failed", { count: run.failed })})
+                    </span>
+                  ) : null}
+                </>
+              ),
+            },
+            {
+              key: "duration",
+              label: t("connectors.runs.duration"),
+              className: "whitespace-nowrap",
+              render: (run) => (run.duration_ms ? `${Math.round(run.duration_ms / 1000)}s` : "—"),
+            },
+            {
+              key: "trace",
+              label: t("connectors.runs.trace"),
+              render: (run) =>
+                run.trace_id ? (
+                  <code className="break-all text-xs">{run.trace_id}</code>
+                ) : (
+                  <span className="text-muted-foreground">—</span>
+                ),
+            },
+            {
+              key: "details",
+              label: t("connectors.runs.details"),
+              render: (run) => (
+                <Button size="sm" variant="ghost" onClick={() => void toggleDetail(run.id)}>
+                  {expandedID === run.id
+                    ? t("connectors.runs.hide_details")
+                    : t("connectors.runs.show_details")}
+                </Button>
+              ),
+            },
+          ]}
+        />
       )}
       {rows.length < total ? (
         <Button size="sm" variant="outline" onClick={() => void load(page + 1)} disabled={loading}>

@@ -17,6 +17,7 @@ import { useNotify, useParams, useTranslate } from "ra-core";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StackedTable } from "@/components/ui/stacked-table";
 import { CircleAlert, Info, RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import {
@@ -71,38 +72,58 @@ const DimensionBlock = ({
 
 const TimelineTable = ({ status }: { status: DocumentStatus }) => {
   const t = useTranslate();
+  // The container keeps the page's own testid and names the shell off it, so the
+  // label hook stays `logical-document-timeline-mobile-label` rather than a second
+  // vocabulary invented by this adoption.
   return (
-    <div className="overflow-x-auto" data-testid="logical-document-timeline">
-      <table className="w-full text-left text-xs">
-        <thead className="text-muted-foreground">
-          <tr>
-            <th className="py-1 pr-3 font-medium">{t("logical_documents.timeline_stage")}</th>
-            <th className="py-1 pr-3 font-medium">{t("logical_documents.timeline_at")}</th>
-            <th className="py-1 font-medium">{t("logical_documents.timeline_lag")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {TIMELINE_ROWS.map((row) => {
-            const at = status.timeline?.[row.field];
-            const lag = row.lagField ? status.timeline?.[row.lagField] : null;
-            return (
-              <tr key={row.field} data-testid={`logical-document-timeline-${row.field}`} data-produced={Boolean(at)}>
-                <td className="py-1 pr-3">{t(row.labelKey)}</td>
-                <td className="py-1 pr-3 font-mono">
-                  {at ? String(at) : <span className="text-muted-foreground">{t("logical_documents.not_produced")}</span>}
-                </td>
-                <td className="py-1 font-mono">
-                  {row.lagField
-                    ? (lagText(lag as number | null) ?? (
-                        <span className="text-muted-foreground">{t("logical_documents.lag_unknown")}</span>
-                      ))
-                    : "—"}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div data-testid="logical-document-timeline">
+      <StackedTable
+        testId="logical-document-timeline"
+        ariaLabel={t("logical_documents.timeline")}
+        className="text-xs text-left"
+        rows={TIMELINE_ROWS}
+        rowKey={(row) => row.field}
+        rowProps={(row) => ({
+          "data-testid": `logical-document-timeline-${row.field}`,
+          "data-produced": String(Boolean(status.timeline?.[row.field])),
+        })}
+        columns={[
+          {
+            key: "stage",
+            label: t("logical_documents.timeline_stage"),
+            render: (row) => t(row.labelKey),
+          },
+          {
+            key: "at",
+            label: t("logical_documents.timeline_at"),
+            className: "font-mono",
+            render: (row) => {
+              const at = status.timeline?.[row.field];
+              return at ? (
+                String(at)
+              ) : (
+                <span className="text-muted-foreground">{t("logical_documents.not_produced")}</span>
+              );
+            },
+          },
+          {
+            key: "lag",
+            label: t("logical_documents.timeline_lag"),
+            className: "font-mono",
+            // A null lag is not "0s": it says why it cannot be computed, which is
+            // only knowable per stage (`row.lagField`).
+            render: (row) => {
+              if (!row.lagField) return "—";
+              const lag = status.timeline?.[row.lagField] ?? null;
+              return (
+                lagText(lag as number | null) ?? (
+                  <span className="text-muted-foreground">{t("logical_documents.lag_unknown")}</span>
+                )
+              );
+            },
+          },
+        ]}
+      />
     </div>
   );
 };
@@ -121,29 +142,40 @@ const RunsTable = ({ status }: { status: DocumentStatus }) => {
           {t("logical_documents.no_bindings")}
         </div>
       ) : (
-        <table className="w-full text-left">
-          <thead className="text-muted-foreground">
-            <tr>
-              <th className="py-1 pr-3 font-medium">{t("logical_documents.binding_provider")}</th>
-              <th className="py-1 pr-3 font-medium">{t("logical_documents.binding_status")}</th>
-              <th className="py-1 pr-3 font-medium">{t("logical_documents.binding_last_run")}</th>
-              <th className="py-1 font-medium">{t("logical_documents.binding_last_error")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {bindings.map((binding) => (
-              <tr key={binding.connector_id} data-testid="logical-document-binding-row">
-                <td className="py-1 pr-3">{binding.provider}</td>
-                <td className="py-1 pr-3">
-                  {binding.status}
-                  {binding.enabled ? "" : ` · ${t("logical_documents.disabled")}`}
-                </td>
-                <td className="py-1 pr-3 font-mono">{binding.last_run_at || t("logical_documents.none")}</td>
-                <td className="py-1">{binding.last_error || "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <StackedTable
+          testId="logical-document-bindings"
+          ariaLabel={t("logical_documents.runs")}
+          className="text-xs text-left"
+          rows={bindings}
+          rowKey={(binding) => binding.connector_id}
+          rowProps={() => ({ "data-testid": "logical-document-binding-row" })}
+          columns={[
+            {
+              key: "provider",
+              label: t("logical_documents.binding_provider"),
+              render: (binding) => binding.provider,
+            },
+            {
+              key: "status",
+              label: t("logical_documents.binding_status"),
+              // A disabled binding is printed, not hidden: "off" and "broken" are
+              // two different answers to why nothing is arriving.
+              render: (binding) =>
+                binding.enabled ? binding.status : `${binding.status} · ${t("logical_documents.disabled")}`,
+            },
+            {
+              key: "last_run",
+              label: t("logical_documents.binding_last_run"),
+              className: "font-mono",
+              render: (binding) => binding.last_run_at || t("logical_documents.none"),
+            },
+            {
+              key: "last_error",
+              label: t("logical_documents.binding_last_error"),
+              render: (binding) => binding.last_error || "—",
+            },
+          ]}
+        />
       )}
     </div>
   );
