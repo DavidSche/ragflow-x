@@ -10,6 +10,84 @@
 
 ## [Unreleased]
 
+### 修复（账本出现之前的历史修订，现在有账可查）
+
+`doc/419` row 19。151 上有 44 个链路库、438 篇引擎文档、账本 363 行；`row19` 探针读到 75 篇引擎文档不在账本里，
+其中 **13 篇正占着账本内某条源的正名**，且全部在同一个库（`删除练习-PG`）。13 篇的引擎下载字节 sha256
+**逐字节等于**账本行的 `content_sha256`——它们不是「别的文档」，是这个库自己的账本前历史，只是账本出现之前
+没有人替它们记账。旧口径（418 §6.3 的 85 条、`19e22230…`）在本轮重测里不复现。
+
+- 新列 `legacy`（迁移 216，不回填）：`revision` 说排序，`legacy` 说来源；legacy 行用**负修订**（-1、-2…），
+  唯一键 `(tenant, dataset, source_key, revision)` 不撞，`MAX(revision)` 仍答在服务的修订；
+- 取证只认引擎原始字节：新增 `Client.DownloadDocument`（`GET /datasets/{id}/documents/{doc_id}`）——
+  `/preview` 给的是抽取文本，拿它算哈希描述的是解析结果而不是文档；名字 stem 只用来决定「向哪个源问」；
+- 名字收敛：legacy 文档改名 `名 (legacy)` / `名 (legacy N)`，正名随之释放；入账接在收敛审计的漂移判定**之前**，
+  否则第一个窗口会报一堆马上被腾走的持有者；
+- `cmd/legacy-revisions`：默认只打表并给出下一步命令，`--yes` 必须带报告里那份 `--dataset-ids`。
+
+151 实测：报告 `would_adopt=13 / no_evidence=0` → `--yes` → `adopted=13` → 复跑 `adopted=0`；
+探针 `held 13 → 0`、`sources_held 13 → 0`、账本 `363 → 376` 行。剩余 62 篇账本外文档**不持有任何账本源的正名**。
+
+### 体验（`rgx_document_version` 的列，从「数不清」变成「查得动」）
+
+`doc/419` row 8。原口径「19 列没有写入方」是个数出来的数字，逐字段扫描（字面量键 + 选择器赋值 + 仓储列名更新）
+复现不出来：`DocumentVersion` 有 **46 个字段 = 43 个 GORM 列 + 3 个 `gorm:"-"` 计算字段**，零写入方 **16** 个。
+现在这件事不再是一个数字，而是一张受门禁强制的清单：
+
+- `internal/model/document_version_writers.go` 逐列标 `written` / `deferred` / `computed`：`written` 给站点文件，
+  `deferred` 给理由并写明归哪个后续阶段；
+- 门禁 `TestDocumentVersionColumnWritersMatchTheCode` 双向对账：清单与结构体字段集逐字一致、声明的站点必须真的
+  还在写它、`deferred` 列不许出现在任何 `DocumentVersion{…}` 字面量里、`computed` 必须带 `gorm:"-"`；
+- 补上 7 列真实上游（无一条常量）：`embedding_model_version`、`model_config_snapshot_json`（定序结构体序列化，
+  非 map——map 会重排键，让相同配置的字节不同）、`mapping_version` / `renderer_version` / `knowledge_model_version`
+  （从与去重同一个标签串解析）、`parser_policy_hash`、`indexed_at`（摄取激活那一刻的观测值）；
+- 这 7 列在 `DocumentVersionInput` 上都是 `json:"-"`：客户端不能声明「谁解析了我」；
+- 读数 `written=27 deferred=16 computed=3`；变异「字面量里塞一个 `VerifiedAt`」→ 门禁 FAIL 并点名该列。
+
+**没补的 16 列不是没人要**：`verified_at` / `last_source_event_id` / `source_fingerprint` 等同一事实已记在账本行、
+`rgx_source_event_head`、`rgx_change_event` 上，往修订行再抄一份就是第二答案；`valid_from` / `review_due_at` /
+`retention_class` 等属于 P1b 的评审与保留入口，写一个没人会推进的阶段反而会让发布门禁拒掉每一条摄取修订。
+
+### 修复（删库把整个摄取平面也带走：4 406 行孤儿有来源，也有出口）
+
+`doc/419` row 17 的第二半。删库一直是一条级联，但它只覆盖治理平面（逻辑文档 / 修订 / 发布尝试）。
+本轮核账量到同一条漏在摄取与编译平面上：**182 个已消失的库**上还留着账本 1 450 行、源快照 381 行、
+源身份 890 行、源事件头 666 行，以及已收盘变更事件 944 行、工件投影 74 行、知识画像 1 行。
+它们不是「比库活得久的历史」：账本行会被收敛作用域读成「这个源还有活」，快照钉住没人能修剪的字节，
+身份行回答「这个源键属于哪篇文档」而那个文档已经不在。
+
+- `DeleteDataset` 与 `ReconcileExternalResources` 两条删链接路径都调新的
+  `Repository.DeleteIngestionRowsByDataset`（一个事务删四表），`dataset.delete` 审计记四个计数；
+- 单文档删除一并摘掉指向它的源身份行，否则下一次扫描会把新修订登记到已删的文档上；
+- 变更事件仍然只「收盘」不删——它是「某次源变更到了、没被发布」的记录；只有库已经消失、队列再也解析
+  不到源时，才由 `cmd/orphan-ingestion` 按「已收盘」删掉；
+- `cmd/orphan-ingestion` 默认只打表（逐库七类行 + 逐条悬空身份），`--dataset-ids=<报告里的 id> --yes` 才删，
+  只接受报告里出现过的 id，且拒绝仍有未收盘变更事件的库。
+
+**保留**：`rgx_task`（这台机器做过什么解析）与 `rgx_citation_reference`（某次回答引用了什么）不清——
+它们回答的是「做过的事」，不是「存在的库」。
+
+### 体验（受管修订在生产上终于有来源：摄取即登记）
+
+`doc/419` row 26 / `doc/418` §6.6。此前全树写 `rgx_document_version` 的只有 `Service.CreateDocumentVersion`，
+它的调用者全是测试，HTTP 契约里 `/logical-documents/{id}/versions` 只有 GET——于是 `supersede` / `restore` /
+`rollback` 三个端点在真机上要求一个只能手工种出来的修订（151 上 1282 条逻辑文档里只有 1 篇有版本行）。
+这一片不新端点、不改扫描语义，选「谁亲眼看见了字节，谁就来登记」：
+
+- 上传尾部（`uploadDocumentWithDatasetConfig`）留一行 **draft** 修订：`content_hash` 来自上传字节、
+  `ragflow_document_id` 来自引擎返回值、`observed_at`/`staged_at` 取接收时刻；`processing_stage` /
+  `supersedes_version` / `source_updated_at` 不写——没有 worker 推进 stage，supersede 是发布决定。
+  登记失败只告警，不阻断上传；
+- 扫描把源的账本判成 active+verified 时，同一处把 draft 转 active、上一个 active 转 superseded
+  （`effective_to` = 新的 `effective_from`）。**不做这一半，第 1 步会把事情弄糟**：发布裁决把扫描前的 draft
+  当终局死信。两条守卫：只激活源当前的修订；上一个 active 若有人发布过（有 `VersionPublishAttempt`）就不动——
+  链可以回收自己的世系，但不能悄悄撤销人做的 restore/rollback；
+- 删除守卫的判据从「有修订行」改成「有在线修订（active/publishing）」，错误码仍 40996；删除改成单事务级联
+  （attempts → versions → documents），否则文档走了修订留下来就是孤儿；快照字节的保活条件同步收窄到 live 修订。
+
+**已知缺口**：增量摄入带来的版本变化不写 `VersionPublishAttempt`、不写 pushdown 元数据标签、不发
+`EventTypeDocumentVersionPublished` 事件，所以它不会推给下游 eval；老库的历史修订（row 19）仍需单独决定是否入账。
+
 ### 体验（宽表在手机上不再让人横着拖：三张自绘表接上堆叠外壳）
 
 `doc/419` row 10/23。`StackedTable` 早就在 `web/src/components/ui/stacked-table.tsx`，但只有用量页的两张表在用它，
@@ -67,6 +145,55 @@
 真机读数 `web/e2e/resource-tables-mobile.spec.ts`（`mobile-chrome` 390×844）：三张表 `tr` 计算值 `block`、
 `table.scrollWidth ≤ 容器 clientWidth`、页面不溢出、`thead` 0 个，标签数分别 > 8 / 恰好 4 / 首行 5 格全在；
 版本时间线的行 `data-version` 与对比选择上的 `data-version` 堆叠后仍在。桌面控制组反向断言仍是 `table-row`。
+
+### 体验（一行里再塞一张表，以及第一列是个勾选框：连接器运行与数据集文档接上外壳）
+
+同一片的第五段。前四段接的表都是「一行 N 个格」，这一段的两张结构上不行，所以先补外壳：
+
+- `StackedTable` 新增 `renderDetail`：展开一条记录时的**整宽明细**。原来那是手写的一行 `<td colSpan={8}>`，
+  八个格子的文本塞进一格，390px 上浏览器根本没得排；现在外壳在记录行下渲染一条 `colSpan` 等于列数的 `<tr>`，
+  手机上就是卡片下面再一块。展开状态仍归页面——`renderDetail` 返回空就不渲染这一行；
+- `label` 变成可选：数据集文档表的第一列是**勾选列**，两种布局下都没有表头文字。用空字符串糊过去会在每张卡片里
+  多印一行空白字段；
+- 新增 `ariaLabel`：文档列表原本有 `aria-label`，接外壳后若无处可放就会静默丢掉——数据集详情页同时挂十几个面板，
+  屏幕阅读器不该在那里遇到一堆无名表格；
+- `ConnectorRunsPanel`（8 列 + 展开明细）与 `DocumentsPanel`（9 列 + 勾选列）接入。文档的五个
+  `hidden md|lg:table-cell` 列改成外壳的 `mobileHidden`（创建时间因此从 1024px 起可见变为 768px 起可见——外壳只有
+  `md` 一个断点，多造一个变体会让「同一份 DOM 两种布局」变成三种），加载行与空态那两行 `colSpan` 移到表外，
+  勾选框仍是裸 `<input type="checkbox">`，既有 14 条单测一条没改。
+
+真机读数 `web/e2e/detail-tables-mobile.spec.ts`（390×844）：两张表 `tr` 计算值 `block`、页面不溢出、`thead` 0 个；
+连接器运行展开后明细行 `display: block`、`colSpan` 等于列数、宽度不超过卡片、顶边在卡片底边之下；数据集文档的
+九个格子里第一个是勾选框且没有标签、被收起的正好五个。桌面控制组反向断言仍是 `table-row`。
+
+### 体验（同一个外壳接完剩下的七张表：控制列、时间线、diff 块）
+
+`doc/419` row 10/23 的最后一段，也是这一段工作的收口。剩三个文件，翻下来是七张表（不是一个文件一张）。它们逼出
+外壳的第十三件能力，也补上前几段没看的一张表：
+
+- `StackedTable` 新增 `rowClassName`：只落在记录 `<tr>`。同步运行明细表一行里既有 `max-h-32` 的 diff 块、又有
+  「上游: a → b / 本地: c → d」两行哈希，短格不顶对齐就认不出属于哪一行；逐列写八遍 `align-top` 是在描述表格
+  而不是列。明细行与合计尾行不受它影响；
+- `rows` 从 `Row[]` 放宽成 `readonly Row[]`：逻辑文档状态的 `TIMELINE_ROWS` 是模块级常量，`tsc -b` 会报
+  `TS4104`，而外壳只做 `map`，没有理由要求可变数组；
+- `SourceGovernancePanel`（身份映射 5 列、ACL 投影 5 列）接入。这两张的末列是**控件**（单选 radio / 刷新按钮），
+  与前几段的「值列」「勾选列」都不同：单选列**有**表头文字（「选择」），所以手机卡片会印这个标签。radio 保持裸
+  `<input type="radio">`——「选一条映射 + 填理由」是一次决定，改成整行点击会丢掉已填的理由；
+- `LogicalDocumentStatusShow`（时间线 3 列、绑定 4 列）接入。时间线表此前根本不在 `overflow-x-auto` 里：三列短
+  文本在 390px 上「放得下」，所以前几段都没人看它——放得下不等于可用，六行「阶段 / 时间 / 间隔」每格只剩三分之
+  一宽。「未产出」的格子仍写「未产出」，不是 `0s`；
+- `RagflowSyncPanel`（运行明细 8 列、资源治理 8 列、版本历史 4 列）接入，运行明细用 `rowClassName="align-top"`。
+  diff 保持自己的 `<pre className="max-h-32 overflow-auto">`：哈希与 payload diff 是照着读的文本，换行会在一段
+  token 中间断开。勾选列只有 `create + pending` 可选，其余行**禁用而不是隐藏**，好让每张卡片说同一句话。
+
+至此 row 10 的「自绘表格」范围收口：`ReportSectionBody` 没有表头（段落 + 指标块，不属此列），其余候选
+（`AnswerMarkdown` / `ConversationArtifacts` / `MermaidBlock` / `original-document-viewer`）渲染的是正文与预览，
+窄屏问题是「内容宽度」而不是「表格横向滚动」，另属一类。
+
+真机读数 `web/e2e/governance-tables-mobile.spec.ts`（`mobile-chrome` 390×844，四个用例）：七张表 `tr` 计算值
+`block`、可见 `th` 0 个、首行标签数 5/5/3/4/8/8/4、`table.scrollWidth ≤ 容器 clientWidth` 且页面不溢出；diff 的
+`<pre>` 经 `getComputedStyle` 断言仍有自己的 `overflow` / `maxHeight` / `white-space: pre`；勾选列 `disabled` 与
+`enabled` 各一。桌面控制组反向断言仍是 `table-row`、标签 0、列数按可见 `<td>` 数校验。
 
 ### 修复（删库要把库里的文档一起带走，存量先报数再清）
 
