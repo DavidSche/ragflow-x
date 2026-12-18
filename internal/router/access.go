@@ -251,6 +251,24 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "GET", Path: "/api/v1/datasets/:id/freshness/policy", Action: "read", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "PUT", Path: "/api/v1/datasets/:id/freshness/policy", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
 		{Method: "DELETE", Path: "/api/v1/datasets/:id/freshness/policy", Action: "manage", Resource: "dataset", Resolve: resolveDatasetScope(svc)},
+		// Grading-driven routing policies (doc/develop/419 row 11, G8 in doc/412).
+		// The workspace's grading rule is a tenant-admin surface, like the freshness
+		// default: only someone who can speak for the whole workspace may promise
+		// "confidential data goes to this model". The egress class of a model
+		// provider is the other half of that promise and rides on `model-provider`.
+		{Method: "GET", Path: "/api/v1/sensitivity-routing/policies", Action: "read", Resource: "sensitivity-routing"},
+		{Method: "POST", Path: "/api/v1/sensitivity-routing/policies", Action: "manage", Resource: "sensitivity-routing"},
+		{Method: "DELETE", Path: "/api/v1/sensitivity-routing/policies/:sensitivity", Action: "manage", Resource: "sensitivity-routing"},
+		{Method: "PUT", Path: "/api/v1/model-providers/:id/egress-class", Action: "manage", Resource: "model-provider"},
+		// User-level notification centre (doc/develop/419 row 6, G13 in doc/412).
+		// Every route is the caller's own inbox: `notification` is a per-user
+		// resource with no object resolver, because the caller *is* the scope.
+		{Method: "GET", Path: "/api/v1/notifications", Action: "read", Resource: "notification"},
+		{Method: "GET", Path: "/api/v1/notifications/unread-count", Action: "read", Resource: "notification"},
+		{Method: "POST", Path: "/api/v1/notifications/:id/read", Action: "manage", Resource: "notification"},
+		{Method: "POST", Path: "/api/v1/notifications/read-all", Action: "manage", Resource: "notification"},
+		{Method: "GET", Path: "/api/v1/notifications/subscriptions", Action: "read", Resource: "notification"},
+		{Method: "PUT", Path: "/api/v1/notifications/subscriptions", Action: "manage", Resource: "notification"},
 		// The workspace queue read is `read/dataset` like the freshness overview and for the
 		// same reason: seeing that work is piling up is a reader's right, restarting it is not
 		// (that is `execute/document`, on the dataset route below). No dataset resolver — the

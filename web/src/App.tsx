@@ -19,6 +19,7 @@ import { teams } from "./resources/teams";
 import { projects } from "./resources/projects";
 import { audit } from "./resources/audit";
 import { alerts, alertDeliveries } from "./resources/alerts";
+import { notifications } from "./resources/notifications";
 import { approvals, approvalPolicies } from "./resources/approvals";
 import { roles } from "./resources/roles";
 import { branding } from "./resources/branding";
@@ -69,6 +70,7 @@ export default function App() {
             <Resource {...audit} />
             <Resource {...alerts} />
             <Resource {...alertDeliveries} />
+            <Resource {...notifications} />
             {approvalsEnabled && <Resource {...approvals} />}
             {approvalsEnabled && <Resource {...approvalPolicies} />}
             <Resource {...roles} />

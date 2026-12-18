@@ -399,8 +399,10 @@ func (s *store) CountModelProviderResourcesForScope(ctx context.Context, scopeAl
 }
 
 func (s *store) UpdateModelProvider(ctx context.Context, p *model.ModelProvider) error {
+	// `egress_class` is named here so the grading-routing panel's write is not
+	// silently dropped by a Select list that predates it (doc/develop/419 row 11).
 	return s.WithContext(ctx).Model(&model.ModelProvider{}).Where("id = ? AND tenant_id = ?", p.ID, p.TenantID).
-		Select("name", "base_url", "api_key_enc", "models_json", "enabled", "status").Updates(p).Error
+		Select("name", "base_url", "api_key_enc", "models_json", "enabled", "status", "egress_class").Updates(p).Error
 }
 
 func (s *store) DeleteModelProvider(ctx context.Context, tenantID, id string) error {

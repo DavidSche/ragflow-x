@@ -114,17 +114,21 @@ func (UserTeam) TableName() string { return "rgx_user_team" }
 
 // ModelProvider is a unified LLM provider bound to a tenant.
 type ModelProvider struct {
-	ID           string    `gorm:"column:id;primaryKey;size:32" json:"id"`
-	TenantID     string    `gorm:"column:tenant_id;size:32;not null;index" json:"tenant_id"`
-	ProviderType string    `gorm:"column:provider_type;size:64;not null" json:"provider_type"`
-	Name         string    `gorm:"column:name;size:128;not null" json:"name"`
-	BaseURL      string    `gorm:"column:base_url;size:255" json:"base_url"`
-	APIKeyEnc    string    `gorm:"column:api_key_enc;size:1024" json:"-"`
-	ModelsJSON   string    `gorm:"column:models_json;size:2048" json:"models_json"`
-	Enabled      bool      `gorm:"column:enabled;not null;default:true" json:"enabled"`
-	Status       string    `gorm:"column:status;size:32;not null;default:active" json:"status"`
-	CreatedAt    time.Time `gorm:"column:created_at" json:"created_at"`
-	UpdatedAt    time.Time `gorm:"column:updated_at" json:"updated_at"`
+	ID           string `gorm:"column:id;primaryKey;size:32" json:"id"`
+	TenantID     string `gorm:"column:tenant_id;size:32;not null;index" json:"tenant_id"`
+	ProviderType string `gorm:"column:provider_type;size:64;not null" json:"provider_type"`
+	Name         string `gorm:"column:name;size:128;not null" json:"name"`
+	BaseURL      string `gorm:"column:base_url;size:255" json:"base_url"`
+	APIKeyEnc    string `gorm:"column:api_key_enc;size:1024" json:"-"`
+	// EgressClass declares whether this provider sits inside the deployment
+	// boundary (doc/develop/419 row 11, G8). Empty reads as external: the
+	// operator has to say "local" explicitly, never the other way round.
+	EgressClass string    `gorm:"column:egress_class;size:16;not null;default:''" json:"egress_class"`
+	ModelsJSON  string    `gorm:"column:models_json;size:2048" json:"models_json"`
+	Enabled     bool      `gorm:"column:enabled;not null;default:true" json:"enabled"`
+	Status      string    `gorm:"column:status;size:32;not null;default:active" json:"status"`
+	CreatedAt   time.Time `gorm:"column:created_at" json:"created_at"`
+	UpdatedAt   time.Time `gorm:"column:updated_at" json:"updated_at"`
 }
 
 // TableName is the physical table name.

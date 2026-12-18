@@ -140,8 +140,11 @@ func TestMigrationV161ConvergesViewerReads(t *testing.T) {
 		}
 		viewerActions[row.Resource][row.Action] = true
 	}
-	if len(viewerActions) != 14 {
-		t.Fatalf("viewer must read exactly 14 resources, got %d: %v", len(viewerActions), sortedKeys(viewerActions))
+	// 14 at doc/245, plus `notification` from doc/develop/419 row 6 (G13): the
+	// notification centre is the caller's own inbox, and every role that has an
+	// account has one — a viewer is still read-only (read, no manage).
+	if len(viewerActions) != 15 {
+		t.Fatalf("viewer must read exactly 15 resources, got %d: %v", len(viewerActions), sortedKeys(viewerActions))
 	}
 	for resource, actions := range viewerActions {
 		if len(actions) != 1 || !actions["read"] {
@@ -169,9 +172,10 @@ func TestMigrationV161ConvergesViewerReads(t *testing.T) {
 			t.Fatalf("viewer reads %q but business_user does not: the inversion doc/245 removed came back", resource)
 		}
 	}
-	// 15 resources at doc/245, plus report and report-template from doc/288 §7.6.
-	if len(businessReads) != 17 {
-		t.Fatalf("business_user read set must stay at 17 resources, got %d", len(businessReads))
+	// 15 resources at doc/245, plus report and report-template from doc/288 §7.6,
+	// plus `notification` from doc/develop/419 row 6 (G13).
+	if len(businessReads) != 18 {
+		t.Fatalf("business_user read set must stay at 18 resources, got %d", len(businessReads))
 	}
 }
 
@@ -202,8 +206,8 @@ func TestMigrationV161IsReentrant(t *testing.T) {
 	}
 	var viewerRows int64
 	gdb.Model(&model.Permission{}).Where("role_id = ?", model.RoleViewer).Count(&viewerRows)
-	if viewerRows != 14 {
-		t.Fatalf("expected 14 viewer rows after reconcile, got %d", viewerRows)
+	if viewerRows != 15 {
+		t.Fatalf("expected 15 viewer rows after reconcile, got %d", viewerRows)
 	}
 
 	var before, after int64

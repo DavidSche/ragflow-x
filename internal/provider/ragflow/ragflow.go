@@ -916,6 +916,13 @@ type CompletionRequest struct {
 	Messages  []Message                `json:"messages"`
 	Files     []map[string]interface{} `json:"files,omitempty"`
 	Stream    bool                     `json:"stream"`
+	// TopK / TopN / SimilarityThreshold carry the grading-driven depth caps
+	// (doc/develop/419 row 11). They are optional and omitted when zero, so a
+	// request without a rule serialises exactly as before and the engine keeps
+	// using the chat's own configured retrieval depth.
+	TopK                int     `json:"top_k,omitempty"`
+	TopN                int     `json:"top_n,omitempty"`
+	SimilarityThreshold float64 `json:"similarity_threshold,omitempty"`
 	// ExtraBody carries OpenAI-compatible extension parameters
 	// (docs: extra_body.metadata_condition). When nil, MetadataCondition is
 	// serialized at the top level for the unified /chat/completions endpoint

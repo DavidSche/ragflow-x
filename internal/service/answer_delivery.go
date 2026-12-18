@@ -42,6 +42,9 @@ type AnswerDeliveryInput struct {
 	// Pushdown carries the retrieval-layer metadata_condition evidence
 	// (doc/123 §7); nil means the scenario has no pushdown channel.
 	Pushdown *pushdownEvidence
+	// Routing carries the grading-driven routing evidence (doc/develop/419 row
+	// 11); nil means the scenario has no routing channel.
+	Routing *SensitivityRoutingEvidence
 	// preparedRun lets orchestration start an AnswerRun before tool execution
 	// so lookup tools can read facts scoped to the same request.
 	preparedRun *model.AnswerRun
@@ -290,7 +293,7 @@ func (s *Service) FinalizeAnswerDelivery(ctx context.Context, input AnswerDelive
 		return nil, err
 	}
 	projection, err := s.createDefaultAuthorizationProjection(
-		ctx, input.TenantID, input.ProjectID, snapshot.ID, input.PrincipalID, input.Channel, snapshot.CitationsJSON, input.Pushdown,
+		ctx, input.TenantID, input.ProjectID, snapshot.ID, input.PrincipalID, input.Channel, snapshot.CitationsJSON, input.Pushdown, input.Routing,
 	)
 	if err != nil {
 		return nil, err
@@ -389,13 +392,13 @@ func citationRedactionReasons(citationsJSON string, datasetSensitivity func(data
 }
 
 func (s *Service) createDefaultAuthorizationProjection(
-	ctx context.Context, tenantID, projectID, snapshotID, principalID, channel, citationsJSON string, pushdown *pushdownEvidence,
+	ctx context.Context, tenantID, projectID, snapshotID, principalID, channel, citationsJSON string, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence,
 ) (*model.AuthorizationProjection, error) {
-	return s.buildAuthorizationProjection(ctx, tenantID, projectID, snapshotID, principalID, channel, citationsJSON, pushdown)
+	return s.buildAuthorizationProjection(ctx, tenantID, projectID, snapshotID, principalID, channel, citationsJSON, pushdown, routing)
 }
 
 func (s *Service) buildAuthorizationProjection(
-	ctx context.Context, tenantID, projectID, snapshotID, principalID, channel, citationsJSON string, pushdown *pushdownEvidence,
+	ctx context.Context, tenantID, projectID, snapshotID, principalID, channel, citationsJSON string, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence,
 ) (*model.AuthorizationProjection, error) {
 	channel = normalizeAnswerChannel(channel)
 	now := time.Now().UTC()
@@ -425,6 +428,7 @@ func (s *Service) buildAuthorizationProjection(
 	// Retrieval pushdown evidence enters the policy input hash so audit
 	// recomputation covers the retrieval layer (doc/123 §7).
 	pushdownPolicyInputHashInputs(policyInput, pushdown)
+	routingPolicyInputHashInputs(policyInput, routing)
 	policyData, err := json.Marshal(policyInput)
 	if err != nil {
 		return nil, err
@@ -451,10 +455,11 @@ func (s *Service) buildAuthorizationProjection(
 		AnswerVisibility: model.AuthorizationVisibilityVisible, ContentVisibility: model.AuthorizationVisibilityVisible,
 		CitationVisibility: citationVisibility, ArtifactVisibility: model.AuthorizationVisibilityVisible,
 		ExecutionVisibility: model.AuthorizationVisibilityVisible, MetadataVisibility: model.AuthorizationVisibilityVisible,
-		ActionsVisibility:     model.AuthorizationVisibilityVisible,
-		RedactionReasonsJSON:  string(redactionData),
-		RetrievalPushdownJSON: pushdownEvidenceJSON(pushdown),
-		CreatedAt:             now,
+		ActionsVisibility:      model.AuthorizationVisibilityVisible,
+		RedactionReasonsJSON:   string(redactionData),
+		RetrievalPushdownJSON:  pushdownEvidenceJSON(pushdown),
+		SensitivityRoutingJSON: routingEvidenceJSON(routing),
+		CreatedAt:              now,
 	}
 	if err := s.Store.CreateAuthorizationProjection(ctx, projection); err != nil {
 		return nil, err
@@ -520,17 +525,18 @@ func (s *Service) ensureAuthorizationProjection(
 		return nil, err
 	}
 	return s.createDefaultAuthorizationProjection(
-		ctx, tenantID, snapshot.ProjectID, snapshotID, principalID, channel, snapshot.CitationsJSON, nil,
+		ctx, tenantID, snapshot.ProjectID, snapshotID, principalID, channel, snapshot.CitationsJSON, nil, nil,
 	)
 }
 
 func (s *Service) recordAnswerDelivery(ctx context.Context, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer string, citations []model.AnswerCitation) {
-	s.recordAnswerDeliveryWithPushdown(ctx, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer, citations, nil)
+	s.recordAnswerDeliveryWithPushdown(ctx, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer, citations, nil, nil)
 }
 
 // recordAnswerDeliveryWithPushdown records answer delivery with the
-// retrieval-layer pushdown evidence for the projection (doc/123 §8.4).
-func (s *Service) recordAnswerDeliveryWithPushdown(ctx context.Context, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer string, citations []model.AnswerCitation, pushdown *pushdownEvidence) {
+// retrieval-layer pushdown evidence for the projection (doc/123 §8.4) and the
+// grading-routing evidence beside it (doc/develop/419 row 11).
+func (s *Service) recordAnswerDeliveryWithPushdown(ctx context.Context, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer string, citations []model.AnswerCitation, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence) {
 	answer = visibleRAGFlowAnswer(answer)
 	if answer == "" {
 		return
@@ -556,6 +562,7 @@ func (s *Service) recordAnswerDeliveryWithPushdown(ctx context.Context, tenantID
 		input.AdminReason = "RAGFlow returned content without citation references"
 	}
 	input.Pushdown = pushdown
+	input.Routing = routing
 	if _, err := s.FinalizeAnswerDelivery(ctx, input); err != nil {
 		s.answerDeliveryFailed(requestID, err)
 	}

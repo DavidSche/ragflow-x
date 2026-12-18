@@ -97,8 +97,11 @@ func TestViewerOnlyReadsAreGone(t *testing.T) {
 			businessReads[grant.Resource] = true
 		}
 	}
-	if len(viewerReads) != 14 {
-		t.Fatalf("viewer must read exactly 14 resources (doc/245), got %d: %v", len(viewerReads), sortedKeys(viewerReads))
+	// 14 at doc/245, plus `notification` from doc/develop/419 row 6 (G13): the
+	// notification centre is the caller's own inbox — every role that has an
+	// account has one, and a viewer reads it without any write.
+	if len(viewerReads) != 15 {
+		t.Fatalf("viewer must read exactly 15 resources (doc/245 + G13), got %d: %v", len(viewerReads), sortedKeys(viewerReads))
 	}
 	for resource := range viewerReads {
 		if !businessReads[resource] {

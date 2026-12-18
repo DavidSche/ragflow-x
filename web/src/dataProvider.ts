@@ -33,7 +33,7 @@ async function request<T>(
   return res.data.data;
 }
 
-const paginated = ["tenants", "users", "tasks", "audit", "alerts", "alert-deliveries", "chats", "search-apps", "memories", "agents", "approvals", "enterprise-connections", "connectors"] as const;
+const paginated = ["tenants", "users", "tasks", "audit", "alerts", "alert-deliveries", "notifications", "chats", "search-apps", "memories", "agents", "approvals", "enterprise-connections", "connectors"] as const;
 const listable = ["datasets", "model-providers", "api-keys", "usage", "teams", "projects", "roles", "approval-policies"] as const;
 
 async function canUseGovernanceScope(resource: string): Promise<boolean> {

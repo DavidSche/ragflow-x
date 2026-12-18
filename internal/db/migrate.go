@@ -4441,6 +4441,88 @@ var migrations = []Migration{
 			return tx.AutoMigrate(&model.IncrementalLedger{})
 		},
 	},
+	{
+		Version: 217,
+		Name:    "sensitivity_routing_policy",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/develop/419 row 11 (G8 in doc/412): the grading fields and the
+			// governance projection exist, but nothing turns "this dataset is
+			// confidential" into "answer with this model, retrieve this deep". Two
+			// pieces of schema make that chain possible:
+			//
+			//   1. a rule per (tenant, sensitivity) — the thing an operator writes;
+			//   2. `egress_class` on a model provider — the thing that makes "should
+			//      this request leave the deployment at all?" answerable.
+			//
+			// Both are additive. `egress_class` defaults to the empty string, which
+			// the read path normalises to `external`: every provider written before
+			// this release was assumed to be usable from anywhere, and claiming one
+			// of them is local would be a promise nobody made (fail-closed).
+			if err := tx.AutoMigrate(&model.SensitivityRoutingPolicy{}); err != nil {
+				return err
+			}
+			if err := tx.AutoMigrate(&model.ModelProvider{}); err != nil {
+				return err
+			}
+			// The routing evidence rides beside the pushdown evidence on the
+			// answer projection. Existing rows get the empty string: an answer
+			// written before this release had no routing channel, and inventing
+			// a note would be a claim about a decision nobody made (same default
+			// contract as migration 109's pushdown column).
+			if err := tx.AutoMigrate(&model.AuthorizationProjection{}); err != nil {
+				return err
+			}
+			if !tx.Migrator().HasColumn("rgx_answer_authorization_projection", "sensitivity_routing_json") {
+				if err := tx.Exec(`ALTER TABLE rgx_answer_authorization_projection ADD COLUMN sensitivity_routing_json TEXT NOT NULL DEFAULT ''`).Error; err != nil {
+					return err
+				}
+			}
+			if tx.Dialector.Name() == "postgres" {
+				if err := tx.Exec(`ALTER TABLE rgx_answer_authorization_projection
+					ALTER COLUMN sensitivity_routing_json SET DEFAULT ''`).Error; err != nil {
+					return err
+				}
+			}
+			// The write routes ask for a resource that did not exist before this
+			// release. Reconciling re-reads the canonical matrix so a store gains the
+			// grant without a manual step; a re-run is a no-op.
+			return reconcileBuiltinPermissions(tx)
+		},
+	},
+	{
+		Version: 218,
+		Name:    "notification_center",
+		Migrate: func(tx *gorm.DB) error {
+			// doc/develop/419 row 6 (G13 in doc/412): the product promises three
+			// event families to three kinds of stakeholders — an approval waiting,
+			// a report run that finished, a connector sync that failed — and the
+			// only channel today is a tenant-level alert worklist whose `claimed`
+			// status is an operator's acknowledgement. A user's inbox is a
+			// different object, so it gets its own three tables:
+			//
+			//   rgx_notification              one row per (recipient, event)
+			//   rgx_notification_subscription  six switches: three categories x
+			//                                 site / daily digest
+			//   rgx_notification_digest_token  one-click unsubscribe capabilities
+			//                                  embedded in digest mail (no session)
+			//
+			// All three are new tables, so there is nothing to backfill: no
+			// notification exists for an event that happened before this release,
+			// and inventing rows would be a claim about mail nobody sent.
+			for _, table := range []interface{}{
+				&model.Notification{},
+				&model.NotificationSubscription{},
+				&model.NotificationDigestToken{},
+			} {
+				if err := tx.AutoMigrate(table); err != nil {
+					return err
+				}
+			}
+			// The notification endpoints ask for a resource that did not exist
+			// before this release. Reconciling re-reads the canonical matrix.
+			return reconcileBuiltinPermissions(tx)
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`
@@ -5580,6 +5662,11 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RolePlatformAdmin, "execute", "release-governance"},
 		{model.RolePlatformAdmin, "read", "alert"},
 		{model.RolePlatformAdmin, "manage", "alert"},
+		// Grading-driven routing policies (doc/develop/419 row 11, G8 in doc/412).
+		{model.RolePlatformAdmin, "read", "sensitivity-routing"},
+		{model.RolePlatformAdmin, "manage", "sensitivity-routing"},
+		{model.RolePlatformAdmin, "read", "notification"},
+		{model.RolePlatformAdmin, "manage", "notification"},
 		{model.RolePlatformAdmin, "read", "memory"},
 		{model.RolePlatformAdmin, "manage", "memory"},
 		{model.RolePlatformAdmin, "execute", "memory"},
@@ -5720,6 +5807,11 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleTenantAdmin, "execute", "release-governance"},
 		{model.RoleTenantAdmin, "read", "alert"},
 		{model.RoleTenantAdmin, "manage", "alert"},
+		// Grading-driven routing policies (doc/develop/419 row 11, G8 in doc/412).
+		{model.RoleTenantAdmin, "read", "sensitivity-routing"},
+		{model.RoleTenantAdmin, "manage", "sensitivity-routing"},
+		{model.RoleTenantAdmin, "read", "notification"},
+		{model.RoleTenantAdmin, "manage", "notification"},
 		// operator
 		{model.RoleOperator, "read", "user"},
 		{model.RoleOperator, "read", "team"},
@@ -5768,6 +5860,10 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleOperator, "read", "release-governance"},
 		{model.RoleOperator, "execute", "release-governance"},
 		{model.RoleOperator, "read", "alert"},
+		// The notification centre is the caller's own inbox (doc/develop/419 row
+		// 6, G13): every built-in role has one.
+		{model.RoleOperator, "read", "notification"},
+		{model.RoleOperator, "manage", "notification"},
 		// business_user
 		{model.RoleBusinessUser, "read", "user"},
 		{model.RoleBusinessUser, "read", "dataset"},
@@ -5789,6 +5885,11 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		// Trial runs keep their current visibility: a consumer may inspect the
 		// practice result of an assistant, but practising is authoring work.
 		{model.RoleBusinessUser, "read", "trial-run"},
+		// The notification centre is the consumer's own inbox (doc/develop/419 row
+		// 6, G13): reading it and marking it read is the consumer's right, twice
+		// over — nobody else can read or mark it for them.
+		{model.RoleBusinessUser, "read", "notification"},
+		{model.RoleBusinessUser, "manage", "notification"},
 		// viewer
 		{model.RoleViewer, "read", "user"},
 		{model.RoleViewer, "read", "dataset"},
@@ -5799,6 +5900,10 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleViewer, "read", "scenario-template"},
 		{model.RoleViewer, "read", "trial-run"},
 		{model.RoleViewer, "read", "logical-document"},
+		// A viewer has an inbox too (doc/develop/419 row 6, G13). Read-only by the
+		// viewer contract: they can see it, but marking read rides on `manage`,
+		// which a viewer does not hold.
+		{model.RoleViewer, "read", "notification"},
 		// memory
 		{model.RoleTenantAdmin, "execute", "memory"},
 		{model.RoleTenantAdmin, "read", "memory"},
@@ -5855,6 +5960,10 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		// team_admin
 		{model.RoleTeamAdmin, "read", "team"},
 		{model.RoleTeamAdmin, "manage", "team"},
+		// The notification centre is the caller's own inbox (doc/develop/419 row
+		// 6, G13): team_admin is a business user plus team management.
+		{model.RoleTeamAdmin, "read", "notification"},
+		{model.RoleTeamAdmin, "manage", "notification"},
 		{model.RoleTeamAdmin, "read", "project"},
 		{model.RoleTeamAdmin, "manage", "project"},
 		{model.RoleTeamAdmin, "read", "dataset"},

@@ -1582,6 +1582,187 @@ func contractCreateAgentWebhookCredential() {}
 // @Router /api/v1/agents/{id}/webhook/credentials [delete]
 func contractRevokeAgentWebhookCredential() {}
 
+// --- Grading-driven routing (doc/develop/419 row 11) ------------------------
+
+// contractListSensitivityRoutingPolicies documents GET /api/v1/sensitivity-routing/policies.
+//
+// @Summary 读取工作区的数据分级路由规则（只读）
+// @Description doc/develop/419 row 11（G8）：一条规则 = 某密级 → 允许的模型别名 + 检索深度上限。按 public → confidential 排序返回（未知密级按 confidential 处理）。没有规则就是「不路由」，不是「走默认」——回答里的路由证据会带 no_policy_for_sensitivity 这个原因。
+// @Tags sensitivity-routing
+// @ID listSensitivityRoutingPolicies
+// @Produce json
+// @Success 200 {object} SensitivityRoutingPolicyListEnvelope
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Security BearerAuth
+// @Router /api/v1/sensitivity-routing/policies [get]
+func contractListSensitivityRoutingPolicies() {}
+
+// contractSaveSensitivityRoutingPolicy documents POST /api/v1/sensitivity-routing/policies.
+//
+// @Summary 写入一条数据分级路由规则（按密级 upsert）
+// @Description 同一租户同一密级只有一条规则。`model_alias` 为空表示不改模型；`max_top_k`/`max_top_n` 为 0 表示不收紧该项；`min_similarity_threshold` 必须落在 0 到 1 之间。深度上限只收紧不放宽：请求原来比上限小就不动它。restricted 及以上密级 + 目标模型 provider 不是 local 的，请求会被 403 拒绝（出域控制）。非法入参返回 41199。
+// @Tags sensitivity-routing
+// @ID saveSensitivityRoutingPolicy
+// @Accept json
+// @Produce json
+// @Param body body service.SensitivityRoutingPolicyInput true "规则字段"
+// @Success 200 {object} SensitivityRoutingPolicyEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 41199（密级不在闭集、深度上限为负、相似度阈值越界）"
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Security BearerAuth
+// @Router /api/v1/sensitivity-routing/policies [post]
+func contractSaveSensitivityRoutingPolicy() {}
+
+// contractDeleteSensitivityRoutingPolicy documents DELETE /api/v1/sensitivity-routing/policies/{sensitivity}.
+//
+// @Summary 删除一条数据分级路由规则
+// @Description 按密级删掉该租户的唯一一条规则；规则不存在返回 404。删除后该密级回到「无规则 = 不路由」的状态。
+// @Tags sensitivity-routing
+// @ID deleteSensitivityRoutingPolicy
+// @Produce json
+// @Param sensitivity path string true "密级（public / internal / restricted / confidential）"
+// @Success 200 {object} map[string]bool
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Failure 404 {object} docs.Envelope "规则不存在"
+// @Security BearerAuth
+// @Router /api/v1/sensitivity-routing/policies/{sensitivity} [delete]
+func contractDeleteSensitivityRoutingPolicy() {}
+
+// contractSetModelProviderEgressClass documents PUT /api/v1/model-providers/{id}/egress-class.
+//
+// @Summary 设置模型提供商的出域分类（local / external）
+// @Description doc/develop/419 row 11 的另一半：`egress_class` 声明这个模型提供商是否在部署边界内。空字符串与任何非 `local` 值在读取时都按 external 处理（失败关闭）——restricted 及以上密级的路由规则指向 external provider 时会被拒绝。本接口是它唯一的写入口，不与 provider CRUD 混在一起。
+// @Tags sensitivity-routing
+// @ID setModelProviderEgressClass
+// @Accept json
+// @Produce json
+// @Param id path string true "模型提供商 ID"
+// @Param body body object true "{\"egress_class\": \"local\" | \"external\" | \"\"}"
+// @Success 200 {object} object
+// @Failure 400 {object} docs.Envelope "egress_class 取值不在闭集"
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Failure 404 {object} docs.Envelope "模型提供商不存在"
+// @Security BearerAuth
+// @Router /api/v1/model-providers/{id}/egress-class [put]
+func contractSetModelProviderEgressClass() {}
+
+// --- User-level notification centre (doc/develop/419 row 6) -----------------
+
+// contractListNotifications documents GET /api/v1/notifications.
+//
+// @Summary 读取当前用户的通知收件箱（分页）
+// @Description doc/develop/419 row 6（G13）：只读当前登录用户的收件箱，没有「读别人的」端点。可按 `category`（approval / report / sync）过滤，`unread=true` 只看未读。每条通知的 `read_at` 为空即未读。
+// @Tags notification
+// @ID listNotifications
+// @Produce json
+// @Param page query string false "查询参数 page（默认 1）"
+// @Param page_size query string false "查询参数 page_size（默认 20）"
+// @Param category query string false "通知类别：approval / report / sync"
+// @Param unread query string false "只看未读（true / 1）"
+// @Success 200 {object} NotificationListEnvelope
+// @Failure 400 {object} docs.Envelope "category 不在闭集"
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Security BearerAuth
+// @Router /api/v1/notifications [get]
+func contractListNotifications() {}
+
+// contractUnreadNotificationCount documents GET /api/v1/notifications/unread-count.
+//
+// @Summary 读取当前用户的未读通知数（侧栏徽标）
+// @Description 返回 `{"count": n}`：当前用户 `read_at IS NULL` 的通知条数。侧栏徽标用它，所以是一条走索引的计数。
+// @Tags notification
+// @ID unreadNotificationCount
+// @Produce json
+// @Success 200 {object} object
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Security BearerAuth
+// @Router /api/v1/notifications/unread-count [get]
+func contractUnreadNotificationCount() {}
+
+// contractMarkNotificationRead documents POST /api/v1/notifications/{id}/read.
+//
+// @Summary 把一条通知标记为已读
+// @Description 给当前用户自己的某条通知盖上 `read_at`。只能标自己的：别人的通知在这里是 404，不是 403——避免把「存在但不可见」告诉调用方。已读的行再标一次是幂等的。
+// @Tags notification
+// @ID markNotificationRead
+// @Produce json
+// @Accept json
+// @Param id path string true "通知 ID"
+// @Param body body object false "本接口不接受请求体"
+// @Success 200 {object} map[string]bool
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Failure 404 {object} docs.Envelope "通知不存在或不属于当前用户"
+// @Security BearerAuth
+// @Router /api/v1/notifications/{id}/read [post]
+func contractMarkNotificationRead() {}
+
+// contractMarkAllNotificationsRead documents POST /api/v1/notifications/read-all.
+//
+// @Summary 把当前用户的所有未读通知标记为已读
+// @Description 返回 `{"updated": n}`：本次实际被盖 `read_at` 的行数。没有未读时返回 0 而不是报错。
+// @Tags notification
+// @ID markAllNotificationsRead
+// @Produce json
+// @Accept json
+// @Param body body object false "本接口不接受请求体"
+// @Success 200 {object} object
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Security BearerAuth
+// @Router /api/v1/notifications/read-all [post]
+func contractMarkAllNotificationsRead() {}
+
+// contractGetNotificationSubscriptions documents GET /api/v1/notifications/subscriptions.
+//
+// @Summary 读取当前通知订阅开关（6 个，默认全开）
+// @Description 三类别（approval / report / sync）× 两通道（site / digest）共 6 个开关，键形如 `approval:site`。没有显式写过的开关取默认值（开）。`explicit` 标出哪些是用户真的写过行的。
+// @Tags notification
+// @ID getNotificationSubscriptions
+// @Produce json
+// @Success 200 {object} NotificationSubscriptionEnvelope
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Security BearerAuth
+// @Router /api/v1/notifications/subscriptions [get]
+func contractGetNotificationSubscriptions() {}
+
+// contractSaveNotificationSubscriptions documents PUT /api/v1/notifications/subscriptions.
+//
+// @Summary 写入当前通知订阅开关
+// @Description 只写请求里点名的开关；键不在 6 个合法键里会被整批拒绝（不会写一半）。`site` 关了该类别就不再写站内行；`digest` 关了就不进每日摘要的候选。返回写入后的完整 6 个开关视图。
+// @Tags notification
+// @ID saveNotificationSubscriptions
+// @Accept json
+// @Produce json
+// @Param body body service.NotificationSubscriptionInput true "要改的开关（键形如 approval:site）"
+// @Success 200 {object} NotificationSubscriptionEnvelope
+// @Failure 400 {object} docs.Envelope "未知的开关键或空请求"
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Security BearerAuth
+// @Router /api/v1/notifications/subscriptions [put]
+func contractSaveNotificationSubscriptions() {}
+
+// contractUnsubscribeNotifications documents GET /api/v1/notifications/unsubscribe/{token}.
+//
+// @Summary 一键退订邮件摘要（免登录）
+// @Description 邮件摘要底部的退订链接。令牌本身是能力（capability），没有会话可校验，所以这条路由在认证组之外。令牌一次性：第二次打开仍回 200「已处理」。未知令牌回 404。会把对应的 (category, digest) 开关置关，同类的 site 开关不动。
+// @Tags notification
+// @ID unsubscribeNotifications
+// @Produce text/plain
+// @Param token path string true "退订令牌"
+// @Success 200 {string} string "已退订"
+// @Failure 404 {string} string "退订链接无效"
+// @Router /api/v1/notifications/unsubscribe/{token} [get]
+func contractUnsubscribeNotifications() {}
+
 var (
 	_ = docs.Envelope{}
 	_ = model.User{}
@@ -1656,4 +1837,10 @@ var (
 	_ = ConnectorRekeyEnvelope{}
 	_ = service.ConnectorRekeyPreview{}
 	_ = service.ConnectorRekeySample{}
+	_ = SensitivityRoutingPolicyListEnvelope{}
+	_ = SensitivityRoutingPolicyEnvelope{}
+	_ = NotificationListEnvelope{}
+	_ = NotificationSubscriptionEnvelope{}
+	_ = service.SensitivityRoutingPolicyInput{}
+	_ = service.NotificationSubscriptionInput{}
 )

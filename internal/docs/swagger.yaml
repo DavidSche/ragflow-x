@@ -674,6 +674,13 @@ components:
             pushdown evidence (doc/123 §7): {"status":"applied|bypassed|absent",
             "condition":{...}}. absent = scenario has no pushdown channel.
           type: string
+        sensitivity_routing:
+          description: |-
+            SensitivityRoutingJSON records the grading-driven routing evidence
+            (doc/develop/419 row 11): which sensitivity level the request's datasets
+            had, which model alias and depth caps the rule applied, and the closed-set
+            reason a reader can quote. Empty when the scenario has no routing channel.
+          type: string
         tenant_id:
           type: string
       type: object
@@ -3374,6 +3381,12 @@ components:
           type: string
         created_at:
           type: string
+        egress_class:
+          description: |-
+            EgressClass declares whether this provider sits inside the deployment
+            boundary (doc/develop/419 row 11, G8). Empty reads as external: the
+            operator has to say "local" explicitly, never the other way round.
+          type: string
         enabled:
           type: boolean
         id:
@@ -4702,6 +4715,43 @@ components:
         updated_at:
           type: string
       type: object
+    github_com_ragflow-x_ragflow-x_internal_model.SensitivityRoutingPolicy:
+      properties:
+        created_at:
+          type: string
+        created_by:
+          type: string
+        enabled:
+          type: boolean
+        id:
+          type: string
+        max_top_k:
+          description: MaxTopK/MaxTopN cap the retrieval depth for this level. 0 means
+            no cap.
+          type: integer
+        max_top_n:
+          type: integer
+        min_similarity_threshold:
+          description: |-
+            MinSimilarityThreshold raises the similarity floor for this level. 0 means
+            no floor was promised.
+          type: number
+        model_alias:
+          description: |-
+            ModelAlias is the model alias the gateway resolves. Empty means "do not
+            change the model"; the depth caps below may still apply.
+          type: string
+        sensitivity:
+          description: |-
+            Sensitivity is the grading level this rule applies to. Stored lower-cased
+            and trimmed by the write path; a row with an unknown value is treated as
+            confidential on read via SensitivityRank.
+          type: string
+        tenant_id:
+          type: string
+        updated_at:
+          type: string
+      type: object
     github_com_ragflow-x_ragflow-x_internal_model.SettingRevision:
       properties:
         checksum:
@@ -5363,6 +5413,16 @@ components:
           type: string
         updated_at:
           type: string
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_pkg_response.Page:
+      properties:
+        items: {}
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total:
+          type: integer
       type: object
     github_com_ragflow-x_ragflow-x_internal_provider_connector.ColumnInfo:
       properties:
@@ -9541,6 +9601,34 @@ components:
           type: array
           uniqueItems: false
       type: object
+    github_com_ragflow-x_ragflow-x_internal_service.NotificationSubscriptionInput:
+      properties:
+        switches:
+          additionalProperties:
+            type: boolean
+          type: object
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.NotificationSubscriptionView:
+      properties:
+        categories:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        channels:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        explicit:
+          additionalProperties:
+            type: boolean
+          type: object
+        switches:
+          additionalProperties:
+            type: boolean
+          type: object
+      type: object
     github_com_ragflow-x_ragflow-x_internal_service.OnboardingMilestone:
       properties:
         done:
@@ -12801,6 +12889,21 @@ components:
         candidate_id:
           type: string
         candidate_kind:
+          type: string
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.SensitivityRoutingPolicyInput:
+      properties:
+        enabled:
+          type: boolean
+        max_top_k:
+          type: integer
+        max_top_n:
+          type: integer
+        min_similarity_threshold:
+          type: number
+        model_alias:
+          type: string
+        sensitivity:
           type: string
       type: object
     github_com_ragflow-x_ragflow-x_internal_service.SessionMessage:
@@ -20578,6 +20681,28 @@ components:
         trace_id:
           type: string
       type: object
+    internal_handler.NotificationListEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_pkg_response.Page'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.NotificationSubscriptionEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.NotificationSubscriptionView'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
     internal_handler.OIDCStatusEnvelope:
       properties:
         code:
@@ -21797,6 +21922,31 @@ components:
           type: integer
         data:
           $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.RouteSelectionResponse'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.SensitivityRoutingPolicyEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.SensitivityRoutingPolicy'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.SensitivityRoutingPolicyListEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          items:
+            $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.SensitivityRoutingPolicy'
+          type: array
+          uniqueItems: false
         message:
           type: string
         trace_id:
@@ -30289,11 +30439,11 @@ paths:
         by the workbench. Unlike the gateway (/v1/chat/completions), it authenticates
         with the logged-in user's session and resolves a chat scoped to their tenant,
         so end users never need to paste an API key.。需要权限 execute:chat（由 accessRules
-        强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40060(400)、40061(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、44108(404)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50244(502)、50278(502)（括号内是
+        强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 26 个业务错误码：40000(400)、40060(400)、40061(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42262(403)、44108(404)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50244(502)、50278(502)（括号内是
         HTTP 状态）
       operationId: userChatCompletion
       x-ragflow-permission: execute:chat
-      x-error-codes: ["40000", "40060", "40061", "40120", "40121", "40122", "40123", "40159", "40304", "40305", "40959", "40960", "40961", "40997", "44108", "50000", "50220", "50221", "50222", "50223", "50230", "50231", "50232", "50244", "50278"]
+      x-error-codes: ["40000", "40060", "40061", "40120", "40121", "40122", "40123", "40159", "40304", "40305", "40959", "40960", "40961", "40997", "42262", "44108", "50000", "50220", "50221", "50222", "50223", "50230", "50231", "50232", "50244", "50278"]
       requestBody:
         content:
           application/json:
@@ -30329,7 +30479,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 42262
         "404":
           content:
             application/json:
@@ -42078,10 +42228,10 @@ paths:
       description: WeComCallback verifies the encrypted platform callback. GET handles
         WeCom's URL verification; POST acknowledges quickly and executes the question
         in the background because LLM completion can exceed the platform callback
-        timeout.。只要求登录，没有额外的 RBAC 规则。成功返回原始字节，媒体类型 text/plain。声明了 19 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是
+        timeout.。只要求登录，没有额外的 RBAC 规则。成功返回原始字节，媒体类型 text/plain。声明了 20 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、42262(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是
         HTTP 状态）
       operationId: weComCallback
-      x-error-codes: ["40060", "40090", "40091", "40096", "40159", "40305", "40320", "40920", "40960", "50220", "50221", "50222", "50230", "50232", "50240", "50241", "50244", "50278", "50320"]
+      x-error-codes: ["40060", "40090", "40091", "40096", "40159", "40305", "40320", "40920", "40960", "42262", "50220", "50221", "50222", "50230", "50232", "50240", "50241", "50244", "50278", "50320"]
       parameters:
       - description: 查询参数 msg_signature
         in: query
@@ -42127,7 +42277,7 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305
+          description: 错误码 403 / 40305 / 42262
         "404":
           content:
             text/plain:
@@ -42161,10 +42311,10 @@ paths:
         WeCom's URL verification; POST acknowledges quickly and executes the question
         in the background because LLM completion can exceed the platform callback
         timeout.。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回原始字节，媒体类型 text/plain。声明了
-        19 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是
+        20 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、42262(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是
         HTTP 状态）
       operationId: weComCallbackPost
-      x-error-codes: ["40060", "40090", "40091", "40096", "40159", "40305", "40320", "40920", "40960", "50220", "50221", "50222", "50230", "50232", "50240", "50241", "50244", "50278", "50320"]
+      x-error-codes: ["40060", "40090", "40091", "40096", "40159", "40305", "40320", "40920", "40960", "42262", "50220", "50221", "50222", "50230", "50232", "50240", "50241", "50244", "50278", "50320"]
       parameters:
       - description: 查询参数 msg_signature
         in: query
@@ -42220,7 +42370,7 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305
+          description: 错误码 403 / 40305 / 42262
         "404":
           content:
             text/plain:
@@ -47660,6 +47810,68 @@ paths:
         view
       tags:
       - model-provider
+  /api/v1/model-providers/{id}/egress-class:
+    put:
+      description: doc/develop/419 row 11 的另一半：`egress_class` 声明这个模型提供商是否在部署边界内。空字符串与任何非
+        `local` 值在读取时都按 external 处理（失败关闭）——restricted 及以上密级的路由规则指向 external provider
+        时会被拒绝。本接口是它唯一的写入口，不与 provider CRUD 混在一起。
+      operationId: setModelProviderEgressClass
+      x-ragflow-permission: manage:model-provider
+      x-error-codes: []
+      parameters:
+      - description: 模型提供商 ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+          text/plain:
+            schema:
+              title: body
+              type: object
+        description: '{\'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: egress_class 取值不在闭集
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 401
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 403
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 模型提供商不存在
+      security:
+      - BearerAuth: []
+      summary: 设置模型提供商的出域分类（local / external）
+      tags:
+      - sensitivity-routing
   /api/v1/model-providers/{id}/instances:
     delete:
       description: DeleteProviderInstances deletes one or more instances of a provider.。需要权限
@@ -49052,6 +49264,294 @@ paths:
       summary: ListEnterpriseModelRoutePins returns the route's immutable pin history
       tags:
       - model-route
+  /api/v1/notifications:
+    get:
+      description: doc/develop/419 row 6（G13）：只读当前登录用户的收件箱，没有「读别人的」端点。可按 `category`（approval
+        / report / sync）过滤，`unread=true` 只看未读。每条通知的 `read_at` 为空即未读。
+      operationId: listNotifications
+      x-ragflow-permission: read:notification
+      x-error-codes: []
+      parameters:
+      - description: 查询参数 page（默认 1）
+        in: query
+        name: page
+        schema:
+          type: string
+      - description: 查询参数 page_size（默认 20）
+        in: query
+        name: page_size
+        schema:
+          type: string
+      - description: 通知类别：approval / report / sync
+        in: query
+        name: category
+        schema:
+          type: string
+      - description: 只看未读（true / 1）
+        in: query
+        name: unread
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.NotificationListEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: category 不在闭集
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 401
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 403
+      security:
+      - BearerAuth: []
+      summary: 读取当前用户的通知收件箱（分页）
+      tags:
+      - notification
+  /api/v1/notifications/{id}/read:
+    post:
+      description: 给当前用户自己的某条通知盖上 `read_at`。只能标自己的：别人的通知在这里是 404，不是 403——避免把「存在但不可见」告诉调用方。已读的行再标一次是幂等的。
+      operationId: markNotificationRead
+      x-ragflow-permission: manage:notification
+      x-error-codes: []
+      parameters:
+      - description: 通知 ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+          text/plain:
+            schema:
+              title: body
+              type: object
+        description: 本接口不接受请求体
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: boolean
+                type: object
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 401
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 403
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 通知不存在或不属于当前用户
+      security:
+      - BearerAuth: []
+      summary: 把一条通知标记为已读
+      tags:
+      - notification
+  /api/v1/notifications/read-all:
+    post:
+      description: '返回 `{"updated": n}`：本次实际被盖 `read_at` 的行数。没有未读时返回 0 而不是报错。'
+      operationId: markAllNotificationsRead
+      x-ragflow-permission: manage:notification
+      x-error-codes: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+          text/plain:
+            schema:
+              title: body
+              type: object
+        description: 本接口不接受请求体
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 401
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 403
+      security:
+      - BearerAuth: []
+      summary: 把当前用户的所有未读通知标记为已读
+      tags:
+      - notification
+  /api/v1/notifications/subscriptions:
+    get:
+      description: 三类别（approval / report / sync）× 两通道（site / digest）共 6 个开关，键形如 `approval:site`。没有显式写过的开关取默认值（开）。`explicit`
+        标出哪些是用户真的写过行的。
+      operationId: getNotificationSubscriptions
+      x-ragflow-permission: read:notification
+      x-error-codes: []
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.NotificationSubscriptionEnvelope'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 401
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 403
+      security:
+      - BearerAuth: []
+      summary: 读取当前通知订阅开关（6 个，默认全开）
+      tags:
+      - notification
+    put:
+      description: 只写请求里点名的开关；键不在 6 个合法键里会被整批拒绝（不会写一半）。`site` 关了该类别就不再写站内行；`digest`
+        关了就不进每日摘要的候选。返回写入后的完整 6 个开关视图。
+      operationId: saveNotificationSubscriptions
+      x-ragflow-permission: manage:notification
+      x-error-codes: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.NotificationSubscriptionInput'
+              description: 要改的开关（键形如 approval:site）
+              summary: body
+        description: 要改的开关（键形如 approval:site）
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.NotificationSubscriptionEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 未知的开关键或空请求
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 401
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 403
+      security:
+      - BearerAuth: []
+      summary: 写入当前通知订阅开关
+      tags:
+      - notification
+  /api/v1/notifications/unread-count:
+    get:
+      description: '返回 `{"count": n}`：当前用户 `read_at IS NULL` 的通知条数。侧栏徽标用它，所以是一条走索引的计数。'
+      operationId: unreadNotificationCount
+      x-ragflow-permission: read:notification
+      x-error-codes: []
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 401
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 403
+      security:
+      - BearerAuth: []
+      summary: 读取当前用户的未读通知数（侧栏徽标）
+      tags:
+      - notification
+  /api/v1/notifications/unsubscribe/{token}:
+    get:
+      description: 邮件摘要底部的退订链接。令牌本身是能力（capability），没有会话可校验，所以这条路由在认证组之外。令牌一次性：第二次打开仍回
+        200「已处理」。未知令牌回 404。会把对应的 (category, digest) 开关置关，同类的 site 开关不动。
+      operationId: unsubscribeNotifications
+      x-error-codes: []
+      parameters:
+      - description: 退订令牌
+        in: path
+        name: token
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: 已退订
+        "404":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: 退订链接无效
+      summary: 一键退订邮件摘要（免登录）
+      tags:
+      - notification
   /api/v1/onboarding/readiness:
     get:
       description: onboardingReadiness exposes the derived four-milestone readiness
@@ -56045,6 +56545,129 @@ paths:
       summary: create Self Memory Policy
       tags:
       - memory-policy
+  /api/v1/sensitivity-routing/policies:
+    get:
+      description: doc/develop/419 row 11（G8）：一条规则 = 某密级 → 允许的模型别名 + 检索深度上限。按 public
+        → confidential 排序返回（未知密级按 confidential 处理）。没有规则就是「不路由」，不是「走默认」——回答里的路由证据会带
+        no_policy_for_sensitivity 这个原因。
+      operationId: listSensitivityRoutingPolicies
+      x-ragflow-permission: read:sensitivity-routing
+      x-error-codes: []
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.SensitivityRoutingPolicyListEnvelope'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 401
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 403
+      security:
+      - BearerAuth: []
+      summary: 读取工作区的数据分级路由规则（只读）
+      tags:
+      - sensitivity-routing
+    post:
+      description: 同一租户同一密级只有一条规则。`model_alias` 为空表示不改模型；`max_top_k`/`max_top_n` 为
+        0 表示不收紧该项；`min_similarity_threshold` 必须落在 0 到 1 之间。深度上限只收紧不放宽：请求原来比上限小就不动它。restricted
+        及以上密级 + 目标模型 provider 不是 local 的，请求会被 403 拒绝（出域控制）。非法入参返回 41199。
+      operationId: saveSensitivityRoutingPolicy
+      x-ragflow-permission: manage:sensitivity-routing
+      x-error-codes: ["41199"]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.SensitivityRoutingPolicyInput'
+              description: 规则字段
+              summary: body
+        description: 规则字段
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.SensitivityRoutingPolicyEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41199（密级不在闭集、深度上限为负、相似度阈值越界）
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 401
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 403
+      security:
+      - BearerAuth: []
+      summary: 写入一条数据分级路由规则（按密级 upsert）
+      tags:
+      - sensitivity-routing
+  /api/v1/sensitivity-routing/policies/{sensitivity}:
+    delete:
+      description: 按密级删掉该租户的唯一一条规则；规则不存在返回 404。删除后该密级回到「无规则 = 不路由」的状态。
+      operationId: deleteSensitivityRoutingPolicy
+      x-ragflow-permission: manage:sensitivity-routing
+      x-error-codes: []
+      parameters:
+      - description: 密级（public / internal / restricted / confidential）
+        in: path
+        name: sensitivity
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: boolean
+                type: object
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 401
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 403
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 规则不存在
+      security:
+      - BearerAuth: []
+      summary: 删除一条数据分级路由规则
+      tags:
+      - sensitivity-routing
   /api/v1/source-routing-rules:
     get:
       description: 需要权限 read:source-routing-rule（由 accessRules 强制）。成功返回分页载荷，items
@@ -61697,10 +62320,10 @@ paths:
         (retrieval-backed; selected by the optional chat_id/session_id extension)
         or to the classic model-route provider. Streaming is passed through as SSE
         with metering and audit.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面
-        RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 26 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)（括号内是
+        RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 27 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42262(403)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)（括号内是
         HTTP 状态）'
       operationId: gatewayChat
-      x-error-codes: ["40000", "40042", "40060", "40061", "40159", "40304", "40305", "40960", "40980", "40981", "40982", "42930", "42931", "50000", "50220", "50221", "50222", "50223", "50230", "50231", "50232", "50239", "50240", "50241", "50244", "50278"]
+      x-error-codes: ["40000", "40042", "40060", "40061", "40159", "40304", "40305", "40960", "40980", "40981", "40982", "42262", "42930", "42931", "50000", "50220", "50221", "50222", "50223", "50230", "50231", "50232", "50239", "50240", "50241", "50244", "50278"]
       requestBody:
         content:
           application/json:
@@ -61735,7 +62358,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 42262
         "404":
           content:
             application/json:

@@ -144,8 +144,13 @@ type AuthorizationProjection struct {
 	// RetrievalPushdownJSON records the retrieval-layer metadata_condition
 	// pushdown evidence (doc/123 §7): {"status":"applied|bypassed|absent",
 	// "condition":{...}}. absent = scenario has no pushdown channel.
-	RetrievalPushdownJSON string    `gorm:"column:retrieval_pushdown_json;type:text;not null" json:"retrieval_pushdown"`
-	CreatedAt             time.Time `gorm:"column:created_at;not null;index" json:"created_at"`
+	RetrievalPushdownJSON string `gorm:"column:retrieval_pushdown_json;type:text;not null" json:"retrieval_pushdown"`
+	// SensitivityRoutingJSON records the grading-driven routing evidence
+	// (doc/develop/419 row 11): which sensitivity level the request's datasets
+	// had, which model alias and depth caps the rule applied, and the closed-set
+	// reason a reader can quote. Empty when the scenario has no routing channel.
+	SensitivityRoutingJSON string    `gorm:"column:sensitivity_routing_json;type:text;not null;default:''" json:"sensitivity_routing"`
+	CreatedAt              time.Time `gorm:"column:created_at;not null;index" json:"created_at"`
 }
 
 func (AuthorizationProjection) TableName() string { return "rgx_answer_authorization_projection" }

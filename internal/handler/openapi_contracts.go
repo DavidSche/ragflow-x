@@ -796,3 +796,33 @@ type PublishAttemptResolutionEnvelope struct {
 	EnvelopeMeta
 	Data service.PublishAttemptResolution `json:"data"`
 }
+
+// SensitivityRoutingPolicyListEnvelope is the success envelope of
+// GET /api/v1/sensitivity-routing/policies: every rule of the tenant ordered
+// public → confidential (doc/develop/419 row 11).
+type SensitivityRoutingPolicyListEnvelope struct {
+	EnvelopeMeta
+	Data []model.SensitivityRoutingPolicy `json:"data"`
+}
+
+// SensitivityRoutingPolicyEnvelope is the success envelope of
+// POST /api/v1/sensitivity-routing/policies (upsert by sensitivity).
+type SensitivityRoutingPolicyEnvelope struct {
+	EnvelopeMeta
+	Data model.SensitivityRoutingPolicy `json:"data"`
+}
+
+// NotificationListEnvelope is the success envelope of GET /api/v1/notifications:
+// one page of the caller's own inbox (doc/develop/419 row 6).
+type NotificationListEnvelope struct {
+	EnvelopeMeta
+	Data response.Page `json:"data"`
+}
+
+// NotificationSubscriptionEnvelope is the success envelope of
+// GET/PUT /api/v1/notifications/subscriptions: the six switches with defaults
+// applied.
+type NotificationSubscriptionEnvelope struct {
+	EnvelopeMeta
+	Data service.NotificationSubscriptionView `json:"data"`
+}

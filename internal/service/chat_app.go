@@ -95,6 +95,14 @@ func (s *Service) ChatAppCompletion(ctx context.Context, key *model.APIKey, chat
 	// Retrieval-layer metadata pushdown (doc/123 §8.1): the evidence rides
 	// into the projection regardless of pushdown success.
 	pushdown := s.applyChatPushdownForChat(ctx, key.TenantID, chatID, &req)
+	// Grading-driven routing (doc/develop/419 row 11): the sensitivity of the
+	// datasets the chat reads decides the model alias and the depth caps. An
+	// egress refusal stops the request here, before any token is spent.
+	routing := s.applyChatSensitivityRouting(ctx, key.TenantID, chatID, &req)
+	if err := RoutingRefusalError(routing); err != nil {
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return nil, err
+	}
 	resp, err := s.RAGFlow.ChatCompletion(ctx, chatID, req)
 	if err != nil {
 		notify.Emit(ctx, notify.Event{
@@ -114,6 +122,11 @@ func (s *Service) ChatAppCompletion(ctx context.Context, key *model.APIKey, chat
 	if err != nil {
 		return nil, err
 	}
+	// The readable half of the grading-routing criterion (doc/develop/419 row
+	// 11): the caller sees which sensitivity level decided this answer's model
+	// and depth, and the reason. Without a rule the note still says so — a
+	// silent "no rule" is indistinguishable from "the rule did nothing".
+	body = attachRoutingNote(body, routing)
 	tIn, tOut := completionUsage(resp)
 	modelName := chatID
 	if resp.Model != "" {
@@ -129,7 +142,7 @@ func (s *Service) ChatAppCompletion(ctx context.Context, key *model.APIKey, chat
 	s.attachAnswerabilityClaim(turnEvent, answer, resp.Reference)
 	applyReferenceMetrics(turnEvent, resp.Reference)
 	s.recordKnowledgeEvent(ctx, turnEvent)
-	s.recordAnswerDeliveryWithPushdown(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, answer, citationsFromProviderReferences(resp.Reference), pushdown)
+	s.recordAnswerDeliveryWithPushdown(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, answer, citationsFromProviderReferences(resp.Reference), pushdown, routing)
 	s.bumpChatCount(ctx, chatID)
 	s.FinalizeGatewayQuotaWithBucket(ctx, key, requestID, tIn+tOut)
 	return &ChatCompletionResult{Status: 200, Body: body}, nil
@@ -180,7 +193,21 @@ func (s *Service) StreamChatAppCompletion(ctx context.Context, key *model.APIKey
 	req.Messages = applyReportFollowUpContext(req.Messages, followUp)
 
 	pushdown := s.applyChatPushdownForChat(ctx, key.TenantID, chatID, &req)
+	// The same grading rule on the stream half: the depth caps travel with the
+	// request and an egress refusal is a real HTTP status, not a frame in a 200.
+	routing := s.applyChatSensitivityRouting(ctx, key.TenantID, chatID, &req)
+	if err := RoutingRefusalError(routing); err != nil {
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return 0, "", err
+	}
 
+	// The readable routing note on the stream half: an SSE comment frame, which
+	// every SSE parser ignores and the client can still read. It is written
+	// before the first provider byte for the same reason the refusal above is a
+	// real HTTP status — the note describes the decision that already happened.
+	if note := streamRoutingComment(routing); note != "" {
+		_, _ = w.Write([]byte(note))
+	}
 	var tIn, tOut int64
 	capture := &knowledgeOpsStreamCapture{w: w}
 	streamErr := s.RAGFlow.StreamChatCompletion(ctx, chatID, req, capture)
@@ -204,7 +231,7 @@ func (s *Service) StreamChatAppCompletion(ctx context.Context, key *model.APIKey
 	s.attachAnswerabilityClaim(streamEvent, capture.answer.String(), capture.reference)
 	applyReferenceMetrics(streamEvent, capture.reference)
 	s.recordKnowledgeEvent(ctx, streamEvent)
-	s.recordAnswerDeliveryWithPushdown(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, capture.answer.String(), citationsFromProviderReferences(capture.reference), pushdown)
+	s.recordAnswerDeliveryWithPushdown(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, capture.answer.String(), citationsFromProviderReferences(capture.reference), pushdown, routing)
 	s.bumpChatCount(ctx, chatID)
 	s.FinalizeGatewayQuotaWithBucket(ctx, key, requestID, tIn+tOut)
 	return 200, "text/event-stream", nil

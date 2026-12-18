@@ -33,8 +33,17 @@ func resourceActions(actions ...string) []string {
 // intentionally code-resident so unknown or unregistered resources fail CI.
 func ResourceTypeRegistry() map[string]ResourceTypeDefinition {
 	return map[string]ResourceTypeDefinition{
-		"agent":                 {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute", "session:create"), SupportsGovernanceRead: true, SupportsCrossTenantWrite: true, RequiresApproval: true, RequiresActingContext: true},
-		"alert":                 {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage"), SupportsGovernanceRead: true},
+		"agent": {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute", "session:create"), SupportsGovernanceRead: true, SupportsCrossTenantWrite: true, RequiresApproval: true, RequiresActingContext: true},
+		"alert": {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage"), SupportsGovernanceRead: true},
+		// Sensitivity routing rules (doc/develop/419 row 11, G8). Same shape as
+		// freshness-policy: a workspace-level promise that every request is read
+		// through, configurable only by someone who speaks for the workspace.
+		"sensitivity-routing": {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage"), SupportsGovernanceRead: true},
+		// The user-level notification centre (doc/develop/419 row 6, G13). A
+		// per-user inbox: no resolver because the caller is the scope. `read`
+		// covers the inbox and badge, `manage` covers marking read and the
+		// per-user switches.
+		"notification":          {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage"), SupportsGovernanceRead: true},
 		"api-key":               {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage"), SupportsGovernanceRead: true},
 		"approval":              {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "execute", "manage"), SupportsGovernanceRead: true},
 		"approval-policy":       {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage"), SupportsGovernanceRead: true},

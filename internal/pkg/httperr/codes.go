@@ -176,6 +176,13 @@ const (
 	// and absurd values are refused at the edge with the field name, instead of being
 	// stored and turning into a red light nobody can satisfy.
 	CodeFreshnessPolicyInvalid = 41198 // a freshness threshold is zero, negative or out of range
+	// Sensitivity routing policy (41199, G8 in doc/412, doc/develop/419 row 11).
+	// The write path refuses a rule that cannot mean what it says: an unknown
+	// sensitivity level, a negative depth cap, or a similarity floor outside the
+	// 0..1 range the engine understands. Returning the field name is the point —
+	// an operator pressing save on the grading-routing panel needs to know which
+	// knob they got wrong, not that "something was invalid".
+	CodeSensitivityRoutingPolicyInvalid = 41199 // sensitivity routing rule is malformed (unknown level, negative cap, similarity outside [0,1])
 )
 
 // Declaration documents one code: what it means and who may emit it.
@@ -236,4 +243,5 @@ var Declared = []Declaration{
 	{CodePublishAttemptNotResolvable, "publish_attempt_not_resolvable", "该发布尝试不在等待人工释放的状态（被拦住的意图走决策端点，在飞的留下由对账器处理）"},
 	{CodePublishAttemptEngineMismatch, "publish_attempt_engine_mismatch", "引擎实际状态不支持你声明的结论（请重新核对 RAGFlow 元数据与启用位）"},
 	{CodeFreshnessPolicyInvalid, "freshness_policy_invalid", "新鲜度阈值不能是 0 或负数，也不能超过上限（「不比」的唯一写法是留空）"},
+	{CodeSensitivityRoutingPolicyInvalid, "sensitivity_routing_policy_invalid", "分级路由规则不合法：密级必须是 public/internal/restricted/confidential 之一，检索深度上限不能为负，相似度阈值必须落在 0 到 1 之间"},
 }

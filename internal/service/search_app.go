@@ -403,7 +403,7 @@ func (s *Service) SearchAppCompletion(ctx context.Context, tenantID, actorID, se
 	}
 	s.recordKnowledgeEvent(ctx, searchEvent)
 	if resp != nil {
-		s.recordAnswerDeliveryWithPushdown(ctx, tenantID, sa.OwnerID, "search", searchAppID, "", requestID, question, answer, citationsFromProviderReferences(resp.Reference), pushdown)
+		s.recordAnswerDeliveryWithPushdown(ctx, tenantID, sa.OwnerID, "search", searchAppID, "", requestID, question, answer, citationsFromProviderReferences(resp.Reference), pushdown, nil)
 	}
 	s.MeterSearchCompletion(ctx, tenantID, sa.OwnerID, requestID, int64(len([]rune(question))))
 	return resp, nil
@@ -468,7 +468,7 @@ func (s *Service) StreamSearchAppCompletion(ctx context.Context, tenantID, actor
 	s.attachAnswerabilityClaim(searchEvent, capture.answer.String(), capture.reference)
 	applyReferenceMetrics(searchEvent, capture.reference)
 	s.recordKnowledgeEvent(ctx, searchEvent)
-	s.recordAnswerDeliveryWithPushdown(ctx, tenantID, sa.OwnerID, "search", searchAppID, "", requestID, question, capture.answer.String(), citationsFromProviderReferences(capture.reference), streamPushdown)
+	s.recordAnswerDeliveryWithPushdown(ctx, tenantID, sa.OwnerID, "search", searchAppID, "", requestID, question, capture.answer.String(), citationsFromProviderReferences(capture.reference), streamPushdown, nil)
 	s.MeterSearchCompletion(ctx, tenantID, sa.OwnerID, requestID, int64(len([]rune(question))))
 	return nil
 }

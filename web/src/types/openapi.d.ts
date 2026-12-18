@@ -1750,7 +1750,7 @@ export type paths = {
         put?: never;
         /**
          * UserChatCompletion is the JWT-authenticated chat endpoint used by the workbench
-         * @description UserChatCompletion is the JWT-authenticated chat endpoint used by the workbench. Unlike the gateway (/v1/chat/completions), it authenticates with the logged-in user's session and resolves a chat scoped to their tenant, so end users never need to paste an API key.。需要权限 execute:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40060(400)、40061(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、44108(404)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
+         * @description UserChatCompletion is the JWT-authenticated chat endpoint used by the workbench. Unlike the gateway (/v1/chat/completions), it authenticates with the logged-in user's session and resolves a chat scoped to their tenant, so end users never need to paste an API key.。需要权限 execute:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 26 个业务错误码：40000(400)、40060(400)、40061(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42262(403)、44108(404)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
          */
         post: operations["userChatCompletion"];
         delete?: never;
@@ -4854,13 +4854,13 @@ export type paths = {
         };
         /**
          * WeComCallback verifies the encrypted platform callback
-         * @description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。成功返回原始字节，媒体类型 text/plain。声明了 19 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是 HTTP 状态）
+         * @description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。成功返回原始字节，媒体类型 text/plain。声明了 20 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、42262(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是 HTTP 状态）
          */
         get: operations["weComCallback"];
         put?: never;
         /**
          * WeComCallback verifies the encrypted platform callback
-         * @description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回原始字节，媒体类型 text/plain。声明了 19 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是 HTTP 状态）
+         * @description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回原始字节，媒体类型 text/plain。声明了 20 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、42262(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是 HTTP 状态）
          */
         post: operations["weComCallbackPost"];
         delete?: never;
@@ -6453,6 +6453,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/model-providers/{id}/egress-class": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 设置模型提供商的出域分类（local / external）
+         * @description doc/develop/419 row 11 的另一半：`egress_class` 声明这个模型提供商是否在部署边界内。空字符串与任何非 `local` 值在读取时都按 external 处理（失败关闭）——restricted 及以上密级的路由规则指向 external provider 时会被拒绝。本接口是它唯一的写入口，不与 provider CRUD 混在一起。
+         */
+        put: operations["setModelProviderEgressClass"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/model-providers/{id}/instances": {
         parameters: {
             query?: never;
@@ -6733,6 +6753,130 @@ export type paths = {
          * @description ListEnterpriseModelRoutePins returns the route's immutable pin history.。需要权限 read:model-route（由 accessRules 强制）。成功返回 []model.ModelRouteEnterprisePin。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
          */
         get: operations["listEnterpriseModelRoutePins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取当前用户的通知收件箱（分页）
+         * @description doc/develop/419 row 6（G13）：只读当前登录用户的收件箱，没有「读别人的」端点。可按 `category`（approval / report / sync）过滤，`unread=true` 只看未读。每条通知的 `read_at` 为空即未读。
+         */
+        get: operations["listNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 把一条通知标记为已读
+         * @description 给当前用户自己的某条通知盖上 `read_at`。只能标自己的：别人的通知在这里是 404，不是 403——避免把「存在但不可见」告诉调用方。已读的行再标一次是幂等的。
+         */
+        post: operations["markNotificationRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 把当前用户的所有未读通知标记为已读
+         * @description 返回 `{"updated": n}`：本次实际被盖 `read_at` 的行数。没有未读时返回 0 而不是报错。
+         */
+        post: operations["markAllNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取当前通知订阅开关（6 个，默认全开）
+         * @description 三类别（approval / report / sync）× 两通道（site / digest）共 6 个开关，键形如 `approval:site`。没有显式写过的开关取默认值（开）。`explicit` 标出哪些是用户真的写过行的。
+         */
+        get: operations["getNotificationSubscriptions"];
+        /**
+         * 写入当前通知订阅开关
+         * @description 只写请求里点名的开关；键不在 6 个合法键里会被整批拒绝（不会写一半）。`site` 关了该类别就不再写站内行；`digest` 关了就不进每日摘要的候选。返回写入后的完整 6 个开关视图。
+         */
+        put: operations["saveNotificationSubscriptions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取当前用户的未读通知数（侧栏徽标）
+         * @description 返回 `{"count": n}`：当前用户 `read_at IS NULL` 的通知条数。侧栏徽标用它，所以是一条走索引的计数。
+         */
+        get: operations["unreadNotificationCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/unsubscribe/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 一键退订邮件摘要（免登录）
+         * @description 邮件摘要底部的退订链接。令牌本身是能力（capability），没有会话可校验，所以这条路由在认证组之外。令牌一次性：第二次打开仍回 200「已处理」。未知令牌回 404。会把对应的 (category, digest) 开关置关，同类的 site 开关不动。
+         */
+        get: operations["unsubscribeNotifications"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8689,6 +8833,50 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sensitivity-routing/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取工作区的数据分级路由规则（只读）
+         * @description doc/develop/419 row 11（G8）：一条规则 = 某密级 → 允许的模型别名 + 检索深度上限。按 public → confidential 排序返回（未知密级按 confidential 处理）。没有规则就是「不路由」，不是「走默认」——回答里的路由证据会带 no_policy_for_sensitivity 这个原因。
+         */
+        get: operations["listSensitivityRoutingPolicies"];
+        put?: never;
+        /**
+         * 写入一条数据分级路由规则（按密级 upsert）
+         * @description 同一租户同一密级只有一条规则。`model_alias` 为空表示不改模型；`max_top_k`/`max_top_n` 为 0 表示不收紧该项；`min_similarity_threshold` 必须落在 0 到 1 之间。深度上限只收紧不放宽：请求原来比上限小就不动它。restricted 及以上密级 + 目标模型 provider 不是 local 的，请求会被 403 拒绝（出域控制）。非法入参返回 41199。
+         */
+        post: operations["saveSensitivityRoutingPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sensitivity-routing/policies/{sensitivity}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 删除一条数据分级路由规则
+         * @description 按密级删掉该租户的唯一一条规则；规则不存在返回 404。删除后该密级回到「无规则 = 不路由」的状态。
+         */
+        delete: operations["deleteSensitivityRoutingPolicy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/source-routing-rules": {
         parameters: {
             query?: never;
@@ -10584,7 +10772,7 @@ export type paths = {
         put?: never;
         /**
          * GatewayChat is the OpenAI-compatible gateway entry point
-         * @description GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 26 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
+         * @description GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 27 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42262(403)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
          */
         post: operations["gatewayChat"];
         delete?: never;
@@ -10983,6 +11171,13 @@ export type components = {
              *     "condition":{...}}. absent = scenario has no pushdown channel.
              */
             retrieval_pushdown?: string;
+            /**
+             * @description SensitivityRoutingJSON records the grading-driven routing evidence
+             *     (doc/develop/419 row 11): which sensitivity level the request's datasets
+             *     had, which model alias and depth caps the rule applied, and the closed-set
+             *     reason a reader can quote. Empty when the scenario has no routing channel.
+             */
+            sensitivity_routing?: string;
             tenant_id?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.AuthorizationSnapshot": {
@@ -12559,6 +12754,12 @@ export type components = {
         "github_com_ragflow-x_ragflow-x_internal_model.ModelProvider": {
             base_url?: string;
             created_at?: string;
+            /**
+             * @description EgressClass declares whether this provider sits inside the deployment
+             *     boundary (doc/develop/419 row 11, G8). Empty reads as external: the
+             *     operator has to say "local" explicitly, never the other way round.
+             */
+            egress_class?: string;
             enabled?: boolean;
             id?: string;
             models_json?: string;
@@ -13333,6 +13534,33 @@ export type components = {
             tenant_id?: string;
             updated_at?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_model.SensitivityRoutingPolicy": {
+            created_at?: string;
+            created_by?: string;
+            enabled?: boolean;
+            id?: string;
+            /** @description MaxTopK/MaxTopN cap the retrieval depth for this level. 0 means no cap. */
+            max_top_k?: number;
+            max_top_n?: number;
+            /**
+             * @description MinSimilarityThreshold raises the similarity floor for this level. 0 means
+             *     no floor was promised.
+             */
+            min_similarity_threshold?: number;
+            /**
+             * @description ModelAlias is the model alias the gateway resolves. Empty means "do not
+             *     change the model"; the depth caps below may still apply.
+             */
+            model_alias?: string;
+            /**
+             * @description Sensitivity is the grading level this rule applies to. Stored lower-cased
+             *     and trimmed by the write path; a row with an unknown value is treated as
+             *     confidential on read via SensitivityRank.
+             */
+            sensitivity?: string;
+            tenant_id?: string;
+            updated_at?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_model.SettingRevision": {
             checksum?: string;
             created_at?: string;
@@ -13721,6 +13949,12 @@ export type components = {
             state?: string;
             tenant_id?: string;
             updated_at?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_pkg_response.Page": {
+            items?: unknown;
+            page?: number;
+            page_size?: number;
+            total?: number;
         };
         "github_com_ragflow-x_ragflow-x_internal_provider_connector.ColumnInfo": {
             name?: string;
@@ -16016,6 +16250,21 @@ export type components = {
             embedding?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_ragflow.AddedModel"][];
             rerank?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_ragflow.AddedModel"][];
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.NotificationSubscriptionInput": {
+            switches?: {
+                [key: string]: boolean;
+            };
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.NotificationSubscriptionView": {
+            categories?: string[];
+            channels?: string[];
+            explicit?: {
+                [key: string]: boolean;
+            };
+            switches?: {
+                [key: string]: boolean;
+            };
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.OnboardingMilestone": {
             done?: boolean;
             evidence?: {
@@ -18029,6 +18278,14 @@ export type components = {
         "github_com_ragflow-x_ragflow-x_internal_service.SelectRouteCandidateRequest": {
             candidate_id?: string;
             candidate_kind?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.SensitivityRoutingPolicyInput": {
+            enabled?: boolean;
+            max_top_k?: number;
+            max_top_n?: number;
+            min_similarity_threshold?: number;
+            model_alias?: string;
+            sensitivity?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.SessionMessage": {
             /**
@@ -22241,6 +22498,18 @@ export type components = {
             model_type?: string[];
             thinking?: boolean;
         };
+        "internal_handler.NotificationListEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_pkg_response.Page"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.NotificationSubscriptionEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.NotificationSubscriptionView"];
+            message?: string;
+            trace_id?: string;
+        };
         "internal_handler.OIDCStatusEnvelope": {
             code?: number;
             data?: components["schemas"]["internal_handler.OIDCStatusResponse"];
@@ -22966,6 +23235,18 @@ export type components = {
         "internal_handler.SelectRouteCandidateEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.RouteSelectionResponse"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.SensitivityRoutingPolicyEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.SensitivityRoutingPolicy"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.SensitivityRoutingPolicyListEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.SensitivityRoutingPolicy"][];
             message?: string;
             trace_id?: string;
         };
@@ -30453,7 +30734,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 42262 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -42631,7 +42912,7 @@ export interface operations {
                     "text/plain": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 */
+            /** @description 错误码 403 / 40305 / 42262 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -42729,7 +43010,7 @@ export interface operations {
                     "text/plain": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 */
+            /** @description 错误码 403 / 40305 / 42262 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -48276,6 +48557,71 @@ export interface operations {
             };
         };
     };
+    setModelProviderEgressClass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 模型提供商 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description {\ */
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+                "text/plain": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description egress_class 取值不在闭集 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 401 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 403 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 模型提供商不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     listProviderInstances: {
         parameters: {
             query?: {
@@ -49776,6 +50122,324 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: {
+                /** @description 通知类别：approval / report / sync */
+                category?: string;
+                /** @description 查询参数 page（默认 1） */
+                page?: string;
+                /** @description 查询参数 page_size（默认 20） */
+                page_size?: string;
+                /** @description 只看未读（true / 1） */
+                unread?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.NotificationListEnvelope"];
+                };
+            };
+            /** @description category 不在闭集 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 401 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 403 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    markNotificationRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 通知 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 本接口不接受请求体 */
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+                "text/plain": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description 错误码 401 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 403 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 通知不存在或不属于当前用户 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    markAllNotificationsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 本接口不接受请求体 */
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+                "text/plain": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description 错误码 401 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 403 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getNotificationSubscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.NotificationSubscriptionEnvelope"];
+                };
+            };
+            /** @description 错误码 401 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 403 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    saveNotificationSubscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 要改的开关（键形如 approval:site） */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.NotificationSubscriptionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.NotificationSubscriptionEnvelope"];
+                };
+            };
+            /** @description 未知的开关键或空请求 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 401 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 403 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    unreadNotificationCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description 错误码 401 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 403 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    unsubscribeNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 退订令牌 */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已退订 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description 退订链接无效 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
                 };
             };
         };
@@ -57029,6 +57693,148 @@ export interface operations {
             };
         };
     };
+    listSensitivityRoutingPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.SensitivityRoutingPolicyListEnvelope"];
+                };
+            };
+            /** @description 错误码 401 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 403 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    saveSensitivityRoutingPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 规则字段 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.SensitivityRoutingPolicyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.SensitivityRoutingPolicyEnvelope"];
+                };
+            };
+            /** @description 错误码 41199（密级不在闭集、深度上限为负、相似度阈值越界） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 401 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 403 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    deleteSensitivityRoutingPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 密级（public / internal / restricted / confidential） */
+                sensitivity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description 错误码 401 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 403 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 规则不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     listSourceRoutingRules: {
         parameters: {
             query?: {
@@ -62991,7 +63797,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 42262 */
             403: {
                 headers: {
                     [name: string]: unknown;

@@ -7069,7 +7069,7 @@ func contractPublicBrandingEnvelope() {}
 // contractUserChatCompletionEnvelope documents POST /api/v1/chat/completions.
 //
 // @Summary UserChatCompletion is the JWT-authenticated chat endpoint used by the workbench
-// @Description UserChatCompletion is the JWT-authenticated chat endpoint used by the workbench. Unlike the gateway (/v1/chat/completions), it authenticates with the logged-in user's session and resolves a chat scoped to their tenant, so end users never need to paste an API key.。需要权限 execute:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40060(400)、40061(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、44108(404)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
+// @Description UserChatCompletion is the JWT-authenticated chat endpoint used by the workbench. Unlike the gateway (/v1/chat/completions), it authenticates with the logged-in user's session and resolves a chat scoped to their tenant, so end users never need to paste an API key.。需要权限 execute:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 26 个业务错误码：40000(400)、40060(400)、40061(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42262(403)、44108(404)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
 // @Tags chat
 // @ID userChatCompletion
 // @Security BearerAuth
@@ -7078,7 +7078,7 @@ func contractPublicBrandingEnvelope() {}
 // @Success 200 {object} UserChatCompletionEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40060 / 40061 / 40120 / 40121 / 40122 / 40123 / 40159"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 42262"
 // @Failure 404 {object} docs.Envelope "错误码 404 / 44108"
 // @Failure 409 {object} docs.Envelope "错误码 40959 / 40960 / 40961 / 40997"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
@@ -10047,7 +10047,7 @@ func contractFeishuCallbackEnvelope() {}
 // contractWeComCallbackEnvelope documents GET /api/v1/im/wecom/callback.
 //
 // @Summary WeComCallback verifies the encrypted platform callback
-// @Description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。成功返回原始字节，媒体类型 text/plain。声明了 19 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是 HTTP 状态）
+// @Description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。成功返回原始字节，媒体类型 text/plain。声明了 20 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、42262(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是 HTTP 状态）
 // @Tags im
 // @ID weComCallback
 // @Param msg_signature query string false "查询参数 msg_signature"
@@ -10058,7 +10058,7 @@ func contractFeishuCallbackEnvelope() {}
 // @Success 200 {string} string "原始字节；媒体类型即载荷：text/plain"
 // @Failure 400 {object} docs.Envelope "错误码 40060 / 40090 / 40091 / 40096 / 40159 / 40320"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40305 / 42262"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40920 / 40960"
 // @Failure 502 {object} docs.Envelope "错误码 50220 / 50221 / 50222 / 50230 / 50232 / 50240 / 50241 / 50244 / 50278"
@@ -10069,7 +10069,7 @@ func contractWeComCallbackEnvelope() {}
 // contractWeComCallbackPostEnvelope documents POST /api/v1/im/wecom/callback.
 //
 // @Summary WeComCallback verifies the encrypted platform callback
-// @Description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回原始字节，媒体类型 text/plain。声明了 19 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是 HTTP 状态）
+// @Description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回原始字节，媒体类型 text/plain。声明了 20 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、42262(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是 HTTP 状态）
 // @Tags im
 // @ID weComCallbackPost
 // @Param msg_signature query string false "查询参数 msg_signature"
@@ -10082,7 +10082,7 @@ func contractWeComCallbackEnvelope() {}
 // @Success 200 {string} string "原始字节；媒体类型即载荷：text/plain"
 // @Failure 400 {object} docs.Envelope "错误码 40060 / 40090 / 40091 / 40096 / 40159 / 40320"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40305 / 42262"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40920 / 40960"
 // @Failure 502 {object} docs.Envelope "错误码 50220 / 50221 / 50222 / 50230 / 50232 / 50240 / 50241 / 50244 / 50278"
@@ -15726,7 +15726,7 @@ func contractGatewayAgentEnvelope() {}
 // contractGatewayChatEnvelope documents POST /v1/chat/completions.
 //
 // @Summary GatewayChat is the OpenAI-compatible gateway entry point
-// @Description GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 26 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
+// @Description GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 27 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42262(403)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
 // @Tags chat
 // @ID gatewayChat
 // @Security BearerAuth
@@ -15735,7 +15735,7 @@ func contractGatewayAgentEnvelope() {}
 // @Success 200 {object} GatewayChatEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40042 / 40060 / 40061 / 40159"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 42262"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40960 / 40980 / 40981 / 40982"
 // @Failure 429 {object} docs.Envelope "错误码 42930"

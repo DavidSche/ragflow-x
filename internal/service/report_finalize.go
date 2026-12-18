@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/notify"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/logger"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
@@ -382,12 +384,44 @@ func (s *Service) FinalizeReportJob(
 	if !applied {
 		return ReportFinalizeAlreadyDone, nil
 	}
+	// The report run reached a terminal state (doc/develop/419 row 6, G13): the
+	// report's owners are told through the user-level notification centre. The
+	// emit is best-effort and happens after the terminal write committed, so a
+	// bookkeeping failure never undoes a finalized report.
+	s.notifyReportFinished(ctx, tenantID, job.ReportID, decision.Status)
 	logger.Info("report job finalized",
 		"report_job_id", jobID, "status", decision.Status,
 		"completeness", decision.Completeness, "published", decision.Publish,
 		"gaps", len(decision.Gap), "structure_completeness", decision.Metrics.StructureCompleteness,
 	)
 	return ReportFinalizeApplied, nil
+}
+
+// notifyReportFinished emits the user-facing notification for a report that
+// finished. It is a single event type for the three outcomes (succeeded /
+// partial / failed) so the notification module's mapping stays one row; the
+// outcome is carried in Detail and Fields instead of the event type.
+func (s *Service) notifyReportFinished(ctx context.Context, tenantID, reportID, status string) {
+	if reportID == "" {
+		return
+	}
+	title := "报告已完成"
+	severity := "info"
+	switch status {
+	case model.ReportJobPartial:
+		title = "报告部分完成"
+		severity = "warning"
+	case model.ReportJobFailed:
+		title = "报告生成失败"
+		severity = "error"
+	}
+	notify.Emit(ctx, notify.Event{
+		ID: id.New(), Type: "report.job_finished", Title: title, Severity: severity,
+		TenantID: tenantID, Resource: "report", ResourceID: reportID,
+		ObjectType: "report", Action: "report.job_finished",
+		Detail: "status=" + status,
+		Fields: map[string]string{"status": status},
+	})
 }
 
 // reportFinalizeFacts is everything the derivation may look at. It is a struct

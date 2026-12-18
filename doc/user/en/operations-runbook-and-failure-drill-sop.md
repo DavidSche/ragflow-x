@@ -1,6 +1,6 @@
 # Operations Runbook and Failure Drill SOP
 
-> Updated: 2026-12-17 | Applies to: RAGFlow-X v0.7.6 (schema migration v216 and later)
+> Updated: 2026-12-17 | Applies to: RAGFlow-X v0.7.6 (schema migration v218 and later)
 > — the published v0.7.6 artifact stops at 214; 215 ships with the next release.
 > Note: `doc/NNN` identifiers are provenance references to the design record behind each procedure.
 
@@ -44,9 +44,9 @@ Do not bypass approvals to modify production data.
 4. Call `POST /api/v1/system/capabilities/verify` and confirm the engine
    version band and capability state before touching storage.
 5. Apply migrations with the migration account. v0.7.6 brings the schema to
-   **216**; every step is forward-only and re-runnable (steps through 166 are in the
-   migration map below, 167–216 in the version table in `internal/db/migrate.go`).
-   The published v0.7.6 artifact stops at **214**; 215–216 arrive with the next release,
+   **218**; every step is forward-only and re-runnable (steps through 166 are in the
+   migration map below, 167–218 in the version table in `internal/db/migrate.go`).
+   The published v0.7.6 artifact stops at **214**; 215–218 arrive with the next release,
    so a v0.7.6 upgrade correctly ends on whichever of the three its binary carries.
 6. Start the new version with the runtime account.
 7. Verify health, audit verification, task workers, gateway, and UI login.

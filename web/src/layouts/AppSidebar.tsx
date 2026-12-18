@@ -33,6 +33,7 @@ import {
   resolveNavigationGroups,
   resolveNavigationView,
 } from "../lib/navigationRoles";
+import { useUnreadNotificationCount } from "../resources/notifications/useUnreadNotificationCount";
 
 export function AppSidebar() {
   const hasDashboard = useHasDashboard();
@@ -187,8 +188,13 @@ function ResourceGroupItem({
   const resources = useResourceDefinitions();
   const getResourceLabel = useGetResourceLabel();
   const createPath = useCreatePath();
+  const translate = useTranslate();
   const to = createPath({ resource: name, type: "list" });
   const match = useMatch({ path: to, end: false });
+  // The notification inbox badge: only the notifications resource asks for the
+  // unread count, and only when the user can reach it (doc/develop/419 row 6).
+  const isNotifications = name === "notifications";
+  const unread = useUnreadNotificationCount();
 
   if (isPending) {
     return (
@@ -209,6 +215,14 @@ function ResourceGroupItem({
             <List />
           )}
           {getResourceLabel(name, 2)}
+          {isNotifications && (unread.data ?? 0) > 0 ? (
+            <span
+              className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-xs font-medium text-destructive-foreground"
+              aria-label={translate("system.notification_unread_only")}
+            >
+              {unread.data}
+            </span>
+          ) : null}
         </LinkBase>
       </SidebarMenuButton>
     </SidebarMenuItem>

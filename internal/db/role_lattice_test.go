@@ -253,6 +253,10 @@ func TestViewerIsTheReadOnlySliceOfBusinessUser(t *testing.T) {
 		"dataset": true, "document": true, "logical-document": true, "memory": true,
 		"memory-operation": true, "memory-policy": true, "scenario-template": true,
 		"search-app": true, "trial-run": true, "user": true,
+		// The caller's own inbox (doc/develop/419 row 6, G13): a viewer has an
+		// account, so a viewer has a notification centre to read — read only,
+		// like everything else in this slice.
+		"notification": true,
 	}
 	for resource := range want {
 		if !got[resource] {

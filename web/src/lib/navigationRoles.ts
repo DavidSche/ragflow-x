@@ -108,6 +108,9 @@ const ASSISTANT_APP_RESOURCES = [
 const INTERACTION_RESOURCES = [
   "conversation-center",
   "memories",
+  // The caller's own inbox (doc/develop/419 row 6, G13): every role that has an
+  // account has one.
+  "notifications",
 ] as const;
 const LIFECYCLE_RESOURCES = [
   "knowledge-ops",

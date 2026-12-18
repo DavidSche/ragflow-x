@@ -122,6 +122,13 @@ type Store interface {
 	// reads both rows — a repository that resolved would be a second place the rule
 	// is written down.
 	FreshnessPolicyRepo
+	// SensitivityRoutingPolicyRepo is the grading → routing rule store
+	// (doc/develop/419 row 11, G8 in doc/412). One rule per sensitivity level; the
+	// decision chain itself lives in the service, this only reads and writes rows.
+	SensitivityRoutingPolicyRepo
+	// NotificationRepo is the user-level notification centre (doc/develop/419 row
+	// 6, G13 in doc/412): inbox rows, per-user switches, digest tokens.
+	NotificationRepo
 	TrialRunRepo
 }
 

@@ -113,6 +113,18 @@ type Sink interface {
 	RecordAlert(ctx context.Context, ev Event) error
 }
 
+// EventSink is a second persistence hook for events that are addressed to users
+// rather than to the operations worklist (doc/develop/419 row 6, G13). It runs
+// on the same delivery goroutine as RecordAlert, before any outbound notifier:
+// a fanout row must exist even when webhook/email delivery is not configured.
+//
+// It is deliberately separate from Sink: a sink that only implements RecordAlert
+// keeps working unchanged, and the user-level inbox never has to pretend to be
+// an alert.
+type EventSink interface {
+	RecordEventNotifications(ctx context.Context, ev Event) error
+}
+
 // DeliverySink can optionally persist the restartable delivery lifecycle.
 type DeliverySink interface {
 	RecordAlertDeliveryPending(ctx context.Context, ev Event, notifier string) error
@@ -515,12 +527,30 @@ func (h *Hub) deliver(ev Event) {
 		}
 		cancel()
 	}
+	// User-level fanout: the same event, one inbox row per recipient
+	// (doc/develop/419 row 6). It runs before outbound delivery so an inbox row
+	// exists whether or not webhook/email is configured.
+	if eventSink := h.eventSinkOf(); eventSink != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		if err := eventSink.RecordEventNotifications(ctx, ev); err != nil {
+			logger.Warn("notification fanout failed", "type", ev.Type, "error", err)
+		}
+		cancel()
+	}
 	h.send(ev)
 }
 
 // SetSink attaches the persistent alert worklist sink.
 func (h *Hub) SetSink(sink Sink) {
 	h.sink = sink
+}
+
+// eventSinkOf returns the hub's event sink when the alert sink implements it.
+// The two are the same object in production (the service does both), but a test
+// hub with only RecordAlert simply has no user-level fanout.
+func (h *Hub) eventSinkOf() EventSink {
+	sink, _ := h.sink.(EventSink)
+	return sink
 }
 
 func (h *Hub) send(ev Event) {

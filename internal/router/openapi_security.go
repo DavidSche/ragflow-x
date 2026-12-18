@@ -60,4 +60,8 @@ var publicRoutePrefixes = []string{
 	"/api/v1/system/settings/runtime/report",
 	"/api/v1/im/",
 	"/api/v1/static/",
+	// The digest email's one-click unsubscribe (doc/develop/419 row 6, G13): the
+	// capability is the token in the path — there is no session to check, and the
+	// link has to work from a mail client that never logged in.
+	"/api/v1/notifications/unsubscribe",
 }

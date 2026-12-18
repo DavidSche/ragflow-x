@@ -121,6 +121,15 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		agentWebhook.Handle(method, "/:id/webhook", h.AgentWebhookTrigger)
 	}
 
+	// One-click digest unsubscribe (doc/develop/419 row 6, G13): the link in a
+	// digest email has to work from a mail client that has never logged in, so it
+	// sits outside the authenticated group like the IM callbacks above. The
+	// capability is the token itself — there is no session to check.
+	api.GET("/notifications/unsubscribe/:token",
+		middleware.RateLimit(limiter, middleware.ClientIPKey, 30, time.Minute),
+		h.UnsubscribeNotifications,
+	)
+
 	protected := api.Group("/")
 	protected.Use(middleware.DynamicCookieCSRF(func() []string {
 		return h.Service.CurrentSecurityConfig().AllowedOrigins
@@ -299,6 +308,22 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		protected.POST("/alerts/:id/deliveries/:channel/retry", h.RetryAlertDelivery)
 		protected.POST("/alerts/:id/read", h.MarkAlertRead)
 		protected.POST("/alerts/:id/claim", h.ClaimAlert)
+		// Grading-driven routing policies (doc/develop/419 row 11, G8 in doc/412).
+		// The egress-class route lives beside them because it is the other half
+		// of the same chain ("may this request leave the deployment at all?").
+		protected.GET("/sensitivity-routing/policies", h.ListSensitivityRoutingPolicies)
+		protected.POST("/sensitivity-routing/policies", h.SaveSensitivityRoutingPolicy)
+		protected.DELETE("/sensitivity-routing/policies/:sensitivity", h.DeleteSensitivityRoutingPolicy)
+		protected.PUT("/model-providers/:id/egress-class", h.SetModelProviderEgressClass)
+		// User-level notification centre (doc/develop/419 row 6, G13 in doc/412).
+		// Every route is scoped to the calling user; the inbox has no tenant-wide
+		// "read everyone's" endpoint by design.
+		protected.GET("/notifications", h.ListNotifications)
+		protected.GET("/notifications/unread-count", h.UnreadNotificationCount)
+		protected.POST("/notifications/:id/read", h.MarkNotificationRead)
+		protected.POST("/notifications/read-all", h.MarkAllNotificationsRead)
+		protected.GET("/notifications/subscriptions", h.GetNotificationSubscriptions)
+		protected.PUT("/notifications/subscriptions", h.SaveNotificationSubscriptions)
 		protected.GET("/system/capabilities", h.ListSystemCapabilities)
 		protected.POST("/system/capabilities/verify", h.VerifySystemCapabilities)
 		protected.GET("/system/config", h.SystemConfigView)

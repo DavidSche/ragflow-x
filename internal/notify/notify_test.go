@@ -208,6 +208,44 @@ func (s *memorySink) RecordAlert(_ context.Context, event Event) error {
 
 func (s *memorySink) Count() int { return len(s.events) }
 
+// eventRecordingSink is the user-level fanout hook's test double (doc/develop/419
+// row 6): the hub must call it beside RecordAlert, before any outbound channel.
+type eventRecordingSink struct {
+	memorySink
+	events []Event
+}
+
+func (s *eventRecordingSink) RecordEventNotifications(_ context.Context, event Event) error {
+	s.events = append(s.events, event)
+	return nil
+}
+
+func (s *eventRecordingSink) CountEvents() int { return len(s.events) }
+
+func TestHub_CallsEventSinkBesideSink(t *testing.T) {
+	delivered := make(chan Event, 1)
+	hub := NewHubWithNotifiers([]Notifier{notifierFunc(func(_ context.Context, event Event) error {
+		delivered <- event
+		return nil
+	})}, 0)
+	sink := &eventRecordingSink{}
+	hub.SetSink(sink)
+	event := Event{ID: "nf-1", Type: "approval.pending", Resource: "approval", ResourceID: "approval-1", TenantID: "tenant"}
+	hub.Notify(context.Background(), event)
+	hub.Shutdown()
+	if sink.Count() != 1 {
+		t.Fatalf("alert sink count = %d, want 1", sink.Count())
+	}
+	if sink.CountEvents() != 1 || sink.events[0].ID != event.ID {
+		t.Fatalf("event sink = %+v", sink.events)
+	}
+	select {
+	case <-delivered:
+	default:
+		t.Fatal("webhook was not delivered")
+	}
+}
+
 type deliverySink struct {
 	mu      sync.Mutex
 	pending []string

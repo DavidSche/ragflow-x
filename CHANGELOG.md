@@ -10,6 +10,40 @@
 
 ## [Unreleased]
 
+### 新能力（分级驱动路由：同一问题按密级走不同模型与检索深度）
+
+`doc/419` row 11（G8）。分级字段与治理投影早已存在，缺的是「分级 → 可用模型/检索深度」这条判定链。
+
+- 迁移 217：新建 `rgx_sensitivity_routing_policy`（一租户一密级一条规则：`model_alias` + `max_top_k` / `max_top_n` /
+  `min_similarity_threshold`），并给 `rgx_model_provider` 加 `egress_class`（空值读作 `external`，fail-closed）；
+  判定链 `service/sensitivity_routing.go#applySensitivityRouting`：
+  - 读各数据集最密级（与 `normalizeSensitivity` 同向，未知按 `confidential`）；
+  - 命中规则后，`restricted` 及以上且模型 provider 非 `local` → 403（错误码 42262，`egress_blocked`）拒绝；
+  - 深度上限只收紧不放宽；无规则有独立理由 `no_policy_for_sensitivity`（不静默），禁用有 `policy_disabled`；
+- chat 两个入口（非流式 + 流式）在 pushdown 之后接线，`egress_blocked` 先于出词返回 403；证据写
+  `rgx_answer_authorization_projection.sensitivity_routing_json` 并进 policy input hash；
+- **回答里带可读理由**：非流式响应加 `x_ragflow_routing` 字段，流式在首字节前写一条 SSE 注释帧
+  `: x_ragflow_routing {...}`；
+- 管理面：`GET/POST/DELETE /api/v1/sensitivity-routing/policies` + `PUT /api/v1/model-providers/:id/egress-class`，
+  新资源 `sensitivity-routing`（platform_admin / tenant_admin 读写），错误码 41199（入参非法）。
+
+### 新能力（用户级通知中心：三类事件有入口、可开关、可一键退订）
+
+`doc/419` row 6（G13）。产品承诺的三类事件原来只有租户级告警队列（`rgx_alert_event` 的 `claimed` 是运营认领语义），
+用户本人的收件箱不存在。
+
+- 迁移 218 三张新表：`rgx_notification`（一行 = 收件人 × 事件，uk `(user_id, dedupe_key)` 让重投幂等）、
+  `rgx_notification_subscription`（6 个开关：approval / report / sync × site / digest，默认全开）、
+  `rgx_notification_digest_token`（一次性退订令牌）；
+- 扇出在 `notify.EventSink`：Hub 在 `RecordAlert` 之后、出站投递之前调用 `RecordEventNotifications`，按事件类别
+  解析收件人（approval 展开 `recipients`；report 取报告 owner，`report_finalize.go` 在终态写入后补发
+  `report.job_finished`；sync 取连接器创建者 + 租户管理员），站内开关为关时不写行；
+- 六条通知路由（列表 / 未读数 / 标已读 / 全读 / 读订阅 / 写订阅）+ 公开组
+  `GET /api/v1/notifications/unsubscribe/:token`（令牌本身是能力，无会话；第二次打开仍 200「已处理」）；
+- 新资源 `notification`，六个内置角色都拿（viewer 只 `read`，保持只读合同）；`doc/user` 权限矩阵同步；
+- 每日摘要候选 `service.DigestRun` + 90 天保留 `PruneNotifications` + `cmd/notification-janitor`；
+- 前端：`notifications` resource、列表页（标记已读 + 类别/未读筛选）、6 开关订阅面板、侧栏未读徽标。
+
 ### 修复（账本出现之前的历史修订，现在有账可查）
 
 `doc/419` row 19。151 上有 44 个链路库、438 篇引擎文档、账本 363 行；`row19` 探针读到 75 篇引擎文档不在账本里，

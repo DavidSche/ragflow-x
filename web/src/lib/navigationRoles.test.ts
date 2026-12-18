@@ -83,7 +83,7 @@ describe("navigation views", () => {
       "scenario-templates", "agents", "chats", "search-apps", "trial-runs",
     ]);
     expect(groups.find((group) => group.key === "interaction")?.resources).toEqual([
-      "conversation-center", "memories",
+      "conversation-center", "memories", "notifications",
     ]);
     expect(groups.find((group) => group.key === "gateway")?.resources).toEqual([
       "model-providers", "api-keys", "usage",
@@ -125,7 +125,7 @@ describe("navigation views", () => {
 
     expect(resources).toEqual([
       "datasets", "agents", "chats", "search-apps",
-      "conversation-center", "memories",
+      "conversation-center", "memories", "notifications",
     ]);
     expect(resources).not.toContain("model-providers");
     expect(resources).not.toContain("api-keys");

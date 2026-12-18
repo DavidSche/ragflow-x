@@ -95,6 +95,7 @@ const RESOURCE_ACCESS: Record<string, { resource: string; action: string }> = {
   audit: { resource: "audit", action: "read" },
   alerts: { resource: "alert", action: "read" },
   "alert-deliveries": { resource: "alert", action: "read" },
+  notifications: { resource: "notification", action: "read" },
   "knowledge-ops": { resource: "knowledge-ops", action: "read" },
   // GET /knowledge-freshness/overview is gated on read/dataset, not a resource of its own.
   "knowledge-freshness": { resource: "dataset", action: "read" },

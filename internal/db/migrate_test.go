@@ -262,6 +262,9 @@ func TestMigrationV88BusinessUserRole(t *testing.T) {
 		// consumer could only converse by also being able to rename and delete
 		// assistants. It is now its own action, exactly as `agent` already was.
 		"session:create|chat",
+		// doc/develop/419 row 6 (G13): the notification centre is the caller's
+		// own inbox — every role that has an account has one.
+		"read|notification", "manage|notification",
 	}
 	if len(permissions) != len(expected) {
 		t.Fatalf("expected %d business user permissions, got %d: %+v", len(expected), len(permissions), permissions)
