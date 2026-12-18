@@ -198,7 +198,7 @@ func (s *Service) ConfirmConnectorRekey(ctx context.Context, scopeAll bool, tena
 		fmt.Sprintf("%d document(s)", len(rp.Keys)),
 		rp.FromPrefix + " -> " + connectorPlanPrefixSummary(rp),
 	}, " ")
-	s.recordConnectorAudit(ctx, c.TenantID, "connector.rekey", c.ID, detail)
+	s.recordConnectorAudit(ctx, c.TenantID, actor, "connector.rekey", c.ID, "SUCCESS", detail)
 	// The schedule was paused while this approval was missing (ScheduleConnectorNext
 	// refuses to arm), so the one action that unblocks a binding is also the one that
 	// puts its interval back.

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -252,6 +253,66 @@ func TestNotificationSyncFailedReachesConnectorCreatorAndAdmins(t *testing.T) {
 	adminRows, _, _ := svc.ListNotifications(ctx, tenant.ID, admin.ID, repository.NotificationFilter{})
 	if len(adminRows) != 1 {
 		t.Fatalf("tenant admin rows = %d, want 1", len(adminRows))
+	}
+}
+
+// TestNotificationCredentialFailedReachesConnectorCreatorAndAdmins pins that a
+// credential decryption failure — a sync failure before the run starts — lands
+// in the same sync category and reaches the same stakeholders.
+func TestNotificationCredentialFailedReachesConnectorCreatorAndAdmins(t *testing.T) {
+	svc, tenant, admin, bystander := notificationTestFixture(t)
+	ctx := context.Background()
+	connector := &model.Connector{
+		ID: "conn-cred", TenantID: tenant.ID, Name: "c", Provider: "postgres",
+		AdapterKind: "native", TargetDatasetID: "ds-1", SpecJSON: "{}",
+		ScheduleKind: "manual", CreatedBy: bystander.ID,
+	}
+	if err := svc.Store.CreateConnector(ctx, connector); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RecordEventNotifications(ctx, notify.Event{
+		Type: "connector.credential_failed", TenantID: tenant.ID, Title: "连接器凭据解密失败",
+		Resource: "connector", ResourceID: connector.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	creatorRows, _, _ := svc.ListNotifications(ctx, tenant.ID, bystander.ID, repository.NotificationFilter{})
+	if len(creatorRows) != 1 || creatorRows[0].Category != model.NotificationCategorySync {
+		t.Fatalf("connector creator rows = %+v", creatorRows)
+	}
+	adminRows, _, _ := svc.ListNotifications(ctx, tenant.ID, admin.ID, repository.NotificationFilter{})
+	if len(adminRows) != 1 || adminRows[0].Category != model.NotificationCategorySync {
+		t.Fatalf("tenant admin rows = %+v", adminRows)
+	}
+}
+
+// TestNotificationEventTypesMatchFanoutDescription pins the mapping against the
+// fanout's own description: every mapped event type is listed, no extra type is
+// claimed, and sync_succeeded is deliberately not a notification event.
+func TestNotificationEventTypesMatchFanoutDescription(t *testing.T) {
+	want := []string{
+		"approval.pending", "approval.overdue",
+		"report.job_finished",
+		"connector.sync_failed", "connector.sync_partial", "connector.credential_failed",
+	}
+	got := model.NotificationEventTypes()
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("event types = %v, want %v", got, want)
+	}
+	desc := notificationFanoutDescription()
+	if desc != "types="+strings.Join(want, ",") {
+		t.Fatalf("fanout description = %q", desc)
+	}
+	for _, eventType := range want {
+		if model.NotificationCategoryForEventType(eventType) == "" {
+			t.Fatalf("%s must map to a notification category", eventType)
+		}
+	}
+	if model.NotificationCategoryForEventType("connector.sync_succeeded") != "" {
+		t.Fatal("connector.sync_succeeded must stay out of the notification inbox")
+	}
+	if model.NotificationCategoryForEventType("connector.unknown") != "" {
+		t.Fatal("an unknown event type must not map to a category")
 	}
 }
 

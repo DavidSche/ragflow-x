@@ -18,6 +18,12 @@ import (
 const outboxDispatchInterval = time.Minute
 const maxOutboxRetryBackoff = 5 * time.Minute
 
+// outboxWarn is a test seam for the per-event dispatch failure log: let a test
+// assert that an operator can locate a stuck event by event id, tenant and
+// error without capturing the process-wide logger. Production leaves it as
+// logger.Warn.
+var outboxWarn = logger.Warn
+
 func nextOutboxRetryDelay(attempts int) time.Duration {
 	if attempts < 0 {
 		attempts = 0
@@ -65,61 +71,97 @@ func (s *Service) ProcessOutboxEvents(ctx context.Context, limit int) error {
 			}
 			continue
 		}
-		if event.EventType != model.EventTypeDocumentVersionPublished ||
-			event.AggregateType != model.AggregateTypeDocumentVersion {
-			retryErr := s.Store.RetryOutboxEvent(
-				ctx, event.ID, event.Attempts+1, now.Add(nextOutboxRetryDelay(event.Attempts)),
-				fmt.Sprintf("unsupported outbox event type %s/%s", event.EventType, event.AggregateType),
-			)
-			if retryErr != nil {
-				failures = append(failures, retryErr)
+		if event.EventType == model.EventTypeDocumentVersionPublished &&
+			event.AggregateType == model.AggregateTypeDocumentVersion {
+			var payload DocumentVersionPublishedPayload
+			if err := json.Unmarshal([]byte(event.Payload), &payload); err != nil || payload.LogicalDocumentID == "" ||
+				payload.NewVersionID == "" || payload.PublishAttemptID == "" {
+				message := "invalid document version published payload"
+				if err != nil {
+					message = err.Error()
+				}
+				failures = append(failures, s.retryOutboxEventDispatch(ctx, event, now, errors.New(message)))
+				continue
 			}
-			failures = append(failures, fmt.Errorf("unsupported outbox event type %s/%s", event.EventType, event.AggregateType))
+			if err := s.applyDocumentVersionImpact(ctx, event, now, payload.LogicalDocumentID, payload.NewVersionID, "published"); err != nil {
+				failures = append(failures, err)
+			}
 			continue
 		}
-		var payload DocumentVersionPublishedPayload
-		if err := json.Unmarshal([]byte(event.Payload), &payload); err != nil || payload.LogicalDocumentID == "" ||
-			payload.NewVersionID == "" || payload.PublishAttemptID == "" {
-			message := "invalid document version published payload"
-			if err != nil {
-				message = err.Error()
+		if event.EventType == model.EventTypeDocumentVersionActivated &&
+			event.AggregateType == model.AggregateTypeDocumentVersion {
+			var payload DocumentVersionActivatedPayload
+			if err := json.Unmarshal([]byte(event.Payload), &payload); err != nil || payload.LogicalDocumentID == "" ||
+				payload.NewVersionID == "" || payload.LedgerID == "" || payload.LedgerRevision <= 0 || payload.SourceKey == "" {
+				message := "invalid document version activated payload"
+				if err != nil {
+					message = err.Error()
+				}
+				failures = append(failures, s.retryOutboxEventDispatch(ctx, event, now, errors.New(message)))
+				continue
 			}
-			if retryErr := s.Store.RetryOutboxEvent(
-				ctx, event.ID, event.Attempts+1, now.Add(nextOutboxRetryDelay(event.Attempts)), message,
-			); retryErr != nil {
-				failures = append(failures, retryErr)
+			if err := s.applyDocumentVersionImpact(ctx, event, now, payload.LogicalDocumentID, payload.NewVersionID, "activated"); err != nil {
+				failures = append(failures, err)
 			}
-			failures = append(failures, errors.New(message))
 			continue
 		}
-		_, published, impactErr := s.Store.MarkDocumentVersionPublishedImpact(
-			ctx, event.TenantID, event.ID, payload.LogicalDocumentID, now,
-			func(affected int64) (string, error) {
-				result, err := json.Marshal(map[string]interface{}{
-					"status":                          "published",
-					"affected_eval_case_dependencies": affected,
-				})
-				return string(result), err
-			},
-		)
-		if impactErr != nil {
-			if retryErr := s.Store.RetryOutboxEvent(
-				ctx, event.ID, event.Attempts+1, now.Add(nextOutboxRetryDelay(event.Attempts)), impactErr.Error(),
-			); retryErr != nil {
-				failures = append(failures, retryErr)
-			}
-			failures = append(failures, impactErr)
-			continue
-		}
-		if !published {
-			continue
-		}
-		logger.Info("document version published event dispatched",
-			"event_id", event.ID, "logical_document_id", payload.LogicalDocumentID,
-			"new_version_id", payload.NewVersionID,
-		)
+		cause := fmt.Errorf("unsupported outbox event type %s/%s", event.EventType, event.AggregateType)
+		failures = append(failures, s.retryOutboxEventDispatch(ctx, event, now, cause))
 	}
 	return errors.Join(failures...)
+}
+
+func (s *Service) retryOutboxEventDispatch(
+	ctx context.Context, event *model.OutboxEvent, now time.Time, cause error,
+) error {
+	nextRetryAt := now.Add(nextOutboxRetryDelay(event.Attempts))
+	// The event id, tenant and cause are the three fields an operator needs to
+	// find the stuck row and decide whether to retry it by hand. The payload is
+	// deliberately absent: failure logs must not become a second projection of
+	// domain content (doc/419 G13 / sanitizeOutboxResult).
+	outboxWarn("outbox event dispatch failed",
+		"event_id", event.ID,
+		"tenant_id", event.TenantID,
+		"event_type", event.EventType,
+		"aggregate_type", event.AggregateType,
+		"aggregate_id", event.AggregateID,
+		"attempts", event.Attempts+1,
+		"next_retry_at", nextRetryAt,
+		"error", cause,
+	)
+	if retryErr := s.Store.RetryOutboxEvent(
+		ctx, event.ID, event.Attempts+1, nextRetryAt, cause.Error(),
+	); retryErr != nil {
+		return errors.Join(retryErr, cause)
+	}
+	return cause
+}
+
+func (s *Service) applyDocumentVersionImpact(
+	ctx context.Context, event *model.OutboxEvent, now time.Time,
+	logicalDocumentID, newVersionID, status string,
+) error {
+	_, published, impactErr := s.Store.MarkDocumentVersionImpact(
+		ctx, event.TenantID, event.ID, logicalDocumentID, now,
+		func(affected int64) (string, error) {
+			result, err := json.Marshal(map[string]interface{}{
+				"status":                          status,
+				"affected_eval_case_dependencies": affected,
+			})
+			return string(result), err
+		},
+	)
+	if impactErr != nil {
+		return s.retryOutboxEventDispatch(ctx, event, now, impactErr)
+	}
+	if !published {
+		return nil
+	}
+	logger.Info("document version "+status+" event dispatched",
+		"event_id", event.ID, "tenant_id", event.TenantID,
+		"logical_document_id", logicalDocumentID, "new_version_id", newVersionID,
+	)
+	return nil
 }
 
 func (s *Service) ScheduleOutboxDispatch(ctx context.Context, excludeID string) (bool, error) {

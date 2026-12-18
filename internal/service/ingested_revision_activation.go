@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
 
@@ -38,10 +40,12 @@ import (
 //     Without it the same filter is applied after retrieval (`PostFiltered` in
 //     `KnowledgeStrategyVersionResolution`), which is the documented fallback; writing
 //     a label from here would be a second writer of publish metadata with no rollback.
-//   - `DocumentVersionPublished` outbox events — their one consumer marks evaluation
-//     cases stale, and it requires a publish attempt id it can cite. An ingested
-//     activation has none, so the eval-case staleness of an ingested revision is
-//     reported as a known gap in doc/419 rather than faked with an empty id.
+//   - `DocumentVersionPublished` outbox events — that type names a publish attempt it
+//     can cite, and an ingested activation has none. Instead this path writes a
+//     `DocumentVersionActivated` outbox event in the same transaction as the status
+//     change, citing the incremental ledger row and revision that caused it. Its
+//     consumer runs the same evidence-staleness mark as the published event, so an
+//     ingested revision reaches downstream evaluation without faking an attempt id.
 
 // errRevisionActivationRaced is not a failure: another writer moved the revision while
 // this scan was between reading it and writing it. The scan's job is to observe, and
@@ -148,6 +152,27 @@ func (s *Service) activateIngestedRevision(
 		previous.SupersededAt = &committedAt
 		previous.UpdatedAt = committedAt
 	}
+	var previousVersionID *string
+	var previousVersion *int64
+	if previous != nil {
+		idValue, versionValue := previous.ID, previous.Version
+		previousVersionID = &idValue
+		previousVersion = &versionValue
+	}
+	eventPayload, err := json.Marshal(DocumentVersionActivatedPayload{
+		LogicalDocumentID: version.LogicalDocumentID,
+		NewVersionID:      version.ID,
+		PreviousVersionID: previousVersionID,
+		NewVersion:        version.Version,
+		PreviousVersion:   previousVersion,
+		LedgerID:          ledger.ID,
+		LedgerRevision:    ledger.Revision,
+		SourceKey:         ledger.SourceKey,
+		ContentHash:       version.ContentHash,
+	})
+	if err != nil {
+		return fmt.Errorf("encode ingested revision activation event: %w", err)
+	}
 	err = s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
 		if previous != nil {
 			changed, updateErr := tx.UpdateDocumentVersionStatus(ctx, tenantID, previous.ID, model.DocumentVersionActive, model.DocumentVersionSuperseded)
@@ -168,7 +193,16 @@ func (s *Service) activateIngestedRevision(
 		if !changed {
 			return errRevisionActivationRaced
 		}
-		return tx.UpdateDocumentVersion(ctx, version)
+		if err := tx.UpdateDocumentVersion(ctx, version); err != nil {
+			return err
+		}
+		return tx.CreateOutboxEvent(ctx, &model.OutboxEvent{
+			ID: id.New(), TenantID: tenantID,
+			EventType:     model.EventTypeDocumentVersionActivated,
+			AggregateType: model.AggregateTypeDocumentVersion, AggregateID: version.ID,
+			Payload: string(eventPayload), OccurredAt: committedAt,
+			CreatedAt: committedAt, UpdatedAt: committedAt,
+		})
 	})
 	if errors.Is(err, errRevisionActivationRaced) {
 		return nil

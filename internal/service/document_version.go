@@ -118,6 +118,23 @@ type DocumentVersionPublishedPayload struct {
 	ContentHash       string  `json:"content_hash"`
 }
 
+// DocumentVersionActivatedPayload is emitted by the ingestion plane when a scan
+// activates the draft revision registered at upload. It has no publish attempt by
+// design: the evidence it cites is the incremental ledger row and revision that
+// caused the activation, so the downstream consumer can stay honest about who
+// put the revision online.
+type DocumentVersionActivatedPayload struct {
+	LogicalDocumentID string  `json:"logical_document_id"`
+	NewVersionID      string  `json:"new_version_id"`
+	PreviousVersionID *string `json:"previous_version_id"`
+	NewVersion        int64   `json:"new_version"`
+	PreviousVersion   *int64  `json:"previous_version"`
+	LedgerID          string  `json:"ledger_id"`
+	LedgerRevision    int64   `json:"ledger_revision"`
+	SourceKey         string  `json:"source_key"`
+	ContentHash       string  `json:"content_hash"`
+}
+
 func (s *Service) CreateLogicalDocument(ctx context.Context, tenantID, userID string, input LogicalDocumentInput) (*model.LogicalDocument, error) {
 	dataset, err := s.resolveDataset(ctx, tenantID, strings.TrimSpace(input.DatasetID))
 	if err != nil {

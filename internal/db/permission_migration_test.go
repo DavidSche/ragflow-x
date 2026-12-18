@@ -173,9 +173,10 @@ func TestMigrationV161ConvergesViewerReads(t *testing.T) {
 		}
 	}
 	// 15 resources at doc/245, plus report and report-template from doc/288 §7.6,
-	// plus `notification` from doc/develop/419 row 6 (G13).
-	if len(businessReads) != 18 {
-		t.Fatalf("business_user read set must stay at 18 resources, got %d", len(businessReads))
+	// plus `notification` from doc/develop/419 row 6 (G13), plus `connector` from
+	// doc/develop/424 G1 (the governance panel's read surface).
+	if len(businessReads) != 19 {
+		t.Fatalf("business_user read set must stay at 19 resources, got %d", len(businessReads))
 	}
 }
 

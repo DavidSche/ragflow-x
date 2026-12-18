@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   apiPost: vi.fn(),
   apiPut: vi.fn(),
   notify: vi.fn(),
+  access: {} as Record<string, boolean>,
 }));
 
 const translate = (key: string) => key;
@@ -20,6 +21,10 @@ vi.mock("ra-core", () => ({
   useRecordContext: () => ({ id: "ds-1" }),
   useNotify: () => mocks.notify,
   useTranslate: () => translate,
+  useCanAccess: ({ resource, action }: { resource: string; action: string }) => ({
+    canAccess: mocks.access[`${resource}:${action}`] ?? true,
+    isPending: false,
+  }),
 }));
 
 vi.mock("@/lib/api", () => ({
@@ -65,6 +70,7 @@ describe("SourceGovernancePanel", () => {
     mocks.apiPost.mockReset();
     mocks.apiPut.mockReset();
     mocks.notify.mockReset();
+    mocks.access = {};
     resetDatasetFacts();
   });
 
@@ -298,6 +304,46 @@ describe("SourceGovernancePanel", () => {
 
     await waitFor(() => expect(publication).toHaveBeenCalledTimes(1));
     expect(sources).not.toHaveBeenCalled();
+  });
+
+  it("loads identities and projections without connector access and says why the policy card is empty", async () => {
+    mocks.access = { "connector:read": false, "connector:manage": false, "dataset:manage": false };
+    respond({ identities: [identity()] });
+    render(<SourceGovernancePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("source-identity-row")).toBeInTheDocument());
+    expect(screen.getByTestId("acl-policy-no-permission")).toBeInTheDocument();
+    expect(mocks.apiGet.mock.calls.some(([url]) => url === "/connectors")).toBe(false);
+    expect(screen.queryByTestId("source-identity-confirm-form")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("acl-projection-refresh")).not.toBeInTheDocument();
+    expect(screen.getByTestId("source-governance-read-only")).toBeInTheDocument();
+  });
+
+  it("lets a connector reader inspect a policy without offering the manage controls", async () => {
+    mocks.access = { "connector:read": true, "connector:manage": false, "dataset:manage": false };
+    respond({ connectors: [{ id: "conn-1", name: "S3 HR" }] });
+    mocks.apiGet.mockImplementation((url: string) => {
+      if (url === "/connectors/conn-1/acl-policy") {
+        return Promise.resolve({
+          data: { data: { connector_id: "conn-1", mode: "restricted", public_evidence: "", max_stale_seconds: 86400 } },
+        });
+      }
+      if (url === "/connectors") {
+        return Promise.resolve({ data: { data: { items: [{ id: "conn-1", name: "S3 HR" }] } } });
+      }
+      return Promise.resolve({ data: { data: { items: [] } } });
+    });
+    render(<SourceGovernancePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("acl-policy-connector")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("acl-policy-connector"), { target: { value: "conn-1" } });
+    await waitFor(() => expect(screen.getByTestId("acl-policy-mode")).toHaveValue("restricted"));
+    expect(screen.getByTestId("acl-policy-mode")).toBeDisabled();
+    expect(screen.getByTestId("acl-policy-max-stale")).toBeDisabled();
+    expect(screen.queryByTestId("acl-policy-save")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("acl-policy-reason")).not.toBeInTheDocument();
+    expect(screen.getByTestId("acl-policy-read-only")).toBeInTheDocument();
+    expect(mocks.apiPut).not.toHaveBeenCalled();
   });
 
   it("tells nobody when the identity confirm was refused", async () => {

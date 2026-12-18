@@ -53,8 +53,10 @@ compilation sub-resources:
   read-only in P0-A — the catalog holds platform baselines and workspace forks,
   and cloning (`manage`) belongs to P0-B, so only admins hold `manage`.
 - `connector` (data-source connector bindings and sync runs): `read` and
-  `manage` for platform admins and workspace admins; no other built-in role may
-  list, preview, sync or rotate connector credentials (doc/225).
+  `manage` for platform admins, workspace admins and operators; `business_user`
+  and `team_admin` hold `read` (the source bindings behind a dataset); `viewer`
+  holds neither, and only `manage` may create, preview, sync or rotate
+  connector credentials (doc/225).
 - The memory subsystem is split into `memory`, `memory-content`,
   `memory-forget`, `memory-operation`, `memory-policy` and `memory-write`;
   `business_user` can read/write/forget memory content related to themselves but
@@ -105,7 +107,7 @@ The grid is the same matrix as the Chinese reference (`doc/user/zh-CN/permission
 | model-provider | R M E | R M E | - | - | - | - |
 | model-default | R M | R | - | - | - | - |
 | enterprise-connection | R M T | R T | - | - | - | - |
-| connector | R M | R M | - | - | - | - |
+| connector | R M | R M | R M | R | - | R |
 | db-connection | R M T | R M T | - | - | - | - |
 | model-route | R M | R M | - | - | - | - |
 | api-key | R M | R M | - | - | - | - |
@@ -331,7 +333,7 @@ had already reached the latest schema version. Startup reconciliation replaces
 the built-in matrix with current explicit grants and prevents stale wildcard
 permissions from remaining active.
 
-As of schema 218 the matrix holds **475 rows across 66 resources with
+As of schema 218 the matrix holds **479 rows across 66 resources with
 zero read-privilege inversions**. `viewer` keeps read-only access to 14 business
 resources, `trial-run` has been its own resource (`read`/`execute`) since
 migration 160, and the superset edges `business_user ⊇ viewer` and

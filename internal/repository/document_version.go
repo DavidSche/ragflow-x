@@ -181,7 +181,7 @@ type DocumentVersionRepo interface {
 	RetryOutboxEventForTenant(ctx context.Context, tenantID, id string, now time.Time) (*OutboxEventView, bool, error)
 	ClaimOutboxEvents(ctx context.Context, limit int, now time.Time, leaseDuration time.Duration) ([]model.OutboxEvent, error)
 	MarkOutboxEventPublished(ctx context.Context, id string, now time.Time, result string) (bool, error)
-	MarkDocumentVersionPublishedImpact(
+	MarkDocumentVersionImpact(
 		ctx context.Context, tenantID, eventID, logicalDocumentID string, now time.Time,
 		buildResult func(affected int64) (string, error),
 	) (int64, bool, error)
@@ -1040,7 +1040,11 @@ func (s *store) MarkOutboxEventPublished(ctx context.Context, id string, now tim
 	return dbResult.RowsAffected == 1, nil
 }
 
-func (s *store) MarkDocumentVersionPublishedImpact(
+// MarkDocumentVersionImpact is shared by the published and ingested-activation
+// outbox consumers: both mean "the bytes behind this logical document changed",
+// so every evaluation dependency on it becomes stale, and both settle the event
+// in the same transaction as the evidence update.
+func (s *store) MarkDocumentVersionImpact(
 	ctx context.Context, tenantID, eventID, logicalDocumentID string, now time.Time,
 	buildResult func(affected int64) (string, error),
 ) (int64, bool, error) {

@@ -530,10 +530,10 @@ func (s *Service) PruneNotifications(ctx context.Context, now time.Time) (int64,
 	return s.Store.PruneNotificationsBefore(ctx, NotificationRetentionCutoff(now))
 }
 
-// notificationFanoutDescription is a compile-time guard on the strings the
-// fanout depends on: the event types it maps and the reason strings it writes.
-// If a new event type is added to the mapping in the model package without
-// being handled here, this list is the place to notice.
+// notificationFanoutDescription reports the event types the fanout accepts,
+// read from the model's mapping rather than a second hand-maintained list.
+// TestNotificationEventTypesMatchFanoutDescription pins it, so a change to the
+// mapping surfaces here with the closed set the fanout actually serves.
 func notificationFanoutDescription() string {
-	return fmt.Sprintf("types=%s", strings.Join([]string{"approval.pending", "report.job_finished", "connector.sync_failed"}, ","))
+	return fmt.Sprintf("types=%s", strings.Join(model.NotificationEventTypes(), ","))
 }

@@ -2737,6 +2737,8 @@ const zhMessages = {
     identity_disable: "停用",
     identity_disable_reason: "停用理由（必填）",
     governance_load_failed: "无法加载来源治理数据",
+    governance_read_only: "当前角色仅可查看来源治理数据",
+    acl_policy_no_permission: "当前角色没有数据源连接器读取权限",
     governance_action_failed: "操作失败",
     governance_reason: "理由（进审计）",
     acl_policy: "来源 ACL 策略",

@@ -225,7 +225,7 @@ func TestRetireConnectorTableTombstonesItsDocuments(t *testing.T) {
 		t.Fatalf("small retirement must not need approval: %+v", preview)
 	}
 
-	result, err := svc.RetireConnectorTables(context.Background(), false, []string{actionsTenant}, c.ID, []string{"customers"}, false)
+	result, err := svc.RetireConnectorTables(context.Background(), false, []string{actionsTenant}, c.ID, []string{"customers"}, false, "")
 	if err != nil {
 		t.Fatalf("retire: %v", err)
 	}
@@ -257,7 +257,7 @@ func TestRetireConnectorTableTombstonesItsDocuments(t *testing.T) {
 		}
 	}
 	// Retiring a table the binding does not publish from is not an act.
-	if _, err := svc.RetireConnectorTables(context.Background(), false, []string{actionsTenant}, c.ID, []string{"invoices"}, false); err == nil ||
+	if _, err := svc.RetireConnectorTables(context.Background(), false, []string{actionsTenant}, c.ID, []string{"invoices"}, false, ""); err == nil ||
 		!strings.Contains(err.Error(), errConnectorTableNotConfigured) {
 		t.Fatalf("retiring an unbound table: err = %v", err)
 	}
@@ -298,7 +298,7 @@ func TestRetireConnectorTableRefusesMassRemovalWithoutApproval(t *testing.T) {
 		t.Fatalf("preview counts = %d of %d", preview.Documents, preview.LiveDocuments)
 	}
 
-	_, err = svc.RetireConnectorTables(ctx, false, []string{actionsTenant}, c.ID, []string{"orders", "customers"}, false)
+	_, err = svc.RetireConnectorTables(ctx, false, []string{actionsTenant}, c.ID, []string{"orders", "customers"}, false, "")
 	var he *httperr.Error
 	if !errors.As(err, &he) || he.Code != 41173 || he.Status != 409 {
 		t.Fatalf("unapproved mass retirement: err = %v, want 409/41173", err)
@@ -317,7 +317,7 @@ func TestRetireConnectorTableRefusesMassRemovalWithoutApproval(t *testing.T) {
 		t.Fatalf("refused retirement changed the cursor: %q", reloaded.CursorJSON)
 	}
 
-	result, err := svc.RetireConnectorTables(ctx, false, []string{actionsTenant}, c.ID, []string{"orders", "customers"}, true)
+	result, err := svc.RetireConnectorTables(ctx, false, []string{actionsTenant}, c.ID, []string{"orders", "customers"}, true, "")
 	if err != nil {
 		t.Fatalf("approved retirement: %v", err)
 	}
@@ -328,7 +328,7 @@ func TestRetireConnectorTableRefusesMassRemovalWithoutApproval(t *testing.T) {
 		t.Fatalf("tables after approved retirement = %v", got)
 	}
 	// The last table is the binding: retiring it is a delete, not a retire.
-	if _, err := svc.RetireConnectorTables(ctx, false, []string{actionsTenant}, c.ID, []string{"invoices"}, true); err == nil ||
+	if _, err := svc.RetireConnectorTables(ctx, false, []string{actionsTenant}, c.ID, []string{"invoices"}, true, ""); err == nil ||
 		!strings.Contains(err.Error(), errConnectorTableRetireLast) {
 		t.Fatalf("retiring the last table: err = %v", err)
 	}
@@ -339,7 +339,7 @@ func TestRetireConnectorTableRefusesMassRemovalWithoutApproval(t *testing.T) {
 func TestRetireConnectorTableRefusesV1KeyShape(t *testing.T) {
 	svc, _ := newMultiTableService(t)
 	c := seedMultiTableConnector(t, svc, "postgresql", `{"database":"erp","table":"orders","primary_key":["id"],"content_columns":["*"]}`, "")
-	_, err := svc.RetireConnectorTables(context.Background(), false, []string{actionsTenant}, c.ID, []string{"orders"}, true)
+	_, err := svc.RetireConnectorTables(context.Background(), false, []string{actionsTenant}, c.ID, []string{"orders"}, true, "")
 	if err == nil || !strings.Contains(err.Error(), errConnectorTableRetireV1) {
 		t.Fatalf("v1 retirement: err = %v", err)
 	}

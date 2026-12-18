@@ -630,6 +630,11 @@ func (VersionPublishAttempt) TableName() string { return "rgx_version_publish_at
 
 const (
 	EventTypeDocumentVersionPublished = "document_version_published"
+	// EventTypeDocumentVersionActivated is the ingestion plane's counterpart to
+	// DocumentVersionPublished. It carries the ledger citation instead of a
+	// publish attempt because no publish decision happened; its consumer stales
+	// the same downstream evaluation evidence without inventing an attempt id.
+	EventTypeDocumentVersionActivated = "document_version_activated"
 	AggregateTypeDocumentVersion      = "document_version"
 	EventTypeMemoryOperationDispatch  = "memory_operation_dispatch"
 	AggregateTypeMemoryOperation      = "memory_operation"

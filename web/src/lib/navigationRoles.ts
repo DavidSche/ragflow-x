@@ -85,15 +85,11 @@ const group = (
 });
 
 const KNOWLEDGE_RESOURCES = ["datasets", "tasks", "projects"] as const;
-// The two admin views put the data-source connector in front of the dataset it
-// feeds (a connector is how knowledge arrives; the wizard then materialises the
-// dataset), so the entry reads as the first step of the same journey rather
-// than as an approval/alert. It is deliberately *not* folded into
-// KNOWLEDGE_RESOURCES: that constant is shared with the operator and read-only
-// profiles, and `connector` is an admin-owned resource (permission_intent.go
-// calls it "admin/operator owned"), so widening the shared list would hand
-// those views an item that only stays hidden while their permission set
-// happens to filter it out.
+// Admin and operator views put the data-source connector in front of the
+// dataset it feeds (a connector is how knowledge arrives; the wizard then
+// materialises the dataset), so the entry reads as the first step of the same
+// journey rather than as an approval/alert. Read-only and audit views keep
+// KNOWLEDGE_RESOURCES without it: `viewer` holds no connector grant.
 const ADMIN_KNOWLEDGE_RESOURCES: readonly string[] = [
   "connectors",
   ...KNOWLEDGE_RESOURCES,
@@ -163,7 +159,7 @@ const WORKSPACE_ADMIN_GROUPS: NavigationGroupProfile[] = [
 ];
 
 const OPERATOR_GROUPS: NavigationGroupProfile[] = [
-  group("knowledge", "sidebar.group_knowledge", KNOWLEDGE_RESOURCES),
+  group("knowledge", "sidebar.group_knowledge", ADMIN_KNOWLEDGE_RESOURCES),
   group("assistant-apps", "sidebar.group_assistant_apps", ASSISTANT_APP_RESOURCES),
   group("interaction", "sidebar.group_interaction", INTERACTION_RESOURCES),
   group("lifecycle", "sidebar.group_lifecycle", LIFECYCLE_RESOURCES),

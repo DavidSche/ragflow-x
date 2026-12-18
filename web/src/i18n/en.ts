@@ -2801,6 +2801,8 @@ const enMessages = {
     identity_disable: "Disable",
     identity_disable_reason: "Disable reason (required)",
     governance_load_failed: "Could not load source governance data",
+    governance_read_only: "Your role can view source governance data only",
+    acl_policy_no_permission: "Your role cannot read data-source connectors",
     governance_action_failed: "The action failed",
     governance_reason: "Reason (audited)",
     acl_policy: "Source ACL policy",

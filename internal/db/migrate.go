@@ -5817,6 +5817,11 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleOperator, "read", "team"},
 		{model.RoleOperator, "read", "project"},
 		{model.RoleOperator, "read", "dataset"},
+		// Data engineers own the ingestion path (doc/225 §3.1): without
+		// connector read/manage an operator sees a dataset with no way to
+		// register, test or schedule the source that feeds it.
+		{model.RoleOperator, "read", "connector"},
+		{model.RoleOperator, "manage", "connector"},
 		{model.RoleOperator, "read", "document"},
 		{model.RoleOperator, "append", "document"},
 		{model.RoleOperator, "delete:own", "document"},
@@ -5867,6 +5872,9 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		// business_user
 		{model.RoleBusinessUser, "read", "user"},
 		{model.RoleBusinessUser, "read", "dataset"},
+		// doc/225 §3.1: a consumer may read the source bindings behind a
+		// dataset (and its sync history) but never manage them.
+		{model.RoleBusinessUser, "read", "connector"},
 		{model.RoleBusinessUser, "read", "document"},
 		{model.RoleBusinessUser, "append", "document"},
 		{model.RoleBusinessUser, "delete:own", "document"},
@@ -5968,6 +5976,9 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleTeamAdmin, "manage", "project"},
 		{model.RoleTeamAdmin, "read", "dataset"},
 		{model.RoleTeamAdmin, "manage", "dataset"},
+		// Read only: team_admin is a business_user plus team management, and
+		// connector rows carry no team/project column for an "own" scope.
+		{model.RoleTeamAdmin, "read", "connector"},
 		{model.RoleTeamAdmin, "read", "document"},
 		{model.RoleTeamAdmin, "append", "document"},
 		{model.RoleTeamAdmin, "delete:own", "document"},

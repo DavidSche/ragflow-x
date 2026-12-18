@@ -119,8 +119,12 @@
 - 删除守卫的判据从「有修订行」改成「有在线修订（active/publishing）」，错误码仍 40996；删除改成单事务级联
   （attempts → versions → documents），否则文档走了修订留下来就是孤儿；快照字节的保活条件同步收窄到 live 修订。
 
-**已知缺口**：增量摄入带来的版本变化不写 `VersionPublishAttempt`、不写 pushdown 元数据标签、不发
-`EventTypeDocumentVersionPublished` 事件，所以它不会推给下游 eval；老库的历史修订（row 19）仍需单独决定是否入账。
+**下游传播（2026-12-18）**：增量摄取激活时，`activateIngestedRevision` 在同一事务写入
+`EventTypeDocumentVersionActivated` outbox 事件，载荷引证账本行、修订与 `source_key`——它**不伪造**
+`VersionPublishAttempt`，因为激活从来没有经过人的发布路径。`ProcessOutboxEvents` 为它加了显式分支，
+复用发布事件的同一份事务语义（`MarkDocumentVersionImpact`）把依赖该逻辑文档的 `EvalCaseEvidence` 标成
+`stale`；未知事件类型与缺引证的载荷仍保持可重试。**边界仍在**：不写 `VersionPublishAttempt`、不写
+pushdown 元数据标签；老库的历史修订（row 19）是否入账仍按单独决定处理。
 
 ### 体验（宽表在手机上不再让人横着拖：三张自绘表接上堆叠外壳）
 
@@ -479,6 +483,56 @@ run `49630766548` 立刻复现：`s01a.secret-scan-selftest` 0s 红，附注写
   `cd web && npm run gen:types` 重出，`s25.openapi-freshness` / `s35.fe-types-fresh` 重新全绿。
 - 新字段的说明只留三行：`swag` 会把 Go 注释抬进公开 OpenAPI，长理由写在
   `TouchIncrementalLedgerNameChecked` 上，而不是写给 API 消费者看。
+
+### 运维（账本外引擎文档只读对账与 legacy 行保留策略）
+
+`doc/419` row 19 / `doc/422`。账本不认识的引擎文档与 legacy 账本行的后续，按「只报数、人工确认」收口：
+
+- 新增只读工具 `cmd/ledger-external`：按数据集列出不在账本引用集合里的引擎文档，用含软删连接器的
+  `rgx_source_identity_map` 归因为 `identity_deleted_connector` / `identity_live_connector` /
+  `identity_missing_connector` / `no_source_identity`。**没有 `--yes`**，不下载、不改名、不删文档、不写表；
+  151 基线（2026-12-18）：44 库扫描、6 库有账本外、62 条 = 61 已删连接器源身份 + 1 无源身份；
+- `rgx_incremental_ledger` 的 legacy 行（`legacy = true`，151 上 13 行）按决定**永久保留、不自动 purge**：
+  `purge_after_at` 保持 NULL，不进入 `ReadyForApproval` 或自动清理；审计单列并标「账本前历史」，不写
+  常量默认值、不写迁移。
+
+### 运维（治理面缺口 G1–G5 修复：角色授权、面板门控、通知映射、连接器审计、周期调度拒启动）
+
+`doc/424`。包 4 只读核对登记的 5 条治理面缺口按用户授权逐条修复，151 真机复验并入包 3 部署轮：
+
+- **G1 角色授权**：按 `doc/225` §3.1 为 `operator` 补 connector read+manage、`business_user`/`team_admin`
+  补 read（`viewer` 保持无）；`permission_intent` connector 改为 `BusinessUserReadAllowed/JourneyKnowledge`；
+  中英文权限矩阵同步为 479 行 / 66 资源；operator 导航展开 connectors；新增角色授权与 handler RBAC 边界测试。
+- **G2 源治理面板**：`SourceGovernancePanel` 增加 `dataset:manage` / `connector:read` / `connector:manage`
+  最小门控，无 connector read 不再发 `/connectors` 且保留 dataset 可读内容；只读角色隐藏或禁用管理控件；
+  补 zh/en 文案与 2 个只读/无访问场景前端测试。
+- **G3 通知映射**：`connector.credential_failed` 归入 `sync` 收件箱类别，`connector.sync_succeeded` 明确不映射；
+  事件类型收敛为 `model.NotificationEventTypes()` 单一闭集，`notificationFanoutDescription` 改为读取它，
+  新增凭据失败收件人与映射一致守卫测试。
+- **G4 连接器审计**：`recordConnectorAudit` 增加 actor 参数（空回退 `connectorActorSystem`）、`TraceID` 取请求
+  上下文、Result 统一大写；handler 身份显式下传并删除 handler 侧重复审计；`runConnectorSync` 尾部统一写
+  终端 `connector.sync` 审计（定时与手动共用）；adopt/retire/rekey 调用点适配；新增审计测试与 handler 审计断言。
+- **G5 周期调度拒启动**：新增 `SetupWorkerChecked` 表驱动 10 个周期调度并 `errors.Join` 聚合错误；
+  `SetupWorker` 保持兼容薄封装；生产 `setup.go` 改调 Checked，失败关闭 DB 拒启动，snapshot retention 调度
+  失败也改致命；新增 9 类默认周期任务 arm 与多错误聚合测试。
+
+### 运维（outbox 调度与失败日志收口、六类源治理面只读核对）
+
+`doc/423`。包 4 把运行面与治理面的入口核对清楚，缺口按「先登记可量读数」收口：
+
+- `outbox_dispatch` 随完整服务进程的 runner 启动（无独立 `cmd/worker`，setup wizard 模式不启动 runner）：
+  `SetupWorker` 注册 worker 并臂起约 1 分钟周期任务，消费 `ProcessOutboxEvents` 对
+  `document_version_activated` 有显式分支；新增测试走真实 `SetupWorker` + runner 执行路径，验证注册、
+  周期 job 与事件终态 `published`；在 `doc/architecture/21` §5 补一行启动口径说明；
+- 失败日志补包级 seam `outboxWarn = logger.Warn`：重试/失败路径输出 `event_id` / `tenant_id` /
+  `event_type` / `aggregate_type` / `aggregate_id` / `attempts` / `next_retry_at` / `error`，**不记录 payload**；
+  成功 info 日志补 `tenant_id`；新增脱敏边界测试验证日志不含 payload、事件视图不泄露原因文本与 `last_error`；
+- 六类源（`local_folder` / `s3` / `webdav` / `mysql` / `postgresql` / `rest_json`）共用连接器路由、
+  `runConnectorSync` 运行审计、`notifyConnectorRun` 通知入口与 `SourceGovernancePanel`。只读核对登记 5 条缺口
+  读数（角色授权仅 2/6、源治理面板缺前端门控、通知映射与守卫不一致、连接器审计缺操作者/定时同步动作、
+  周期调度启动失败仅 Warn），**本轮不凭「应该有」改治理面代码**；完整读数见 `doc/423`；
+- 151 真机验收（周期消化 activated 事件、六类源矩阵、迁移 217/218）仍**阻塞**于提交/部署授权；用户手册按
+  约束不在 151 验证前更新。
 
 ## [0.7.6] - 2026-12-15
 

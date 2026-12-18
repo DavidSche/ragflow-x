@@ -2,7 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -276,7 +275,7 @@ func (h *Handler) AdoptConnectorTable(c *gin.Context) {
 		probe = *req.Probe
 	}
 	_, result, err := h.Service.AdoptConnectorTable(ctx, false, []string{tenantID}, c.Param("id"), service.ConnectorTableAdoptInput{
-		Table: req.Table, Mapping: req.Mapping, Probe: probe,
+		Table: req.Table, Mapping: req.Mapping, Probe: probe, ActorID: userID,
 	})
 	if err != nil {
 		response.Err(c, err)
@@ -322,7 +321,7 @@ func (h *Handler) RetireConnectorTables(c *gin.Context) {
 		return
 	}
 	tenantID := c.GetString(middleware.ContextTenantID)
-	result, err := h.Service.RetireConnectorTables(ctx, false, []string{tenantID}, c.Param("id"), req.Tables, req.MassRemovalApproved)
+	result, err := h.Service.RetireConnectorTables(ctx, false, []string{tenantID}, c.Param("id"), req.Tables, req.MassRemovalApproved, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -395,11 +394,6 @@ func (h *Handler) CreateConnector(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	h.RecordAudit(ctx, &model.AuditLog{
-		TenantID: tenantID, UserID: userID, Action: "connector.create",
-		Resource: "connector", ResourceID: view.ID,
-		IP: c.ClientIP(), TraceID: c.GetString("request_id"),
-	})
 	response.OK(c, view)
 }
 
@@ -509,7 +503,7 @@ func (h *Handler) TestConnectorByID(c *gin.Context) {
 	if !ok {
 		return
 	}
-	health, err := h.Service.TestConnectorByID(c.Request.Context(), scope.ScopeAll(), scope.AllowedTenantIDs, c.Param("id"))
+	health, err := h.Service.TestConnectorByID(c.Request.Context(), scope.ScopeAll(), scope.AllowedTenantIDs, c.Param("id"), c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -593,6 +587,7 @@ func (h *Handler) UpdateConnector(c *gin.Context) {
 		ScheduleTZOffsetSet: req.TZOffsetMin != nil || req.Schedule != nil,
 		Sensitive:           req.Sensitive,
 		Enabled:             req.Enabled,
+		ActorID:             userID,
 	}
 	// PUT is a partial update: an omitted spec/credential must leave the
 	// stored value untouched, not overwrite it with an empty object.
@@ -611,11 +606,6 @@ func (h *Handler) UpdateConnector(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	h.RecordAudit(ctx, &model.AuditLog{
-		TenantID: tenantID, UserID: userID, Action: "connector.update",
-		Resource: "connector", ResourceID: view.ID,
-		IP: c.ClientIP(), TraceID: c.GetString("request_id"),
-	})
 	response.OK(c, view)
 }
 
@@ -645,15 +635,10 @@ func (h *Handler) DeleteConnector(c *gin.Context) {
 		return
 	}
 	if err := h.Service.DeleteConnector(ctx, false, []string{tenantID}, id,
-		service.DeleteConnectorOptions{WithdrawDocuments: withdraw}); err != nil {
+		service.DeleteConnectorOptions{WithdrawDocuments: withdraw, ActorID: userID}); err != nil {
 		response.Err(c, err)
 		return
 	}
-	h.RecordAudit(ctx, &model.AuditLog{
-		TenantID: tenantID, UserID: userID, Action: "connector.delete",
-		Resource: "connector", ResourceID: id,
-		IP: c.ClientIP(), TraceID: c.GetString("request_id"),
-	})
 	response.OK(c, DeleteConnectorResponse{Ok: true})
 }
 
@@ -678,19 +663,10 @@ func (h *Handler) SetConnectorEnabled(c *gin.Context) {
 	if h.approvalHoldForce(c, model.ApprovalObjectConnector, model.ApprovalActionUpdate, id, payload, current.Sensitive) {
 		return
 	}
-	if err := h.Service.SetConnectorEnabled(ctx, false, []string{tenantID}, id, disabled); err != nil {
+	if err := h.Service.SetConnectorEnabled(ctx, false, []string{tenantID}, id, disabled, userID); err != nil {
 		response.Err(c, err)
 		return
 	}
-	action := "connector.enable"
-	if disabled {
-		action = "connector.disable"
-	}
-	h.RecordAudit(ctx, &model.AuditLog{
-		TenantID: tenantID, UserID: userID, Action: action,
-		Resource: "connector", ResourceID: id,
-		IP: c.ClientIP(), TraceID: c.GetString("request_id"),
-	})
 	response.OK(c, SetConnectorEnabledResponse{Ok: true})
 }
 
@@ -811,16 +787,11 @@ func (h *Handler) SetConnectorSchedule(c *gin.Context) {
 	if h.approvalHoldForce(c, model.ApprovalObjectConnector, model.ApprovalActionUpdate, id, payload, current.Sensitive) {
 		return
 	}
-	view, err := h.Service.SetConnectorSchedule(ctx, false, []string{tenantID}, id, kind, value, tzOffset)
+	view, err := h.Service.SetConnectorSchedule(ctx, false, []string{tenantID}, id, kind, value, tzOffset, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
 	}
-	h.RecordAudit(ctx, &model.AuditLog{
-		TenantID: tenantID, UserID: userID, Action: "connector.schedule",
-		Resource: "connector", ResourceID: view.ID, DetailJSON: fmt.Sprintf(`{"kind":%q}`, kind),
-		IP: c.ClientIP(), TraceID: c.GetString("request_id"),
-	})
 	response.OK(c, view)
 }
 

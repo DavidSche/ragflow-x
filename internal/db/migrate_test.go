@@ -240,7 +240,7 @@ func TestMigrationV88BusinessUserRole(t *testing.T) {
 	expected := []string{
 		"append|document", "delete:own|document", "execute|agent", "execute|assistant", "execute|chat",
 		"execute|memory", "execute|memory-forget", "execute|memory-policy", "execute|search-app", "read|agent", "read|assistant",
-		"read|chat", "read|dataset", "read|document", "read|logical-document",
+		"read|chat", "read|connector", "read|dataset", "read|document", "read|logical-document",
 		"read|memory", "read|memory-policy",
 		"read|memory-operation",
 		"read|context-decision",

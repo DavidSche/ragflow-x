@@ -23,6 +23,10 @@ type ConnectorRepo interface {
 	// It is unpaginated because source-identity conflict checks must see legacy
 	// rows whose ownership key predates the unique index (doc/227 C2.3).
 	ListConnectorsForDataset(ctx context.Context, tenantID, datasetID string) ([]model.Connector, error)
+	// ListConnectorsForDatasetIncludingDeleted is the read-only reconciliation view:
+	// a deleted binding still explains the source identities and engine documents it
+	// left behind (`doc/421` package 2), which the soft-delete scope would hide.
+	ListConnectorsForDatasetIncludingDeleted(ctx context.Context, tenantID, datasetID string) ([]model.Connector, error)
 	ListEnabledConnectorsForTenant(ctx context.Context, tenantIDs []string) ([]model.Connector, error)
 	// ListEnabledConnectorSchedules returns every enabled binding's cadence, the
 	// yardstick the snapshot lag reading is measured against (doc/409 T12). It is a
@@ -143,6 +147,15 @@ func (s *store) ListConnectorsForDataset(ctx context.Context, tenantID, datasetI
 	var rows []model.Connector
 	err := s.WithContext(ctx).
 		Where("tenant_id = ? AND target_dataset_id = ?", tenantID, datasetID).
+		Find(&rows).Error
+	return rows, err
+}
+
+func (s *store) ListConnectorsForDatasetIncludingDeleted(ctx context.Context, tenantID, datasetID string) ([]model.Connector, error) {
+	var rows []model.Connector
+	err := s.Unscoped().
+		Where("tenant_id = ? AND target_dataset_id = ?", tenantID, datasetID).
+		Order("created_at ASC, id ASC").
 		Find(&rows).Error
 	return rows, err
 }

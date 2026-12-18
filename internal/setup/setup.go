@@ -854,7 +854,11 @@ func (m *Manager) buildEngine(cfg *config.Config, sec *secretstore.Secrets) (htt
 	// A2 async worker: start the in-process runner with the document-sync
 	// consumer. It is stopped via the returned closer (graceful shutdown, with
 	// running jobs heartbeated and recovered on restart).
-	runner := svc.SetupWorker(service.DefaultWorkerConfig())
+	runner, err := svc.SetupWorkerChecked(service.DefaultWorkerConfig())
+	if err != nil {
+		closeGDB(gdb)
+		return nil, nil, fmt.Errorf("schedule async workers: %w", err)
+	}
 
 	// A5 data retention janitor (doc/33 Sprint P1-2): register the worker on
 	// the runner and arm the recurring purge when retention is enabled in
@@ -865,16 +869,12 @@ func (m *Manager) buildEngine(cfg *config.Config, sec *secretstore.Secrets) (htt
 		closeGDB(gdb)
 		return nil, nil, fmt.Errorf("schedule data retention: %w", err)
 	}
-	// doc/225 §6.2 F4: arm the connector run-history purge and re-arm every
-	// recurring connector sync after a restart.
-	if _, err := svc.ScheduleConnectorRetention(context.Background(), ""); err != nil {
-		logger.Warn("schedule connector run retention", "error", err)
-	}
 	// doc/409 T26: arm the source-snapshot evidence purge (default on, 30 days /
-	// 20 rows per table). Separate from the run-history purge above because the two
-	// tables have different keep rules.
+	// 20 rows per table). The connector run-history purge is already armed by
+	// SetupWorkerChecked (doc/225 §6.2 F4); both are refused at startup on error.
 	if _, err := svc.ScheduleConnectorSnapshotRetention(context.Background(), ""); err != nil {
-		logger.Warn("schedule connector snapshot retention", "error", err)
+		closeGDB(gdb)
+		return nil, nil, fmt.Errorf("schedule connector snapshot retention: %w", err)
 	}
 	svc.BootstrapConnectorSchedules(context.Background())
 	// WS7 T7.0: backfill builtin scenario templates for existing tenants. The

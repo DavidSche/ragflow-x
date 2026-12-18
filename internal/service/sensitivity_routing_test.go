@@ -156,7 +156,7 @@ func TestSensitivityRoutingEgressLocalAllowsConfidential(t *testing.T) {
 	ds := svc.mustCreatePushdownDataset(t, tenant.ID, model.SensitivityConfidential, false)
 
 	provider, err := svc.CreateModelProvider(ctx, tenant.ID, CreateModelProviderRequest{
-		ProviderType: "openai", Name: "local-provider", BaseURL: "http://10.0.0.5:8000",
+		ProviderType: "openai", Name: "local-provider", BaseURL: "https://local-provider.example/v1",
 	})
 	if err != nil {
 		t.Fatal(err)

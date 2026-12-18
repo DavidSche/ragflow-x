@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -522,6 +523,18 @@ func (w *alertDeliveryCompensationWorker) Run(ctx context.Context, job *model.Jo
 // document-sync consumer (the first A2 worker) and stores it on s.Runner for
 // lifecycle management by the caller.
 func (s *Service) SetupWorker(cfg WorkerConfig) *Runner {
+	runner, err := s.SetupWorkerChecked(cfg)
+	if err != nil {
+		logger.Error("worker setup failed", "error", err)
+	}
+	return runner
+}
+
+// SetupWorkerChecked builds the runner and arms every recurring job. It returns
+// the joined scheduling errors so the production startup path can refuse to
+// start rather than running with a silently missing periodic job. SetupWorker
+// is the test-friendly wrapper that logs and returns the runner.
+func (s *Service) SetupWorkerChecked(cfg WorkerConfig) (*Runner, error) {
 	runner := NewRunner(s.Store, cfg)
 	runner.Register(&documentSyncWorker{svc: s})
 	runner.Register(&resourceReconciliationWorker{svc: s})
@@ -567,37 +580,31 @@ func (s *Service) SetupWorker(cfg WorkerConfig) *Runner {
 	runner.Register(&connectorSnapshotRetentionWorker{svc: s})
 	s.SetupApprovalWorker(runner)
 	s.Runner = runner
-	if _, scheduleErr := s.ScheduleOutboxDispatch(context.Background(), ""); scheduleErr != nil {
-		logger.Warn("outbox dispatch schedule failed", "error", scheduleErr)
+	schedules := []struct {
+		name string
+		run  func(context.Context, string) (bool, error)
+	}{
+		{"outbox_dispatch", s.ScheduleOutboxDispatch},
+		{"memory_compensation", s.ScheduleMemoryCompensation},
+		{"version_publish_reconcile", s.ScheduleVersionPublishReconciler},
+		{"report_finalize_reconcile", s.ScheduleReportFinalizeReconciler},
+		{"report_schedule_tick", s.ScheduleReportScheduleTick},
+		{"report_assurance_reconcile", s.ScheduleReportAssuranceReconciler},
+		{"chat_citation_audit", s.ScheduleChatCitationAudit},
+		{"metering_recovery", s.ScheduleMeteringRecovery},
+		{"gateway_billing_reconcile", s.ScheduleGatewayBillingReconcile},
+		{"connector_retention", s.ScheduleConnectorRetention},
 	}
-	if _, scheduleErr := s.ScheduleMemoryCompensation(context.Background(), ""); scheduleErr != nil {
-		logger.Warn("memory compensation schedule failed", "error", scheduleErr)
+	var errs []error
+	for _, schedule := range schedules {
+		if _, err := schedule.run(context.Background(), ""); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", schedule.name, err))
+		}
 	}
-	if _, scheduleErr := s.ScheduleVersionPublishReconciler(context.Background(), ""); scheduleErr != nil {
-		logger.Warn("version publish reconcile schedule failed", "error", scheduleErr)
+	if len(errs) > 0 {
+		return runner, errors.Join(errs...)
 	}
-	if _, scheduleErr := s.ScheduleReportFinalizeReconciler(context.Background(), ""); scheduleErr != nil {
-		logger.Warn("report finalize reconcile schedule failed", "error", scheduleErr)
-	}
-	if _, scheduleErr := s.ScheduleReportScheduleTick(context.Background(), ""); scheduleErr != nil {
-		logger.Warn("report schedule tick schedule failed", "error", scheduleErr)
-	}
-	if _, scheduleErr := s.ScheduleReportAssuranceReconciler(context.Background(), ""); scheduleErr != nil {
-		logger.Warn("report assurance reconcile schedule failed", "error", scheduleErr)
-	}
-	if _, scheduleErr := s.ScheduleChatCitationAudit(context.Background(), ""); scheduleErr != nil {
-		logger.Warn("citation audit schedule failed", "error", scheduleErr)
-	}
-	if _, scheduleErr := s.ScheduleMeteringRecovery(context.Background(), ""); scheduleErr != nil {
-		logger.Warn("metering recovery schedule failed", "error", scheduleErr)
-	}
-	if _, scheduleErr := s.ScheduleGatewayBillingReconcile(context.Background(), ""); scheduleErr != nil {
-		logger.Warn("gateway billing reconcile schedule failed", "error", scheduleErr)
-	}
-	if _, scheduleErr := s.ScheduleConnectorRetention(context.Background(), ""); scheduleErr != nil {
-		logger.Warn("connector retention schedule failed", "error", scheduleErr)
-	}
-	return runner
+	return runner, nil
 }
 
 // DocumentSyncEnqueue is the answer to "start a converge pass".

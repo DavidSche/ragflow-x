@@ -70,6 +70,9 @@ const connectorTableRetireBatch = 200
 type ConnectorTableAdoptInput struct {
 	Table   string
 	Mapping connectorpkg.TableMapping
+	// ActorID is the operator who adopted the table; the handler passes it so
+	// the audit row names a person rather than the system fallback.
+	ActorID string
 	// Probe runs the data-dependent checks (uniqueness, timestamp parseability)
 	// before saving. The wizard asks for it because a mapping that only looks right
 	// is how a table publishes duplicate documents once a week.
@@ -227,7 +230,7 @@ func (s *Service) AdoptConnectorTable(ctx context.Context, scopeAll bool, tenant
 		return nil, nil, err
 	}
 	detail, _ := json.Marshal(map[string]any{"table": table, "docs": 0})
-	s.recordConnectorAudit(ctx, c.TenantID, "connector.tables.adopt", c.ID, string(detail))
+	s.recordConnectorAudit(ctx, c.TenantID, in.ActorID, "connector.tables.adopt", c.ID, "SUCCESS", string(detail))
 	result := &ConnectorTableAdoptResult{Table: table, Validate: validate}
 	for _, row := range validate.Tables {
 		if row.Table == table {
@@ -430,7 +433,7 @@ func (s *Service) PreviewConnectorTableRetire(ctx context.Context, scopeAll bool
 // binding that still reads the table with no cursor for it, which the next run
 // republishes — noisy but self-healing. The other order would leave documents
 // nobody will ever update again, with no binding that mentions them.
-func (s *Service) RetireConnectorTables(ctx context.Context, scopeAll bool, tenantIDs []string, id string, tables []string, approved bool) (*ConnectorTableRetireResult, error) {
+func (s *Service) RetireConnectorTables(ctx context.Context, scopeAll bool, tenantIDs []string, id string, tables []string, approved bool, actorID string) (*ConnectorTableRetireResult, error) {
 	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
 	if err != nil {
 		return nil, err
@@ -477,7 +480,7 @@ func (s *Service) RetireConnectorTables(ctx context.Context, scopeAll bool, tena
 	detail, _ := json.Marshal(map[string]any{
 		"tables": names, "tombstoned": tombstoned, "mass_removal_approved": approved,
 	})
-	s.recordConnectorAudit(ctx, c.TenantID, "connector.tables.retire", c.ID, string(detail))
+	s.recordConnectorAudit(ctx, c.TenantID, actorID, "connector.tables.retire", c.ID, "SUCCESS", string(detail))
 	return &ConnectorTableRetireResult{Tables: names, Tombstoned: tombstoned, MassRemovalApproved: approved}, nil
 }
 

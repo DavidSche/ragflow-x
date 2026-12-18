@@ -14,7 +14,8 @@ import "time"
 //
 //	approval  — an approval step is waiting on you (or on your role/team)
 //	report    — a report run finished (succeeded / partial / failed)
-//	sync      — a connector sync failed or partially failed
+//	sync      — a connector sync failed or partially failed, or its credential
+//	            could not be decrypted (a failure before the run starts)
 //
 // A notification is always written per recipient, never broadcast: the fanout
 // resolves who the event's stakeholders are and writes one row each. A recipient
@@ -112,14 +113,35 @@ const NotificationRetentionDays = 90
 // place the mapping lives: the fanout reads it, the tests read it, and adding a
 // new user-facing event type means adding a row here rather than scattering
 // prefix checks.
+var notificationEventTypes = []string{
+	"approval.pending",
+	"approval.overdue",
+	"report.job_finished",
+	"connector.sync_failed",
+	"connector.sync_partial",
+	"connector.credential_failed",
+}
+
+var notificationCategoryByEventType = map[string]string{
+	"approval.pending":            NotificationCategoryApproval,
+	"approval.overdue":            NotificationCategoryApproval,
+	"report.job_finished":         NotificationCategoryReport,
+	"connector.sync_failed":       NotificationCategorySync,
+	"connector.sync_partial":      NotificationCategorySync,
+	"connector.credential_failed": NotificationCategorySync,
+}
+
+// NotificationEventTypes returns the closed set of user-notification event
+// types in the order the mapping declares them. `connector.sync_succeeded` is
+// deliberately absent: a successful sync is history on the connector, not an
+// inbox item. Failures — including a credential that cannot be decrypted —
+// are what the sync category exists for.
+func NotificationEventTypes() []string {
+	out := make([]string, len(notificationEventTypes))
+	copy(out, notificationEventTypes)
+	return out
+}
+
 func NotificationCategoryForEventType(eventType string) string {
-	switch {
-	case eventType == "approval.pending", eventType == "approval.overdue":
-		return NotificationCategoryApproval
-	case eventType == "report.job_finished":
-		return NotificationCategoryReport
-	case eventType == "connector.sync_failed", eventType == "connector.sync_partial":
-		return NotificationCategorySync
-	}
-	return ""
+	return notificationCategoryByEventType[eventType]
 }

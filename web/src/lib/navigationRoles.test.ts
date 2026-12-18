@@ -185,23 +185,26 @@ describe("navigation views", () => {
 
   // The connector builds a dataset out of an external source, so it belongs in
   // front of the dataset it feeds rather than in "治理与通知", where it read as
-  // one more approval subject. Two admin views only: KNOWLEDGE_RESOURCES is
-  // shared with the operator and read-only profiles, whose `connector` grant
-  // does not exist, and a shared list would make this a permission accident
-  // instead of a decision.
+  // one more approval subject. The two admin views and the operator view
+  // (data engineer, doc/225 §3.1) carry the connector; read-only and audit
+  // profiles do not, since `viewer` and `audit` hold no connector grant.
   it("opens the knowledge group with the connector that feeds it", () => {
-    for (const view of ["platform-admin-view", "workspace-admin-view"] as const) {
+    for (const view of [
+      "platform-admin-view",
+      "workspace-admin-view",
+      "operator-view",
+    ] as const) {
       const groups = NAVIGATION_VIEW_PROFILES[view].groups;
 
       expect(groups.find((group) => group.key === "knowledge")?.resources[0]).toBe(
         "connectors",
       );
-      expect(groups.find((group) => group.key === "governance")?.resources).not.toContain(
-        "connectors",
-      );
+      expect(
+        groups.find((group) => group.key === "governance")?.resources ?? [],
+      ).not.toContain("connectors");
     }
-    // The non-admin profiles keep the connector out entirely.
-    for (const view of ["operator-view", "read-only-view", "audit-view"] as const) {
+    // The read-only profiles keep the connector out entirely.
+    for (const view of ["read-only-view", "audit-view"] as const) {
       const resources = NAVIGATION_VIEW_PROFILES[view].groups.flatMap(
         (group) => group.resources,
       );

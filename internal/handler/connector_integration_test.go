@@ -11,6 +11,7 @@ import (
 
 	"github.com/ragflow-x/ragflow-x/internal/middleware"
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/repository"
 	"github.com/ragflow-x/ragflow-x/internal/service"
 )
 
@@ -132,6 +133,15 @@ func TestIntegration_ConnectorLifecycle(t *testing.T) {
 	}
 	if key, _ := data["source_ownership_key"].(string); key == "" {
 		t.Fatalf("connector ownership key missing: %s", create.Body.String())
+	}
+	// The audit row is written by the service, but its actor came from the
+	// handler's authenticated user — not left empty for the system fallback.
+	createAudits, _, aerr := e.svc.Store.ListAudits(context.Background(), e.tenantID, 1, 10, repository.AuditFilter{Action: "connector.create"})
+	if aerr != nil {
+		t.Fatalf("list connector.create audits: %v", aerr)
+	}
+	if len(createAudits) != 1 || createAudits[0].UserID != e.adminID || createAudits[0].Result != "SUCCESS" {
+		t.Fatalf("connector.create audit rows = %+v, want actor %s / SUCCESS", createAudits, e.adminID)
 	}
 	// One logical source may only be bound once per tenant + dataset.
 	dup := e.doRequest(t, http.MethodPost, "/api/v1/connectors", map[string]any{
@@ -391,6 +401,44 @@ func TestIntegration_ConnectorScopeAndRBACBoundaries(t *testing.T) {
 		t.Fatalf("viewer connector read = %d %s, want 403", resp.Code, resp.Body.String())
 	}
 
+	// G1 (doc/225 §3.1): operators own the ingestion path and business_user /
+	// team_admin read the source bindings behind a dataset; only admins and
+	// operators hold manage.
+	for _, tc := range []struct {
+		role   string
+		manage bool
+		readOK bool
+	}{
+		{model.RoleOperator, true, true},
+		{model.RoleBusinessUser, false, true},
+		{model.RoleTeamAdmin, false, true},
+	} {
+		u, err := e.svc.CreateUser(ctx, e.tenantID, e.adminID, service.CreateUserRequest{
+			Username: tc.role + "-conn-" + e.tenantID, Password: "password123", Role: tc.role,
+		})
+		if err != nil {
+			t.Fatalf("create %s: %v", tc.role, err)
+		}
+		tok := e.tokenFor(t, u.ID, e.tenantID, tc.role)
+		resp := e.doRequest(t, http.MethodGet, "/api/v1/connectors", nil, tok)
+		if tc.readOK && resp.Code != http.StatusOK {
+			t.Fatalf("%s connector list = %d %s, want 200", tc.role, resp.Code, resp.Body.String())
+		}
+		if !tc.readOK && resp.Code != http.StatusForbidden {
+			t.Fatalf("%s connector list = %d %s, want 403", tc.role, resp.Code, resp.Body.String())
+		}
+		resp = e.doRequest(t, http.MethodPost, "/api/v1/connectors", map[string]any{
+			"name": tc.role + "-new", "provider": model.ConnectorProviderLocalFolder,
+			"target_dataset_id": "ds-conn-scope-a", "spec": map[string]any{"root": "/srv/kb"},
+		}, tok)
+		if !tc.manage && resp.Code != http.StatusForbidden {
+			t.Fatalf("%s connector create = %d %s, want 403", tc.role, resp.Code, resp.Body.String())
+		}
+		if tc.manage && resp.Code == http.StatusForbidden {
+			t.Fatalf("%s connector create = 403 %s, want manage allowed", tc.role, resp.Body.String())
+		}
+	}
+
 	tenantAdmin := e.tokenFor(t, e.adminID, e.tenantID, model.RoleTenantAdmin)
 	resp = e.doRequest(t, http.MethodGet, "/api/v1/connectors", nil, tenantAdmin)
 	if resp.Code != http.StatusOK {
@@ -479,8 +527,8 @@ func TestIntegration_SuggestConnectorTablesRBACAndRefusals(t *testing.T) {
 
 	platformAdmin := e.tokenFor(t, e.platformID, e.tenantID, model.RolePlatformAdmin)
 
-	// A viewer may read connectors but must not dry-run a source with an arbitrary
-	// spec: that request is a request to connect to a host.
+	// A viewer holds no connector grant and must not dry-run a source with an
+	// arbitrary spec: that request is a request to connect to a host.
 	viewerUser, err := e.svc.CreateUser(context.Background(), e.tenantID, e.adminID, service.CreateUserRequest{
 		Username: "viewer-suggest-" + e.tenantID, Password: "password123", Role: model.RoleViewer,
 	})

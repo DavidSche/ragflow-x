@@ -22,6 +22,7 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/pkg/crypto"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/requestid"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/strutil"
 	connectorpkg "github.com/ragflow-x/ragflow-x/internal/provider/connector"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
@@ -114,6 +115,9 @@ type ConnectorUpdateInput struct {
 	ScheduleTZOffsetSet bool
 	Sensitive           *bool
 	Enabled             *bool
+	// ActorID is the authenticated operator whose action this update records.
+	// Empty means an internal/system call (approval execution passes the requester).
+	ActorID string
 }
 
 // ConnectorTestInput drives a connectivity probe without persisting.
@@ -507,7 +511,7 @@ func (s *Service) TestConnector(ctx context.Context, in ConnectorTestInput) erro
 
 // TestConnectorByID probes a persisted connector with its sealed credential
 // (doc/225 §7.2: POST /connectors/:id/test is read-only).
-func (s *Service) TestConnectorByID(ctx context.Context, scopeAll bool, tenantIDs []string, id string) (*ConnectorHealth, error) {
+func (s *Service) TestConnectorByID(ctx context.Context, scopeAll bool, tenantIDs []string, id, actorID string) (*ConnectorHealth, error) {
 	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
 	if err != nil {
 		return nil, err
@@ -530,12 +534,12 @@ func (s *Service) TestConnectorByID(ctx context.Context, scopeAll bool, tenantID
 	}
 	if terr := connectorTestAccepted(ctx, p, c.Provider, spec, cred); terr != nil {
 		health.ErrMsg = terr.Error()
-		s.recordConnectorAudit(ctx, c.TenantID, "connector.test", c.ID, health.ErrMsg)
+		s.recordConnectorAudit(ctx, c.TenantID, actorID, "connector.test", c.ID, "FAILURE", health.ErrMsg)
 		return health, httperr.New(502, 40332, errConnectorUnreachable+": "+terr.Error())
 	}
 	health.Reachable = true
 	health.AuthOK = true
-	s.recordConnectorAudit(ctx, c.TenantID, "connector.test", c.ID, "")
+	s.recordConnectorAudit(ctx, c.TenantID, actorID, "connector.test", c.ID, "SUCCESS", "")
 	return health, nil
 }
 
@@ -629,7 +633,7 @@ func (s *Service) CreateConnector(ctx context.Context, tenantID string, in Conne
 	if _, serr := s.ScheduleConnectorNext(ctx, c.TenantID, c.ID, ""); serr != nil {
 		slog.Warn("connector initial schedule failed", "connector_id", c.ID, "error", serr)
 	}
-	s.recordConnectorAudit(ctx, c.TenantID, "connector.create", c.ID, "")
+	s.recordConnectorAudit(ctx, c.TenantID, c.CreatedBy, "connector.create", c.ID, "SUCCESS", "")
 	return c, nil
 }
 
@@ -858,7 +862,7 @@ func (s *Service) UpdateConnector(ctx context.Context, scopeAll bool, tenantIDs 
 	if credChanged {
 		action = "connector.credential_rotate"
 	}
-	s.recordConnectorAudit(ctx, c.TenantID, action, c.ID, "")
+	s.recordConnectorAudit(ctx, c.TenantID, in.ActorID, action, c.ID, "SUCCESS", "")
 	return c, nil
 }
 
@@ -871,6 +875,8 @@ type DeleteConnectorOptions struct {
 	// drops the ledger rows, because those rows exist to bind source keys to documents and
 	// the binding is what is being deleted.
 	WithdrawDocuments bool
+	// ActorID is the authenticated operator whose action this delete records.
+	ActorID string
 }
 
 // DeleteConnector removes the binding; run history is retained (doc/225 F4).
@@ -898,7 +904,7 @@ func (s *Service) DeleteConnector(ctx context.Context, scopeAll bool, tenantIDs 
 		return derr
 	}
 	s.cancelConnectorScheduledJobs(ctx, c.TenantID, c.ID)
-	s.recordConnectorAudit(ctx, c.TenantID, "connector.delete", id, "")
+	s.recordConnectorAudit(ctx, c.TenantID, opts.ActorID, "connector.delete", id, "SUCCESS", "")
 	return nil
 }
 
@@ -969,7 +975,7 @@ func (s *Service) disposeConnectorLedger(ctx context.Context, c *model.Connector
 // SetConnectorEnabled toggles the disabled state and re-arms the schedule on
 // enable. Disabling cancels queued scheduled runs so a disabled connector does
 // not fire until re-enabled (doc/225 §7.2).
-func (s *Service) SetConnectorEnabled(ctx context.Context, scopeAll bool, tenantIDs []string, id string, disabled bool) error {
+func (s *Service) SetConnectorEnabled(ctx context.Context, scopeAll bool, tenantIDs []string, id string, disabled bool, actorID string) error {
 	c, err := s.Store.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
 	if err != nil {
 		return err
@@ -993,12 +999,12 @@ func (s *Service) SetConnectorEnabled(ctx context.Context, scopeAll bool, tenant
 	if !disabled {
 		action = "connector.enable"
 	}
-	s.recordConnectorAudit(ctx, c.TenantID, action, id, "")
+	s.recordConnectorAudit(ctx, c.TenantID, actorID, action, id, "SUCCESS", "")
 	return nil
 }
 
 // SetConnectorSchedule changes the period and re-arms the recurring job.
-func (s *Service) SetConnectorSchedule(ctx context.Context, scopeAll bool, tenantIDs []string, id, kind string, value, tzOffset int) (*model.Connector, error) {
+func (s *Service) SetConnectorSchedule(ctx context.Context, scopeAll bool, tenantIDs []string, id, kind string, value, tzOffset int, actorID string) (*model.Connector, error) {
 	if err := validateConnectorSchedule(kind, value); err != nil {
 		return nil, httperr.BadRequest(40335, errConnectorScheduleInvalid+": "+err.Error())
 	}
@@ -1026,7 +1032,7 @@ func (s *Service) SetConnectorSchedule(ctx context.Context, scopeAll bool, tenan
 	if _, serr := s.ScheduleConnectorNext(ctx, c.TenantID, c.ID, ""); serr != nil {
 		slog.Warn("connector schedule update failed", "connector_id", c.ID, "error", serr)
 	}
-	s.recordConnectorAudit(ctx, c.TenantID, "connector.schedule", c.ID, kind)
+	s.recordConnectorAudit(ctx, c.TenantID, actorID, "connector.schedule", c.ID, "SUCCESS", fmt.Sprintf(`{"kind":%q}`, kind))
 	return c, nil
 }
 
@@ -1512,9 +1518,6 @@ func (s *Service) EnqueueConnectorManualTrigger(ctx context.Context, scopeAll bo
 		"connector_id": c.ID, "trigger": model.ConnectorRunTriggerManual, "user_id": actor,
 	})
 	queued, qerr := s.Runner.Enqueue(ctx, model.JobKindConnectorSync, "connector_sync:"+c.ID+":manual:"+time.Now().UTC().Format("20060102T150405Z"), c.TenantID, string(payload), time.Time{}, 0)
-	if qerr == nil && queued {
-		s.recordConnectorAudit(ctx, c.TenantID, "connector.sync", c.ID, "manual")
-	}
 	return queued, qerr
 }
 
@@ -2426,17 +2429,25 @@ func (s *Service) connectorCredential(ctx context.Context, c *model.Connector) (
 	return parseConnectorCred(plain)
 }
 
-func (s *Service) recordConnectorAudit(ctx context.Context, tenantID, action, objectID, detail string) {
+func (s *Service) recordConnectorAudit(ctx context.Context, tenantID, actorID, action, objectID, result, detail string) {
+	actorID = strings.TrimSpace(actorID)
+	if actorID == "" {
+		actorID = connectorActorSystem
+	}
+	if result == "" {
+		result = "SUCCESS"
+	}
 	entry := &model.AuditLog{
 		ID:         id.New(),
 		TenantID:   tenantID,
-		UserID:     "",
+		UserID:     actorID,
 		Action:     action,
 		Resource:   "connector",
 		ResourceID: objectID,
 		DetailJSON: truncateAuditDetail(detail),
 		Scope:      "workspace",
-		Result:     "success",
+		Result:     result,
+		TraceID:    requestid.FromContext(ctx),
 		At:         time.Now().UTC(),
 	}
 	if err := s.RecordAudit(ctx, entry); err != nil {
@@ -2542,6 +2553,23 @@ func (s *Service) runConnectorSync(ctx context.Context, c *model.Connector, trig
 	if _, cerr := s.Store.SetConnectorRunState(persistCtx, c.TenantID, c.ID, &finished, runStatus, connectorStatus); cerr != nil {
 		slog.Warn("connector status persist failed", "connector_id", c.ID, "error", cerr)
 	}
+	// Every run — manual and scheduled alike — ends in one audit row naming the
+	// actor that triggered it and its terminal status. The scheduled path was
+	// previously silent, so an operator could not tell who/when a scheduled sync
+	// ran from the audit trail alone.
+	auditResult := "SUCCESS"
+	switch runStatus {
+	case model.ConnectorRunStatusFailed:
+		auditResult = "FAILURE"
+	case model.ConnectorRunStatusPartial:
+		auditResult = "PARTIAL"
+	case model.ConnectorRunStatusCancelled:
+		auditResult = "CANCELLED"
+	}
+	auditDetail, _ := json.Marshal(map[string]string{
+		"trigger": trigger, "run_id": run.ID, "status": runStatus,
+	})
+	s.recordConnectorAudit(persistCtx, c.TenantID, triggeredBy, "connector.sync", c.ID, auditResult, string(auditDetail))
 	s.observeConnectorRun(c.Provider, trigger, runStatus, finished.Sub(started), stats)
 	s.notifyConnectorRun(ctx, c, runStatus, errSummary, stats)
 	return run, serr
@@ -2783,36 +2811,38 @@ func (s *Service) executeConnectorApproval(ctx context.Context, approval *model.
 		if cerr != nil {
 			return nil, cerr
 		}
-		s.recordConnectorAudit(ctx, approval.TenantID, "connector.create.approved", c.ID, "via approval "+approval.ID)
+		s.recordConnectorAudit(ctx, approval.TenantID, approval.RequesterID, "connector.create.approved", c.ID, "SUCCESS", "via approval "+approval.ID)
 		return map[string]any{"connector_id": c.ID}, nil
 	case model.ApprovalActionUpdate:
 		in, ierr := connectorUpdateInputFromPayload(payload)
 		if ierr != nil {
 			return nil, ierr
 		}
+		in.ActorID = approval.RequesterID
 		c, cerr := s.UpdateConnector(ctx, false, []string{approval.TenantID}, approval.ObjectID, in)
 		if cerr != nil {
 			return nil, cerr
 		}
-		s.recordConnectorAudit(ctx, approval.TenantID, "connector.update.approved", c.ID, "via approval "+approval.ID)
+		s.recordConnectorAudit(ctx, approval.TenantID, approval.RequesterID, "connector.update.approved", c.ID, "SUCCESS", "via approval "+approval.ID)
 		return map[string]any{"connector_id": c.ID}, nil
 	case model.ApprovalActionDelete:
 		if derr := s.DeleteConnector(ctx, false, []string{approval.TenantID}, approval.ObjectID,
-			DeleteConnectorOptions{WithdrawDocuments: connectorWithdrawFromPayload(payload)}); derr != nil {
+			DeleteConnectorOptions{WithdrawDocuments: connectorWithdrawFromPayload(payload), ActorID: approval.RequesterID}); derr != nil {
 			return nil, derr
 		}
-		s.recordConnectorAudit(ctx, approval.TenantID, "connector.delete.approved", approval.ObjectID, "via approval "+approval.ID)
+		s.recordConnectorAudit(ctx, approval.TenantID, approval.RequesterID, "connector.delete.approved", approval.ObjectID, "SUCCESS", "via approval "+approval.ID)
 		return map[string]any{"connector_id": approval.ObjectID}, nil
 	case model.ApprovalActionRotateCredential:
 		in, ierr := connectorUpdateInputFromPayload(payload)
 		if ierr != nil {
 			return nil, ierr
 		}
+		in.ActorID = approval.RequesterID
 		c, cerr := s.UpdateConnector(ctx, false, []string{approval.TenantID}, approval.ObjectID, in)
 		if cerr != nil {
 			return nil, cerr
 		}
-		s.recordConnectorAudit(ctx, approval.TenantID, "connector.credential_rotate.approved", c.ID, "via approval "+approval.ID)
+		s.recordConnectorAudit(ctx, approval.TenantID, approval.RequesterID, "connector.credential_rotate.approved", c.ID, "SUCCESS", "via approval "+approval.ID)
 		return map[string]any{"connector_id": c.ID}, nil
 	default:
 		return nil, httperr.BadRequest(40060, "unsupported connector approval action")
