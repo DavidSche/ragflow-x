@@ -10,6 +10,27 @@
 
 ## [Unreleased]
 
+### 修复（连接器异步与定时同步 trace 贯穿；同步落 G10/G14 起项判据）
+
+`doc/421` §7 / `doc/424` §6。G4 原两条残余：异步 `connector.sync` 尾部审计 `trace_id` 为空、定时触发真机无样本。
+
+- `connector_sync` 的 `rgx_job` JSON payload 增加可选 `trace_id`（不新增列/迁移，旧 job 兼容）：
+  手动触发继承 HTTP 请求 trace（空则新 UUID）；定时 `ScheduleConnectorNext` 每轮新 mint UUID；
+  worker 恢复上下文后，`rgx_connector_run.trace_id`、run outcome 与 `connector.sync` 审计使用同一 trace
+  （去空白并截断到 64 字符）；
+- 新增 3 条 service 用例（手动全链保留、legacy job 不复用无关上下文并生成新 trace、定时续约新 trace）与
+  handler 集成断言（响应 `X-Trace-Id` == job payload `trace_id`）；全量 `go test ./internal/service ./internal/handler`
+  PASS（service 200.157s / handler 30.717s），`go vet`/`gofmt`/`git diff --check` 干净；
+- 151 真机（`ragflow-x:test-20261218-m`，迁移 218/218）：手动 sync
+  `X-Request-Id = X-Trace-Id = job payload = run trace = 审计 trace`（`7ad49ffd…`）；定时 interval=5m
+  首轮 run succeeded（trigger=scheduled、actor=system、added=1、trace `d37dfd6b…`）且审计同 trace，
+  下一轮续约 job 新 trace `7bed3c4b…`；临时连接器已软删并取消遗留队列；
+- 判据文档（本地 `doc/develop`，不入库）：`doc/425` G10 一页选型决策记录（OIDC+PKCE/SAML/TOTP 三路线；
+  无客户指定 IdP 前不编码）、`doc/426` G14 一页起项判据（七栏 + 双副本验收口径 + 七项前置）；
+  `doc/architecture/21` 将多副本表述修正为「不支持（单进程部署形态）」，明确 `rgx_job` CAS 只是后台任务层
+  基础。row 24 起项容器行两页判据落笔 → 已完成；row 12/13 仍阻塞（分别等待客户 IdP、HA 前置与排期）；
+- 本批无新迁移、无对外契约变更；用户手册未改（已验证能力留待后续手册批次补写）。
+
 ### 新能力（分级驱动路由：同一问题按密级走不同模型与检索深度）
 
 `doc/419` row 11（G8）。分级字段与治理投影早已存在，缺的是「分级 → 可用模型/检索深度」这条判定链。
