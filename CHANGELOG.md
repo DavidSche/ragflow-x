@@ -508,7 +508,9 @@ run `49630766548` 立刻复现：`s01a.secret-scan-selftest` 0s 红，附注写
   补 zh/en 文案与 2 个只读/无访问场景前端测试。
 - **G3 通知映射**：`connector.credential_failed` 归入 `sync` 收件箱类别，`connector.sync_succeeded` 明确不映射；
   事件类型收敛为 `model.NotificationEventTypes()` 单一闭集，`notificationFanoutDescription` 改为读取它，
-  新增凭据失败收件人与映射一致守卫测试。
+  新增凭据失败收件人与映射一致守卫测试；151 真机首轮暴露默认未配出站 webhook/email 时 `notify.Hub.Notify`
+  提前 return 导致站内扇出 0 行，已改为站内 fanout 独立于出站通道配置（`80c9e99`），重部署后凭据失败
+  通知落 3 行（创建者 + 租户管理员）。
 - **G4 连接器审计**：`recordConnectorAudit` 增加 actor 参数（空回退 `connectorActorSystem`）、`TraceID` 取请求
   上下文、Result 统一大写；handler 身份显式下传并删除 handler 侧重复审计；`runConnectorSync` 尾部统一写
   终端 `connector.sync` 审计（定时与手动共用）；adopt/retire/rekey 调用点适配；新增审计测试与 handler 审计断言。
@@ -531,8 +533,10 @@ run `49630766548` 立刻复现：`s01a.secret-scan-selftest` 0s 红，附注写
   `runConnectorSync` 运行审计、`notifyConnectorRun` 通知入口与 `SourceGovernancePanel`。只读核对登记 5 条缺口
   读数（角色授权仅 2/6、源治理面板缺前端门控、通知映射与守卫不一致、连接器审计缺操作者/定时同步动作、
   周期调度启动失败仅 Warn），**本轮不凭「应该有」改治理面代码**；完整读数见 `doc/423`；
-- 151 真机验收（周期消化 activated 事件、六类源矩阵、迁移 217/218）仍**阻塞**于提交/部署授权；用户手册按
-  约束不在 151 验证前更新。
+- 151 真机验收已完成：`ragflow-x:test-20261218-l` 部署后迁移 217/218 确认（218/218）；6 类源检索矩阵 200，
+  `update_probe` 4 类 20/20 PASS，`rest_token` 6/6 PASS；row 26 activated outbox 周期消化为 `published` 且
+  证据 `stale_detected_at` 与 `published_at` 一致；row 17 P3 删库级联 404；G1–G5 真机复验见 `doc/421` §6
+  （G4 异步 sync 审计 `trace_id` 为空登记为残余项）；用户手册按约束不在本轮补写。
 
 ## [0.7.6] - 2026-12-15
 
