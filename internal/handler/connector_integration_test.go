@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -46,6 +47,7 @@ func connectorAccessRules() []middleware.Rule {
 // RBAC rules and route group.
 func (e *testEnv) buildConnectorRouter(t *testing.T, h *Handler) {
 	r := gin.New()
+	r.Use(middleware.RequestID("X-Request-Id"))
 	r.Use(middleware.Auth(e.svc.JWT, e.svc))
 	r.Use(middleware.RBAC(e.svc, connectorAccessRules()))
 	protected := r.Group("/api/v1")
@@ -309,6 +311,23 @@ func TestIntegration_ConnectorLifecycle(t *testing.T) {
 	syncT := e.doRequest(t, http.MethodPost, "/api/v1/connectors/"+connID+"/sync", nil, token)
 	if syncT.Code != http.StatusOK {
 		t.Fatalf("sync = %d %s", syncT.Code, syncT.Body.String())
+	}
+	syncTrace := syncT.Header().Get(middleware.TraceIDHeader)
+	if syncTrace == "" {
+		t.Fatal("sync response missing X-Trace-Id")
+	}
+	jobs, _, err := e.svc.Store.ListJobs(context.Background(), e.tenantID, model.JobKindConnectorSync, "", 1, 10)
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("connector_sync jobs = %d err=%v", len(jobs), err)
+	}
+	var syncPayload struct {
+		TraceID string `json:"trace_id"`
+	}
+	if err := json.Unmarshal([]byte(jobs[0].Payload), &syncPayload); err != nil {
+		t.Fatalf("connector_sync payload is not JSON: %v", err)
+	}
+	if syncPayload.TraceID != syncTrace {
+		t.Fatalf("job payload trace_id = %q, want response X-Trace-Id %q", syncPayload.TraceID, syncTrace)
 	}
 	// Credential rotation is versioned and must not leak plaintext.
 	rot := e.doRequest(t, http.MethodPut, "/api/v1/connectors/"+connID, map[string]any{

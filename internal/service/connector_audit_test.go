@@ -135,3 +135,128 @@ func TestFailedConnectorRunAuditsFailureUppercase(t *testing.T) {
 		t.Fatalf("failed audit row = %+v", logs[0])
 	}
 }
+
+// TestManualConnectorSyncJobPreservesRequestTrace pins G4's async path: the
+// HTTP request trace travels through the durable job payload, lands on the
+// connector run row and is reused by the terminal audit row.
+func TestManualConnectorSyncJobPreservesRequestTrace(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>`))
+	}))
+	defer srv.Close()
+
+	svc := newConnectorSyncTestService(t)
+	c := seedPreviewS3Connector(t, svc, srv.URL, "")
+	svc.Runner = NewRunner(svc.Store, fastWorkerConfig())
+
+	const traceID = "trace-manual-request-0123456789abcdef"
+	reqCtx := requestid.NewContext(context.Background(), traceID)
+	queued, err := svc.EnqueueConnectorManualTrigger(reqCtx, false, []string{c.TenantID}, c.ID, "operator-1")
+	if err != nil || !queued {
+		t.Fatalf("enqueue manual trigger: queued=%v err=%v", queued, err)
+	}
+	jobs, _, err := svc.Store.ListJobs(context.Background(), c.TenantID, model.JobKindConnectorSync, "", 1, 10)
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("connector_sync jobs = %d err=%v", len(jobs), err)
+	}
+	var payload connectorSyncJobPayload
+	if err := json.Unmarshal([]byte(jobs[0].Payload), &payload); err != nil {
+		t.Fatalf("job payload is not JSON: %v", err)
+	}
+	if payload.TraceID != traceID {
+		t.Fatalf("payload trace_id = %q, want %q", payload.TraceID, traceID)
+	}
+
+	// Execute the worker with a fresh background context: it must restore the
+	// request trace from the job payload, not inherit whatever the poller has.
+	worker := &connectorSyncWorker{svc: svc}
+	if err := worker.Run(context.Background(), &jobs[0]); err != nil {
+		t.Fatalf("connector sync worker: %v", err)
+	}
+	runs, total, err := svc.Store.ListConnectorRunsForScope(context.Background(), false, []string{c.TenantID}, c.ID, 1, 10)
+	if err != nil || total != 1 || len(runs) != 1 {
+		t.Fatalf("connector runs = %d total=%d err=%v", len(runs), total, err)
+	}
+	if runs[0].TraceID != traceID {
+		t.Fatalf("run trace_id = %q, want %q", runs[0].TraceID, traceID)
+	}
+	logs, _, err := svc.Store.ListAudits(context.Background(), c.TenantID, 1, 10, repository.AuditFilter{Action: "connector.sync"})
+	if err != nil || len(logs) != 1 {
+		t.Fatalf("connector.sync audit rows = %d err=%v", len(logs), err)
+	}
+	if logs[0].TraceID != traceID || logs[0].UserID != "operator-1" {
+		t.Fatalf("terminal audit row = %+v, want trace %q actor operator-1", logs[0], traceID)
+	}
+}
+
+// TestScheduledConnectorSyncJobMintsTraceWhenPayloadIsLegacy pins backward
+// compatibility for connector_sync jobs enqueued before trace_id propagation:
+// the worker mints a fresh trace, records it on the run and audit, and never
+// reuses the poller context's unrelated trace.
+func TestScheduledConnectorSyncJobMintsTraceWhenPayloadIsLegacy(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>`))
+	}))
+	defer srv.Close()
+
+	svc := newConnectorSyncTestService(t)
+	c := seedPreviewS3Connector(t, svc, srv.URL, "")
+	svc.Runner = NewRunner(svc.Store, fastWorkerConfig())
+	const unrelatedTrace = "trace-from-another-operation"
+	job := &model.Job{
+		ID: "job-legacy-scheduled", TenantID: c.TenantID,
+		Payload:  `{"connector_id":"` + c.ID + `","trigger":"scheduled","user_id":"system"}`,
+		Attempts: 1, MaxRetry: 1,
+	}
+	worker := &connectorSyncWorker{svc: svc}
+	if err := worker.Run(requestid.NewContext(context.Background(), unrelatedTrace), job); err != nil {
+		t.Fatalf("connector sync worker: %v", err)
+	}
+	runs, total, err := svc.Store.ListConnectorRunsForScope(context.Background(), false, []string{c.TenantID}, c.ID, 1, 10)
+	if err != nil || total != 1 || len(runs) != 1 {
+		t.Fatalf("connector runs = %d total=%d err=%v", len(runs), total, err)
+	}
+	traceID := runs[0].TraceID
+	if traceID == "" || traceID == unrelatedTrace || len(traceID) > connectorTraceIDMaxLen {
+		t.Fatalf("legacy scheduled run trace_id = %q, want fresh non-empty trace", traceID)
+	}
+	logs, _, err := svc.Store.ListAudits(context.Background(), c.TenantID, 1, 10, repository.AuditFilter{Action: "connector.sync"})
+	if err != nil || len(logs) != 1 {
+		t.Fatalf("connector.sync audit rows = %d err=%v", len(logs), err)
+	}
+	if logs[0].TraceID != traceID || logs[0].UserID != connectorActorSystem {
+		t.Fatalf("scheduled audit row = %+v, want trace %q actor system", logs[0], traceID)
+	}
+}
+
+// TestScheduleConnectorNextMintsFreshTrace verifies scheduled jobs never
+// inherit the trace of the run that happened to re-arm them.
+func TestScheduleConnectorNextMintsFreshTrace(t *testing.T) {
+	svc := newConnectorSyncTestService(t)
+	c := seedPreviewS3Connector(t, svc, "http://127.0.0.1:1", "")
+	c.ScheduleKind = model.ConnectorScheduleInterval
+	c.ScheduleValue = 15
+	if ok, err := svc.Store.UpdateConnector(context.Background(), c); err != nil || !ok {
+		t.Fatalf("update connector schedule: ok=%v err=%v", ok, err)
+	}
+	svc.Runner = NewRunner(svc.Store, fastWorkerConfig())
+
+	ctx := requestid.NewContext(context.Background(), "trace-from-finishing-run")
+	queued, err := svc.ScheduleConnectorNext(ctx, c.TenantID, c.ID, "")
+	if err != nil || !queued {
+		t.Fatalf("schedule next: queued=%v err=%v", queued, err)
+	}
+	jobs, _, err := svc.Store.ListJobs(context.Background(), c.TenantID, model.JobKindConnectorSync, "", 1, 10)
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("connector_sync jobs = %d err=%v", len(jobs), err)
+	}
+	var payload connectorSyncJobPayload
+	if err := json.Unmarshal([]byte(jobs[0].Payload), &payload); err != nil {
+		t.Fatalf("job payload is not JSON: %v", err)
+	}
+	if payload.TraceID == "" || payload.TraceID == "trace-from-finishing-run" {
+		t.Fatalf("scheduled payload trace_id = %q, want a fresh trace", payload.TraceID)
+	}
+}
