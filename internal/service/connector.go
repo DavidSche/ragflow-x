@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"github.com/ragflow-x/ragflow-x/internal/config"
@@ -1514,8 +1515,9 @@ func (s *Service) EnqueueConnectorManualTrigger(ctx context.Context, scopeAll bo
 	if actor == "" {
 		actor = connectorActorSystem
 	}
-	payload, _ := json.Marshal(map[string]string{
-		"connector_id": c.ID, "trigger": model.ConnectorRunTriggerManual, "user_id": actor,
+	payload, _ := json.Marshal(connectorSyncJobPayload{
+		ConnectorID: c.ID, Trigger: model.ConnectorRunTriggerManual,
+		UserID: actor, TraceID: connectorSyncTraceID(ctx),
 	})
 	queued, qerr := s.Runner.Enqueue(ctx, model.JobKindConnectorSync, "connector_sync:"+c.ID+":manual:"+time.Now().UTC().Format("20060102T150405Z"), c.TenantID, string(payload), time.Time{}, 0)
 	return queued, qerr
@@ -1560,8 +1562,9 @@ func (s *Service) ScheduleConnectorNext(ctx context.Context, tenantID, connector
 	if err != nil {
 		return false, err
 	}
-	payload, _ := json.Marshal(map[string]string{
-		"connector_id": c.ID, "trigger": model.ConnectorRunTriggerScheduled, "user_id": connectorActorSystem,
+	payload, _ := json.Marshal(connectorSyncJobPayload{
+		ConnectorID: c.ID, Trigger: model.ConnectorRunTriggerScheduled,
+		UserID: connectorActorSystem, TraceID: newConnectorTraceID(),
 	})
 	key := "connector_sync:" + c.ID + ":" + next.UTC().Format("20060102T150405Z")
 	return s.Runner.Enqueue(ctx, model.JobKindConnectorSync, key, c.TenantID, string(payload), next, 0)
@@ -2429,6 +2432,31 @@ func (s *Service) connectorCredential(ctx context.Context, c *model.Connector) (
 	return parseConnectorCred(plain)
 }
 
+const connectorTraceIDMaxLen = 64
+
+// connectorTraceIDFromContext returns the request-scoped trace ID, trimmed and
+// bounded to the audit/run column width. Empty means the caller had no trace.
+func connectorTraceIDFromContext(ctx context.Context) string {
+	traceID := strings.TrimSpace(requestid.FromContext(ctx))
+	if traceID == "" {
+		return ""
+	}
+	return strutil.Truncate(traceID, connectorTraceIDMaxLen)
+}
+
+func newConnectorTraceID() string {
+	return uuid.NewString()
+}
+
+// connectorSyncTraceID prefers the triggering request's trace for manual runs
+// and mints a fresh one when a caller (test or internal trigger) has none.
+func connectorSyncTraceID(ctx context.Context) string {
+	if traceID := connectorTraceIDFromContext(ctx); traceID != "" {
+		return traceID
+	}
+	return newConnectorTraceID()
+}
+
 func (s *Service) recordConnectorAudit(ctx context.Context, tenantID, actorID, action, objectID, result, detail string) {
 	actorID = strings.TrimSpace(actorID)
 	if actorID == "" {
@@ -2447,7 +2475,7 @@ func (s *Service) recordConnectorAudit(ctx context.Context, tenantID, actorID, a
 		DetailJSON: truncateAuditDetail(detail),
 		Scope:      "workspace",
 		Result:     result,
-		TraceID:    requestid.FromContext(ctx),
+		TraceID:    connectorTraceIDFromContext(ctx),
 		At:         time.Now().UTC(),
 	}
 	if err := s.RecordAudit(ctx, entry); err != nil {
@@ -2479,10 +2507,12 @@ func (s *Service) runConnectorSync(ctx context.Context, c *model.Connector, trig
 	if triggeredBy == "" {
 		triggeredBy = connectorActorSystem
 	}
+	traceID := connectorTraceIDFromContext(ctx)
 	run := &model.ConnectorRun{
 		ID: id.New(), ConnectorID: c.ID, TenantID: c.TenantID,
 		Trigger: trigger, TriggeredBy: triggeredBy,
 		Status: model.ConnectorRunStatusRunning, StartedAt: &started,
+		TraceID: traceID,
 	}
 	if err := s.Store.CreateConnectorRun(ctx, run); err != nil {
 		return nil, err
@@ -2538,7 +2568,7 @@ func (s *Service) runConnectorSync(ctx context.Context, c *model.Connector, trig
 		Added: stats.Added, Changed: stats.Changed, Deleted: stats.Deleted,
 		Skipped: stats.Skipped, Failed: stats.Failed,
 		DurationMS: finished.Sub(started).Milliseconds(), ErrorSummary: errSummary,
-		DetailJSON: detailJSON,
+		DetailJSON: detailJSON, TraceID: traceID,
 	}
 	// The parent context may already be canceled (user stopped the run). Terminal
 	// bookkeeping must still land, otherwise the run stays "running" forever and
@@ -2619,6 +2649,15 @@ func (s *Service) notifyConnectorRun(ctx context.Context, c *model.Connector, ru
 	})
 }
 
+// connectorSyncJobPayload is the durable rgx_job payload for connector_sync.
+// trace_id is optional for jobs enqueued before trace propagation existed.
+type connectorSyncJobPayload struct {
+	ConnectorID string `json:"connector_id"`
+	Trigger     string `json:"trigger"`
+	UserID      string `json:"user_id"`
+	TraceID     string `json:"trace_id,omitempty"`
+}
+
 // connectorSyncWorker is the JobKindConnectorSync consumer.
 type connectorSyncWorker struct {
 	svc *Service
@@ -2629,15 +2668,18 @@ func (w *connectorSyncWorker) Kind() string { return model.JobKindConnectorSync 
 
 // Run implements Worker: one bounded sync then self-schedules the next run.
 func (w *connectorSyncWorker) Run(ctx context.Context, job *model.Job) error {
-	var p struct {
-		ConnectorID string `json:"connector_id"`
-		Trigger     string `json:"trigger"`
-		UserID      string `json:"user_id"`
+	var p connectorSyncJobPayload
+	if err := json.Unmarshal([]byte(job.Payload), &p); err != nil {
+		return fmt.Errorf("connector_sync payload is invalid: %w", err)
 	}
-	_ = json.Unmarshal([]byte(job.Payload), &p)
 	if p.ConnectorID == "" {
 		return fmt.Errorf("connector_sync payload missing connector_id")
 	}
+	traceID := strings.TrimSpace(p.TraceID)
+	if traceID == "" {
+		traceID = newConnectorTraceID()
+	}
+	ctx = requestid.NewContext(ctx, strutil.Truncate(traceID, connectorTraceIDMaxLen))
 	c, err := w.svc.Store.GetConnector(ctx, job.TenantID, p.ConnectorID)
 	if err != nil {
 		return err
