@@ -486,7 +486,11 @@ func NewHubWithNotifiers(notifiers []Notifier, throttle time.Duration) *Hub {
 
 // Notify enqueues an event for delivery, throttling duplicate fingerprints.
 func (h *Hub) Notify(ctx context.Context, ev Event) {
-	if !h.enabled || len(h.notifiers) == 0 {
+	// User-level inbox fanout is independent of outbound channel config: a
+	// deployment with alerting disabled still has to persist site notifications
+	// (doc/develop/419 row 6, G3). Outbound delivery and alert persistence keep
+	// their existing enabled+notifier gate.
+	if (!h.enabled || len(h.notifiers) == 0) && h.eventSinkOf() == nil {
 		return
 	}
 	if ev.ID == "" {
@@ -520,7 +524,8 @@ func (h *Hub) run() {
 }
 
 func (h *Hub) deliver(ev Event) {
-	if h.sink != nil {
+	outbound := h.enabled && len(h.notifiers) > 0
+	if outbound && h.sink != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		if err := h.sink.RecordAlert(ctx, ev); err != nil {
 			logger.Warn("alert persistence failed", "type", ev.Type, "error", err)
@@ -537,7 +542,9 @@ func (h *Hub) deliver(ev Event) {
 		}
 		cancel()
 	}
-	h.send(ev)
+	if outbound {
+		h.send(ev)
+	}
 }
 
 // SetSink attaches the persistent alert worklist sink.

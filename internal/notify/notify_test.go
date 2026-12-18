@@ -246,6 +246,23 @@ func TestHub_CallsEventSinkBesideSink(t *testing.T) {
 	}
 }
 
+// A production deployment can run with alerting disabled and no outbound
+// notifiers; the inbox fanout must still receive events (G3).
+func TestHub_EventSinkRunsWhenOutboundDisabled(t *testing.T) {
+	hub := NewHub(config.Alerting{}, config.Approval{})
+	sink := &eventRecordingSink{}
+	hub.SetSink(sink)
+	event := Event{ID: "nf-off", Type: "connector.credential_failed", Resource: "connector", ResourceID: "conn-1", TenantID: "tenant"}
+	hub.Notify(context.Background(), event)
+	hub.Shutdown()
+	if sink.Count() != 0 {
+		t.Fatalf("alert sink count = %d, want 0 when alerting is disabled", sink.Count())
+	}
+	if sink.CountEvents() != 1 || sink.events[0].ID != event.ID {
+		t.Fatalf("event sink = %+v, want one fanout event", sink.events)
+	}
+}
+
 type deliverySink struct {
 	mu      sync.Mutex
 	pending []string
