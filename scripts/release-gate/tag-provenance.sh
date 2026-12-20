@@ -102,8 +102,12 @@ audit() { # audit <git-dir-repo> <provenance-baseline> <evidence-baseline>
     suffix=""
     if [ "$evidence" = "1" ]; then
       # No baseline is passed to the per-tag check: a tag that reached this line is not
-      # exempt, so it has to answer on its own report.
-      if ! why=$(bash "$HERE/tag-evidence.sh" "$tag" --repo "$repo" --baseline /nonexistent 2>&1); then
+      # exempt, so it has to answer on its own report. Freshness (72h) is a publication-
+      # time rule enforced by tag-push.sh/pre-push/preflight on the tag being pushed;
+      # re-auditing an already-published tag must not turn it red just because the
+      # calendar moved. Everything else (tier, releasable, clean tree, commit, version,
+      # required rows) is still checked by report-verify.sh.
+      if ! why=$(bash "$HERE/tag-evidence.sh" "$tag" --repo "$repo" --baseline /nonexistent --max-age-hours 999999 2>&1); then
         say "FAIL  $tag: carries the block, but its report does not verify — ${why#NO: }"
         failed=$((failed + 1))
         continue
@@ -197,7 +201,7 @@ if [ "$SELFTEST" = "1" ]; then
   else
     say "BAD   a verifying report was not recognised: $out4"; st=1
   fi
-  RC=$st
+  [ "$st" = "0" ] || RC=$st
 fi
 
 if [ "$RC" != "0" ]; then
