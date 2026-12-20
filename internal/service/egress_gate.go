@@ -538,6 +538,9 @@ func (s *Service) enforceAgentEgressGate(ctx context.Context, tenantID, actorID,
 	collectionEgressModelIDs(map[string]any(live.Dsl), &modelIDs)
 	datasetIDs = trimmedUniqueStrings(datasetIDs)
 	modelIDs = trimmedUniqueStrings(modelIDs)
+	if err := s.EnforceRetrievalControls(ctx, tenantID, datasetIDs); err != nil {
+		return err
+	}
 	in := EgressGateInput{
 		Path: "agent", TenantID: tenantID, ActorID: actorID, RequestID: requestID,
 		DatasetIDs: datasetIDs,

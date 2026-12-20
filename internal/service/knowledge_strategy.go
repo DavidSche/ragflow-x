@@ -509,6 +509,9 @@ func (s *Service) ExecuteKnowledgeStrategy(
 	if dataset == nil || dataset.ID == "" {
 		return nil, httperr.BadRequest(40120, "strategy dataset is unavailable")
 	}
+	if err := s.EnforceRetrievalControls(ctx, tenantID, []string{dataset.ID, dataset.RAGFlowDatasetID}); err != nil {
+		return nil, err
+	}
 	config, err := parseKnowledgeStrategyConfig(strategy.Config)
 	if err != nil {
 		return nil, err

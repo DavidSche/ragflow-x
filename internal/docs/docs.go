@@ -8623,6 +8623,35 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_repository.KnowledgeAssetRelation": {
+                "properties": {
+                    "dependency_type": {
+                        "type": "string"
+                    },
+                    "pinned": {
+                        "type": "boolean"
+                    },
+                    "source_id": {
+                        "type": "string"
+                    },
+                    "source_type": {
+                        "type": "string"
+                    },
+                    "source_version": {
+                        "type": "string"
+                    },
+                    "target_id": {
+                        "type": "string"
+                    },
+                    "target_type": {
+                        "type": "string"
+                    },
+                    "target_version": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_repository.KnowledgeAssetTask": {
                 "properties": {
                     "category": {
@@ -8774,6 +8803,17 @@ const docTemplate = `{
                     },
                     "ragflow_dataset_id": {
                         "type": "string"
+                    },
+                    "relation_index_status": {
+                        "description": "E2 dependency index projection (doc/develop/430 §3.1). The status is\nnot_built when the tenant has no dependency rows yet, never an empty\n\"no impact\" claim.",
+                        "type": "string"
+                    },
+                    "relations": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_repository.KnowledgeAssetRelation"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     },
                     "review_status": {
                         "type": "string"

@@ -58,6 +58,22 @@ type KnowledgeAssetView struct {
 	TraceRuns           []KnowledgeAssetTrace    `json:"trace_runs"`
 	ChunkEvidence       []KnowledgeAssetEvidence `json:"chunk_evidence"`
 	KnowledgeTasks      []KnowledgeAssetTask     `json:"knowledge_tasks"`
+	// E2 dependency index projection (doc/develop/430 §3.1). The status is
+	// not_built when the tenant has no dependency rows yet, never an empty
+	// "no impact" claim.
+	RelationIndexStatus string                   `json:"relation_index_status"`
+	Relations           []KnowledgeAssetRelation `json:"relations"`
+}
+
+type KnowledgeAssetRelation struct {
+	DependencyType string `json:"dependency_type"`
+	SourceType     string `json:"source_type"`
+	SourceID       string `json:"source_id"`
+	SourceVersion  string `json:"source_version"`
+	TargetType     string `json:"target_type"`
+	TargetID       string `json:"target_id"`
+	TargetVersion  string `json:"target_version"`
+	Pinned         bool   `json:"pinned"`
 }
 
 type KnowledgeAssetRepo interface {

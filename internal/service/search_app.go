@@ -382,6 +382,9 @@ func (s *Service) SearchAppCompletion(ctx context.Context, tenantID, actorID, se
 	if err != nil {
 		return nil, err
 	}
+	if err := s.EnforceRetrievalControls(ctx, tenantID, kbIDs); err != nil {
+		return nil, err
+	}
 	if err := s.enforceSearchAppEgressGate(ctx, tenantID, actorID, searchAppID, requestID, kbIDs); err != nil {
 		return nil, err
 	}
@@ -436,6 +439,9 @@ func (s *Service) StreamSearchAppCompletion(ctx context.Context, tenantID, actor
 	}
 	kbIDs, err := s.searchAppKbIDs(ctx, sa)
 	if err != nil {
+		return err
+	}
+	if err := s.EnforceRetrievalControls(ctx, tenantID, kbIDs); err != nil {
 		return err
 	}
 	if err := s.enforceSearchAppEgressGate(ctx, tenantID, actorID, searchAppID, requestID, kbIDs); err != nil {

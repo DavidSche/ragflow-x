@@ -4530,6 +4530,13 @@ var migrations = []Migration{
 			return applyKnowledgeGovernanceMigration(tx)
 		},
 	},
+	{
+		Version: 220,
+		Name:    "knowledge_lifecycle",
+		Migrate: func(tx *gorm.DB) error {
+			return applyKnowledgeLifecycleMigration(tx)
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`

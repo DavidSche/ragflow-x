@@ -355,7 +355,52 @@ func (s *Service) GetAsset360(ctx context.Context, tenantID, actorID, assetType,
 		sections["audit"] = asset360Section("not_implemented", nil, "E1 不记录知识集合治理变更审计")
 		sections["quality"] = asset360Section("not_implemented", nil, "知识集合质量分层未交付")
 	}
+	sections["relations"] = s.asset360RelationsSection(ctx, tenantID, assetType, assetID)
 	return &Asset360View{AssetType: assetType, AssetID: assetID, AsOf: now, Sections: sections}, nil
+}
+
+// asset360RelationsSection projects the E2 dependency index onto one asset.
+// An empty tenant index is not_verified (never an empty "no relations" claim).
+func (s *Service) asset360RelationsSection(ctx context.Context, tenantID, assetType, assetID string) Asset360Section {
+	total, err := s.Store.CountAssetDependencies(ctx, tenantID)
+	if err != nil {
+		return asset360Section("unavailable", nil, "依赖关系暂时不可读")
+	}
+	if total == 0 {
+		return asset360Section("not_verified", nil, "依赖关系索引尚未建立，暂时无法确认完整关联范围")
+	}
+	deps, err := s.Store.ListAllAssetDependencies(ctx, tenantID)
+	if err != nil {
+		return asset360Section("unavailable", nil, "依赖关系暂时不可读")
+	}
+	inbound := make([]repository.KnowledgeAssetRelation, 0)
+	outbound := make([]repository.KnowledgeAssetRelation, 0)
+	for _, dep := range deps {
+		if !dep.Active {
+			continue
+		}
+		item := repository.KnowledgeAssetRelation{
+			DependencyType: dep.DependencyType,
+			SourceType:     dep.SourceType, SourceID: dep.SourceID, SourceVersion: dep.SourceVersion,
+			TargetType: dep.TargetType, TargetID: dep.TargetID, TargetVersion: dep.TargetVersion,
+			Pinned: dep.Pinned,
+		}
+		if dep.TargetType == assetType && dep.TargetID == assetID {
+			inbound = append(inbound, item)
+		}
+		if dep.SourceType == assetType && dep.SourceID == assetID {
+			outbound = append(outbound, item)
+		}
+	}
+	data := map[string]any{
+		"index_status": "complete",
+		"inbound":      inbound,
+		"outbound":     outbound,
+	}
+	if len(inbound) == 0 && len(outbound) == 0 {
+		return asset360Section("empty", data, "依赖索引已建立，未记录直接关联")
+	}
+	return asset360Section("available", data, "")
 }
 
 // errRecordMissing is an internal sentinel; repository scope readers return

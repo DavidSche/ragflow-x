@@ -1394,8 +1394,13 @@ func (r *reportSectionRun) retrieveQuery(
 	section *model.ReportSection, query string,
 ) ([]reportEvidenceItem, bool, error) {
 	engineDatasetIDs := make([]string, 0, len(r.snapshot.Datasets))
+	controlDatasetIDs := make([]string, 0, len(r.snapshot.Datasets)*2)
 	for _, binding := range r.snapshot.Datasets {
 		engineDatasetIDs = append(engineDatasetIDs, binding.EngineDatasetID)
+		controlDatasetIDs = append(controlDatasetIDs, binding.EngineDatasetID, binding.DatasetID)
+	}
+	if err := r.svc.EnforceRetrievalControls(r.ctx, r.tenantID, controlDatasetIDs); err != nil {
+		return nil, false, err
 	}
 	base := ragflow.RetrieveDatasetsRequest{
 		DatasetIDs: engineDatasetIDs, Question: query,

@@ -1453,12 +1453,40 @@ func (s *Service) ListKnowledgeAssetMap(ctx context.Context, tenantID string, fi
 		return nil, err
 	}
 	now := time.Now().UTC()
+	dependencies, err := s.Store.ListAllAssetDependencies(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	byTarget := map[string][]repository.KnowledgeAssetRelation{}
+	for _, dep := range dependencies {
+		if !dep.Active {
+			continue
+		}
+		item := repository.KnowledgeAssetRelation{
+			DependencyType: dep.DependencyType,
+			SourceType:     dep.SourceType, SourceID: dep.SourceID, SourceVersion: dep.SourceVersion,
+			TargetType: dep.TargetType, TargetID: dep.TargetID, TargetVersion: dep.TargetVersion,
+			Pinned: dep.Pinned,
+		}
+		byTarget[dep.TargetType+":"+dep.TargetID] = append(byTarget[dep.TargetType+":"+dep.TargetID], item)
+	}
 	for index := range assets {
 		reviewOrigin := datasetReviewOrigin(origins, assets[index].ID)
 		assets[index].LifecycleStatus = datasetLifecycleStatus(&assets[index].DatasetLink, reviewOrigin, now)
 		runtime, due := reviewRuntimeState(&assets[index].DatasetLink, reviewOrigin, now)
 		assets[index].ReviewStatusRuntime = runtime
 		assets[index].NextReviewDue = due
+		if len(dependencies) == 0 {
+			assets[index].RelationIndexStatus = model.ImpactIndexNotBuilt
+			assets[index].Relations = []repository.KnowledgeAssetRelation{}
+		} else {
+			assets[index].RelationIndexStatus = model.ImpactIndexComplete
+			items := byTarget[model.LifecycleAssetTypeDataset+":"+assets[index].ID]
+			if items == nil {
+				items = []repository.KnowledgeAssetRelation{}
+			}
+			assets[index].Relations = items
+		}
 	}
 	return assets, nil
 }
