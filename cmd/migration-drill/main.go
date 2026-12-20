@@ -61,7 +61,7 @@ func main() {
 	if err != nil {
 		fatalf("sql handle: %v", err)
 	}
-	defer sqlDB.Close()
+	defer func() { _ = sqlDB.Close() }()
 
 	if err := db.MigrateTo(gdb, *from); err != nil {
 		fatalf("migrate to %d: %v", *from, err)
@@ -247,7 +247,7 @@ func listTables(sqlDB *sql.DB) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []string
 	for rows.Next() {
 		var name string
@@ -264,7 +264,7 @@ func tableColumns(sqlDB *sql.DB, table string) ([]columnInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []columnInfo
 	for rows.Next() {
 		var cid int
@@ -325,7 +325,7 @@ func checkIndexes(sqlDB *sql.DB, want []string) error {
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	got := map[string]bool{}
 	for rows.Next() {
 		var name string

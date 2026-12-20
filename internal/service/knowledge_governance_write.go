@@ -223,20 +223,6 @@ func (s *Service) governanceDatasetVisible(ctx context.Context, st repository.St
 	return ok, nil
 }
 
-func decodeGovernanceStringPointer(raw *string, trim bool) *string {
-	if raw == nil {
-		return nil
-	}
-	v := *raw
-	if trim {
-		v = strings.TrimSpace(v)
-	}
-	if v == "" {
-		return nil
-	}
-	return &v
-}
-
 func mapJSON(data map[string]any) string {
 	b, err := json.Marshal(data)
 	if err != nil {
@@ -677,21 +663,6 @@ func governanceDerefString(v *string) string {
 	return *v
 }
 
-func (s *Service) latestDatasetGovernanceView(ctx context.Context, tenantID, datasetID string) (*DatasetGovernanceView, error) {
-	link, err := s.Store.GetDatasetLink(ctx, tenantID, datasetID)
-	if err != nil {
-		return nil, governanceInternal(err)
-	}
-	if link == nil {
-		return nil, httperr.NotFound("dataset not found")
-	}
-	view, err := s.loadDatasetGovernanceView(ctx, s.Store, tenantID, link, time.Now().UTC())
-	if err != nil {
-		return nil, governanceInternal(err)
-	}
-	return view, nil
-}
-
 func (s *Service) checkDatasetGovernanceOwnership(ctx context.Context, st repository.Store, tenantID string, link *model.DatasetLink, actorID string, roles governanceActorRoles) error {
 	if !roles.tenantAdmin && !roles.teamAdmin && !roles.operator {
 		return httperr.Forbidden("insufficient permission")
@@ -892,11 +863,6 @@ func validateConfirmFields(in map[string]ConfirmFieldInput) ([]validatedConfirmF
 		out = append(out, v)
 	}
 	return out, nil
-}
-
-type datasetGovernanceWriteResult struct {
-	view     *DatasetGovernanceView
-	conflict error
 }
 
 func (s *Service) writeDatasetGovernance(
