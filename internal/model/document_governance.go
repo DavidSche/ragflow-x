@@ -44,20 +44,17 @@ const (
 	GovernanceApprovalRequiredLevel = GovernanceLevelTopSecret
 )
 
-// GovernanceLevelRank maps a 密级 to its ordering (higher = more sensitive).
-// Unknown or empty levels are ranked 0 (least sensitive), matching the 123
-// fail-open reading for documents that carry no explicit level value.
+// GovernanceLevelRank is a thin adapter over CanonicalSensitivityRank for the
+// document governance reader (doc/develop/434 F3-01/F3-02). It recognises the
+// canonical five levels (including legacy stored public/restricted rows) and
+// fails closed at top_secret (rank 4) for an unknown or empty stored value —
+// never the old fail-open `default → 0`.
 func GovernanceLevelRank(level string) int {
-	switch level {
-	case GovernanceLevelTopSecret:
-		return 3
-	case GovernanceLevelConfidential:
-		return 2
-	case GovernanceLevelInternal:
-		return 1
-	default:
-		return 0
+	rank, ok := CanonicalSensitivityRank(level)
+	if !ok {
+		return 4
 	}
+	return rank
 }
 
 // ValidGovernanceLevel reports whether level is one of the built-in 密级 values.

@@ -999,6 +999,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets/{assetType}/{assetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取资产 360 只读聚合视图
+         * @description 按资产类型返回 identity/governance/relations/lifecycle/audit/quality 六个区块。relations 恒为 not_verified、lifecycle 对数据集与逻辑文档为 not_implemented，这些区块 data 必为 null。unavailable/not_implemented/not_verified 不以空数组或 0 冒充。只读接口不写业务审计、不改版本、不生成待办；assetType 仅接受 dataset/logical_document/connector/knowledge_collection。
+         */
+        get: operations["getAsset360"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assistant-releases": {
         parameters: {
             query?: never;
@@ -3456,6 +3476,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/datasets/{id}/governance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取数据集治理视图
+         * @description 返回数据集五字段治理视图：完整度（仅四项必需字段计入分母）、字段状态/来源/值/运行状态、风险项与待办摘要。治理状态与待办实时推导不落库；无 origin 行时按 434 F2-08 兜底，读取失败返回错误而不是伪造 unclassified。只读接口不写业务审计、不改版本。需要 read:dataset 且沿用数据集可见范围。
+         */
+        get: operations["getDatasetGovernance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/datasets/{id}/governance/auto-project": {
         parameters: {
             query?: never;
@@ -3470,6 +3510,46 @@ export type paths = {
          * @description AutoProjectGovernance handles POST /api/v1/datasets/:id/governance/auto-project. governor only (execute:document-governance).。需要权限 execute:document-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.GovernanceAutoProjectionResult。声明了 7 个业务错误码：40121(400)、40122(400)、40123(400)、40124(400)、40125(400)、50202(502)、50209(502)（括号内是 HTTP 状态）
          */
         post: operations["autoProjectGovernance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{id}/governance/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 认领数据集个人责任人
+         * @description 将当前认证用户写为该数据集 owner_id，按“省略保留、显式 null/空串清空、非空设置”的规则处理可选 owner_team_id，同时把 owner 字段 origin 置为 confirmed、递增 governance_version 并写 dataset.governance.claim 审计。expected_governance_version 不匹配返回 409/41180 并携带最新视图；团队资格与归属不符在写事务前返回 403，不存在/跨租户团队返回 400。需要 confirm:own。
+         */
+        post: operations["claimDatasetGovernance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{id}/governance/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 确认数据集治理字段
+         * @description 在同一事务内确认请求中列出的一个或多个治理字段（owner/sensitivity/business_domain/validity/review），写业务列、origin、递增一次 governance_version 并逐字段写 dataset.governance.confirm 审计。expected_governance_version 必须等于当前版本，否则返回 409/41180 且 data 为最新视图；任何校验、归属或写库失败整单回滚。需要 confirm:own 且服务层按角色叠加归属/团队/数据域校验。
+         */
+        post: operations["confirmDatasetGovernance"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3586,7 +3666,7 @@ export type paths = {
         get?: never;
         /**
          * update Dataset Lifecycle
-         * @description 需要权限 manage:knowledge-lifecycle（由 accessRules 强制）。请求体类型 service.DatasetLifecycleInput。成功返回 *service.DatasetLifecycleView。声明了 5 个业务错误码：40053(400)、40054(400)、40055(400)、40066(400)、40305(403)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:knowledge-lifecycle（由 accessRules 强制）。请求体类型 service.DatasetLifecycleInput。成功返回 *service.DatasetLifecycleView。声明了 7 个业务错误码：40053(400)、40054(400)、40055(400)、40066(400)、40305(403)、41180(409)、50000(500)（括号内是 HTTP 状态）
          */
         put: operations["updateDatasetLifecycle"];
         post?: never;
@@ -4968,7 +5048,7 @@ export type paths = {
         put?: never;
         /**
          * Decide Duplicate Candidate
-         * @description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.DuplicateCandidateDecision。成功返回 *model.DuplicateCandidate。声明了 7 个业务错误码：40053(400)、40054(400)、40055(400)、40142(400)、40143(400)、40305(403)、50208(502)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.DuplicateCandidateDecision。成功返回 *model.DuplicateCandidate。声明了 4 个业务错误码：40142(400)、40143(400)、40305(403)、50208(502)（括号内是 HTTP 状态）
          */
         post: operations["decideDuplicateCandidate"];
         delete?: never;
@@ -5081,6 +5161,50 @@ export type paths = {
          * @description 需要权限 read:knowledge-lifecycle（由 accessRules 强制）。成功返回 []repository.KnowledgeAssetView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
          */
         get: operations["listKnowledgeAssetMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-lifecycle/governance-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取租户知识治理默认策略
+         * @description 返回当前租户的默认治理策略只读视图（DefaultsView）。尚无默认行时不隐式创建，返回 policy_version=0 且六个默认字段全为 null。只读接口不写业务审计、不改版本、不生成待办。需要 read:knowledge-lifecycle。
+         */
+        get: operations["getGovernanceDefaults"];
+        /**
+         * 更新租户知识治理默认策略并刷新建议
+         * @description 全量替换租户默认策略；六个默认键均必填且可显式 null，未知键与类型不符严格返回 400。成功后在同一事务内递增 policy_version，刷新受影响的 suggested+tenant_default 字段与数据集版本，为每个受影响数据集写 dataset.governance.sync 审计并写一条 governance_default.update 审计。expected_policy_version 不匹配返回 409/41180 并携带最新 DefaultsView；清空默认不追溯修改既有建议。需要 manage:knowledge-lifecycle。
+         */
+        put: operations["putGovernanceDefaults"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-lifecycle/governance-todos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 实时推导知识治理待办列表
+         * @description 按当前治理状态实时计算数据集治理待办（12 类闭集），不建任务表、不写审计、不生成通知。按优先级、资产 ID、字段、待办类型确定性排序后分页；total 只统计当前用户可见数据集产生的待办。page>=1，page_size 为 1..100，asset_type 仅接受 dataset，字段/待办类型/优先级必须属于各自闭集，非法查询参数返回 400/40000。
+         */
+        get: operations["listGovernanceTodos"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8488,7 +8612,7 @@ export type paths = {
         put?: never;
         /**
          * instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3)
-         * @description instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3). The idempotency key comes from the header only — never from the body.。需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.UnifiedInstantiateInput。成功返回 *service.UnifiedInstantiateResult。声明了 33 个业务错误码：40000(400)、40011(400)、40044(400)、40088(400)、40092(400)、40093(400)、40095(400)、40099(400)、40105(400)、40116(400)、40305(403)、40400(404)、40911(409)、40916(409)、41101(400)、41102(400)、41103(400)、41104(400)、41105(400)、41106(400)、41107(400)、41111(400)、41114(400)、41120(400)、41121(400)、41141(409)、42200(422)、42231(422)、50200(502)、50248(502)、50263(502)、50281(502)、50283(502)（括号内是 HTTP 状态）
+         * @description instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3). The idempotency key comes from the header only — never from the body.。需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.UnifiedInstantiateInput。成功返回 *service.UnifiedInstantiateResult。声明了 32 个业务错误码：40000(400)、40011(400)、40044(400)、40088(400)、40092(400)、40093(400)、40095(400)、40099(400)、40105(400)、40116(400)、40305(403)、40400(404)、40911(409)、40916(409)、41101(400)、41102(400)、41103(400)、41104(400)、41105(400)、41106(400)、41107(400)、41111(400)、41114(400)、41120(400)、41141(409)、42200(422)、42231(422)、50200(502)、50248(502)、50263(502)、50281(502)、50283(502)（括号内是 HTTP 状态）
          */
         post: operations["instantiateScenarioTemplate"];
         delete?: never;
@@ -8508,7 +8632,7 @@ export type paths = {
         put?: never;
         /**
          * instantiate Chat From Scenario Template
-         * @description 需要权限 manage:chat（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInstantiationInput。成功返回 *service.ScenarioTemplateInstantiationResult。声明了 17 个业务错误码：40011(400)、40044(400)、40065(400)、40090(400)、40092(400)、40305(403)、40911(409)、41103(400)、41104(400)、41111(400)、41120(400)、41121(400)、41140(400)、50000(500)、50207(502)、50242(502)、50248(502)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:chat（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInstantiationInput。成功返回 *service.ScenarioTemplateInstantiationResult。声明了 15 个业务错误码：40011(400)、40044(400)、40065(400)、40090(400)、40092(400)、40305(403)、41103(400)、41104(400)、41111(400)、41120(400)、41121(400)、50000(500)、50207(502)、50242(502)、50248(502)（括号内是 HTTP 状态）
          */
         post: operations["instantiateChatFromScenarioTemplate"];
         delete?: never;
@@ -13555,7 +13679,7 @@ export type components = {
             /**
              * @description Sensitivity is the grading level this rule applies to. Stored lower-cased
              *     and trimmed by the write path; a row with an unknown value is treated as
-             *     confidential on read via SensitivityRank.
+             *     top_secret on read via CanonicalSensitivityRank/SensitivityRank.
              */
             sensitivity?: string;
             tenant_id?: string;
@@ -14432,6 +14556,7 @@ export type components = {
             last_reviewed_at?: string;
             lifecycle_status?: string;
             name?: string;
+            next_review_due?: string;
             owner_id?: string;
             owner_team_id?: string;
             project_id?: string;
@@ -14444,6 +14569,11 @@ export type components = {
             quality_score?: number;
             ragflow_dataset_id?: string;
             review_status?: string;
+            /**
+             * @description ReviewStatusRuntime and NextReviewDue carry the E1 computed review fields
+             *     beside the legacy review_status column (434 F1-04).
+             */
+            review_status_runtime?: string;
             sensitivity?: string;
             source_type?: string;
             tenant_id?: string;
@@ -14664,6 +14794,19 @@ export type components = {
             reason?: string;
             tenant_id?: string;
             title?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.Asset360Section": {
+            data?: Record<string, never>;
+            note?: string;
+            status?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.Asset360View": {
+            as_of?: string;
+            asset_id?: string;
+            asset_type?: string;
+            sections?: {
+                [key: string]: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.Asset360Section"];
+            };
         };
         "github_com_ragflow-x_ragflow-x_internal_service.AssistantReleaseGateSummary": {
             decision?: string;
@@ -14921,6 +15064,14 @@ export type components = {
             run?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.CompilationRun"];
             unknown_age_bucket?: string;
             unknown_seconds?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.CompletenessView": {
+            complete?: boolean;
+            confirmed_count?: number;
+            confirmed_fields?: string[];
+            missing_fields?: string[];
+            required_fields?: string[];
+            total?: number;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.ConfirmReportOutlineResult": {
             attempt_seq?: number;
@@ -15341,6 +15492,20 @@ export type components = {
             truncated?: boolean;
             validity?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ValidityCounts"];
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.DatasetGovernanceView": {
+            asset_id?: string;
+            asset_name?: string;
+            asset_type?: string;
+            completeness?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.CompletenessView"];
+            fields?: {
+                [key: string]: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FieldView"];
+            };
+            governance_version?: number;
+            project_id?: string;
+            risks?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.RiskView"][];
+            tenant_id?: string;
+            todos_summary?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.TodosSummaryView"];
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.DatasetLifecycleInput": {
             business_domain?: string;
             effective_at?: string;
@@ -15364,6 +15529,7 @@ export type components = {
             last_reviewed_at?: string;
             lifecycle_status?: string;
             name?: string;
+            next_review_due?: string;
             owner_id?: string;
             owner_team_id?: string;
             project_id?: string;
@@ -15376,6 +15542,12 @@ export type components = {
             quality_score?: number;
             ragflow_dataset_id?: string;
             review_status?: string;
+            /**
+             * @description ReviewStatusRuntime and NextReviewDue are the E1 computed review fields
+             *     required beside the legacy review_status column (434 F1-04). The legacy
+             *     column is preserved as-is and never used as their input.
+             */
+            review_status_runtime?: string;
             sensitivity?: string;
             source_type?: string;
             tenant_id?: string;
@@ -15454,6 +15626,23 @@ export type components = {
             previous_model_id?: string;
             /** @description succeeded | failed | unknown (audit Result) */
             status?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DefaultsPutView": {
+            defaults?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DefaultsView"];
+            refreshed_dataset_count?: number;
+            refreshed_field_count?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DefaultsView": {
+            default_business_domain?: string;
+            default_owner_team_id?: string;
+            default_review_interval_days?: number;
+            default_sensitivity?: string;
+            default_validity_days?: number;
+            default_validity_mode?: string;
+            policy_version?: number;
+            tenant_id?: string;
+            updated_at?: string;
+            updated_by?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.DeploymentStateView": {
             applied?: number;
@@ -15745,6 +15934,20 @@ export type components = {
                 [key: string]: number;
             };
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.FieldView": {
+            confirm_reason?: string;
+            confirmed_at?: string;
+            confirmed_by?: string;
+            field?: string;
+            policy_version?: number;
+            runtime?: string;
+            runtime_detail?: {
+                [key: string]: unknown;
+            };
+            source?: string;
+            state?: string;
+            value?: unknown;
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.FreshnessDatasetOverride": {
             dataset_id?: string;
             name?: string;
@@ -15871,6 +16074,15 @@ export type components = {
             label?: string;
             rank?: number;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.GovernanceHealth": {
+            complete_count?: number;
+            dataset_count?: number;
+            incomplete_count?: number;
+            risk_counts?: {
+                [key: string]: number;
+            };
+            runtime_risk_count?: number;
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.GovernanceSchemaInput": {
             active?: boolean;
             bind_scope?: string;
@@ -15890,7 +16102,36 @@ export type components = {
             expired_datasets?: number;
             missing_owner?: number;
             prompt_policies?: number;
+            /**
+             * @description RegistrationComplete is the count of datasets whose four required
+             *     governance fields are all confirmed (4/4). It is separate from
+             *     RuntimeRiskCount and never a 0-100 composite score (429 §7.1).
+             */
+            registration_complete?: number;
+            runtime_risk_count?: number;
             templates?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.GovernanceTodoPage": {
+            as_of?: string;
+            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.GovernanceTodoView"][];
+            page?: number;
+            page_size?: number;
+            total?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.GovernanceTodoView": {
+            as_of?: string;
+            asset_id?: string;
+            asset_name?: string;
+            asset_type?: string;
+            current_state?: string;
+            field?: string;
+            generated_at?: string;
+            policy_version?: number;
+            priority?: string;
+            project_id?: string;
+            recommended_action?: string;
+            todo_key?: string;
+            todo_type?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.GovernedMemorySearchResult": {
             /**
@@ -15987,12 +16228,11 @@ export type components = {
             unavailable_stages?: string[];
         };
         "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeHealthSummary": {
-            average_quality_score?: number;
             citation_missing_count?: number;
             citation_window_days?: number;
             dataset_count?: number;
+            governance?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.GovernanceHealth"];
             lifecycle?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.LifecycleStateCounts"];
-            low_quality_count?: number;
             missing_classification?: number;
             parse?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ParseHealth"];
         };
@@ -17775,6 +18015,13 @@ export type components = {
             superseded_section_id?: string;
             superseded_version?: number;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.RiskView": {
+            current_state?: string;
+            field?: unknown;
+            priority?: string;
+            risk_type?: string;
+            todo_keys?: string[];
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.RollbackDocumentVersionInput": {
             citations?: number;
             citations_acknowledged?: boolean;
@@ -18587,6 +18834,15 @@ export type components = {
             report_event_days?: number;
             report_evidence_days?: number;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.TodosSummaryView": {
+            by_priority?: {
+                [key: string]: number;
+            };
+            closed_todo_keys?: string[];
+            generated_todo_keys?: string[];
+            open_count?: number;
+            open_todo_keys?: string[];
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.TokenResult": {
             refresh_token?: string;
             token?: string;
@@ -19070,6 +19326,12 @@ export type components = {
         "internal_handler.ArchiveScenarioTemplateResponse": {
             id?: string;
             status?: string;
+        };
+        "internal_handler.Asset360Envelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.Asset360View"];
+            message?: string;
+            trace_id?: string;
         };
         "internal_handler.AssignResourceSyncItemsEnvelope": {
             code?: number;
@@ -19948,6 +20210,12 @@ export type components = {
         "internal_handler.DatasetFreshnessEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshness"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.DatasetGovernanceEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DatasetGovernanceView"];
             message?: string;
             trace_id?: string;
         };
@@ -21106,9 +21374,83 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.GovernanceClaimRequest": {
+            /** @example 3 */
+            expected_governance_version?: number;
+            owner_team_id?: string;
+            reason?: string;
+        };
+        "internal_handler.GovernanceConfirmBusinessDomainField": {
+            reason?: string;
+            value?: string;
+        };
+        "internal_handler.GovernanceConfirmFields": {
+            business_domain?: components["schemas"]["internal_handler.GovernanceConfirmBusinessDomainField"];
+            owner?: components["schemas"]["internal_handler.GovernanceConfirmOwnerField"];
+            review?: components["schemas"]["internal_handler.GovernanceConfirmReviewField"];
+            sensitivity?: components["schemas"]["internal_handler.GovernanceConfirmSensitivityField"];
+            validity?: components["schemas"]["internal_handler.GovernanceConfirmValidityField"];
+        };
+        "internal_handler.GovernanceConfirmOwnerField": {
+            owner_id?: string;
+            owner_team_id?: string;
+            reason?: string;
+        };
+        "internal_handler.GovernanceConfirmRequest": {
+            /** @example 3 */
+            expected_governance_version?: number;
+            fields?: components["schemas"]["internal_handler.GovernanceConfirmFields"];
+        };
+        "internal_handler.GovernanceConfirmReviewField": {
+            inherit_default?: boolean;
+            interval_days?: number;
+            reason?: string;
+        };
+        "internal_handler.GovernanceConfirmSensitivityField": {
+            reason?: string;
+            /** @enum {string} */
+            value?: "public" | "internal" | "restricted" | "confidential" | "top_secret";
+        };
+        "internal_handler.GovernanceConfirmValidityField": {
+            expires_at?: string;
+            /** @enum {string} */
+            mode?: "expires" | "indefinite";
+            reason?: string;
+        };
+        "internal_handler.GovernanceDefaultsEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DefaultsView"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.GovernanceDefaultsPutEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DefaultsPutView"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.GovernanceDefaultsPutRequest": {
+            default_business_domain?: string;
+            default_owner_team_id?: string;
+            default_review_interval_days?: number;
+            default_sensitivity?: string;
+            default_validity_days?: number;
+            /** @enum {string} */
+            default_validity_mode?: "expires" | "indefinite";
+            /** @example 0 */
+            expected_policy_version?: number;
+            /** @example 初始化租户默认治理策略 */
+            reason?: string;
+        };
         "internal_handler.GovernanceOverviewEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.GovernanceSummary"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.GovernanceTodoPageEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.GovernanceTodoPage"];
             message?: string;
             trace_id?: string;
         };
@@ -28555,6 +28897,76 @@ export interface operations {
             };
         };
     };
+    getAsset360: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 资产 ID */
+                assetId: string;
+                /** @description 资产类型（小写闭集） */
+                assetType: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.Asset360Envelope"];
+                };
+            };
+            /** @description 40000 assetType 不在闭集或参数非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无读取权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 资产不存在、跨租户或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 50000 内部失败 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     listAssistantReleases: {
         parameters: {
             query?: {
@@ -35219,15 +35631,6 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 404 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["docs.Envelope"];
-                };
-            };
             /** @description 错误码 40911 */
             409: {
                 headers: {
@@ -38091,6 +38494,74 @@ export interface operations {
             };
         };
     };
+    getDatasetGovernance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DatasetGovernanceEnvelope"];
+                };
+            };
+            /** @description 40000 参数非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无读取权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 数据集不存在、跨租户或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 50000 治理状态读取失败 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     autoProjectGovernance: {
         parameters: {
             query?: never;
@@ -38138,6 +38609,170 @@ export interface operations {
             };
             /** @description 错误码 50202 / 50209 */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    claimDatasetGovernance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 个人责任人认领请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.GovernanceClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DatasetGovernanceEnvelope"];
+                };
+            };
+            /** @description 40000 请求校验失败、未知字段或团队不存在 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无确认权限、归属不符或团队资格不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 数据集不存在、跨租户或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41180 expected_governance_version 冲突，data 为最新视图 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DatasetGovernanceEnvelope"];
+                };
+            };
+            /** @description 50000 内部写入失败，整单回滚 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    confirmDatasetGovernance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 字段确认请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.GovernanceConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DatasetGovernanceEnvelope"];
+                };
+            };
+            /** @description 40000 字段校验失败、未知字段或类型错误 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无确认权限或归属/团队/数据域不符 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 数据集不存在、跨租户或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41180 expected_governance_version 冲突，data 为最新视图 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DatasetGovernanceEnvelope"];
+                };
+            };
+            /** @description 50000 内部写入失败，整单回滚 */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38549,6 +39184,24 @@ export interface operations {
             };
             /** @description 错误码 404 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41180 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50000 */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -43403,7 +44056,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.DecideDuplicateCandidateEnvelope"];
                 };
             };
-            /** @description 错误码 40053 / 40054 / 40055 / 40142 / 40143 */
+            /** @description 错误码 40142 / 40143 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -43764,6 +44417,196 @@ export interface operations {
             };
             /** @description 错误码 40305 */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getGovernanceDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.GovernanceDefaultsEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 50000 内部读取失败 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    putGovernanceDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 默认策略全量替换请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.GovernanceDefaultsPutRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.GovernanceDefaultsPutEnvelope"];
+                };
+            };
+            /** @description 40000 默认值非法、未知字段或类型错误 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41180 expected_policy_version 冲突，data 为最新 DefaultsView */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.GovernanceDefaultsEnvelope"];
+                };
+            };
+            /** @description 50000 内部写入失败或审计超长，整单回滚 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    listGovernanceTodos: {
+        parameters: {
+            query?: {
+                /** @description 数据集 ID 精确过滤 */
+                asset_id?: string;
+                /** @description 资产类型过滤，E1 仅 dataset */
+                asset_type?: string;
+                /** @description 治理字段过滤 */
+                field?: string;
+                /** @description 页码，默认 1，最小 1 */
+                page?: number;
+                /** @description 每页条数，默认 20，范围 1..100 */
+                page_size?: number;
+                /** @description 优先级过滤 */
+                priority?: string;
+                /** @description 项目 ID 精确过滤 */
+                project_id?: string;
+                /** @description 待办类型过滤 */
+                todo_type?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.GovernanceTodoPageEnvelope"];
+                };
+            };
+            /** @description 40000 查询参数非法或越界 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 50000 内部读取失败 */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -56327,7 +57170,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.InstantiateScenarioTemplateEnvelope"];
                 };
             };
-            /** @description 错误码 40000 / 40011 / 40044 / 40088 / 40092 / 40093 / 40095 / 40099 / 40105 / 40116 / 41101 / 41102 / 41103 / 41104 / 41105 / 41106 / 41107 / 41111 / 41114 / 41120 / 41121 */
+            /** @description 错误码 40000 / 40011 / 40044 / 40088 / 40092 / 40093 / 40095 / 40099 / 40105 / 40116 / 41101 / 41102 / 41103 / 41104 / 41105 / 41106 / 41107 / 41111 / 41114 / 41120 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -56418,7 +57261,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.InstantiateChatFromScenarioTemplateEnvelope"];
                 };
             };
-            /** @description 错误码 40011 / 40044 / 40065 / 40090 / 40092 / 41103 / 41104 / 41111 / 41120 / 41121 / 41140 */
+            /** @description 错误码 40011 / 40044 / 40065 / 40090 / 40092 / 41103 / 41104 / 41111 / 41120 / 41121 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -56447,15 +57290,6 @@ export interface operations {
             };
             /** @description 错误码 404 */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["docs.Envelope"];
-                };
-            };
-            /** @description 错误码 40911 */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

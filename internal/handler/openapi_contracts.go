@@ -826,3 +826,110 @@ type NotificationSubscriptionEnvelope struct {
 	EnvelopeMeta
 	Data service.NotificationSubscriptionView `json:"data"`
 }
+
+// GovernanceDefaultsPutRequest is the full-replacement body of
+// PUT /api/v1/knowledge-lifecycle/governance-defaults (doc/develop/435 §3.3).
+// All six default keys are required and may be explicitly null; reason is required.
+type GovernanceDefaultsPutRequest struct {
+	ExpectedPolicyVersion     int64   `json:"expected_policy_version" example:"0"`
+	DefaultOwnerTeamID        *string `json:"default_owner_team_id"`
+	DefaultSensitivity        *string `json:"default_sensitivity"`
+	DefaultBusinessDomain     *string `json:"default_business_domain"`
+	DefaultValidityMode       *string `json:"default_validity_mode" enums:"expires,indefinite"`
+	DefaultValidityDays       *int    `json:"default_validity_days"`
+	DefaultReviewIntervalDays *int    `json:"default_review_interval_days"`
+	Reason                    string  `json:"reason" example:"初始化租户默认治理策略"`
+}
+
+// GovernanceConfirmOwnerField is the owner branch of a governance confirm request.
+type GovernanceConfirmOwnerField struct {
+	OwnerID     *string `json:"owner_id,omitempty"`
+	OwnerTeamID *string `json:"owner_team_id,omitempty"`
+	Reason      *string `json:"reason,omitempty"`
+}
+
+// GovernanceConfirmSensitivityField is the sensitivity branch of a governance confirm request.
+type GovernanceConfirmSensitivityField struct {
+	Value  string `json:"value" enums:"public,internal,restricted,confidential,top_secret"`
+	Reason string `json:"reason"`
+}
+
+// GovernanceConfirmBusinessDomainField is the business-domain branch.
+type GovernanceConfirmBusinessDomainField struct {
+	Value  string  `json:"value"`
+	Reason *string `json:"reason,omitempty"`
+}
+
+// GovernanceConfirmValidityField is the validity branch.
+type GovernanceConfirmValidityField struct {
+	Mode      string  `json:"mode" enums:"expires,indefinite"`
+	ExpiresAt *string `json:"expires_at,omitempty"`
+	Reason    string  `json:"reason"`
+}
+
+// GovernanceConfirmReviewField is the review branch.
+type GovernanceConfirmReviewField struct {
+	IntervalDays   *int    `json:"interval_days,omitempty"`
+	InheritDefault *bool   `json:"inherit_default,omitempty"`
+	Reason         *string `json:"reason,omitempty"`
+}
+
+// GovernanceConfirmFields is the partial field map of POST
+// /api/v1/datasets/{id}/governance/confirm. Absent keys are left untouched.
+type GovernanceConfirmFields struct {
+	Owner          *GovernanceConfirmOwnerField          `json:"owner,omitempty"`
+	Sensitivity    *GovernanceConfirmSensitivityField    `json:"sensitivity,omitempty"`
+	BusinessDomain *GovernanceConfirmBusinessDomainField `json:"business_domain,omitempty"`
+	Validity       *GovernanceConfirmValidityField       `json:"validity,omitempty"`
+	Review         *GovernanceConfirmReviewField         `json:"review,omitempty"`
+}
+
+// GovernanceConfirmRequest is the strict body of POST
+// /api/v1/datasets/{id}/governance/confirm.
+type GovernanceConfirmRequest struct {
+	ExpectedGovernanceVersion int64                   `json:"expected_governance_version" example:"3"`
+	Fields                    GovernanceConfirmFields `json:"fields"`
+}
+
+// GovernanceClaimRequest is the strict body of POST
+// /api/v1/datasets/{id}/governance/claim. Omitting owner_team_id keeps the
+// current team, explicit null or "" clears it.
+type GovernanceClaimRequest struct {
+	ExpectedGovernanceVersion int64   `json:"expected_governance_version" example:"3"`
+	OwnerTeamID               *string `json:"owner_team_id,omitempty"`
+	Reason                    *string `json:"reason,omitempty"`
+}
+
+// GovernanceDefaultsEnvelope is the success envelope of
+// GET /api/v1/knowledge-lifecycle/governance-defaults and the 409 data of its PUT.
+type GovernanceDefaultsEnvelope struct {
+	EnvelopeMeta
+	Data service.DefaultsView `json:"data"`
+}
+
+// GovernanceDefaultsPutEnvelope is the success envelope of
+// PUT /api/v1/knowledge-lifecycle/governance-defaults.
+type GovernanceDefaultsPutEnvelope struct {
+	EnvelopeMeta
+	Data service.DefaultsPutView `json:"data"`
+}
+
+// DatasetGovernanceEnvelope is the success envelope of GET/POST dataset governance
+// routes; its data is also the 409 latest snapshot of confirm/claim.
+type DatasetGovernanceEnvelope struct {
+	EnvelopeMeta
+	Data service.DatasetGovernanceView `json:"data"`
+}
+
+// GovernanceTodoPageEnvelope is the success envelope of
+// GET /api/v1/knowledge-lifecycle/governance-todos.
+type GovernanceTodoPageEnvelope struct {
+	EnvelopeMeta
+	Data service.GovernanceTodoPage `json:"data"`
+}
+
+// Asset360Envelope is the success envelope of GET /api/v1/assets/{assetType}/{assetId}.
+type Asset360Envelope struct {
+	EnvelopeMeta
+	Data service.Asset360View `json:"data"`
+}

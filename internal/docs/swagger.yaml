@@ -356,7 +356,7 @@ components:
         updated_at:
           type: string
         version:
-          0.7.6
+          0.7.7
       type: object
     github_com_ragflow-x_ragflow-x_internal_model.ApprovalStep:
       properties:
@@ -4745,7 +4745,7 @@ components:
           description: |-
             Sensitivity is the grading level this rule applies to. Stored lower-cased
             and trimmed by the write path; a row with an unknown value is treated as
-            confidential on read via SensitivityRank.
+            top_secret on read via CanonicalSensitivityRank/SensitivityRank.
           type: string
         tenant_id:
           type: string
@@ -6324,6 +6324,8 @@ components:
           type: string
         name:
           type: string
+        next_review_due:
+          type: string
         owner_id:
           type: string
         owner_team_id:
@@ -6341,6 +6343,11 @@ components:
         ragflow_dataset_id:
           type: string
         review_status:
+          type: string
+        review_status_runtime:
+          description: |-
+            ReviewStatusRuntime and NextReviewDue carry the E1 computed review fields
+            beside the legacy review_status column (434 F1-04).
           type: string
         sensitivity:
           type: string
@@ -6808,6 +6815,28 @@ components:
         title:
           type: string
       type: object
+    github_com_ragflow-x_ragflow-x_internal_service.Asset360Section:
+      properties:
+        data:
+          type: object
+        note:
+          type: string
+        status:
+          type: string
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.Asset360View:
+      properties:
+        as_of:
+          type: string
+        asset_id:
+          type: string
+        asset_type:
+          type: string
+        sections:
+          additionalProperties:
+            $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.Asset360Section'
+          type: object
+      type: object
     github_com_ragflow-x_ragflow-x_internal_service.AssistantReleaseGateSummary:
       properties:
         decision:
@@ -7255,6 +7284,30 @@ components:
         unknown_age_bucket:
           type: string
         unknown_seconds:
+          type: integer
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.CompletenessView:
+      properties:
+        complete:
+          type: boolean
+        confirmed_count:
+          type: integer
+        confirmed_fields:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        missing_fields:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        required_fields:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        total:
           type: integer
       type: object
     github_com_ragflow-x_ragflow-x_internal_service.ConfirmReportOutlineResult:
@@ -7988,6 +8041,34 @@ components:
         validity:
           $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ValidityCounts'
       type: object
+    github_com_ragflow-x_ragflow-x_internal_service.DatasetGovernanceView:
+      properties:
+        asset_id:
+          type: string
+        asset_name:
+          type: string
+        asset_type:
+          type: string
+        completeness:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.CompletenessView'
+        fields:
+          additionalProperties:
+            $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FieldView'
+          type: object
+        governance_version:
+          type: integer
+        project_id:
+          type: string
+        risks:
+          items:
+            $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.RiskView'
+          type: array
+          uniqueItems: false
+        tenant_id:
+          type: string
+        todos_summary:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.TodosSummaryView'
+      type: object
     github_com_ragflow-x_ragflow-x_internal_service.DatasetLifecycleInput:
       properties:
         business_domain:
@@ -8033,6 +8114,8 @@ components:
           type: string
         name:
           type: string
+        next_review_due:
+          type: string
         owner_id:
           type: string
         owner_team_id:
@@ -8050,6 +8133,12 @@ components:
         ragflow_dataset_id:
           type: string
         review_status:
+          type: string
+        review_status_runtime:
+          description: |-
+            ReviewStatusRuntime and NextReviewDue are the E1 computed review fields
+            required beside the legacy review_status column (434 F1-04). The legacy
+            column is preserved as-is and never used as their input.
           type: string
         sensitivity:
           type: string
@@ -8191,6 +8280,38 @@ components:
           type: string
         status:
           description: succeeded | failed | unknown (audit Result)
+          type: string
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.DefaultsPutView:
+      properties:
+        defaults:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DefaultsView'
+        refreshed_dataset_count:
+          type: integer
+        refreshed_field_count:
+          type: integer
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.DefaultsView:
+      properties:
+        default_business_domain:
+          type: string
+        default_owner_team_id:
+          type: string
+        default_review_interval_days:
+          type: integer
+        default_sensitivity:
+          type: string
+        default_validity_days:
+          type: integer
+        default_validity_mode:
+          type: string
+        policy_version:
+          type: integer
+        tenant_id:
+          type: string
+        updated_at:
+          type: string
+        updated_by:
           type: string
       type: object
     github_com_ragflow-x_ragflow-x_internal_service.DeploymentStateView:
@@ -8712,6 +8833,29 @@ components:
             type: integer
           type: object
       type: object
+    github_com_ragflow-x_ragflow-x_internal_service.FieldView:
+      properties:
+        confirm_reason:
+          type: string
+        confirmed_at:
+          type: string
+        confirmed_by:
+          type: string
+        field:
+          type: string
+        policy_version:
+          type: integer
+        runtime:
+          type: string
+        runtime_detail:
+          additionalProperties: {}
+          type: object
+        source:
+          type: string
+        state:
+          type: string
+        value: {}
+      type: object
     github_com_ragflow-x_ragflow-x_internal_service.FreshnessDatasetOverride:
       properties:
         dataset_id:
@@ -8934,6 +9078,21 @@ components:
         rank:
           type: integer
       type: object
+    github_com_ragflow-x_ragflow-x_internal_service.GovernanceHealth:
+      properties:
+        complete_count:
+          type: integer
+        dataset_count:
+          type: integer
+        incomplete_count:
+          type: integer
+        risk_counts:
+          additionalProperties:
+            type: integer
+          type: object
+        runtime_risk_count:
+          type: integer
+      type: object
     github_com_ragflow-x_ragflow-x_internal_service.GovernanceSchemaInput:
       properties:
         active:
@@ -8971,8 +9130,61 @@ components:
           type: integer
         prompt_policies:
           type: integer
+        registration_complete:
+          description: |-
+            RegistrationComplete is the count of datasets whose four required
+            governance fields are all confirmed (4/4). It is separate from
+            RuntimeRiskCount and never a 0-100 composite score (429 §7.1).
+          type: integer
+        runtime_risk_count:
+          type: integer
         templates:
           type: integer
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.GovernanceTodoPage:
+      properties:
+        as_of:
+          type: string
+        items:
+          items:
+            $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.GovernanceTodoView'
+          type: array
+          uniqueItems: false
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total:
+          type: integer
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.GovernanceTodoView:
+      properties:
+        as_of:
+          type: string
+        asset_id:
+          type: string
+        asset_name:
+          type: string
+        asset_type:
+          type: string
+        current_state:
+          type: string
+        field:
+          type: string
+        generated_at:
+          type: string
+        policy_version:
+          type: integer
+        priority:
+          type: string
+        project_id:
+          type: string
+        recommended_action:
+          type: string
+        todo_key:
+          type: string
+        todo_type:
+          type: string
       type: object
     github_com_ragflow-x_ragflow-x_internal_service.GovernedMemorySearchResult:
       properties:
@@ -9116,18 +9328,16 @@ components:
       type: object
     github_com_ragflow-x_ragflow-x_internal_service.KnowledgeHealthSummary:
       properties:
-        average_quality_score:
-          type: number
         citation_missing_count:
           type: integer
         citation_window_days:
           type: integer
         dataset_count:
           type: integer
+        governance:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.GovernanceHealth'
         lifecycle:
           $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.LifecycleStateCounts'
-        low_quality_count:
-          type: integer
         missing_classification:
           type: integer
         parse:
@@ -11914,6 +12124,21 @@ components:
         superseded_version:
           type: integer
       type: object
+    github_com_ragflow-x_ragflow-x_internal_service.RiskView:
+      properties:
+        current_state:
+          type: string
+        field: {}
+        priority:
+          type: string
+        risk_type:
+          type: string
+        todo_keys:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+      type: object
     github_com_ragflow-x_ragflow-x_internal_service.RollbackDocumentVersionInput:
       properties:
         citations:
@@ -13425,6 +13650,30 @@ components:
         report_evidence_days:
           type: integer
       type: object
+    github_com_ragflow-x_ragflow-x_internal_service.TodosSummaryView:
+      properties:
+        by_priority:
+          additionalProperties:
+            type: integer
+          type: object
+        closed_todo_keys:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        generated_todo_keys:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        open_count:
+          type: integer
+        open_todo_keys:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+      type: object
     github_com_ragflow-x_ragflow-x_internal_service.TokenResult:
       properties:
         refresh_token:
@@ -14319,6 +14568,17 @@ components:
         id:
           type: string
         status:
+          type: string
+      type: object
+    internal_handler.Asset360Envelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.Asset360View'
+        message:
+          type: string
+        trace_id:
           type: string
       type: object
     internal_handler.AssignResourceSyncItemsEnvelope:
@@ -15789,6 +16049,17 @@ components:
           type: integer
         data:
           $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshness'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.DatasetGovernanceEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DatasetGovernanceView'
         message:
           type: string
         trace_id:
@@ -17904,12 +18175,150 @@ components:
         trace_id:
           type: string
       type: object
+    internal_handler.GovernanceClaimRequest:
+      properties:
+        expected_governance_version:
+          example: 3
+          type: integer
+        owner_team_id:
+          type: string
+        reason:
+          type: string
+      type: object
+    internal_handler.GovernanceConfirmBusinessDomainField:
+      properties:
+        reason:
+          type: string
+        value:
+          type: string
+      type: object
+    internal_handler.GovernanceConfirmFields:
+      properties:
+        business_domain:
+          $ref: '#/components/schemas/internal_handler.GovernanceConfirmBusinessDomainField'
+        owner:
+          $ref: '#/components/schemas/internal_handler.GovernanceConfirmOwnerField'
+        review:
+          $ref: '#/components/schemas/internal_handler.GovernanceConfirmReviewField'
+        sensitivity:
+          $ref: '#/components/schemas/internal_handler.GovernanceConfirmSensitivityField'
+        validity:
+          $ref: '#/components/schemas/internal_handler.GovernanceConfirmValidityField'
+      type: object
+    internal_handler.GovernanceConfirmOwnerField:
+      properties:
+        owner_id:
+          type: string
+        owner_team_id:
+          type: string
+        reason:
+          type: string
+      type: object
+    internal_handler.GovernanceConfirmRequest:
+      properties:
+        expected_governance_version:
+          example: 3
+          type: integer
+        fields:
+          $ref: '#/components/schemas/internal_handler.GovernanceConfirmFields'
+      type: object
+    internal_handler.GovernanceConfirmReviewField:
+      properties:
+        inherit_default:
+          type: boolean
+        interval_days:
+          type: integer
+        reason:
+          type: string
+      type: object
+    internal_handler.GovernanceConfirmSensitivityField:
+      properties:
+        reason:
+          type: string
+        value:
+          enum:
+          - public
+          - internal
+          - restricted
+          - confidential
+          - top_secret
+          type: string
+      type: object
+    internal_handler.GovernanceConfirmValidityField:
+      properties:
+        expires_at:
+          type: string
+        mode:
+          enum:
+          - expires
+          - indefinite
+          type: string
+        reason:
+          type: string
+      type: object
+    internal_handler.GovernanceDefaultsEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DefaultsView'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.GovernanceDefaultsPutEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DefaultsPutView'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.GovernanceDefaultsPutRequest:
+      properties:
+        default_business_domain:
+          type: string
+        default_owner_team_id:
+          type: string
+        default_review_interval_days:
+          type: integer
+        default_sensitivity:
+          type: string
+        default_validity_days:
+          type: integer
+        default_validity_mode:
+          enum:
+          - expires
+          - indefinite
+          type: string
+        expected_policy_version:
+          example: 0
+          type: integer
+        reason:
+          example: 初始化租户默认治理策略
+          type: string
+      type: object
     internal_handler.GovernanceOverviewEnvelope:
       properties:
         code:
           type: integer
         data:
           $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.GovernanceSummary'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.GovernanceTodoPageEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.GovernanceTodoPage'
         message:
           type: string
         trace_id:
@@ -28372,6 +28781,69 @@ paths:
       summary: Export Approvals
       tags:
       - approval
+  /api/v1/assets/{assetType}/{assetId}:
+    get:
+      description: 按资产类型返回 identity/governance/relations/lifecycle/audit/quality 六个区块。relations
+        恒为 not_verified、lifecycle 对数据集与逻辑文档为 not_implemented，这些区块 data 必为 null。unavailable/not_implemented/not_verified
+        不以空数组或 0 冒充。只读接口不写业务审计、不改版本、不生成待办；assetType 仅接受 dataset/logical_document/connector/knowledge_collection。
+      operationId: getAsset360
+      x-ragflow-permission: read:knowledge-lifecycle
+      x-error-codes: ["40000", "50000"]
+      parameters:
+      - description: 资产类型（小写闭集）
+        in: path
+        name: assetType
+        required: true
+        schema:
+          type: string
+      - description: 资产 ID
+        in: path
+        name: assetId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.Asset360Envelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 40000 assetType 不在闭集或参数非法
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无读取权限
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 404 资产不存在、跨租户或不可见
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 50000 内部失败
+      security:
+      - BearerAuth: []
+      summary: 读取资产 360 只读聚合视图
+      tags:
+      - knowledge-lifecycle
   /api/v1/assistant-releases:
     get:
       description: 需要权限 read:release-governance（由 accessRules 强制）。成功返回分页载荷，items 元素类型
@@ -34753,12 +35225,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
           description: 错误码 400 / 40000 / 40087 / 40088 / 41121 / 41140 / 41167
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 404
         "409":
           content:
             application/json:
@@ -37488,6 +37954,63 @@ paths:
       summary: 分页列出数据集的来源及其三个新鲜度维度（只读）
       tags:
       - dataset
+  /api/v1/datasets/{id}/governance:
+    get:
+      description: 返回数据集五字段治理视图：完整度（仅四项必需字段计入分母）、字段状态/来源/值/运行状态、风险项与待办摘要。治理状态与待办实时推导不落库；无
+        origin 行时按 434 F2-08 兜底，读取失败返回错误而不是伪造 unclassified。只读接口不写业务审计、不改版本。需要 read:dataset
+        且沿用数据集可见范围。
+      operationId: getDatasetGovernance
+      x-ragflow-permission: read:dataset
+      x-error-codes: ["40000", "50000"]
+      parameters:
+      - description: 数据集 ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DatasetGovernanceEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 40000 参数非法
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无读取权限
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 404 数据集不存在、跨租户或不可见
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 50000 治理状态读取失败
+      security:
+      - BearerAuth: []
+      summary: 读取数据集治理视图
+      tags:
+      - knowledge-lifecycle
   /api/v1/datasets/{id}/governance/auto-project:
     post:
       description: AutoProjectGovernance handles POST /api/v1/datasets/:id/governance/auto-project.
@@ -37545,6 +38068,151 @@ paths:
       summary: AutoProjectGovernance handles POST /api/v1/datasets/:id/governance/auto-project
       tags:
       - document-governance
+  /api/v1/datasets/{id}/governance/claim:
+    post:
+      description: 将当前认证用户写为该数据集 owner_id，按“省略保留、显式 null/空串清空、非空设置”的规则处理可选 owner_team_id，同时把
+        owner 字段 origin 置为 confirmed、递增 governance_version 并写 dataset.governance.claim
+        审计。expected_governance_version 不匹配返回 409/41180 并携带最新视图；团队资格与归属不符在写事务前返回 403，不存在/跨租户团队返回
+        400。需要 confirm:own。
+      operationId: claimDatasetGovernance
+      x-ragflow-permission: confirm:own:knowledge-lifecycle
+      x-error-codes: ["40000", "41180", "50000"]
+      parameters:
+      - description: 数据集 ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/internal_handler.GovernanceClaimRequest'
+              description: 个人责任人认领请求
+              summary: body
+        description: 个人责任人认领请求
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DatasetGovernanceEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 40000 请求校验失败、未知字段或团队不存在
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无确认权限、归属不符或团队资格不足
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 404 数据集不存在、跨租户或不可见
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DatasetGovernanceEnvelope'
+          description: 41180 expected_governance_version 冲突，data 为最新视图
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 50000 内部写入失败，整单回滚
+      security:
+      - BearerAuth: []
+      summary: 认领数据集个人责任人
+      tags:
+      - knowledge-lifecycle
+  /api/v1/datasets/{id}/governance/confirm:
+    post:
+      description: 在同一事务内确认请求中列出的一个或多个治理字段（owner/sensitivity/business_domain/validity/review），写业务列、origin、递增一次
+        governance_version 并逐字段写 dataset.governance.confirm 审计。expected_governance_version
+        必须等于当前版本，否则返回 409/41180 且 data 为最新视图；任何校验、归属或写库失败整单回滚。需要 confirm:own 且服务层按角色叠加归属/团队/数据域校验。
+      operationId: confirmDatasetGovernance
+      x-ragflow-permission: confirm:own:knowledge-lifecycle
+      x-error-codes: ["40000", "41180", "50000"]
+      parameters:
+      - description: 数据集 ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/internal_handler.GovernanceConfirmRequest'
+              description: 字段确认请求
+              summary: body
+        description: 字段确认请求
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DatasetGovernanceEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 40000 字段校验失败、未知字段或类型错误
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无确认权限或归属/团队/数据域不符
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 404 数据集不存在、跨租户或不可见
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DatasetGovernanceEnvelope'
+          description: 41180 expected_governance_version 冲突，data 为最新视图
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 50000 内部写入失败，整单回滚
+      security:
+      - BearerAuth: []
+      summary: 确认数据集治理字段
+      tags:
+      - knowledge-lifecycle
   /api/v1/datasets/{id}/graph:
     get:
       description: GetDatasetGraph returns the read-only knowledge graph for one dataset
@@ -37881,11 +38549,11 @@ paths:
   /api/v1/datasets/{id}/lifecycle:
     put:
       description: 需要权限 manage:knowledge-lifecycle（由 accessRules 强制）。请求体类型 service.DatasetLifecycleInput。成功返回
-        *service.DatasetLifecycleView。声明了 5 个业务错误码：40053(400)、40054(400)、40055(400)、40066(400)、40305(403)（括号内是
+        *service.DatasetLifecycleView。声明了 7 个业务错误码：40053(400)、40054(400)、40055(400)、40066(400)、40305(403)、41180(409)、50000(500)（括号内是
         HTTP 状态）
       operationId: updateDatasetLifecycle
       x-ragflow-permission: manage:knowledge-lifecycle
-      x-error-codes: ["40053", "40054", "40055", "40066", "40305"]
+      x-error-codes: ["40053", "40054", "40055", "40066", "40305", "41180", "50000"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -37933,6 +38601,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
           description: 错误码 404
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41180
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 50000
       security:
       - BearerAuth: []
       summary: update Dataset Lifecycle
@@ -42722,11 +43402,11 @@ paths:
   /api/v1/knowledge-duplicate-candidates/{id}/decision:
     post:
       description: 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.DuplicateCandidateDecision。成功返回
-        *model.DuplicateCandidate。声明了 7 个业务错误码：40053(400)、40054(400)、40055(400)、40142(400)、40143(400)、40305(403)、50208(502)（括号内是
+        *model.DuplicateCandidate。声明了 4 个业务错误码：40142(400)、40143(400)、40305(403)、50208(502)（括号内是
         HTTP 状态）
       operationId: decideDuplicateCandidate
       x-ragflow-permission: manage:knowledge-ops
-      x-error-codes: ["40053", "40054", "40055", "40142", "40143", "40305", "50208"]
+      x-error-codes: ["40142", "40143", "40305", "50208"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -42755,7 +43435,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40053 / 40054 / 40055 / 40142 / 40143
+          description: 错误码 40142 / 40143
         "401":
           content:
             application/json:
@@ -43100,6 +43780,187 @@ paths:
       security:
       - BearerAuth: []
       summary: list Knowledge Asset Map
+      tags:
+      - knowledge-lifecycle
+  /api/v1/knowledge-lifecycle/governance-defaults:
+    get:
+      description: 返回当前租户的默认治理策略只读视图（DefaultsView）。尚无默认行时不隐式创建，返回 policy_version=0
+        且六个默认字段全为 null。只读接口不写业务审计、不改版本、不生成待办。需要 read:knowledge-lifecycle。
+      operationId: getGovernanceDefaults
+      x-ragflow-permission: read:knowledge-lifecycle
+      x-error-codes: ["50000"]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.GovernanceDefaultsEnvelope'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无 read:knowledge-lifecycle 权限
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 50000 内部读取失败
+      security:
+      - BearerAuth: []
+      summary: 读取租户知识治理默认策略
+      tags:
+      - knowledge-lifecycle
+    put:
+      description: 全量替换租户默认策略；六个默认键均必填且可显式 null，未知键与类型不符严格返回 400。成功后在同一事务内递增 policy_version，刷新受影响的
+        suggested+tenant_default 字段与数据集版本，为每个受影响数据集写 dataset.governance.sync 审计并写一条
+        governance_default.update 审计。expected_policy_version 不匹配返回 409/41180 并携带最新
+        DefaultsView；清空默认不追溯修改既有建议。需要 manage:knowledge-lifecycle。
+      operationId: putGovernanceDefaults
+      x-ragflow-permission: manage:knowledge-lifecycle
+      x-error-codes: ["40000", "41180", "50000"]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/internal_handler.GovernanceDefaultsPutRequest'
+              description: 默认策略全量替换请求
+              summary: body
+        description: 默认策略全量替换请求
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.GovernanceDefaultsPutEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 40000 默认值非法、未知字段或类型错误
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无 manage:knowledge-lifecycle 权限
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.GovernanceDefaultsEnvelope'
+          description: 41180 expected_policy_version 冲突，data 为最新 DefaultsView
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 50000 内部写入失败或审计超长，整单回滚
+      security:
+      - BearerAuth: []
+      summary: 更新租户知识治理默认策略并刷新建议
+      tags:
+      - knowledge-lifecycle
+  /api/v1/knowledge-lifecycle/governance-todos:
+    get:
+      description: 按当前治理状态实时计算数据集治理待办（12 类闭集），不建任务表、不写审计、不生成通知。按优先级、资产 ID、字段、待办类型确定性排序后分页；total
+        只统计当前用户可见数据集产生的待办。page>=1，page_size 为 1..100，asset_type 仅接受 dataset，字段/待办类型/优先级必须属于各自闭集，非法查询参数返回
+        400/40000。
+      operationId: listGovernanceTodos
+      x-ragflow-permission: read:knowledge-lifecycle
+      x-error-codes: ["40000", "50000"]
+      parameters:
+      - description: 页码，默认 1，最小 1
+        in: query
+        name: page
+        schema:
+          type: integer
+      - description: 每页条数，默认 20，范围 1..100
+        in: query
+        name: page_size
+        schema:
+          type: integer
+      - description: 资产类型过滤，E1 仅 dataset
+        in: query
+        name: asset_type
+        schema:
+          type: string
+      - description: 数据集 ID 精确过滤
+        in: query
+        name: asset_id
+        schema:
+          type: string
+      - description: 项目 ID 精确过滤
+        in: query
+        name: project_id
+        schema:
+          type: string
+      - description: 治理字段过滤
+        in: query
+        name: field
+        schema:
+          type: string
+      - description: 待办类型过滤
+        in: query
+        name: todo_type
+        schema:
+          type: string
+      - description: 优先级过滤
+        in: query
+        name: priority
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.GovernanceTodoPageEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 40000 查询参数非法或越界
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无 read:knowledge-lifecycle 权限
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 50000 内部读取失败
+      security:
+      - BearerAuth: []
+      summary: 实时推导知识治理待办列表
       tags:
       - knowledge-lifecycle
   /api/v1/knowledge-lifecycle/health:
@@ -55280,11 +56141,11 @@ paths:
         for all three forms (doc/276 §7.5 / C3). The idempotency key comes from the
         header only — never from the body.。需要权限 manage:scenario-template（由 accessRules
         强制）。请求体类型 service.UnifiedInstantiateInput。成功返回 *service.UnifiedInstantiateResult。声明了
-        33 个业务错误码：40000(400)、40011(400)、40044(400)、40088(400)、40092(400)、40093(400)、40095(400)、40099(400)、40105(400)、40116(400)、40305(403)、40400(404)、40911(409)、40916(409)、41101(400)、41102(400)、41103(400)、41104(400)、41105(400)、41106(400)、41107(400)、41111(400)、41114(400)、41120(400)、41121(400)、41141(409)、42200(422)、42231(422)、50200(502)、50248(502)、50263(502)、50281(502)、50283(502)（括号内是
+        32 个业务错误码：40000(400)、40011(400)、40044(400)、40088(400)、40092(400)、40093(400)、40095(400)、40099(400)、40105(400)、40116(400)、40305(403)、40400(404)、40911(409)、40916(409)、41101(400)、41102(400)、41103(400)、41104(400)、41105(400)、41106(400)、41107(400)、41111(400)、41114(400)、41120(400)、41141(409)、42200(422)、42231(422)、50200(502)、50248(502)、50263(502)、50281(502)、50283(502)（括号内是
         HTTP 状态）
       operationId: instantiateScenarioTemplate
       x-ragflow-permission: manage:scenario-template
-      x-error-codes: ["40000", "40011", "40044", "40088", "40092", "40093", "40095", "40099", "40105", "40116", "40305", "40400", "40911", "40916", "41101", "41102", "41103", "41104", "41105", "41106", "41107", "41111", "41114", "41120", "41121", "41141", "42200", "42231", "50200", "50248", "50263", "50281", "50283"]
+      x-error-codes: ["40000", "40011", "40044", "40088", "40092", "40093", "40095", "40099", "40105", "40116", "40305", "40400", "40911", "40916", "41101", "41102", "41103", "41104", "41105", "41106", "41107", "41111", "41114", "41120", "41141", "42200", "42231", "50200", "50248", "50263", "50281", "50283"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -55315,7 +56176,7 @@ paths:
                 $ref: '#/components/schemas/docs.Envelope'
           description: 错误码 40000 / 40011 / 40044 / 40088 / 40092 / 40093 / 40095 /
             40099 / 40105 / 40116 / 41101 / 41102 / 41103 / 41104 / 41105 / 41106
-            / 41107 / 41111 / 41114 / 41120 / 41121
+            / 41107 / 41111 / 41114 / 41120
         "401":
           content:
             application/json:
@@ -55361,11 +56222,11 @@ paths:
   /api/v1/scenario-template-assets/{id}/instantiate-chat:
     post:
       description: 需要权限 manage:chat（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInstantiationInput。成功返回
-        *service.ScenarioTemplateInstantiationResult。声明了 17 个业务错误码：40011(400)、40044(400)、40065(400)、40090(400)、40092(400)、40305(403)、40911(409)、41103(400)、41104(400)、41111(400)、41120(400)、41121(400)、41140(400)、50000(500)、50207(502)、50242(502)、50248(502)（括号内是
+        *service.ScenarioTemplateInstantiationResult。声明了 15 个业务错误码：40011(400)、40044(400)、40065(400)、40090(400)、40092(400)、40305(403)、41103(400)、41104(400)、41111(400)、41120(400)、41121(400)、50000(500)、50207(502)、50242(502)、50248(502)（括号内是
         HTTP 状态）
       operationId: instantiateChatFromScenarioTemplate
       x-ragflow-permission: manage:chat
-      x-error-codes: ["40011", "40044", "40065", "40090", "40092", "40305", "40911", "41103", "41104", "41111", "41120", "41121", "41140", "50000", "50207", "50242", "50248"]
+      x-error-codes: ["40011", "40044", "40065", "40090", "40092", "40305", "41103", "41104", "41111", "41120", "41121", "50000", "50207", "50242", "50248"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -55395,7 +56256,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
           description: 错误码 40011 / 40044 / 40065 / 40090 / 40092 / 41103 / 41104 /
-            41111 / 41120 / 41121 / 41140
+            41111 / 41120 / 41121
         "401":
           content:
             application/json:
@@ -55414,12 +56275,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
           description: 错误码 404
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40911
         "500":
           content:
             application/json:

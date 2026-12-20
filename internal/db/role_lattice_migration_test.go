@@ -67,6 +67,9 @@ func TestMigrationV159AlignsTeamAdminMemberSurfaces(t *testing.T) {
 	for _, rel := range roleSupersetRelations {
 		for resource, byRole := range index {
 			for action := range byRole[rel.Subset] {
+				if roleSupersetExempt(rel, action, resource) {
+					continue
+				}
 				if _, ok := byRole[rel.Superset][action]; !ok {
 					t.Fatalf("persisted grants violate %s ⊇ %s on %q/%q", rel.Superset, rel.Subset, resource, action)
 				}

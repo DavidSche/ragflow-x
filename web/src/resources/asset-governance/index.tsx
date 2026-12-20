@@ -13,7 +13,6 @@ import { Archive, Boxes, Copy, Download, Loader2, Plus, RefreshCw, RotateCcw, Sh
 import { api, unwrap, ApiError, type ApiEnvelope } from "../../lib/api";
 import { normalizeAssetMapItems } from "../../lib/assetMap";
 import { PARAMETER_PROFILES, PROMPT_PRESETS } from "../workbench/prompt-presets";
-import { NumericRangeField } from "@/components/NumericRangeField";
 import { KnowledgeHealthCards, type KnowledgeHealthSummary } from "./KnowledgeHealthCards";
 
 interface PageEnvelope<T> { items: T[]; total: number; }
@@ -507,14 +506,6 @@ export const AssetGovernanceBoard = () => {
           <Input placeholder={t("assetGovernance.sensitivity_placeholder")} value={lifecycleForm.sensitivity} onChange={(event) => setLifecycleForm({ ...lifecycleForm, sensitivity: event.target.value })} />
           <Input type="date" value={dateValue(lifecycleForm.expires_at)} onChange={(event) => setLifecycleForm({ ...lifecycleForm, expires_at: event.target.value ? new Date(event.target.value).toISOString() : undefined })} />
           <select className="rounded border bg-background px-2 py-1 text-sm" value={lifecycleForm.review_status} onChange={(event) => setLifecycleForm({ ...lifecycleForm, review_status: event.target.value })}><option value="none">{t("assetGovernance.lifecycle_none")}</option><option value="current">{t("assetGovernance.lifecycle_current")}</option><option value="due">{t("assetGovernance.lifecycle_due")}</option><option value="expired">{t("assetGovernance.lifecycle_expired")}</option></select>
-          <NumericRangeField
-            label={t("assetGovernance.quality_score")}
-            value={lifecycleForm.quality_score}
-            min={0}
-            max={100}
-            ariaLabel={t("assetGovernance.quality_score")}
-            onChange={(next) => setLifecycleForm({ ...lifecycleForm, quality_score: next ?? 0 })}
-          />
           <Button onClick={() => void saveLifecycle()} disabled={busy}>{t("assetGovernance.save")}</Button>
         </div> : null}
       </DialogContent></Dialog>

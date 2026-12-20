@@ -213,6 +213,72 @@ func TestSetUserClearanceGovernorOnlyAndDefaultResolution(t *testing.T) {
 	}
 }
 
+// TestDocumentGovernanceSensitivityVocabularyAndFailClosed pins doc/develop/434
+// F3-02/F3-03: the write path still accepts only the three document levels,
+// reading recognises the five canonical levels, invalid stored annotations and
+// clearances fail closed, and an empty clearance stays internal.
+func TestDocumentGovernanceSensitivityVocabularyAndFailClosed(t *testing.T) {
+	ctx := context.Background()
+	svc, tenantID, governorID, memberID, dsID := newGovernanceService(t)
+
+	for _, level := range []string{model.SensitivityPublic, model.SensitivityRestricted} {
+		if _, err := svc.SetDocumentGovernance(ctx, tenantID, governorID, dsID, "doc-x", governanceInput(level, "")); err == nil || errCode(err) != 40122 {
+			t.Fatalf("document governance write %q must be rejected with 40122, got %v", level, err)
+		}
+	}
+
+	seedProjectionAnnotations(t, svc, tenantID, "", dsID, map[string]*model.DocumentGovernance{
+		"doc-public":    annotationDoc("doc-public", model.SensitivityPublic),
+		"doc-restricted": annotationDoc("doc-restricted", model.SensitivityRestricted),
+		"doc-injected":  annotationDoc("doc-injected", "legacy-garbage"),
+	})
+	// Default internal clearance (rank 1) clears legacy public (rank 0);
+	// restricted (rank 2) and the invalid stored value (rank 4) are beyond it.
+	proj, err := svc.ProjectDocumentGovernance(ctx, tenantID, memberID, dsID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reasons := map[string]string{}
+	for _, e := range proj.Excluded {
+		reasons[e.DocumentID] = e.Reason
+	}
+	if _, excluded := reasons["doc-public"]; excluded {
+		t.Fatalf("legacy public annotation must be visible to internal clearance: %+v", reasons)
+	}
+	if reasons["doc-restricted"] != "beyond_clearance" || reasons["doc-injected"] != "beyond_clearance" {
+		t.Fatalf("restricted/invalid annotations must fail closed beyond internal clearance: %+v", reasons)
+	}
+
+	// A legacy invalid clearance fails to public(0), not to internal.
+	if err := svc.Store.SetUserClearance(ctx, &model.UserClearance{
+		ID: id.New(), TenantID: tenantID, UserID: "legacy-user", Level: "legacy-clearance",
+		UpdatedBy: governorID, UpdatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	level, err := svc.ResolveClearanceLevel(ctx, tenantID, "legacy-user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if level != model.SensitivityPublic {
+		t.Fatalf("invalid clearance must resolve to public, got %q", level)
+	}
+	projLegacy, err := svc.ProjectDocumentGovernance(ctx, tenantID, "legacy-user", dsID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyReasons := map[string]string{}
+	for _, e := range projLegacy.Excluded {
+		legacyReasons[e.DocumentID] = e.Reason
+	}
+	if _, excluded := legacyReasons["doc-public"]; excluded {
+		t.Fatalf("public clearance must still see a legacy public annotation: %+v", legacyReasons)
+	}
+	if legacyReasons["doc-restricted"] != "beyond_clearance" || legacyReasons["doc-injected"] != "beyond_clearance" {
+		t.Fatalf("public clearance must exclude restricted/invalid annotations: %+v", legacyReasons)
+	}
+}
+
 func TestDeleteDocumentGovernanceGovernorOnly(t *testing.T) {
 	ctx := context.Background()
 	svc, tenantID, governorID, memberID, dsID := newGovernanceService(t)

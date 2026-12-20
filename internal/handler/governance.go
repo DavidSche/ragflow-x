@@ -819,9 +819,10 @@ func updateDatasetLifecycle(c *gin.Context) {
 		response.Fail(c, 400, 40066, "invalid lifecycle payload")
 		return
 	}
-	tenantID, _, _ := governanceContext(c)
+	tenantID, userID, _ := governanceContext(c)
+	ctx := service.WithGovernanceRequestID(c.Request.Context(), c.GetString("request_id"))
 	h := c.MustGet("handler").(*Handler)
-	out, err := h.Service.UpdateKnowledgeLifecycle(c.Request.Context(), tenantID, c.Param("id"), req)
+	out, err := h.Service.UpdateKnowledgeLifecycleWithActor(ctx, tenantID, userID, c.Param("id"), req)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -1006,6 +1007,13 @@ func RegisterGovernanceRoutes(group *gin.RouterGroup, h *Handler) {
 	group.GET("/knowledge-lifecycle/asset-map", listKnowledgeAssetMap)
 	group.GET("/knowledge-lifecycle/health", knowledgeHealth)
 	group.PUT("/datasets/:id/lifecycle", updateDatasetLifecycle)
+	group.GET("/knowledge-lifecycle/governance-defaults", getGovernanceDefaults)
+	group.PUT("/knowledge-lifecycle/governance-defaults", putGovernanceDefaults)
+	group.GET("/knowledge-lifecycle/governance-todos", listGovernanceTodos)
+	group.GET("/datasets/:id/governance", getDatasetGovernance)
+	group.POST("/datasets/:id/governance/confirm", confirmDatasetGovernance)
+	group.POST("/datasets/:id/governance/claim", claimDatasetGovernance)
+	group.GET("/assets/:assetType/:assetId", getAsset360)
 
 	group.GET("/eval-sets", listEvalSets)
 	group.POST("/eval-sets", createEvalSet)

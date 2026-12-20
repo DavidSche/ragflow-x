@@ -38,6 +38,13 @@ func (s *Service) ChatCompletion(ctx context.Context, key *model.APIKey, rawReq 
 		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 		return nil, err
 	}
+	if err := s.EnforceEgressGate(ctx, EgressGateInput{
+		Path: "gateway", TenantID: key.TenantID, ActorID: key.UserID, RequestID: requestID,
+		Provider: provider, TargetModel: route.TargetModel,
+	}); err != nil {
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return nil, err
+	}
 	apiKey, err := crypto.Decrypt(s.EncryptKey, provider.APIKeyEnc)
 	if err != nil {
 		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
@@ -102,6 +109,13 @@ func (s *Service) WriteStreamCompletion(ctx context.Context, key *model.APIKey, 
 	}
 	upstreamReq, err := rewriteModelForUpstream(rawReq, route)
 	if err != nil {
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return 0, "", err
+	}
+	if err := s.EnforceEgressGate(ctx, EgressGateInput{
+		Path: "gateway", TenantID: key.TenantID, ActorID: key.UserID, RequestID: requestID,
+		Provider: provider, TargetModel: route.TargetModel,
+	}); err != nil {
 		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 		return 0, "", err
 	}

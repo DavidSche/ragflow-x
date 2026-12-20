@@ -15,7 +15,7 @@ import (
 // applies to a request is a single-row lookup by (tenant, sensitivity).
 type SensitivityRoutingPolicyRepo interface {
 	// ListSensitivityRoutingPolicies returns every rule of one tenant, ordered by
-	// rank so the panel lists public → confidential without the caller sorting.
+	// rank so the panel lists public → top_secret without the caller sorting.
 	ListSensitivityRoutingPolicies(ctx context.Context, tenantID string) ([]model.SensitivityRoutingPolicy, error)
 	// GetSensitivityRoutingPolicy reads one rule by sensitivity. A missing row is
 	// (nil, nil): the caller must distinguish "no rule" from "rule with empty
@@ -32,7 +32,8 @@ type SensitivityRoutingPolicyRepo interface {
 func (s *store) ListSensitivityRoutingPolicies(ctx context.Context, tenantID string) ([]model.SensitivityRoutingPolicy, error) {
 	rows := make([]model.SensitivityRoutingPolicy, 0)
 	err := s.WithContext(ctx).Where("tenant_id = ?", tenantID).
-		Order("sensitivity ASC").Find(&rows).Error
+		Order("CASE sensitivity WHEN 'public' THEN 0 WHEN 'internal' THEN 1 WHEN 'restricted' THEN 2 WHEN 'confidential' THEN 3 WHEN 'top_secret' THEN 4 ELSE 5 END").
+		Find(&rows).Error
 	return rows, err
 }
 

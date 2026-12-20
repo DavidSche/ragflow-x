@@ -89,6 +89,37 @@ var roleSupersetRelations = []RoleSuperset{
 	},
 }
 
+// roleSupersetExemption lists an (action, resource) pair a declared superset may
+// deliberately lack. The only entry is knowledge-lifecycle:confirm:own:
+// platform_admin is a strict superset of tenant_admin for tenant-scoped privileges,
+// but dataset confirmation/claim is an explicit workspace-person act (doc/develop/435
+// §4.2), and granting it to the platform role would let it claim tenant datasets.
+type roleSupersetExemption struct {
+	Action    string
+	Resource  string
+	Rationale string
+}
+
+var roleSupersetExemptions = []roleSupersetExemption{
+	{
+		Action:    "confirm:own",
+		Resource:  "knowledge-lifecycle",
+		Rationale: "doc/develop/435 §4.2: platform_admin must not receive dataset confirmation/claim; the workspace person claims explicitly.",
+	},
+}
+
+func roleSupersetExempt(rel RoleSuperset, action, resource string) bool {
+	if rel.Superset != model.RolePlatformAdmin || rel.Subset != model.RoleTenantAdmin {
+		return false
+	}
+	for _, e := range roleSupersetExemptions {
+		if e.Action == action && e.Resource == resource && e.Rationale != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // RoleIncomparable declares two roles whose grant sets deliberately diverge in
 // both directions. Every pair that is not a declared superset must appear here
 // with a rationale a reviewer can argue with — silence is not an option.

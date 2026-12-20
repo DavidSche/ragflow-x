@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
@@ -272,17 +273,34 @@ func nilTime(v *time.Time) string {
 	return v.UTC().Format(time.RFC3339)
 }
 
-// ResolveClearanceLevel returns the effective clearance for a user, defaulting
-// to internal (least access) when no explicit record exists.
+// ResolveClearanceLevel returns the effective clearance for a user. An absent
+// or empty clearance resolves to internal; a legacy/invalid stored value fails
+// to public (the most restrictive clearance) per doc/develop/434 F3-02.
 func (s *Service) ResolveClearanceLevel(ctx context.Context, tenantID, userID string) (string, error) {
 	rec, err := s.Store.GetUserClearance(ctx, tenantID, userID)
 	if err != nil {
 		return "", err
 	}
-	if rec == nil || rec.Level == "" {
+	if rec == nil || strings.TrimSpace(rec.Level) == "" {
 		return model.GovernanceLevelInternal, nil
 	}
-	return rec.Level, nil
+	if _, ok := model.CanonicalSensitivityRank(rec.Level); !ok {
+		return model.SensitivityPublic, nil
+	}
+	return strings.ToLower(strings.TrimSpace(rec.Level)), nil
+}
+
+// clearanceSensitivityRank maps a resolved clearance onto its rank with the
+// frozen F3-02 direction: empty is internal(1), unknown is public(0).
+func clearanceSensitivityRank(level string) int {
+	if strings.TrimSpace(level) == "" {
+		return 1
+	}
+	rank, ok := model.CanonicalSensitivityRank(level)
+	if !ok {
+		return 0
+	}
+	return rank
 }
 
 func coalesceTime(t time.Time, fallback time.Time) time.Time {

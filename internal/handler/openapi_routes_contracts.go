@@ -1763,6 +1763,143 @@ func contractSaveNotificationSubscriptions() {}
 // @Router /api/v1/notifications/unsubscribe/{token} [get]
 func contractUnsubscribeNotifications() {}
 
+// contractGetGovernanceDefaults documents GET /api/v1/knowledge-lifecycle/governance-defaults.
+//
+// @Summary 读取租户知识治理默认策略
+// @Description 返回当前租户的默认治理策略只读视图（DefaultsView）。尚无默认行时不隐式创建，返回 policy_version=0 且六个默认字段全为 null。只读接口不写业务审计、不改版本、不生成待办。需要 read:knowledge-lifecycle。
+// @Tags knowledge-lifecycle
+// @ID getGovernanceDefaults
+// @Produce json
+// @Success 200 {object} GovernanceDefaultsEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-lifecycle 权限"
+// @Failure 500 {object} docs.Envelope "50000 内部读取失败"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-lifecycle/governance-defaults [get]
+func contractGetGovernanceDefaults() {}
+
+// contractPutGovernanceDefaults documents PUT /api/v1/knowledge-lifecycle/governance-defaults.
+//
+// @Summary 更新租户知识治理默认策略并刷新建议
+// @Description 全量替换租户默认策略；六个默认键均必填且可显式 null，未知键与类型不符严格返回 400。成功后在同一事务内递增 policy_version，刷新受影响的 suggested+tenant_default 字段与数据集版本，为每个受影响数据集写 dataset.governance.sync 审计并写一条 governance_default.update 审计。expected_policy_version 不匹配返回 409/41180 并携带最新 DefaultsView；清空默认不追溯修改既有建议。需要 manage:knowledge-lifecycle。
+// @Tags knowledge-lifecycle
+// @ID putGovernanceDefaults
+// @Accept json
+// @Produce json
+// @Param body body GovernanceDefaultsPutRequest true "默认策略全量替换请求"
+// @Success 200 {object} GovernanceDefaultsPutEnvelope
+// @Failure 400 {object} docs.Envelope "40000 默认值非法、未知字段或类型错误"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
+// @Failure 409 {object} GovernanceDefaultsEnvelope "41180 expected_policy_version 冲突，data 为最新 DefaultsView"
+// @Failure 500 {object} docs.Envelope "50000 内部写入失败或审计超长，整单回滚"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-lifecycle/governance-defaults [put]
+func contractPutGovernanceDefaults() {}
+
+// contractGetDatasetGovernance documents GET /api/v1/datasets/{id}/governance.
+//
+// @Summary 读取数据集治理视图
+// @Description 返回数据集五字段治理视图：完整度（仅四项必需字段计入分母）、字段状态/来源/值/运行状态、风险项与待办摘要。治理状态与待办实时推导不落库；无 origin 行时按 434 F2-08 兜底，读取失败返回错误而不是伪造 unclassified。只读接口不写业务审计、不改版本。需要 read:dataset 且沿用数据集可见范围。
+// @Tags knowledge-lifecycle
+// @ID getDatasetGovernance
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Success 200 {object} DatasetGovernanceEnvelope
+// @Failure 400 {object} docs.Envelope "40000 参数非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无读取权限"
+// @Failure 404 {object} docs.Envelope "404 数据集不存在、跨租户或不可见"
+// @Failure 500 {object} docs.Envelope "50000 治理状态读取失败"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/governance [get]
+func contractGetDatasetGovernance() {}
+
+// contractConfirmDatasetGovernance documents POST /api/v1/datasets/{id}/governance/confirm.
+//
+// @Summary 确认数据集治理字段
+// @Description 在同一事务内确认请求中列出的一个或多个治理字段（owner/sensitivity/business_domain/validity/review），写业务列、origin、递增一次 governance_version 并逐字段写 dataset.governance.confirm 审计。expected_governance_version 必须等于当前版本，否则返回 409/41180 且 data 为最新视图；任何校验、归属或写库失败整单回滚。需要 confirm:own 且服务层按角色叠加归属/团队/数据域校验。
+// @Tags knowledge-lifecycle
+// @ID confirmDatasetGovernance
+// @Accept json
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param body body GovernanceConfirmRequest true "字段确认请求"
+// @Success 200 {object} DatasetGovernanceEnvelope
+// @Failure 400 {object} docs.Envelope "40000 字段校验失败、未知字段或类型错误"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无确认权限或归属/团队/数据域不符"
+// @Failure 404 {object} docs.Envelope "404 数据集不存在、跨租户或不可见"
+// @Failure 409 {object} DatasetGovernanceEnvelope "41180 expected_governance_version 冲突，data 为最新视图"
+// @Failure 500 {object} docs.Envelope "50000 内部写入失败，整单回滚"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/governance/confirm [post]
+func contractConfirmDatasetGovernance() {}
+
+// contractClaimDatasetGovernance documents POST /api/v1/datasets/{id}/governance/claim.
+//
+// @Summary 认领数据集个人责任人
+// @Description 将当前认证用户写为该数据集 owner_id，按“省略保留、显式 null/空串清空、非空设置”的规则处理可选 owner_team_id，同时把 owner 字段 origin 置为 confirmed、递增 governance_version 并写 dataset.governance.claim 审计。expected_governance_version 不匹配返回 409/41180 并携带最新视图；团队资格与归属不符在写事务前返回 403，不存在/跨租户团队返回 400。需要 confirm:own。
+// @Tags knowledge-lifecycle
+// @ID claimDatasetGovernance
+// @Accept json
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param body body GovernanceClaimRequest true "个人责任人认领请求"
+// @Success 200 {object} DatasetGovernanceEnvelope
+// @Failure 400 {object} docs.Envelope "40000 请求校验失败、未知字段或团队不存在"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无确认权限、归属不符或团队资格不足"
+// @Failure 404 {object} docs.Envelope "404 数据集不存在、跨租户或不可见"
+// @Failure 409 {object} DatasetGovernanceEnvelope "41180 expected_governance_version 冲突，data 为最新视图"
+// @Failure 500 {object} docs.Envelope "50000 内部写入失败，整单回滚"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/governance/claim [post]
+func contractClaimDatasetGovernance() {}
+
+// contractGetAsset360 documents GET /api/v1/assets/{assetType}/{assetId}.
+//
+// @Summary 读取资产 360 只读聚合视图
+// @Description 按资产类型返回 identity/governance/relations/lifecycle/audit/quality 六个区块。relations 恒为 not_verified、lifecycle 对数据集与逻辑文档为 not_implemented，这些区块 data 必为 null。unavailable/not_implemented/not_verified 不以空数组或 0 冒充。只读接口不写业务审计、不改版本、不生成待办；assetType 仅接受 dataset/logical_document/connector/knowledge_collection。
+// @Tags knowledge-lifecycle
+// @ID getAsset360
+// @Produce json
+// @Param assetType path string true "资产类型（小写闭集）" enums:"dataset,logical_document,connector,knowledge_collection"
+// @Param assetId path string true "资产 ID"
+// @Success 200 {object} Asset360Envelope
+// @Failure 400 {object} docs.Envelope "40000 assetType 不在闭集或参数非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无读取权限"
+// @Failure 404 {object} docs.Envelope "404 资产不存在、跨租户或不可见"
+// @Failure 500 {object} docs.Envelope "50000 内部失败"
+// @Security BearerAuth
+// @Router /api/v1/assets/{assetType}/{assetId} [get]
+func contractGetAsset360() {}
+
+// contractListGovernanceTodos documents GET /api/v1/knowledge-lifecycle/governance-todos.
+//
+// @Summary 实时推导知识治理待办列表
+// @Description 按当前治理状态实时计算数据集治理待办（12 类闭集），不建任务表、不写审计、不生成通知。按优先级、资产 ID、字段、待办类型确定性排序后分页；total 只统计当前用户可见数据集产生的待办。page>=1，page_size 为 1..100，asset_type 仅接受 dataset，字段/待办类型/优先级必须属于各自闭集，非法查询参数返回 400/40000。
+// @Tags knowledge-lifecycle
+// @ID listGovernanceTodos
+// @Produce json
+// @Param page query int false "页码，默认 1，最小 1"
+// @Param page_size query int false "每页条数，默认 20，范围 1..100"
+// @Param asset_type query string false "资产类型过滤，E1 仅 dataset"
+// @Param asset_id query string false "数据集 ID 精确过滤"
+// @Param project_id query string false "项目 ID 精确过滤"
+// @Param field query string false "治理字段过滤" enums:"owner,sensitivity,business_domain,validity,review"
+// @Param todo_type query string false "待办类型过滤" enums:"owner_missing,owner_reassignment,owner_unconfirmed,sensitivity_unclassified,sensitivity_unconfirmed,sensitivity_invalid,business_domain_unconfirmed,validity_unconfirmed,validity_invalid_config,validity_expired,review_unconfirmed,review_overdue"
+// @Param priority query string false "优先级过滤" enums:"P0,P1,P2"
+// @Success 200 {object} GovernanceTodoPageEnvelope
+// @Failure 400 {object} docs.Envelope "40000 查询参数非法或越界"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-lifecycle 权限"
+// @Failure 500 {object} docs.Envelope "50000 内部读取失败"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-lifecycle/governance-todos [get]
+func contractListGovernanceTodos() {}
+
 var (
 	_ = docs.Envelope{}
 	_ = model.User{}
@@ -1843,4 +1980,23 @@ var (
 	_ = NotificationSubscriptionEnvelope{}
 	_ = service.SensitivityRoutingPolicyInput{}
 	_ = service.NotificationSubscriptionInput{}
+	_ = GovernanceDefaultsPutRequest{}
+	_ = GovernanceConfirmOwnerField{}
+	_ = GovernanceConfirmSensitivityField{}
+	_ = GovernanceConfirmBusinessDomainField{}
+	_ = GovernanceConfirmValidityField{}
+	_ = GovernanceConfirmReviewField{}
+	_ = GovernanceConfirmFields{}
+	_ = GovernanceConfirmRequest{}
+	_ = GovernanceClaimRequest{}
+	_ = GovernanceDefaultsEnvelope{}
+	_ = GovernanceDefaultsPutEnvelope{}
+	_ = DatasetGovernanceEnvelope{}
+	_ = GovernanceTodoPageEnvelope{}
+	_ = Asset360Envelope{}
+	_ = service.DefaultsView{}
+	_ = service.DefaultsPutView{}
+	_ = service.DatasetGovernanceView{}
+	_ = service.GovernanceTodoPage{}
+	_ = service.Asset360View{}
 )

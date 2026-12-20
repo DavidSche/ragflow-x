@@ -30,6 +30,14 @@ func (s *failingDatasetStore) CreateDatasetLink(ctx context.Context, link *model
 	return s.Store.CreateDatasetLink(ctx, link)
 }
 
+// WithinTransaction keeps the injected failure visible inside the transaction
+// createDataset opens for the initial governance origins.
+func (s *failingDatasetStore) WithinTransaction(ctx context.Context, operation func(tx repository.Store) error) error {
+	return s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
+		return operation(&failingDatasetStore{Store: tx, createError: s.createError})
+	})
+}
+
 type rollbackRecorder struct {
 	ragflow.Client
 	mu      sync.Mutex

@@ -198,7 +198,8 @@ func TestExecuteWeComQuestionUsesGatewayAndSendsCitationSummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	chat, err := svc.CreateChat(ctx, tenant.ID, "WeCom Assistant", []string{"dataset-1"})
+	dataset := confirmedPublicGateDataset(t, svc, tenant.ID, "wecom-kb")
+	chat, err := svc.CreateChat(ctx, tenant.ID, "WeCom Assistant", []string{dataset.ID})
 	if err != nil {
 		t.Fatal(err)
 	}

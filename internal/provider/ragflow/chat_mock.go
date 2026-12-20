@@ -202,9 +202,43 @@ func effectiveMetadataCondition(req CompletionRequest) *MetadataCondition {
 	return req.MetadataCondition
 }
 
+// ChatCompletionCalls reports how many non-streaming provider chat calls were
+// actually dispatched. Service tests use it to prove an admission gate refused
+// before any provider request.
+func (m *Mock) ChatCompletionCalls() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.chatCompletionCalls
+}
+
+// StreamChatCompletionCalls reports how many streaming provider chat calls were
+// actually dispatched.
+func (m *Mock) StreamChatCompletionCalls() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.streamChatCompletionCalls
+}
+
+// AgentChatCompletionCalls reports how many agent completion calls reached the
+// provider (the streaming path delegates to the non-streaming call).
+func (m *Mock) AgentChatCompletionCalls() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.agentChatCompletionCalls
+}
+
+// SearchAppCompletionCalls reports how many search-app completion calls reached
+// the provider (the streaming path delegates to the non-streaming call).
+func (m *Mock) SearchAppCompletionCalls() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.searchAppCompletionCalls
+}
+
 func (m *Mock) ChatCompletion(ctx context.Context, chatID string, req CompletionRequest) (*CompletionResponse, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.chatCompletionCalls++
 	m.lastChatCondition = effectiveMetadataCondition(req)
 	m.lastChatMessages = append([]Message(nil), req.Messages...)
 	db := m.chatDB()
@@ -231,6 +265,7 @@ func (m *Mock) ChatCompletion(ctx context.Context, chatID string, req Completion
 func (m *Mock) StreamChatCompletion(ctx context.Context, chatID string, req CompletionRequest, w io.Writer) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.streamChatCompletionCalls++
 	m.lastChatCondition = effectiveMetadataCondition(req)
 	m.lastChatMessages = append([]Message(nil), req.Messages...)
 	db := m.chatDB()

@@ -146,7 +146,7 @@ The grid is the same matrix as the Chinese reference (`doc/user/zh-CN/permission
 | knowledge-strategy | R M E | R M E | R E | - | - | R M E(own) |
 | evidence-snapshot | R | R | R | - | - | R |
 | outbox-event | R E | R E | R | - | - | - |
-| knowledge-lifecycle | R M | R M | R | - | - | R |
+| knowledge-lifecycle | R M | R M C(own) | R C(own) | - | - | R C(own) |
 | freshness-policy | R M | R M | - | - | - | - |
 | eval-set | R M E | R M E | R M E | - | - | R |
 | release-governance | R M E | R M E | R E | - | - | R E |
@@ -333,7 +333,7 @@ had already reached the latest schema version. Startup reconciliation replaces
 the built-in matrix with current explicit grants and prevents stale wildcard
 permissions from remaining active.
 
-As of schema 218 the matrix holds **479 rows across 66 resources with
+As of schema 219 the matrix holds **482 rows across 66 resources with
 zero read-privilege inversions**. `viewer` keeps read-only access to 14 business
 resources, `trial-run` has been its own resource (`read`/`execute`) since
 migration 160, and the superset edges `business_user ⊇ viewer` and

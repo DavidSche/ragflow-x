@@ -83,7 +83,7 @@ func (s *Service) ProjectDocumentGovernance(
 		obs.Get().RecordDocumentGovernanceProjection("degraded", 0)
 		return nil, fmt.Errorf("resolve clearance: %w", err)
 	}
-	clearanceRank := model.GovernanceLevelRank(clearanceLevel)
+	clearanceRank := clearanceSensitivityRank(clearanceLevel)
 	annotations, err := s.Store.ListDatasetDocumentGovernance(ctx, tenantID, datasetID)
 	if err != nil {
 		obs.Get().RecordDocumentGovernanceProjection("degraded", 0)

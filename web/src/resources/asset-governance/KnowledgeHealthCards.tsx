@@ -19,12 +19,32 @@ export interface KnowledgeHealthSummary {
     stopped: number;
     ready_rate: number;
   };
-  average_quality_score: number;
-  low_quality_count: number;
+  governance?: {
+    dataset_count: number;
+    complete_count: number;
+    incomplete_count: number;
+    runtime_risk_count: number;
+    risk_counts: Record<string, number>;
+  };
   missing_classification: number;
   citation_missing_count: number;
   citation_window_days: number;
 }
+
+const governanceRiskOrder = [
+  "governance_state_unavailable",
+  "owner_missing",
+  "owner_reassignment",
+  "owner_unconfirmed",
+  "sensitivity_unclassified",
+  "sensitivity_unconfirmed",
+  "sensitivity_invalid",
+  "business_domain_unconfirmed",
+  "validity_unconfirmed",
+  "validity_invalid_config",
+  "validity_expired",
+  "review_overdue",
+] as const;
 
 const percent = (value?: number) => `${Math.round((value || 0) * 1000) / 10}%`;
 
@@ -42,9 +62,14 @@ export const KnowledgeHealthCards = ({ summary }: { summary: KnowledgeHealthSumm
       hint: t("assetGovernance.knowledge_health_governed_hint"),
     },
     {
-      key: "quality",
-      value: `${Math.round(summary?.average_quality_score ?? 0)}`,
-      hint: `${summary?.low_quality_count ?? 0} ${t("assetGovernance.knowledge_health_low_quality")}`,
+      key: "governance_complete",
+      value: `${summary?.governance?.complete_count ?? 0} / ${summary?.governance?.dataset_count ?? summary?.dataset_count ?? 0}`,
+      hint: t("assetGovernance.knowledge_health_governance_complete_hint"),
+    },
+    {
+      key: "governance_runtime_risk",
+      value: String(summary?.governance?.runtime_risk_count ?? 0),
+      hint: t("assetGovernance.knowledge_health_governance_runtime_risk_hint"),
     },
     {
       key: "citation_missing",
@@ -52,17 +77,14 @@ export const KnowledgeHealthCards = ({ summary }: { summary: KnowledgeHealthSumm
       hint: t("assetGovernance.knowledge_health_citation_hint"),
     },
   ];
-  const risks = [
-    { key: "expired", value: summary?.lifecycle.expired ?? 0 },
-    { key: "due", value: summary?.lifecycle.due ?? 0 },
-    { key: "missing_owner", value: summary?.lifecycle.missing_owner ?? 0 },
-    { key: "missing_classification", value: summary?.missing_classification ?? 0 },
-    { key: "parse_failed", value: summary?.parse.failed ?? 0 },
-  ];
+  const risks = governanceRiskOrder.map((riskType) => ({
+    key: riskType,
+    value: summary?.governance?.risk_counts?.[riskType] ?? 0,
+  }));
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {rows.map((row) => (
           <Card key={row.key}>
             <CardHeader className="pb-2">
@@ -80,7 +102,7 @@ export const KnowledgeHealthCards = ({ summary }: { summary: KnowledgeHealthSumm
       <div className="flex flex-wrap gap-2 text-xs">
         {risks.map((risk) => (
           <span key={risk.key} className="rounded border bg-muted/50 px-2 py-1">
-            {t(`assetGovernance.knowledge_health_risk_${risk.key}`)}: {risk.value}
+            {t(`assetGovernance.knowledge_health_governance_risk_${risk.key}`)}: {risk.value}
           </span>
         ))}
       </div>

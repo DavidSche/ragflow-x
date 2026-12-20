@@ -1,7 +1,7 @@
 # 运维 Runbook 与故障演练 SOP
 
 > 日期：2026-12-17\
-> 适用版本：RAGFlow-X v0.7.6（迁移 v218 起；v0.7.6 发行包止于 214，215–218 随下一版发布；v0.2.0 起的升级路径见第 16 节，167 起的每次迁移见 `internal/db/migrate.go` 的版本表）
+> 适用版本：RAGFlow-X v0.7.7（迁移 v219 起；v0.2.0 起的升级路径见第 16 节，167 起的每次迁移见 `internal/db/migrate.go` 的版本表）
 > 状态：SOP 已发布；真实环境演练记录仍为空，必须按第 13 节证据模板归档后才可宣布运维验收完成。
 > 说明：文中 `doc/NNN` 为对应设计记录的编号，用作出处。
 
@@ -91,21 +91,27 @@
 
 ### 升级中
 
-1. 先在 staging 完成安装包、迁移、Gateway smoke、Release Gate smoke。v0.7.6 发布两种产物：release 二进制归档
-   （前端已内嵌）与多架构镜像 `ghcr.io/davidsche/ragflow-x:v0.7.6`（发布时 `PUSH_IMAGE=false` 则只有二进制）。
+1. 先在 staging 完成安装包、迁移、Gateway smoke、Release Gate smoke。v0.7.7 发布两种产物：release 二进制归档
+   （前端已内嵌）与多架构镜像 `ghcr.io/davidsche/ragflow-x:v0.7.7`（发布时 `PUSH_IMAGE=false` 则只有二进制）。
    要在 staging 从源码构建镜像，用 `docker compose up -d --build`。
 2. 生产滚动升级时先切一个副本，观察错误率、P95、SSE 首包和配额释放。
 3. 使用固定环境变量部署，禁止依赖实例本地随机密钥。
 
 ### 升级后
 
-1. 确认迁移版本与预期一致：v0.7.6 应为 **218**（v0.7.6 发行包为 **214**，215–218 随下一版发布；166 及之前的每一步见 §16.2，167–218 的每次变更与回滚影响见
+1. 确认迁移版本与预期一致：v0.7.7 应为 **219**（166 及之前的每一步见 §16.2，167–218 的每次变更与回滚影响见
    `internal/db/migrate.go` 的版本表）。
 2. 执行第 3 节健康检查。
 3. 用真实 API Key 分别 smoke Chat、Search App、Agent 的授权、拒绝和配额路径。
 4. 恢复资源同步，先 scan/import，不直接 reconcile。
 5. **默认模型**：`GET /api/v1/model-providers/defaults` 确认 `chat` / `embedding` 均为 `ok`；若为 `unset`，建库会被本地拦截（`400/41121`），先补默认 embedding 再开放业务。
 6. **场景模板**：确认目录（`GET /api/v1/scenario-template-catalog`）里平台基线与本工作区已发布模板都在，已发布版本的 `payload_schema` / `lineage_state` 与升级前一致；能力检查仍能在示例数据集上给出结论。
+7. **知识治理与外发闸门（v0.7.7 / 迁移 219）**：
+   - 存量数据集升级后治理字段为未确认/未分类，发往外部模型的对话、检索与智能体请求会被阻断（`403/42262`，原因 `unclassified_fallback`）；本地模型和确认流程可用。这是预期安全边界，**不得关闭闸门、临时造策略或改用无策略路径绕过**。
+   - 按数据集查看 `GET /api/v1/datasets/{id}/governance`，由有权限的责任人通过 `POST /api/v1/datasets/{id}/governance/confirm`（或认领后确认）补齐责任、密级、业务域与有效期；只有密级确认且为 `public`/`internal` 的数据集才允许外发。读取治理状态失败时保持闭锁，有效密级按 `top_secret`、原因 `governance_state_unavailable` 处理。
+   - 看板与健康接口不再返回旧平均质量分/低质量计数，改为登记完整度与运行风险两列；资产 360 的质量区块显示 `not_implemented`，不代表“暂无质量问题”。
+   - 正式验收须使用独立干净演示租户与可重复测试脚本/数据；151 等既有测试环境只做存在性与升级影响演练，历史未确认读数不能替代验收结论。场景 A/B/C/D、基础 8 项与迁移 219 双驱动验证须按发布门禁归档证据后才能宣布验收完成。
+   - 回滚影响：旧版本不识别新增治理表/列，回滚后丢弃外发闸门与 `confirm:own` 权限，可能放行未确认数据外发；如必须回滚，应先隔离外发流量并完成审批。不得手工删除新增表/列，需按数据库恢复方案处理。
 
 ## 6. 回滚 SOP
 

@@ -773,6 +773,9 @@ func (s *Service) AgentChatCompletion(ctx context.Context, tenantID, agentID, us
 		return nil, err
 	}
 	messages = applyPreModelMemoryContext(messages, memoryMessages)
+	if err := s.enforceAgentEgressGate(ctx, tenantID, userID, agentID, requestID); err != nil {
+		return nil, err
+	}
 	resp, err := s.RAGFlow.AgentChatCompletion(ctx, ragflow.CompletionRequest{ChatID: agentID, SessionID: sessionID, Messages: messages, Files: files})
 	if err != nil {
 		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
@@ -845,6 +848,9 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 		return err
 	}
 	messages = applyPreModelMemoryContext(messages, memoryMessages)
+	if err := s.enforceAgentEgressGate(ctx, tenantID, userID, agentID, requestID); err != nil {
+		return err
+	}
 	capture := &knowledgeOpsStreamCapture{w: w}
 	err = s.RAGFlow.StreamAgentChatCompletion(ctx, ragflow.CompletionRequest{ChatID: agentID, SessionID: sessionID, Messages: messages, Files: files}, capture)
 	if flushErr := capture.Flush(); flushErr != nil {

@@ -160,8 +160,16 @@ func TestDatasetLifecycleAndBadcaseEvalLink(t *testing.T) {
 		t.Fatalf("expected expired, got %s", view.LifecycleStatus)
 	}
 	hub.Shutdown()
-	if len(captured.snapshot()) != 1 || captured.snapshot()[0].Type != "knowledge.expired" {
-		t.Fatalf("expected knowledge expiration notification, got %+v", captured.snapshot())
+	if len(captured.snapshot()) == 0 {
+		t.Fatalf("expected governance todo notifications, got %+v", captured.snapshot())
+	}
+	for _, event := range captured.snapshot() {
+		if event.Type == "knowledge.expired" {
+			t.Fatalf("legacy review event must not bypass the governance todo notification path")
+		}
+		if event.Type != "governance.todo_open" && event.Type != "governance.review_overdue" {
+			t.Fatalf("unexpected notification event type: %+v", event)
+		}
 	}
 
 	event := &model.KnowledgeOpsEvent{
@@ -244,8 +252,15 @@ func TestKnowledgeHealthContract(t *testing.T) {
 	if summary.ParseHealth.TaskCount != 4 || summary.ParseHealth.Done != 2 || summary.ParseHealth.ReadyRate != 0.5 {
 		t.Fatalf("parse readiness contract mismatch: %+v", summary.ParseHealth)
 	}
-	if summary.AverageQualityScore != (90+70+60)/3.0 || summary.LowQualityCount != 2 || summary.MissingClassification != 1 {
-		t.Fatalf("quality contract mismatch: %+v", summary)
+	if summary.Governance == nil || summary.Governance.DatasetCount != 3 ||
+		summary.Governance.CompleteCount != 0 || summary.Governance.IncompleteCount != 3 {
+		t.Fatalf("governance dual metric contract mismatch: %+v", summary.Governance)
+	}
+	if len(summary.Governance.RiskCounts) != 12 {
+		t.Fatalf("governance risk counts must cover the closed 12-risk set: %+v", summary.Governance.RiskCounts)
+	}
+	if summary.MissingClassification != 1 {
+		t.Fatalf("classification contract mismatch: %+v", summary)
 	}
 	if summary.CitationMissingCount != 1 || summary.CitationWindowDays != 30 {
 		t.Fatalf("citation contract mismatch: %+v", summary)

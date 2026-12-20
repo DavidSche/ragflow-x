@@ -4523,6 +4523,13 @@ var migrations = []Migration{
 			return reconcileBuiltinPermissions(tx)
 		},
 	},
+	{
+		Version: 219,
+		Name:    "knowledge_governance",
+		Migrate: func(tx *gorm.DB) error {
+			return applyKnowledgeGovernanceMigration(tx)
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`
@@ -5799,6 +5806,7 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleTenantAdmin, "test", "db-connection"},
 		{model.RoleTenantAdmin, "read", "knowledge-lifecycle"},
 		{model.RoleTenantAdmin, "manage", "knowledge-lifecycle"},
+		{model.RoleTenantAdmin, "confirm:own", "knowledge-lifecycle"},
 		{model.RoleTenantAdmin, "read", "eval-set"},
 		{model.RoleTenantAdmin, "manage", "eval-set"},
 		{model.RoleTenantAdmin, "execute", "eval-set"},
@@ -5859,6 +5867,7 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleOperator, "read", "evidence-snapshot"},
 		{model.RoleOperator, "read", "outbox-event"},
 		{model.RoleOperator, "read", "knowledge-lifecycle"},
+		{model.RoleOperator, "confirm:own", "knowledge-lifecycle"},
 		{model.RoleOperator, "read", "eval-set"},
 		{model.RoleOperator, "manage", "eval-set"},
 		{model.RoleOperator, "execute", "eval-set"},
@@ -6003,6 +6012,7 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleTeamAdmin, "manage", "logical-document"},
 		{model.RoleTeamAdmin, "execute", "logical-document"},
 		{model.RoleTeamAdmin, "read", "knowledge-lifecycle"},
+		{model.RoleTeamAdmin, "confirm:own", "knowledge-lifecycle"},
 		{model.RoleTeamAdmin, "read", "eval-set"},
 		{model.RoleTeamAdmin, "read", "memory-operation"},
 		{model.RoleTeamAdmin, "execute", "memory-forget"},

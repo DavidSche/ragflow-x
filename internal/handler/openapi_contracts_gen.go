@@ -8136,7 +8136,6 @@ func contractListAllDatasetsEnvelope() {}
 // @Success 200 {object} CreateDatasetEnvelope
 // @Success 202 {object} CreateDatasetEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400 / 40000 / 40087 / 40088 / 41121 / 41140 / 41167"
-// @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40911"
 // @Failure 429 {object} docs.Envelope "错误码 42940"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
@@ -8845,7 +8844,7 @@ func contractApplyIncrementalSourceBatchEnvelope() {}
 // contractUpdateDatasetLifecycleEnvelope documents PUT /api/v1/datasets/{id}/lifecycle.
 //
 // @Summary update Dataset Lifecycle
-// @Description 需要权限 manage:knowledge-lifecycle（由 accessRules 强制）。请求体类型 service.DatasetLifecycleInput。成功返回 *service.DatasetLifecycleView。声明了 5 个业务错误码：40053(400)、40054(400)、40055(400)、40066(400)、40305(403)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:knowledge-lifecycle（由 accessRules 强制）。请求体类型 service.DatasetLifecycleInput。成功返回 *service.DatasetLifecycleView。声明了 7 个业务错误码：40053(400)、40054(400)、40055(400)、40066(400)、40305(403)、41180(409)、50000(500)（括号内是 HTTP 状态）
 // @Tags knowledge-lifecycle
 // @ID updateDatasetLifecycle
 // @Security BearerAuth
@@ -8857,6 +8856,8 @@ func contractApplyIncrementalSourceBatchEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 409 {object} docs.Envelope "错误码 41180"
+// @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Router /api/v1/datasets/{id}/lifecycle [put]
 func contractUpdateDatasetLifecycleEnvelope() {}
 
@@ -10195,7 +10196,7 @@ func contractCreateDuplicateCandidateEnvelope() {}
 // contractDecideDuplicateCandidateEnvelope documents POST /api/v1/knowledge-duplicate-candidates/{id}/decision.
 //
 // @Summary Decide Duplicate Candidate
-// @Description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.DuplicateCandidateDecision。成功返回 *model.DuplicateCandidate。声明了 7 个业务错误码：40053(400)、40054(400)、40055(400)、40142(400)、40143(400)、40305(403)、50208(502)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.DuplicateCandidateDecision。成功返回 *model.DuplicateCandidate。声明了 4 个业务错误码：40142(400)、40143(400)、40305(403)、50208(502)（括号内是 HTTP 状态）
 // @Tags knowledge-ops
 // @ID decideDuplicateCandidate
 // @Security BearerAuth
@@ -10203,7 +10204,7 @@ func contractCreateDuplicateCandidateEnvelope() {}
 // @Accept json
 // @Param body body service.DuplicateCandidateDecision true "请求体（service.DuplicateCandidateDecision）"
 // @Success 200 {object} DecideDuplicateCandidateEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40053 / 40054 / 40055 / 40142 / 40143"
+// @Failure 400 {object} docs.Envelope "错误码 40142 / 40143"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
@@ -13751,7 +13752,7 @@ func contractScenarioTemplateHealthEnvelope() {}
 // contractInstantiateScenarioTemplateEnvelope documents POST /api/v1/scenario-template-assets/{id}/instantiate.
 //
 // @Summary instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3)
-// @Description instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3). The idempotency key comes from the header only — never from the body.。需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.UnifiedInstantiateInput。成功返回 *service.UnifiedInstantiateResult。声明了 33 个业务错误码：40000(400)、40011(400)、40044(400)、40088(400)、40092(400)、40093(400)、40095(400)、40099(400)、40105(400)、40116(400)、40305(403)、40400(404)、40911(409)、40916(409)、41101(400)、41102(400)、41103(400)、41104(400)、41105(400)、41106(400)、41107(400)、41111(400)、41114(400)、41120(400)、41121(400)、41141(409)、42200(422)、42231(422)、50200(502)、50248(502)、50263(502)、50281(502)、50283(502)（括号内是 HTTP 状态）
+// @Description instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3). The idempotency key comes from the header only — never from the body.。需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.UnifiedInstantiateInput。成功返回 *service.UnifiedInstantiateResult。声明了 32 个业务错误码：40000(400)、40011(400)、40044(400)、40088(400)、40092(400)、40093(400)、40095(400)、40099(400)、40105(400)、40116(400)、40305(403)、40400(404)、40911(409)、40916(409)、41101(400)、41102(400)、41103(400)、41104(400)、41105(400)、41106(400)、41107(400)、41111(400)、41114(400)、41120(400)、41141(409)、42200(422)、42231(422)、50200(502)、50248(502)、50263(502)、50281(502)、50283(502)（括号内是 HTTP 状态）
 // @Tags scenario-template
 // @ID instantiateScenarioTemplate
 // @Security BearerAuth
@@ -13759,7 +13760,7 @@ func contractScenarioTemplateHealthEnvelope() {}
 // @Accept json
 // @Param body body service.UnifiedInstantiateInput true "请求体（service.UnifiedInstantiateInput）"
 // @Success 200 {object} InstantiateScenarioTemplateEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000 / 40011 / 40044 / 40088 / 40092 / 40093 / 40095 / 40099 / 40105 / 40116 / 41101 / 41102 / 41103 / 41104 / 41105 / 41106 / 41107 / 41111 / 41114 / 41120 / 41121"
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40011 / 40044 / 40088 / 40092 / 40093 / 40095 / 40099 / 40105 / 40116 / 41101 / 41102 / 41103 / 41104 / 41105 / 41106 / 41107 / 41111 / 41114 / 41120"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 403 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404 / 40400"
@@ -13772,7 +13773,7 @@ func contractInstantiateScenarioTemplateEnvelope() {}
 // contractInstantiateChatFromScenarioTemplateEnvelope documents POST /api/v1/scenario-template-assets/{id}/instantiate-chat.
 //
 // @Summary instantiate Chat From Scenario Template
-// @Description 需要权限 manage:chat（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInstantiationInput。成功返回 *service.ScenarioTemplateInstantiationResult。声明了 17 个业务错误码：40011(400)、40044(400)、40065(400)、40090(400)、40092(400)、40305(403)、40911(409)、41103(400)、41104(400)、41111(400)、41120(400)、41121(400)、41140(400)、50000(500)、50207(502)、50242(502)、50248(502)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:chat（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInstantiationInput。成功返回 *service.ScenarioTemplateInstantiationResult。声明了 15 个业务错误码：40011(400)、40044(400)、40065(400)、40090(400)、40092(400)、40305(403)、41103(400)、41104(400)、41111(400)、41120(400)、41121(400)、50000(500)、50207(502)、50242(502)、50248(502)（括号内是 HTTP 状态）
 // @Tags chat
 // @ID instantiateChatFromScenarioTemplate
 // @Security BearerAuth
@@ -13780,11 +13781,10 @@ func contractInstantiateScenarioTemplateEnvelope() {}
 // @Accept json
 // @Param body body service.ScenarioTemplateInstantiationInput true "请求体（service.ScenarioTemplateInstantiationInput）"
 // @Success 200 {object} InstantiateChatFromScenarioTemplateEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40011 / 40044 / 40065 / 40090 / 40092 / 41103 / 41104 / 41111 / 41120 / 41121 / 41140"
+// @Failure 400 {object} docs.Envelope "错误码 40011 / 40044 / 40065 / 40090 / 40092 / 41103 / 41104 / 41111 / 41120 / 41121"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 403 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
-// @Failure 409 {object} docs.Envelope "错误码 40911"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 50207 / 50242 / 50248"
 // @Router /api/v1/scenario-template-assets/{id}/instantiate-chat [post]

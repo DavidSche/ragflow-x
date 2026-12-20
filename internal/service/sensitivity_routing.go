@@ -105,14 +105,15 @@ type SensitivityRoutingPolicyInput struct {
 	Enabled                *bool   `json:"enabled,omitempty"`
 }
 
-// validSensitivityLevels is the closed set a rule may name. It is the same set
-// normalizeSensitivity understands — a rule for a level the reader cannot map
-// would never apply.
+// validSensitivityLevels is the closed set a rule may name: the canonical five
+// levels from CanonicalSensitivityRank (doc/develop/434 F3-01/F3-04). A rule for
+// a level the reader cannot map is rejected at write time.
 var validSensitivityLevels = map[string]bool{
 	model.SensitivityPublic:       true,
 	model.SensitivityInternal:     true,
 	model.SensitivityRestricted:   true,
 	model.SensitivityConfidential: true,
+	model.SensitivityTopSecret:    true,
 }
 
 // ValidateSensitivityRoutingPolicyInput refuses a rule that cannot mean what it
@@ -121,7 +122,7 @@ func ValidateSensitivityRoutingPolicyInput(in SensitivityRoutingPolicyInput) err
 	level := strings.ToLower(strings.TrimSpace(in.Sensitivity))
 	if !validSensitivityLevels[level] {
 		return httperr.BadRequest(httperr.CodeSensitivityRoutingPolicyInvalid,
-			"sensitivity must be one of public, internal, restricted, confidential")
+			"sensitivity must be one of public, internal, restricted, confidential, top_secret")
 	}
 	if in.MaxTopK < 0 || in.MaxTopN < 0 {
 		return httperr.BadRequest(httperr.CodeSensitivityRoutingPolicyInvalid,
@@ -184,8 +185,8 @@ func (s *Service) SaveSensitivityRoutingPolicy(ctx context.Context, tenantID, us
 	return row, nil
 }
 
-// ListSensitivityRoutingPolicies returns the tenant's rules ordered public →
-// confidential.
+// ListSensitivityRoutingPolicies returns the tenant's rules ordered
+// public → top_secret.
 func (s *Service) ListSensitivityRoutingPolicies(ctx context.Context, tenantID string) ([]model.SensitivityRoutingPolicy, error) {
 	return s.Store.ListSensitivityRoutingPolicies(ctx, tenantID)
 }
@@ -210,35 +211,29 @@ func (s *Service) DeleteSensitivityRoutingPolicy(ctx context.Context, tenantID, 
 // that does not resolve, or an empty id list, is treated as internal — the same
 // default the answer projection uses for an unknown dataset.
 func (s *Service) sensitivityOfDatasets(ctx context.Context, tenantID string, datasetIDs []string) (level string, rank int) {
-	strictest := 0
+	strictest := -1
 	level = model.SensitivityInternal
 	for _, datasetID := range datasetIDs {
-		ds, err := s.Store.GetDatasetLink(ctx, tenantID, datasetID)
-		if err != nil || ds == nil {
+		if strings.TrimSpace(datasetID) == "" {
 			continue
 		}
-		normalized, _ := normalizeSensitivity(ds.Sensitivity)
-		r := model.SensitivityRank(normalized)
-		if r > strictest {
-			strictest = r
-			level = normalized
-		}
-	}
-	if strictest == 0 && level == model.SensitivityInternal {
-		// No dataset carried a level above public. If any dataset was explicitly
-		// public the loop already chose public; otherwise internal stands.
-		for _, datasetID := range datasetIDs {
-			ds, err := s.Store.GetDatasetLink(ctx, tenantID, datasetID)
-			if err != nil || ds == nil || strings.TrimSpace(ds.Sensitivity) == "" {
-				continue
-			}
-			if strings.EqualFold(strings.TrimSpace(ds.Sensitivity), model.SensitivityPublic) {
-				level = model.SensitivityPublic
-				break
+		ds, err := s.Store.GetDatasetLink(ctx, tenantID, datasetID)
+		candidate, candidateRank := model.SensitivityTopSecret, 4
+		if err == nil && ds != nil {
+			if r, ok := model.CanonicalSensitivityRank(ds.Sensitivity); ok {
+				candidate = strings.ToLower(strings.TrimSpace(ds.Sensitivity))
+				candidateRank = r
 			}
 		}
+		if candidateRank > strictest {
+			strictest = candidateRank
+			level = candidate
+		}
 	}
-	return level, model.SensitivityRank(level)
+	if strictest < 0 {
+		return model.SensitivityInternal, 1
+	}
+	return level, strictest
 }
 
 // applySensitivityRouting is the decision chain. It returns the evidence for
@@ -264,6 +259,23 @@ func (s *Service) applySensitivityRouting(ctx context.Context, tenantID string, 
 		evidence.Degraded = true
 		evidence.Reason = model.RoutingReasonPolicyLookupFailed
 		return evidence
+	}
+	if policy == nil && level == model.SensitivityTopSecret {
+		// A stored row whose sensitivity is not a canonical level is evaluated as
+		// top_secret (doc/develop/434 F3-02), so it participates in routing for the
+		// strictest canonical level instead of silently disappearing.
+		rows, listErr := s.Store.ListSensitivityRoutingPolicies(ctx, tenantID)
+		if listErr != nil {
+			evidence.Degraded = true
+			evidence.Reason = model.RoutingReasonPolicyLookupFailed
+			return evidence
+		}
+		for i := range rows {
+			if _, ok := model.CanonicalSensitivityRank(rows[i].Sensitivity); !ok {
+				policy = &rows[i]
+				break
+			}
+		}
 	}
 	if policy == nil {
 		evidence.Reason = model.RoutingReasonNoPolicy

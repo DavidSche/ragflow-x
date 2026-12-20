@@ -367,22 +367,17 @@ func citationRedactionReasons(citationsJSON string, datasetSensitivity func(data
 			}
 			continue
 		}
-		switch strings.ToLower(strings.TrimSpace(level)) {
-		case "", "public", "internal":
-			// Non-sensitive or unset: stay visible.
-		case "restricted", "confidential":
-			reason := "sensitivity:" + strings.ToLower(strings.TrimSpace(level))
-			if !seen[reason] {
-				reasons = append(reasons, reason)
-				seen[reason] = true
-			}
-		default:
-			// Unknown sensitivity level: fail closed.
-			reason := "sensitivity:unknown_level"
-			if !seen[reason] {
-				reasons = append(reasons, reason)
-				seen[reason] = true
-			}
+		// Consume the single canonical vocabulary through normalizeSensitivity:
+		// public/internal stay visible; restricted and above — plus empty or
+		// unknown values, which fail closed at top_secret — are redacted.
+		normalized, sensitive := normalizeSensitivity(level)
+		if !sensitive {
+			continue
+		}
+		reason := "sensitivity:" + normalized
+		if !seen[reason] {
+			reasons = append(reasons, reason)
+			seen[reason] = true
 		}
 	}
 	if len(reasons) > 0 {

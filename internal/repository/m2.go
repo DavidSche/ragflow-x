@@ -115,6 +115,10 @@ type APIKeyRepo interface {
 // AuditRepo persists append-only audit records.
 type AuditRepo interface {
 	CreateAudit(ctx context.Context, log *model.AuditLog) error
+	// CreateAuditInTx appends to the same per-tenant hash chain from inside a
+	// caller-owned transaction. The caller must pass a transaction-scoped store
+	// (repository.Store.WithinTransaction); a rollback removes the audit row too.
+	CreateAuditInTx(ctx context.Context, log *model.AuditLog) error
 	ListAudits(ctx context.Context, tenantID string, page, pageSize int, filter AuditFilter) ([]model.AuditLog, int64, error)
 	ListAuditsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, page, pageSize int, filter AuditFilter) ([]model.AuditLog, int64, error)
 	LastAudit(ctx context.Context, tenantID string) (*model.AuditLog, error)
@@ -586,6 +590,16 @@ func (s *store) CreateAudit(ctx context.Context, log *model.AuditLog) error {
 		lastErr = err // tail slot lost or transient lock: re-read state and retry
 	}
 	return fmt.Errorf("append audit record after %d attempts (persistent chain contention): %w", auditAppendMaxRetries, lastErr)
+}
+
+func (s *store) CreateAuditInTx(ctx context.Context, log *model.AuditLog) error {
+	if log.ID == "" {
+		log.ID = id.New()
+	}
+	if log.At.IsZero() {
+		log.At = time.Now().UTC()
+	}
+	return appendAuditInTx(s.WithContext(ctx), log)
 }
 
 // appendAuditInTx is the body of CreateAudit, callable from a caller that

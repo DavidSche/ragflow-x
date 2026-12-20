@@ -26,7 +26,8 @@ func TestAgentChatRefusesPipelineCanvas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conversation, err := svc.CreateAgent(ctx, tenant.ID, "conversation", map[string]interface{}{"x": 1}, false, "agent_canvas")
+	dataset := confirmedPublicGateDataset(t, svc, tenant.ID, "agent-chat-kb")
+	conversation, err := svc.CreateAgent(ctx, tenant.ID, "conversation", conversationalCanvasDsl(dataset.RAGFlowDatasetID), false, "agent_canvas")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +77,8 @@ func TestAgentChatRefusesAnUnlabelledPipelineCanvas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conversation, err := svc.CreateAgent(ctx, tenant.ID, "chat canvas", conversationalCanvasDsl(), false, "")
+	dataset := confirmedPublicGateDataset(t, svc, tenant.ID, "agent-chat-kb")
+	conversation, err := svc.CreateAgent(ctx, tenant.ID, "chat canvas", conversationalCanvasDsl(dataset.RAGFlowDatasetID), false, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +120,7 @@ func pipelineCanvasDsl() map[string]interface{} {
 }
 
 // conversationalCanvasDsl is a chat canvas: no document ever enters it.
-func conversationalCanvasDsl() map[string]interface{} {
+func conversationalCanvasDsl(datasetID string) map[string]interface{} {
 	return map[string]interface{}{
 		"components": map[string]interface{}{
 			"begin": map[string]interface{}{
@@ -126,7 +128,7 @@ func conversationalCanvasDsl() map[string]interface{} {
 				"downstream": []interface{}{"retrieval"},
 			},
 			"retrieval": map[string]interface{}{
-				"obj":        map[string]interface{}{"component_name": "Retrieval"},
+				"obj":        map[string]interface{}{"component_name": "Retrieval", "dataset_id": datasetID},
 				"upstream":   []interface{}{"begin"},
 				"downstream": []interface{}{"message"},
 			},

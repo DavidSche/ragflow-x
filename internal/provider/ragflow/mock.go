@@ -71,6 +71,10 @@ type Mock struct {
 	listDatasetsGate                *ListDatasetsGate
 	streamFault                     StreamFault
 	streamFaultCalls                int
+	chatCompletionCalls             int
+	streamChatCompletionCalls       int
+	agentChatCompletionCalls        int
+	searchAppCompletionCalls        int
 }
 
 // StreamFault describes a deterministic mid-stream failure that the mock

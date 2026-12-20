@@ -57,7 +57,8 @@ func TestChatUsagePerChat(t *testing.T) {
 	svc := newAuthzSvc(t)
 	svc.RAGFlow = ragflow.NewMock()
 	ta, _ := svc.CreateTenant(ctx, "TenantA")
-	chat, _ := svc.CreateChat(ctx, ta.ID, "kb", []string{"d1"})
+	dataset := confirmedPublicGateDataset(t, svc, ta.ID, "chat-usage-kb")
+	chat, _ := svc.CreateChat(ctx, ta.ID, "kb", []string{dataset.ID})
 	key := &model.APIKey{TenantID: ta.ID, UserID: "u1"}
 	if _, err := svc.ChatAppCompletion(ctx, key, chat.ID, "", []byte(`{"messages":[{"role":"user","content":"hi"}]}`), "req1"); err != nil {
 		t.Fatal(err)

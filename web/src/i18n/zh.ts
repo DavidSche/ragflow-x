@@ -5,21 +5,37 @@ const ra = englishMessages as unknown as { ra?: Record<string, unknown> };
 const zhMessages = {
   ...englishMessages,
   assetGovernance: {
-    quality_score: "质量评分",
     knowledge_health_title: "知识健康",
-    knowledge_health_subtitle: "解析、生命周期、质量与引用缺口统一汇总。",
+    knowledge_health_subtitle: "解析、治理登记完整度与运行风险统一汇总。",
     knowledge_health_parse_ready_rate: "解析就绪率",
     knowledge_health_governed_datasets: "已治理数据集",
     knowledge_health_governed_hint: "当前可复审数据集 / 全部数据集",
-    knowledge_health_quality: "平均质量评分",
-    knowledge_health_low_quality: "低质量数据集",
+    knowledge_health_governance_complete: "登记完整",
+    knowledge_health_governance_complete_hint:
+      "四项必填字段全部确认的数据集 / 全部数据集",
+    knowledge_health_governance_runtime_risk: "存在运行风险的数据集",
+    knowledge_health_governance_runtime_risk_hint:
+      "运行状态为过期、逾期、待调整责任人、配置无效或未知",
     knowledge_health_citation_missing: "引用缺失",
     knowledge_health_citation_hint: "最近 30 天无引用完成轮次",
-    knowledge_health_risk_expired: "已过期",
-    knowledge_health_risk_due: "待复审",
-    knowledge_health_risk_missing_owner: "无主",
-    knowledge_health_risk_missing_classification: "缺敏感级",
-    knowledge_health_risk_parse_failed: "解析失败",
+    knowledge_health_governance_risk_governance_state_unavailable:
+      "治理状态不可读",
+    knowledge_health_governance_risk_owner_missing: "缺少责任人",
+    knowledge_health_governance_risk_owner_reassignment: "责任人待调整",
+    knowledge_health_governance_risk_owner_unconfirmed: "责任人待确认",
+    knowledge_health_governance_risk_sensitivity_unclassified:
+      "敏感级未分类",
+    knowledge_health_governance_risk_sensitivity_unconfirmed:
+      "敏感级待确认",
+    knowledge_health_governance_risk_sensitivity_invalid:
+      "敏感级配置无效",
+    knowledge_health_governance_risk_business_domain_unconfirmed:
+      "业务域待确认",
+    knowledge_health_governance_risk_validity_unconfirmed: "有效期待确认",
+    knowledge_health_governance_risk_validity_invalid_config:
+      "有效期配置无效",
+    knowledge_health_governance_risk_validity_expired: "已过期",
+    knowledge_health_governance_risk_review_overdue: "复核逾期",
     asset_map_title: "知识资产地图",
     asset_map_search: "按名称或业务域筛选",
     asset_map_lifecycle_filter: "按生命周期筛选",

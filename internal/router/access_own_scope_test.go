@@ -50,6 +50,10 @@ var ownScopeEnforcement = map[string]ownScopeMechanism{
 	// report's own-ness is the owner column, enforced in the service: another
 	// user's report answers 404/44109, never 403 (no existence oracle).
 	"report": {ownByHandler, "owner_user_id inside the report service (404 / 44109)"},
+	// knowledge-lifecycle's confirm:own (confirm/claim) is enforced in the
+	// service before any write: tenant filter, actor role, owner/team/project
+	// eligibility and target-team qualification (doc/develop/435 §4.3).
+	"knowledge-lifecycle": {ownByHandler, "service.ConfirmDatasetGovernance / ClaimDatasetGovernance ownership checks (internal/service/knowledge_governance_write.go)"},
 }
 
 // guardService builds the Service the rule table is closed over. The resolvers

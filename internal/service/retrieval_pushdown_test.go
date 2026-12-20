@@ -106,14 +106,23 @@ func TestBuildPushdownConditionFailsClosedOnUnknown(t *testing.T) {
 		t.Fatal("unknown sensitivity must fail closed and produce a condition")
 	}
 
-	// Missing governance record fails closed with a synthetic "unknown"
-	// exclusion (doc/123 §3.3 step 2); GetDatasetLink returns (nil, nil).
+	// Missing governance record fails closed at the canonical top_secret level
+	// (doc/develop/434 F3-02/F3-10); GetDatasetLink returns (nil, nil).
 	missing, err := svc.buildPushdownCondition(ctx, tenant.ID, []string{"missing-dataset"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if missing == nil || missing.Empty() || missing.Conditions[0].Value != "unknown" {
-		t.Fatalf("missing dataset link must fail closed: %+v", missing)
+	if missing == nil || missing.Empty() || missing.Conditions[0].Value != model.SensitivityTopSecret {
+		t.Fatalf("missing dataset link must fail closed at top_secret: %+v", missing)
+	}
+	// An unknown stored sensitivity also fails closed at top_secret.
+	unknownLevel := svc.mustCreatePushdownDataset(t, tenant.ID, "mystery-level", true)
+	unknownCondition, err := svc.buildPushdownCondition(ctx, tenant.ID, []string{unknownLevel.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unknownCondition == nil || unknownCondition.Empty() || unknownCondition.Conditions[0].Value != model.SensitivityTopSecret {
+		t.Fatalf("unknown sensitivity must filter as top_secret: %+v", unknownCondition)
 	}
 }
 

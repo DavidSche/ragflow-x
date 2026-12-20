@@ -114,6 +114,9 @@ func TestMigrationV159RoleLatticePostgreSQL(t *testing.T) {
 		for _, rel := range roleSupersetRelations {
 			for resource, byRole := range persisted {
 				for action := range byRole[rel.Subset] {
+					if roleSupersetExempt(rel, action, resource) {
+						continue
+					}
 					if _, ok := byRole[rel.Superset][action]; !ok {
 						t.Fatalf("attempt %d: persisted grants violate %s ⊇ %s on %q/%q",
 							attempt, rel.Superset, rel.Subset, resource, action)

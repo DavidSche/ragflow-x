@@ -56,6 +56,10 @@ type GovernanceRepo interface {
 	DeletePromptPolicy(ctx context.Context, tenantID, id string) (bool, error)
 	ListKnowledgeLifecycle(ctx context.Context, tenantID string, filter GovernanceFilter) ([]model.DatasetLink, error)
 	UpdateDatasetLifecycle(ctx context.Context, dataset *model.DatasetLink) (bool, error)
+	// UpdateDatasetLifecycleGovernance writes both legacy lifecycle columns and
+	// governance columns in one optimistic-locked update (expectedVersion is the
+	// governance_version read at the start of the transaction).
+	UpdateDatasetLifecycleGovernance(ctx context.Context, dataset *model.DatasetLink, expectedVersion int64) (bool, error)
 	CreateEvalSetWithCases(ctx context.Context, evalSet *model.EvalSet, cases []model.EvalCase) error
 	UpdateEvalSetWithCases(ctx context.Context, evalSet *model.EvalSet, cases []model.EvalCase) error
 	GetEvalSet(ctx context.Context, tenantID, id string) (*model.EvalSet, error)
@@ -393,18 +397,46 @@ func (s *store) UpdateDatasetLifecycle(ctx context.Context, dataset *model.Datas
 	res := s.WithContext(ctx).Model(&model.DatasetLink{}).
 		Where("tenant_id = ? AND id = ?", dataset.TenantID, dataset.ID).
 		Updates(map[string]interface{}{
-			"owner_id":         dataset.OwnerID,
-			"owner_team_id":    dataset.OwnerTeamID,
-			"source_type":      dataset.SourceType,
-			"business_domain":  dataset.BusinessDomain,
-			"sensitivity":      dataset.Sensitivity,
-			"effective_at":     dataset.EffectiveAt,
-			"expires_at":       dataset.ExpiresAt,
-			"last_reviewed_at": dataset.LastReviewedAt,
-			"review_status":    dataset.ReviewStatus,
-			"quality_score":    dataset.QualityScore,
-			"pushdown_enabled": dataset.PushdownEnabled,
-			"updated_at":       now,
+			"owner_id":             nullableString(dataset.OwnerID),
+			"owner_team_id":        nullableString(dataset.OwnerTeamID),
+			"source_type":          dataset.SourceType,
+			"business_domain":      nullableString(dataset.BusinessDomain),
+			"sensitivity":          nullableString(dataset.Sensitivity),
+			"effective_at":         dataset.EffectiveAt,
+			"expires_at":           dataset.ExpiresAt,
+			"validity_mode":        dataset.ValidityMode,
+			"review_interval_days": dataset.ReviewIntervalDays,
+			"governance_version":   dataset.GovernanceVersion,
+			"last_reviewed_at":     dataset.LastReviewedAt,
+			"review_status":        dataset.ReviewStatus,
+			"quality_score":        dataset.QualityScore,
+			"pushdown_enabled":     dataset.PushdownEnabled,
+			"updated_at":           now,
+		})
+	return res.RowsAffected > 0, res.Error
+}
+
+func (s *store) UpdateDatasetLifecycleGovernance(ctx context.Context, dataset *model.DatasetLink, expectedVersion int64) (bool, error) {
+	now := time.Now().UTC()
+	dataset.UpdatedAt = now
+	res := s.WithContext(ctx).Model(&model.DatasetLink{}).
+		Where("tenant_id = ? AND id = ? AND governance_version = ?", dataset.TenantID, dataset.ID, expectedVersion).
+		Updates(map[string]interface{}{
+			"owner_id":             nullableString(dataset.OwnerID),
+			"owner_team_id":        nullableString(dataset.OwnerTeamID),
+			"source_type":          dataset.SourceType,
+			"business_domain":      nullableString(dataset.BusinessDomain),
+			"sensitivity":          nullableString(dataset.Sensitivity),
+			"effective_at":         dataset.EffectiveAt,
+			"expires_at":           dataset.ExpiresAt,
+			"validity_mode":        dataset.ValidityMode,
+			"review_interval_days": dataset.ReviewIntervalDays,
+			"governance_version":   dataset.GovernanceVersion,
+			"last_reviewed_at":     dataset.LastReviewedAt,
+			"review_status":        dataset.ReviewStatus,
+			"quality_score":        dataset.QualityScore,
+			"pushdown_enabled":     dataset.PushdownEnabled,
+			"updated_at":           now,
 		})
 	return res.RowsAffected > 0, res.Error
 }

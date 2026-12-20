@@ -1,7 +1,7 @@
 # Operations Runbook and Failure Drill SOP
 
-> Updated: 2026-12-17 | Applies to: RAGFlow-X v0.7.6 (schema migration v218 and later)
-> — the published v0.7.6 artifact stops at 214; 215 ships with the next release.
+> Updated: 2026-12-17 | Applies to: RAGFlow-X v0.7.7 (schema migration v219 and later)
+> — v0.7.7 brings the schema through migration 219.
 > Note: `doc/NNN` identifiers are provenance references to the design record behind each procedure.
 
 ## Audience and boundaries
@@ -37,20 +37,24 @@ Do not bypass approvals to modify production data.
 
 1. Announce the maintenance window.
 2. Back up the database and audit table.
-3. Obtain the release artifact: v0.7.6 ships as a **binary archive** (frontend embedded) and as
-   the multi-arch image `ghcr.io/davidsche/ragflow-x:v0.7.6` (a `PUSH_IMAGE=false` release carries
+3. Obtain the release artifact: v0.7.7 ships as a **binary archive** (frontend embedded) and as
+   the multi-arch image `ghcr.io/davidsche/ragflow-x:v0.7.7` (a `PUSH_IMAGE=false` release carries
    the archive only). To run a container from source in staging, use `docker compose up -d --build`
    in `docker/`.
 4. Call `POST /api/v1/system/capabilities/verify` and confirm the engine
    version band and capability state before touching storage.
-5. Apply migrations with the migration account. v0.7.6 brings the schema to
-   **218**; every step is forward-only and re-runnable (steps through 166 are in the
+5. Apply migrations with the migration account. v0.7.7 brings the schema to
+   **219**; every step is forward-only and re-runnable (steps through 166 are in the
    migration map below, 167–218 in the version table in `internal/db/migrate.go`).
-   The published v0.7.6 artifact stops at **214**; 215–218 arrive with the next release,
-   so a v0.7.6 upgrade correctly ends on whichever of the three its binary carries.
 6. Start the new version with the runtime account.
 7. Verify health, audit verification, task workers, gateway, and UI login.
-8. Keep the previous artifact available for rollback.
+8. **Knowledge governance and external-egress gate (v0.7.7 / migration 219)**:
+   - Existing datasets start with unconfirmed/unclassified governance fields, so requests to external models (chat, search, agent) are blocked with `403/42262` and reason `unclassified_fallback`. Local models and the confirmation workflow remain available. This is the expected security boundary: **do not disable the gate, create a temporary bypass policy, or fall back to a path without policy**.
+   - Inspect each dataset with `GET /api/v1/datasets/{id}/governance` and have an authorized owner confirm via `POST /api/v1/datasets/{id}/governance/confirm` (or claim/confirm); only confirmed `public`/`internal` datasets may egress. A failed governance read stays fail-closed with effective sensitivity `top_secret` and reason `governance_state_unavailable`.
+   - Dashboards and health endpoints no longer return the legacy average quality score or low-quality count; they report registration completeness and runtime risk as two separate metrics. The asset-360 quality block reports `not_implemented`, not “no quality issues”.
+   - Formal acceptance requires an independent clean demo tenant with repeatable scripts/data; shared test environments such as 151 are for existence and upgrade-impact drills only, and their historical unconfirmed readings do not replace acceptance. Scenarios A/B/C/D, the 8 base checks and dual-driver migration 219 verification must be archived as release-gate evidence before acceptance is declared.
+   - Rollback impact: older versions ignore the new governance tables/columns, but rolling back removes the external-egress gate and `confirm:own`, which can allow unconfirmed data to egress. If rollback is unavoidable, isolate external traffic and complete approval first. Never drop the new tables/columns manually; follow the database recovery plan.
+9. Keep the previous artifact available for rollback.
 
 ### Migration map (150–166)
 

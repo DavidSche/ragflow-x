@@ -20,9 +20,8 @@ func TestSensitivityRoutingDifferentLevelsRouteDifferently(t *testing.T) {
 	svc, tenant := pushdownTestService(t)
 	ctx := context.Background()
 
-	// Two datasets, two levels, one question. The lightest level is `internal`
-	// because `normalizeSensitivity` maps "" and "public" onto internal
-	// (fail-closed) — a rule written for "public" would never be read.
+	// Two datasets, two levels, one question. The lightest level is `internal`;
+	// both levels are canonical and each reads its own rule.
 	internalDS := svc.mustCreatePushdownDataset(t, tenant.ID, model.SensitivityInternal, false)
 	confDS := svc.mustCreatePushdownDataset(t, tenant.ID, model.SensitivityConfidential, false)
 
@@ -210,16 +209,76 @@ func TestSensitivityRoutingDisabledIsItsOwnReason(t *testing.T) {
 	}
 }
 
-// TestSensitivityRankIsFailClosed: unknown values sort with confidential.
+// TestSensitivityRankIsFailClosed: the routing adapter fails closed at
+// top_secret for unknown or empty values (doc/develop/434 F3-02).
 func TestSensitivityRankIsFailClosed(t *testing.T) {
-	if model.SensitivityRank("") != model.SensitivityRank(model.SensitivityInternal) {
-		t.Fatal("empty sensitivity must read as internal")
+	if model.SensitivityRank("") != 4 || model.SensitivityRank("  ") != 4 {
+		t.Fatal("empty sensitivity must fail closed at top_secret (4)")
 	}
-	if model.SensitivityRank("mystery") != model.SensitivityRank(model.SensitivityConfidential) {
-		t.Fatal("unknown sensitivity must rank with confidential")
+	if model.SensitivityRank("mystery") != 4 {
+		t.Fatal("unknown sensitivity must fail closed at top_secret (4)")
 	}
 	if model.SensitivityRank("public") >= model.SensitivityRank("confidential") {
 		t.Fatal("public must rank below confidential")
+	}
+	if model.SensitivityRank(model.SensitivityTopSecret) != 4 {
+		t.Fatal("top_secret must rank 4")
+	}
+}
+
+// TestSensitivityRoutingTopSecretAndUnknownDataset pins F3-02/F3-04: top_secret
+// is routable, and an unknown or empty dataset sensitivity is evaluated as
+// top_secret instead of being skipped.
+func TestSensitivityRoutingTopSecretAndUnknownDataset(t *testing.T) {
+	svc, tenant := pushdownTestService(t)
+	ctx := context.Background()
+	top := svc.mustCreatePushdownDataset(t, tenant.ID, model.SensitivityTopSecret, false)
+	if _, err := svc.SaveSensitivityRoutingPolicy(ctx, tenant.ID, "admin", SensitivityRoutingPolicyInput{
+		Sensitivity: model.SensitivityTopSecret, MaxTopK: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	req := &ragflow.CompletionRequest{ChatID: "chat-1"}
+	evidence := svc.applySensitivityRouting(ctx, tenant.ID, []string{top.ID}, req)
+	if evidence == nil || evidence.Sensitivity != model.SensitivityTopSecret || evidence.Rank != 4 {
+		t.Fatalf("top_secret evidence = %+v", evidence)
+	}
+	if evidence.Reason != model.RoutingReasonCapApplied || req.TopK != 1 {
+		t.Fatalf("top_secret policy did not apply: %+v top_k=%d", evidence, req.TopK)
+	}
+	if evidence.Policy != "sensitivity-routing.v2" {
+		t.Fatalf("new evidence must carry v2, got %q", evidence.Policy)
+	}
+
+	unknown := svc.mustCreatePushdownDataset(t, tenant.ID, "mystery-level", false)
+	unknownEvidence := svc.applySensitivityRouting(ctx, tenant.ID, []string{unknown.ID}, &ragflow.CompletionRequest{ChatID: "chat-1"})
+	if unknownEvidence == nil || unknownEvidence.Sensitivity != model.SensitivityTopSecret || unknownEvidence.Rank != 4 {
+		t.Fatalf("unknown dataset sensitivity must fail closed at top_secret: %+v", unknownEvidence)
+	}
+	empty := svc.mustCreatePushdownDataset(t, tenant.ID, "", false)
+	emptyEvidence := svc.applySensitivityRouting(ctx, tenant.ID, []string{empty.ID}, &ragflow.CompletionRequest{ChatID: "chat-1"})
+	if emptyEvidence == nil || emptyEvidence.Sensitivity != model.SensitivityTopSecret || emptyEvidence.Rank != 4 {
+		t.Fatalf("empty dataset sensitivity must fail closed at top_secret: %+v", emptyEvidence)
+	}
+}
+
+// TestSensitivityRoutingStoredUnknownPolicyEvaluatedAsTopSecret pins that a
+// legacy policy row with a non-canonical sensitivity participates as top_secret.
+func TestSensitivityRoutingStoredUnknownPolicyEvaluatedAsTopSecret(t *testing.T) {
+	svc, tenant := pushdownTestService(t)
+	ctx := context.Background()
+	ds := svc.mustCreatePushdownDataset(t, tenant.ID, model.SensitivityTopSecret, false)
+	row := &model.SensitivityRoutingPolicy{
+		ID: "legacy-policy", TenantID: tenant.ID, Sensitivity: "legacy-secret",
+		Enabled: true, CreatedBy: "legacy",
+	}
+	if err := svc.Store.UpsertSensitivityRoutingPolicy(ctx, row); err != nil {
+		t.Fatal(err)
+	}
+	req := &ragflow.CompletionRequest{ChatID: "chat-1"}
+	evidence := svc.applySensitivityRouting(ctx, tenant.ID, []string{ds.ID}, req)
+	if evidence == nil || evidence.Reason != model.RoutingReasonRoutedBySensitivity {
+		t.Fatalf("stored unknown policy must be evaluated as top_secret: %+v", evidence)
 	}
 }
 
@@ -265,7 +324,7 @@ func TestSensitivityRoutingEvidenceSerializes(t *testing.T) {
 	if raw == "" {
 		t.Fatal("evidence must serialize")
 	}
-	for _, want := range []string{"sensitivity-routing.v1", "confidential", "cap_applied"} {
+	for _, want := range []string{"sensitivity-routing.v2", "confidential", "cap_applied"} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("evidence JSON missing %q: %s", want, raw)
 		}

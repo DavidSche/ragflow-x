@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
-	"github.com/ragflow-x/ragflow-x/internal/notify"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/logger"
@@ -145,6 +144,11 @@ type DatasetLifecycleInput struct {
 type DatasetLifecycleView struct {
 	*model.DatasetLink
 	LifecycleStatus string `json:"lifecycle_status"`
+	// ReviewStatusRuntime and NextReviewDue are the E1 computed review fields
+	// required beside the legacy review_status column (434 F1-04). The legacy
+	// column is preserved as-is and never used as their input.
+	ReviewStatusRuntime string     `json:"review_status_runtime"`
+	NextReviewDue       *time.Time `json:"next_review_due"`
 }
 
 // EvalCaseInput creates or replaces a replayable evaluation case.
@@ -174,24 +178,41 @@ type GovernanceSummary struct {
 	Templates      int64 `json:"templates"`
 	PromptPolicies int64 `json:"prompt_policies"`
 	Datasets       int64 `json:"datasets"`
-	MissingOwner   int64 `json:"missing_owner"`
-	DueDatasets    int64 `json:"due_datasets"`
-	Expired        int64 `json:"expired_datasets"`
-	EvalSets       int64 `json:"eval_sets"`
+	// RegistrationComplete is the count of datasets whose four required
+	// governance fields are all confirmed (4/4). It is separate from
+	// RuntimeRiskCount and never a 0-100 composite score (429 §7.1).
+	RegistrationComplete int64 `json:"registration_complete"`
+	RuntimeRiskCount     int64 `json:"runtime_risk_count"`
+	MissingOwner         int64 `json:"missing_owner"`
+	DueDatasets          int64 `json:"due_datasets"`
+	Expired              int64 `json:"expired_datasets"`
+	EvalSets             int64 `json:"eval_sets"`
+}
+
+// GovernanceHealth is the E1 dual-metric dashboard block: registration
+// completeness (confirmed fields / 4) and runtime risk are shown together and
+// never collapsed into one score.
+type GovernanceHealth struct {
+	DatasetCount     int64            `json:"dataset_count"`
+	CompleteCount    int64            `json:"complete_count"`
+	IncompleteCount  int64            `json:"incomplete_count"`
+	RuntimeRiskCount int64            `json:"runtime_risk_count"`
+	RiskCounts       map[string]int64 `json:"risk_counts"`
 }
 
 // KnowledgeHealthSummary is the stage-3 health contract. Its rates have
 // explicit numerators and denominators so a blank value is distinguishable
-// from zero readiness and quality.
+// from zero readiness. The legacy average_quality_score / low_quality_count
+// fields were retired in E1-T5: a hand-entered quality_score is not a
+// governance or quality metric (429 §7.1, E3 replaces it with L1-L3).
 type KnowledgeHealthSummary struct {
 	DatasetCount          int64 `json:"dataset_count"`
 	LifecycleStateCounts  `json:"lifecycle"`
 	ParseHealth           `json:"parse"`
-	AverageQualityScore   float64 `json:"average_quality_score"`
-	LowQualityCount       int64   `json:"low_quality_count"`
-	MissingClassification int64   `json:"missing_classification"`
-	CitationMissingCount  int64   `json:"citation_missing_count"`
-	CitationWindowDays    int     `json:"citation_window_days"`
+	Governance            *GovernanceHealth `json:"governance"`
+	MissingClassification int64             `json:"missing_classification"`
+	CitationMissingCount  int64             `json:"citation_missing_count"`
+	CitationWindowDays    int               `json:"citation_window_days"`
 }
 
 type LifecycleStateCounts struct {
@@ -1355,24 +1376,66 @@ func (s *Service) ResolvePromptPolicy(ctx context.Context, tenantID, scope, obje
 	return s.Store.GetActivePromptPolicy(ctx, tenantID, scope, "")
 }
 
-func datasetLifecycleStatus(dataset *model.DatasetLink) string {
-	now := time.Now().UTC()
+// datasetLifecycleStatus derives the legacy lifecycle_status display from the
+// dataset plus its confirmed review origin. Review due/overdue is computed only
+// from the confirmed review_interval_days via reviewRuntimeState; the retired
+// hard-coded 90-day rule is never used and an unconfirmed review never infers
+// a due date from last_reviewed_at or created_at (434 F1-03/F1-04).
+func datasetLifecycleStatus(dataset *model.DatasetLink, reviewOrigin *model.AssetGovernanceOrigin, now time.Time) string {
 	if dataset.ReviewStatus == model.KnowledgeReviewExpired {
 		return model.KnowledgeReviewExpired
 	}
 	if dataset.ExpiresAt != nil && dataset.ExpiresAt.Before(now) {
 		return model.KnowledgeReviewExpired
 	}
-	if dataset.LastReviewedAt != nil && now.Sub(*dataset.LastReviewedAt) > 90*24*time.Hour {
+	runtime, _ := reviewRuntimeState(dataset, reviewOrigin, now)
+	if runtime == "overdue" {
 		return model.KnowledgeReviewDue
 	}
 	if strings.TrimSpace(dataset.OwnerID) == "" && strings.TrimSpace(dataset.OwnerTeamID) == "" {
 		return "missing_owner"
 	}
-	if dataset.ReviewStatus == model.KnowledgeReviewCurrent {
+	if runtime == "current" || dataset.ReviewStatus == model.KnowledgeReviewCurrent {
 		return model.KnowledgeReviewCurrent
 	}
+	if dataset.ReviewStatus == model.KnowledgeReviewDue {
+		return model.KnowledgeReviewDue
+	}
 	return model.KnowledgeReviewNone
+}
+
+// datasetReviewOrigin returns the review origin for one dataset from the
+// origins loaded for a tenant, or nil when none exists.
+func datasetReviewOrigin(origins map[string]map[string]*model.AssetGovernanceOrigin, datasetID string) *model.AssetGovernanceOrigin {
+	if om := origins[datasetID]; om != nil {
+		return om[model.GovernanceFieldReview]
+	}
+	return nil
+}
+
+// loadDatasetGovernanceOrigins loads every dataset origin for the tenant grouped
+// by asset id. Callers use it for batch read views (lifecycle, health, board)
+// so the review runtime and risks share one source of truth.
+func (s *Service) loadDatasetGovernanceOrigins(ctx context.Context, tenantID string) (map[string]map[string]*model.AssetGovernanceOrigin, error) {
+	rows, err := s.Store.ListAllAssetGovernanceOrigins(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]map[string]*model.AssetGovernanceOrigin{}
+	for i := range rows {
+		row := rows[i]
+		if row.AssetType != model.GovernanceAssetTypeDataset {
+			continue
+		}
+		m := out[row.AssetID]
+		if m == nil {
+			m = map[string]*model.AssetGovernanceOrigin{}
+			out[row.AssetID] = m
+		}
+		cp := row
+		m[row.Field] = &cp
+	}
+	return out, nil
 }
 
 // ListKnowledgeLifecycle returns dataset governance rows with derived status.
@@ -1385,8 +1448,17 @@ func (s *Service) ListKnowledgeAssetMap(ctx context.Context, tenantID string, fi
 	if err != nil {
 		return nil, err
 	}
+	origins, err := s.loadDatasetGovernanceOrigins(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
 	for index := range assets {
-		assets[index].LifecycleStatus = datasetLifecycleStatus(&assets[index].DatasetLink)
+		reviewOrigin := datasetReviewOrigin(origins, assets[index].ID)
+		assets[index].LifecycleStatus = datasetLifecycleStatus(&assets[index].DatasetLink, reviewOrigin, now)
+		runtime, due := reviewRuntimeState(&assets[index].DatasetLink, reviewOrigin, now)
+		assets[index].ReviewStatusRuntime = runtime
+		assets[index].NextReviewDue = due
 	}
 	return assets, nil
 }
@@ -1396,15 +1468,34 @@ func (s *Service) ListKnowledgeLifecycle(ctx context.Context, tenantID string, f
 	if err != nil {
 		return nil, err
 	}
+	origins, err := s.loadDatasetGovernanceOrigins(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
 	out := make([]DatasetLifecycleView, 0, len(datasets))
 	for i := range datasets {
-		out = append(out, DatasetLifecycleView{DatasetLink: &datasets[i], LifecycleStatus: datasetLifecycleStatus(&datasets[i])})
+		reviewOrigin := datasetReviewOrigin(origins, datasets[i].ID)
+		runtime, due := reviewRuntimeState(&datasets[i], reviewOrigin, now)
+		out = append(out, DatasetLifecycleView{
+			DatasetLink:         &datasets[i],
+			LifecycleStatus:     datasetLifecycleStatus(&datasets[i], reviewOrigin, now),
+			ReviewStatusRuntime: runtime,
+			NextReviewDue:       due,
+		})
 	}
 	return out, nil
 }
 
 // UpdateKnowledgeLifecycle validates and persists the dataset governance fields.
 func (s *Service) UpdateKnowledgeLifecycle(ctx context.Context, tenantID, datasetID string, input DatasetLifecycleInput) (*DatasetLifecycleView, error) {
+	return s.UpdateKnowledgeLifecycleWithActor(ctx, tenantID, "", datasetID, input)
+}
+
+// UpdateKnowledgeLifecycleWithActor keeps the legacy PUT /datasets/:id/lifecycle
+// contract while routing changes to governance fields through the E1
+// system_sync semantics (435 §6.3-§6.4).
+func (s *Service) UpdateKnowledgeLifecycleWithActor(ctx context.Context, tenantID, actorID, datasetID string, input DatasetLifecycleInput) (*DatasetLifecycleView, error) {
 	dataset, err := s.Store.GetDatasetLink(ctx, tenantID, datasetID)
 	if err != nil {
 		return nil, err
@@ -1429,45 +1520,211 @@ func (s *Service) UpdateKnowledgeLifecycle(ctx context.Context, tenantID, datase
 	default:
 		return nil, httperr.BadRequest(40055, "knowledge review status is invalid")
 	}
-	dataset.OwnerID = strings.TrimSpace(input.OwnerID)
-	dataset.OwnerTeamID = strings.TrimSpace(input.OwnerTeamID)
-	dataset.SourceType = strings.TrimSpace(input.SourceType)
-	dataset.BusinessDomain = strings.TrimSpace(input.BusinessDomain)
-	dataset.Sensitivity = strings.TrimSpace(input.Sensitivity)
-	dataset.EffectiveAt = input.EffectiveAt
-	dataset.ExpiresAt = input.ExpiresAt
-	dataset.LastReviewedAt = input.LastReviewedAt
-	dataset.ReviewStatus = status
-	dataset.QualityScore = input.QualityScore
-	updated, err := s.Store.UpdateDatasetLifecycle(ctx, dataset)
+	actor := strings.TrimSpace(actorID)
+	if actor == "" {
+		actor = "system"
+	}
+	var result *model.DatasetLink
+	var savedReviewOrigin *model.AssetGovernanceOrigin
+	var savedNow time.Time
+	err = s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
+		current, err := tx.GetDatasetLink(ctx, tenantID, datasetID)
+		if err != nil {
+			return err
+		}
+		if current == nil {
+			return httperr.NotFound("dataset not found")
+		}
+		now := time.Now().UTC()
+		oldVersion := current.GovernanceVersion
+		snapshot := *current
+		newOwnerID := strings.TrimSpace(input.OwnerID)
+		newOwnerTeamID := strings.TrimSpace(input.OwnerTeamID)
+		newSourceType := strings.TrimSpace(input.SourceType)
+		newDomain := strings.TrimSpace(input.BusinessDomain)
+		newSensitivity := strings.TrimSpace(input.Sensitivity)
+		changed := map[string]bool{}
+		if newOwnerID != strings.TrimSpace(snapshot.OwnerID) || newOwnerTeamID != strings.TrimSpace(snapshot.OwnerTeamID) {
+			changed[model.GovernanceFieldOwner] = true
+		}
+		if newSensitivity != strings.TrimSpace(snapshot.Sensitivity) {
+			changed[model.GovernanceFieldSensitivity] = true
+		}
+		if newDomain != strings.TrimSpace(snapshot.BusinessDomain) {
+			changed[model.GovernanceFieldBusinessDomain] = true
+		}
+		if !sameTimePtr(snapshot.ExpiresAt, input.ExpiresAt) {
+			changed[model.GovernanceFieldValidity] = true
+		}
+		current.OwnerID = newOwnerID
+		current.OwnerTeamID = newOwnerTeamID
+		current.SourceType = newSourceType
+		current.BusinessDomain = newDomain
+		current.Sensitivity = newSensitivity
+		current.EffectiveAt = input.EffectiveAt
+		current.ExpiresAt = input.ExpiresAt
+		current.LastReviewedAt = input.LastReviewedAt
+		current.ReviewStatus = status
+		current.QualityScore = input.QualityScore
+		if len(changed) == 0 {
+			updated, err := tx.UpdateDatasetLifecycle(ctx, current)
+			if err != nil {
+				return err
+			}
+			if !updated {
+				return httperr.NotFound("dataset not found")
+			}
+			result = current
+			return nil
+		}
+		if changed[model.GovernanceFieldValidity] {
+			if input.ExpiresAt != nil {
+				current.ValidityMode = model.ValidityModeExpires
+			} else {
+				current.ValidityMode = model.ValidityModeUnset
+			}
+		}
+		origins, err := tx.ListAssetGovernanceOrigins(ctx, tenantID, model.GovernanceAssetTypeDataset, current.ID)
+		if err != nil {
+			return err
+		}
+		omap := map[string]*model.AssetGovernanceOrigin{}
+		for i := range origins {
+			cp := origins[i]
+			omap[origins[i].Field] = &cp
+		}
+		current.GovernanceVersion = oldVersion + 1
+		fieldAudits := make([]map[string]any, 0, len(changed))
+		for _, field := range governanceAllFields {
+			if !changed[field] {
+				continue
+			}
+			o := omap[field]
+			oldOrigin := o
+			if oldOrigin == nil {
+				oldOrigin = fallbackOrigin(field, &snapshot)
+			}
+			oldState := oldOrigin.ConfirmationState
+			oldSource := oldOrigin.Source
+			var oldPolicy *int64
+			if oldOrigin.Source != nil && *oldOrigin.Source == model.OriginGovernanceSourceTenantDefault {
+				oldPolicy = oldOrigin.PolicyVersion
+			}
+			oldVal := initialFieldValue(field, &snapshot)
+			newVal := initialFieldValue(field, current)
+			if o == nil {
+				o = &model.AssetGovernanceOrigin{
+					ID:                id.New(),
+					TenantID:          tenantID,
+					AssetType:         model.GovernanceAssetTypeDataset,
+					AssetID:           current.ID,
+					Field:             field,
+					ConfirmationState: model.GovernanceStatePendingConfirmation,
+					CreatedBy:         actor,
+					CreatedAt:         now,
+				}
+			}
+			src := model.OriginGovernanceSourceSystemSync
+			o.ConfirmationState = model.GovernanceStatePendingConfirmation
+			o.Source = &src
+			o.ConfirmedBy = nil
+			o.ConfirmedAt = nil
+			o.ConfirmReason = nil
+			o.PolicyVersion = nil
+			o.UpdatedBy = actor
+			o.UpdatedAt = now
+			if omap[field] == nil {
+				if err := tx.CreateAssetGovernanceOrigin(ctx, o); err != nil {
+					return err
+				}
+			} else {
+				if err := tx.UpdateAssetGovernanceOrigin(ctx, o); err != nil {
+					return err
+				}
+			}
+			omap[field] = o
+			fieldAudits = append(fieldAudits, map[string]any{
+				"field":              field,
+				"old_value":          oldVal,
+				"new_value":          newVal,
+				"old_state":          oldState,
+				"new_state":          model.GovernanceStatePendingConfirmation,
+				"old_source":         oldSource,
+				"new_source":         src,
+				"old_policy_version": oldPolicy,
+				"new_policy_version": nil,
+			})
+		}
+		updated, err := tx.UpdateDatasetLifecycleGovernance(ctx, current, oldVersion)
+		if err != nil {
+			return err
+		}
+		if !updated {
+			if latest, lerr := tx.GetDatasetLink(ctx, tenantID, datasetID); lerr == nil && latest != nil {
+				return httperr.New(409, httperr.CodeGovernanceVersionConflict, "governance version changed; refresh and retry")
+			}
+			return httperr.NotFound("dataset not found")
+		}
+		if current.GovernanceVersion != oldVersion+1 {
+			return httperr.New(500, 50000, "internal server error")
+		}
+		if len(fieldAudits) > 0 {
+			detail := map[string]any{
+				"tenant_id":          tenantID,
+				"asset_type":         model.GovernanceAssetTypeDataset,
+				"asset_id":           current.ID,
+				"source":             model.OriginGovernanceSourceSystemSync,
+				"trigger":            "legacy_lifecycle",
+				"policy_version":     nil,
+				"fields":             fieldAudits,
+				"governance_version": current.GovernanceVersion,
+				"trigger_reason":     "legacy lifecycle update",
+				"request_id":         governanceRequestID(ctx),
+			}
+			if err := appendGovernanceAudit(ctx, tx, &model.AuditLog{
+				TenantID:   tenantID,
+				UserID:     actor,
+				Action:     "dataset.governance.sync",
+				Resource:   "knowledge-lifecycle",
+				ResourceID: current.ID,
+				At:         now,
+				Scope:      "tenant",
+			}, detail); err != nil {
+				return err
+			}
+		}
+		savedNow = now
+		if o := omap[model.GovernanceFieldReview]; o != nil {
+			cp := *o
+			savedReviewOrigin = &cp
+		}
+		result = current
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	if !updated {
-		return nil, httperr.NotFound("dataset not found")
-	}
+	s.invalidateDatasets()
 	// Retrieval pushdown backfill (doc/123 §5.1): keep meta_fields in sync
 	// with the governance classification, best-effort.
-	if dataset.PushdownEnabled {
-		s.syncDatasetPushdownMetadataAsync(ctx, tenantID, dataset.ID)
+	if result.PushdownEnabled {
+		s.syncDatasetPushdownMetadataAsync(ctx, tenantID, result.ID)
 	}
-	emitKnowledgeLifecycleEvent(ctx, dataset)
-	return &DatasetLifecycleView{DatasetLink: dataset, LifecycleStatus: datasetLifecycleStatus(dataset)}, nil
+	s.emitGovernanceTodoNotificationsForDataset(ctx, tenantID, result.ID)
+	runtime, due := reviewRuntimeState(result, savedReviewOrigin, savedNow)
+	return &DatasetLifecycleView{
+		DatasetLink:         result,
+		LifecycleStatus:     datasetLifecycleStatus(result, savedReviewOrigin, savedNow),
+		ReviewStatusRuntime: runtime,
+		NextReviewDue:       due,
+	}, nil
 }
 
-func emitKnowledgeLifecycleEvent(ctx context.Context, dataset *model.DatasetLink) {
-	if datasetLifecycleStatus(dataset) != model.KnowledgeReviewExpired {
-		return
+func sameTimePtr(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
 	}
-	notify.Emit(ctx, notify.Event{
-		Title: "knowledge dataset expired", Severity: "warn",
-		Type: "knowledge.expired", TenantID: dataset.TenantID,
-		Resource: "dataset", ResourceID: dataset.ID,
-		Fields: map[string]string{
-			"review_status": dataset.ReviewStatus,
-			"owner_id":      dataset.OwnerID,
-		},
-	})
+	return a.UTC().Equal(b.UTC())
 }
 
 func buildEvalCases(tenantID, evalSetID, userID string, inputs []EvalCaseInput) ([]model.EvalCase, error) {
@@ -1645,6 +1902,51 @@ func (s *Service) ConvertBadcaseToEvalCase(ctx context.Context, tenantID string,
 	return evalCase, nil
 }
 
+type governanceDatasetSnapshot struct {
+	link         *model.DatasetLink
+	view         *DatasetGovernanceView
+	reviewOrigin *model.AssetGovernanceOrigin
+}
+
+// governanceSnapshots builds the read-time governance view for each dataset so
+// the board and health endpoint share one decision source for completeness,
+// runtime states, risks and review due dates.
+func (s *Service) governanceSnapshots(ctx context.Context, tenantID string, datasets []model.DatasetLink, now time.Time) ([]governanceDatasetSnapshot, error) {
+	origins, err := s.loadDatasetGovernanceOrigins(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defaults, err := s.Store.GetTenantGovernanceDefault(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]governanceDatasetSnapshot, 0, len(datasets))
+	for i := range datasets {
+		dataset := &datasets[i]
+		om := origins[dataset.ID]
+		view, err := buildDatasetGovernanceView(ctx, s.Store, tenantID, dataset, om, defaults, now)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, governanceDatasetSnapshot{
+			link:         dataset,
+			view:         view,
+			reviewOrigin: datasetReviewOrigin(origins, dataset.ID),
+		})
+	}
+	return out, nil
+}
+
+func governanceViewHasRuntimeRisk(view *DatasetGovernanceView) bool {
+	for _, field := range view.Fields {
+		switch field.Runtime {
+		case "expired", "overdue", "needs_reassignment", "invalid_config", "unknown":
+			return true
+		}
+	}
+	return false
+}
+
 // GovernanceOverview aggregates board counters for the current tenant.
 func (s *Service) GovernanceOverview(ctx context.Context, tenantID string) (*GovernanceSummary, error) {
 	_, templateTotal, err := s.Store.ListScenarioTemplates(ctx, tenantID, 1, 1, repository.GovernanceFilter{})
@@ -1663,9 +1965,21 @@ func (s *Service) GovernanceOverview(ctx context.Context, tenantID string) (*Gov
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now().UTC()
+	snapshots, err := s.governanceSnapshots(ctx, tenantID, datasets, now)
+	if err != nil {
+		return nil, err
+	}
 	summary := &GovernanceSummary{Templates: templateTotal, PromptPolicies: policyTotal, Datasets: int64(len(datasets)), EvalSets: evalSetTotal}
-	for i := range datasets {
-		switch datasetLifecycleStatus(&datasets[i]) {
+	for i := range snapshots {
+		snapshot := &snapshots[i]
+		if snapshot.view.Completeness.Complete {
+			summary.RegistrationComplete++
+		}
+		if governanceViewHasRuntimeRisk(snapshot.view) {
+			summary.RuntimeRiskCount++
+		}
+		switch datasetLifecycleStatus(snapshot.link, snapshot.reviewOrigin, now) {
 		case "missing_owner":
 			summary.MissingOwner++
 		case model.KnowledgeReviewDue:
@@ -1678,7 +1992,9 @@ func (s *Service) GovernanceOverview(ctx context.Context, tenantID string) (*Gov
 }
 
 // KnowledgeHealth aggregates lifecycle governance, parse projection and the
-// recent citation ledger into one stage-3 health contract.
+// recent citation ledger into one stage-3 health contract. It reports the E1
+// dual metrics (registration completeness and runtime risk) side by side and
+// deliberately emits no legacy average_quality_score / low_quality_count.
 func (s *Service) KnowledgeHealth(ctx context.Context, tenantID string) (*KnowledgeHealthSummary, error) {
 	datasets, err := s.Store.ListKnowledgeLifecycle(ctx, tenantID, repository.GovernanceFilter{})
 	if err != nil {
@@ -1694,23 +2010,42 @@ func (s *Service) KnowledgeHealth(ctx context.Context, tenantID string) (*Knowle
 	if err != nil {
 		return nil, err
 	}
+	snapshots, err := s.governanceSnapshots(ctx, tenantID, datasets, to)
+	if err != nil {
+		return nil, err
+	}
+	governance := &GovernanceHealth{
+		DatasetCount: int64(len(datasets)),
+		RiskCounts:   map[string]int64{},
+	}
+	for _, riskType := range governanceRiskOrder {
+		governance.RiskCounts[riskType] = 0
+	}
 	summary := &KnowledgeHealthSummary{
 		DatasetCount:         int64(len(datasets)),
 		ParseHealth:          ParseHealth{TaskCount: parse.Total, Done: parse.Done, Running: parse.Running, Queued: parse.Queued, Failed: parse.Failed, Stopped: parse.Stopped},
+		Governance:           governance,
 		CitationMissingCount: knowledge.Completed - knowledge.WithCitations,
 		CitationWindowDays:   30,
 	}
-	qualitySum := int64(0)
-	for i := range datasets {
-		dataset := &datasets[i]
-		qualitySum += int64(dataset.QualityScore)
-		if dataset.QualityScore < 80 {
-			summary.LowQualityCount++
-		}
+	for i := range snapshots {
+		snapshot := &snapshots[i]
+		dataset := snapshot.link
 		if strings.TrimSpace(dataset.Sensitivity) == "" {
 			summary.MissingClassification++
 		}
-		switch datasetLifecycleStatus(dataset) {
+		if snapshot.view.Completeness.Complete {
+			governance.CompleteCount++
+		} else {
+			governance.IncompleteCount++
+		}
+		if governanceViewHasRuntimeRisk(snapshot.view) {
+			governance.RuntimeRiskCount++
+		}
+		for _, risk := range snapshot.view.Risks {
+			governance.RiskCounts[risk.RiskType]++
+		}
+		switch datasetLifecycleStatus(dataset, snapshot.reviewOrigin, to) {
 		case "missing_owner":
 			summary.LifecycleStateCounts.MissingOwner++
 		case model.KnowledgeReviewDue:
@@ -1722,9 +2057,6 @@ func (s *Service) KnowledgeHealth(ctx context.Context, tenantID string) (*Knowle
 		case model.KnowledgeReviewNone:
 			summary.LifecycleStateCounts.Unreviewed++
 		}
-	}
-	if len(datasets) > 0 {
-		summary.AverageQualityScore = float64(qualitySum) / float64(len(datasets))
 	}
 	if parse.Total > 0 {
 		summary.ParseHealth.ReadyRate = float64(parse.Done) / float64(parse.Total)

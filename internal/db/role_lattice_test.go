@@ -71,6 +71,9 @@ func TestRoleSupersetRelationsHoldOnMatrix(t *testing.T) {
 				if _, ok := supersetActs[action]; ok {
 					continue
 				}
+				if roleSupersetExempt(rel, action, resource) {
+					continue
+				}
 				t.Errorf("%s ⊇ %s violated: %s misses %q on resource %q (subset holds it)",
 					rel.Superset, rel.Subset, rel.Superset, action, resource)
 			}

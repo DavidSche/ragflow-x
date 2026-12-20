@@ -68,6 +68,7 @@ type Store interface {
 	AlertRepo
 	AuditAnchorRepo
 	GovernanceRepo
+	KnowledgeGovernanceRepo
 	ReleaseGovernanceRepo
 	AssistantReleaseRepo
 	EnterpriseConnectionRepo

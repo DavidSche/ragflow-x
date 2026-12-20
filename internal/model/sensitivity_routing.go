@@ -7,12 +7,11 @@ import (
 
 // Sensitivity routing policy (doc/develop/419 row 11, G8 in doc/412).
 //
-// The grading vocabulary is the dataset sensitivity level and only that: it is
-// the one scale in this product that fails closed (see
-// service/retrieval_pushdown.go#normalizeSensitivity) and the one already
-// consumed by the retrieval pushdown and the answer projection. A second
-// vocabulary — document governance levels — exists but has its own consumer and
-// is not consulted here.
+// The grading vocabulary is the canonical five-level sensitivity scale
+// (`CanonicalSensitivityRank`, doc/develop/434 F3-01). Every consumer —
+// governance views, document governance, retrieval pushdown, routing and the
+// egress gate — reads the same five levels and applies its own frozen fail-safe
+// direction when a value cannot be mapped.
 //
 // A policy row answers exactly one question: *given this dataset sensitivity,
 // which model alias may answer, and how deep may the retrieval go?* No row means
@@ -21,8 +20,10 @@ import (
 // other.
 const (
 	// SensitivityRoutingPolicyVersion identifies the evidence shape written to
-	// rgx_answer_authorization_projection and the routing reason set.
-	SensitivityRoutingPolicyVersion = "sensitivity-routing.v1"
+	// rgx_answer_authorization_projection and the routing reason set. Version 2
+	// carries the canonical five-level scale including top_secret (doc/develop/434
+	// F3-04); v1 rows already stored remain readable and are never rewritten.
+	SensitivityRoutingPolicyVersion = "sensitivity-routing.v2"
 
 	// Sensitivity levels on the scale, ordered. public < internal < restricted <
 	// confidential; anything unknown sorts with confidential (fail-closed).
@@ -30,7 +31,31 @@ const (
 	SensitivityInternal     = "internal"
 	SensitivityRestricted   = "restricted"
 	SensitivityConfidential = "confidential"
+	SensitivityTopSecret    = "top_secret"
 )
+
+// CanonicalSensitivityRank is the single canonical five-level vocabulary used
+// by governance views, confirmations and the egress gate (doc/develop/434
+// F3-01). It accepts only the five canonical values after trimming and
+// case-insensitive matching; empty, whitespace, unknown values and legacy
+// aliases return ok=false so every consumer applies its own frozen fail-safe
+// direction instead of inheriting a default.
+func CanonicalSensitivityRank(level string) (int, bool) {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case SensitivityPublic:
+		return 0, true
+	case SensitivityInternal:
+		return 1, true
+	case SensitivityRestricted:
+		return 2, true
+	case SensitivityConfidential:
+		return 3, true
+	case SensitivityTopSecret:
+		return 4, true
+	default:
+		return 0, false
+	}
+}
 
 // Egress classes for a model provider. Empty on the row reads as external
 // (fail-closed): an operator who has not said "this model stays in the
@@ -54,22 +79,16 @@ const (
 	RoutingReasonModelAliasInvalid   = "model_alias_invalid"
 )
 
-// SensitivityRank maps a sensitivity string onto its numeric rank. Unknown
-// values rank with confidential: the same direction as normalizeSensitivity,
-// which is the authority this copy follows.
+// SensitivityRank is the thin adapter every routing/answer-projection caller
+// uses over CanonicalSensitivityRank. Unknown or empty values fail closed at
+// top_secret (doc/develop/434 F3-02); it is not an independent ranking
+// authority.
 func SensitivityRank(level string) int {
-	switch strings.ToLower(strings.TrimSpace(level)) {
-	case SensitivityPublic:
-		return 0
-	case SensitivityInternal, "":
-		return 1
-	case SensitivityRestricted:
-		return 2
-	case SensitivityConfidential:
-		return 3
-	default:
-		return 3
+	rank, ok := CanonicalSensitivityRank(level)
+	if !ok {
+		return 4
 	}
+	return rank
 }
 
 // NormalizeEgressClass reads a provider's egress class fail-closed: anything
@@ -90,7 +109,7 @@ type SensitivityRoutingPolicy struct {
 	TenantID string `gorm:"column:tenant_id;size:32;not null;uniqueIndex:uk_sensitivity_routing,priority:1" json:"tenant_id"`
 	// Sensitivity is the grading level this rule applies to. Stored lower-cased
 	// and trimmed by the write path; a row with an unknown value is treated as
-	// confidential on read via SensitivityRank.
+	// top_secret on read via CanonicalSensitivityRank/SensitivityRank.
 	Sensitivity string `gorm:"column:sensitivity;size:32;not null;uniqueIndex:uk_sensitivity_routing,priority:2" json:"sensitivity"`
 	// ModelAlias is the model alias the gateway resolves. Empty means "do not
 	// change the model"; the depth caps below may still apply.

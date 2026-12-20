@@ -52,18 +52,16 @@ func detachedSyncContext(ctx context.Context) (context.Context, context.CancelFu
 	return context.WithTimeout(context.WithoutCancel(ctx), metadataSyncTimeout)
 }
 
-// normalizeSensitivity maps a governance sensitivity value onto the
-// fail-closed scale shared with citationRedactionReasons (doc/118 F-06):
-// unknown levels are treated as sensitive.
+// normalizeSensitivity is a thin adapter over CanonicalSensitivityRank (doc/434
+// F3-01/F3-02). It returns the canonical level and whether retrieval pushdown
+// must treat it as sensitive (restricted and above). Empty or unknown values
+// fail closed at top_secret and are always sensitive; public/internal are not.
 func normalizeSensitivity(level string) (string, bool) {
-	switch strings.ToLower(strings.TrimSpace(level)) {
-	case "", "public", "internal":
-		return "internal", false
-	case "restricted", "confidential":
-		return strings.ToLower(strings.TrimSpace(level)), true
-	default:
-		return strings.ToLower(strings.TrimSpace(level)), true
+	rank, ok := model.CanonicalSensitivityRank(level)
+	if !ok {
+		return model.SensitivityTopSecret, true
 	}
+	return strings.ToLower(strings.TrimSpace(level)), rank >= 2
 }
 
 // buildPushdownCondition derives the retrieval-layer metadata_condition for
@@ -83,10 +81,11 @@ func (s *Service) buildPushdownCondition(ctx context.Context, tenantID string, d
 			return nil, fmt.Errorf("pushdown dataset lookup: %w", err)
 		}
 		if link == nil {
-			// Missing governance record: fail closed.
-			if _, ok := sensitive["unknown"]; !ok {
-				sensitive["unknown"] = true
-				levels = append(levels, "unknown")
+			// Missing governance record: fail closed at top_secret so the filter
+			// never omits the constraint or emits a lower level.
+			if !sensitive[model.SensitivityTopSecret] {
+				sensitive[model.SensitivityTopSecret] = true
+				levels = append(levels, model.SensitivityTopSecret)
 			}
 			visibleOnly = false
 			continue

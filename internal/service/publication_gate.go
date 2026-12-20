@@ -403,7 +403,17 @@ func (s *Service) publicationEvidence(ctx context.Context, tenantID, datasetID s
 		// whether this dataset's citations are redacted. Reusing it is the point: a gate
 		// with its own idea of "sensitive" would eventually publish content into a
 		// dataset whose citations the answer path already hides.
-		level, sensitive := normalizeSensitivity(link.Sensitivity)
+		var level string
+		var sensitive bool
+		if strings.TrimSpace(link.Sensitivity) == "" {
+			// An unclassified dataset is not treated as sensitive by the
+			// publication gate: its sensitivity check is skipped with wait_on
+			// dataset (empty never passes as public, but it also is not a
+			// classification that triggers the person-approval advisory).
+			level, sensitive = "", false
+		} else {
+			level, sensitive = normalizeSensitivity(link.Sensitivity)
+		}
 		evidence.Sensitivity = &model.DocumentGateSensitivityEvidence{Level: level, Sensitive: sensitive}
 	}
 	retrieval, err := s.gateRetrievalEvidence(ctx, tenantID, datasetID)

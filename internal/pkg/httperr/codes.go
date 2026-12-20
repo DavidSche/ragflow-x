@@ -24,6 +24,7 @@ package httperr
 //	41140-41149  upstream (RAGFlow) business rejection
 //	41170-41172  offline route evaluation (M2.5)
 //	41173-41179  knowledge-source deletion closure (tombstone, restore, mass removal)
+//	41180-41189  knowledge governance optimistic-lock conflicts
 //
 // Every code in the block is declared once below and registered in Declared();
 // codes_test.go fails if a code is added, duplicated or placed outside the
@@ -141,6 +142,12 @@ const (
 	CodeIncrementalRestoreRefused       = 41174 // the observation window closed, or the engine document was already purged
 	CodeIncrementalRestoreNotApplicable = 41176 // not a removed source, or its revision cannot go back online
 
+	// Knowledge governance conflicts (41180-41189, doc/develop/435 §3.1/§3.5).
+	// One code: a confirmation/claim/default update carried a stale expected
+	// governance_version or expected_policy_version. The conflict response data
+	// carries the latest read-only view, and there is no force override.
+	CodeGovernanceVersionConflict = 41180
+
 	// Object state and release state (41190-41199). Four sites used to answer with a status
 	// their bucket did not mean: a preflight veto arrived as a 400 ("check your input"), a
 	// state-machine refusal as the settings-validation 40098, a duplicate source binding as
@@ -242,6 +249,7 @@ var Declared = []Declaration{
 	{CodePublishIntentNotOpen, "publish_intent_not_open", "该发布意图不是阻塞态（已执行、已失败或被更新的意图取代）"},
 	{CodePublishAttemptNotResolvable, "publish_attempt_not_resolvable", "该发布尝试不在等待人工释放的状态（被拦住的意图走决策端点，在飞的留下由对账器处理）"},
 	{CodePublishAttemptEngineMismatch, "publish_attempt_engine_mismatch", "引擎实际状态不支持你声明的结论（请重新核对 RAGFlow 元数据与启用位）"},
+	{CodeGovernanceVersionConflict, "governance_version_conflict", "治理版本已变化，请刷新最新视图后重试"},
 	{CodeFreshnessPolicyInvalid, "freshness_policy_invalid", "新鲜度阈值不能是 0 或负数，也不能超过上限（「不比」的唯一写法是留空）"},
 	{CodeSensitivityRoutingPolicyInvalid, "sensitivity_routing_policy_invalid", "分级路由规则不合法：密级必须是 public/internal/restricted/confidential 之一，检索深度上限不能为负，相似度阈值必须落在 0 到 1 之间"},
 }

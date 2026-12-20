@@ -5,23 +5,41 @@ const ra = englishMessages as unknown as { ra?: Record<string, unknown> };
 const enMessages = {
   ...englishMessages,
   assetGovernance: {
-    quality_score: "Quality score",
     knowledge_health_title: "Knowledge health",
     knowledge_health_subtitle:
-      "Unified readiness, lifecycle, quality and citation-gap metrics",
+      "Unified readiness, governance completeness and runtime risk metrics",
     knowledge_health_parse_ready_rate: "Parse readiness",
     knowledge_health_governed_datasets: "Governed datasets",
     knowledge_health_governed_hint: "Current review datasets / all datasets",
-    knowledge_health_quality: "Average quality score",
-    knowledge_health_low_quality: "Low-quality datasets",
+    knowledge_health_governance_complete: "Registration complete",
+    knowledge_health_governance_complete_hint:
+      "Datasets with all four required fields confirmed / all datasets",
+    knowledge_health_governance_runtime_risk: "Datasets with runtime risk",
+    knowledge_health_governance_runtime_risk_hint:
+      "Expired, overdue, reassignment or invalid-config runtime states",
     knowledge_health_citation_missing: "Missing citations",
     knowledge_health_citation_hint:
       "Completed turns without citations in last 30 days",
-    knowledge_health_risk_expired: "Expired",
-    knowledge_health_risk_due: "Review due",
-    knowledge_health_risk_missing_owner: "Missing owner",
-    knowledge_health_risk_missing_classification: "Missing sensitivity",
-    knowledge_health_risk_parse_failed: "Parse failures",
+    knowledge_health_governance_risk_governance_state_unavailable:
+      "Governance state unavailable",
+    knowledge_health_governance_risk_owner_missing: "Missing owner",
+    knowledge_health_governance_risk_owner_reassignment:
+      "Owner reassignment",
+    knowledge_health_governance_risk_owner_unconfirmed: "Owner unconfirmed",
+    knowledge_health_governance_risk_sensitivity_unclassified:
+      "Sensitivity unclassified",
+    knowledge_health_governance_risk_sensitivity_unconfirmed:
+      "Sensitivity unconfirmed",
+    knowledge_health_governance_risk_sensitivity_invalid:
+      "Sensitivity invalid",
+    knowledge_health_governance_risk_business_domain_unconfirmed:
+      "Business domain unconfirmed",
+    knowledge_health_governance_risk_validity_unconfirmed:
+      "Validity unconfirmed",
+    knowledge_health_governance_risk_validity_invalid_config:
+      "Validity config invalid",
+    knowledge_health_governance_risk_validity_expired: "Validity expired",
+    knowledge_health_governance_risk_review_overdue: "Review overdue",
     asset_map_title: "Knowledge asset map",
     asset_map_search: "Filter by name or business domain",
     asset_map_lifecycle_filter: "Filter by lifecycle",

@@ -21,9 +21,18 @@ type agentGoneClient struct {
 	err    error
 	live   *ragflow.Agent
 	getErr error
+	// gateCanvas serves the pre-provider canvas reads (pipeline classification
+	// and egress binding resolution). The provider-refusal tests then observe
+	// the configured live/getErr answer.
+	gateCanvas      *ragflow.Agent
+	gateCanvasReads int
 }
 
 func (c *agentGoneClient) GetAgent(context.Context, string) (*ragflow.Agent, error) {
+	if c.gateCanvas != nil && c.gateCanvasReads > 0 {
+		c.gateCanvasReads--
+		return c.gateCanvas, nil
+	}
 	// A canvas that is explicitly present or explicitly unreadable wins over err (the chat
 	// tests need a failing chat call next to a canvas that still reads back); otherwise the
 	// read fails the way every other call does.
@@ -301,6 +310,7 @@ func TestAgentChatTellsALostCanvasFromARealRefusal(t *testing.T) {
 			svc, tenantID, agentID := agentGoneFixture(t, refused)
 			svc.RAGFlow.(*agentGoneClient).getErr = tc.getErr
 			svc.RAGFlow.(*agentGoneClient).live = tc.getLive
+			svc.RAGFlow.(*agentGoneClient).gateCanvasReads = 2
 
 			_, err := svc.AgentChatCompletion(context.Background(), tenantID, agentID, "user-1",
 				[]ragflow.Message{{Role: "user", Content: "hi"}}, nil, "req-chat", "")
@@ -325,6 +335,7 @@ func TestAgentChatStreamMapsARefusalBeforeTheFirstByte(t *testing.T) {
 
 	t.Run("canvas gone answers 404", func(t *testing.T) {
 		svc, tenantID, agentID := agentGoneFixture(t, refused)
+		svc.RAGFlow.(*agentGoneClient).gateCanvasReads = 2
 		svc.RAGFlow.(*agentGoneClient).getErr = canvasMissing()
 		err := svc.StreamAgentChatCompletion(context.Background(), tenantID, agentID, "user-1",
 			[]ragflow.Message{{Role: "user", Content: "hi"}}, nil, "req-stream", "", io.Discard)
@@ -336,6 +347,7 @@ func TestAgentChatStreamMapsARefusalBeforeTheFirstByte(t *testing.T) {
 
 	t.Run("unreachable engine answers the op's 50278", func(t *testing.T) {
 		svc, tenantID, agentID := agentGoneFixture(t, engineUnreachable())
+		svc.RAGFlow.(*agentGoneClient).gateCanvasReads = 2
 		err := svc.StreamAgentChatCompletion(context.Background(), tenantID, agentID, "user-1",
 			[]ragflow.Message{{Role: "user", Content: "hi"}}, nil, "req-stream", "", io.Discard)
 		he := asHTTPError(t, err)
@@ -359,7 +371,10 @@ func agentGoneFixture(t *testing.T, err error) (*Service, string, string) {
 	if createErr != nil {
 		t.Fatal(createErr)
 	}
-	svc.RAGFlow = &agentGoneClient{Client: svc.RAGFlow, err: err}
+	svc.RAGFlow = &agentGoneClient{
+		Client: svc.RAGFlow, err: err,
+		gateCanvas: &ragflow.Agent{ID: agent.ID, Dsl: map[string]interface{}{"x": 1}},
+	}
 	return svc, tenant.ID, agent.ID
 }
 

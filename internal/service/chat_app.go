@@ -103,6 +103,13 @@ func (s *Service) ChatAppCompletion(ctx context.Context, key *model.APIKey, chat
 		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 		return nil, err
 	}
+	// Independent egress admission gate (doc/develop/434 F4-01): runs after
+	// sensitivity routing (which only picks a model/depth) and before any
+	// provider request. A refusal is a real 403 + 42262, never a stream frame.
+	if err := s.EnforceEgressGate(ctx, s.chatEgressGateInput(ctx, key.TenantID, key.UserID, chatID, requestID, routing.ModelAlias)); err != nil {
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return nil, err
+	}
 	resp, err := s.RAGFlow.ChatCompletion(ctx, chatID, req)
 	if err != nil {
 		notify.Emit(ctx, notify.Event{
@@ -197,6 +204,10 @@ func (s *Service) StreamChatAppCompletion(ctx context.Context, key *model.APIKey
 	// request and an egress refusal is a real HTTP status, not a frame in a 200.
 	routing := s.applyChatSensitivityRouting(ctx, key.TenantID, chatID, &req)
 	if err := RoutingRefusalError(routing); err != nil {
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return 0, "", err
+	}
+	if err := s.EnforceEgressGate(ctx, s.chatEgressGateInput(ctx, key.TenantID, key.UserID, chatID, requestID, routing.ModelAlias)); err != nil {
 		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 		return 0, "", err
 	}

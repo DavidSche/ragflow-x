@@ -48,12 +48,16 @@ type KnowledgeAssetTask struct {
 
 type KnowledgeAssetView struct {
 	model.DatasetLink
-	LifecycleStatus string                   `json:"lifecycle_status"`
-	AssistantIDs    []string                 `json:"assistant_ids"`
-	AssistantReleas []string                 `json:"assistant_release_ids"`
-	TraceRuns       []KnowledgeAssetTrace    `json:"trace_runs"`
-	ChunkEvidence   []KnowledgeAssetEvidence `json:"chunk_evidence"`
-	KnowledgeTasks  []KnowledgeAssetTask     `json:"knowledge_tasks"`
+	LifecycleStatus string `json:"lifecycle_status"`
+	// ReviewStatusRuntime and NextReviewDue carry the E1 computed review fields
+	// beside the legacy review_status column (434 F1-04).
+	ReviewStatusRuntime string                   `json:"review_status_runtime"`
+	NextReviewDue       *time.Time               `json:"next_review_due"`
+	AssistantIDs        []string                 `json:"assistant_ids"`
+	AssistantReleas     []string                 `json:"assistant_release_ids"`
+	TraceRuns           []KnowledgeAssetTrace    `json:"trace_runs"`
+	ChunkEvidence       []KnowledgeAssetEvidence `json:"chunk_evidence"`
+	KnowledgeTasks      []KnowledgeAssetTask     `json:"knowledge_tasks"`
 }
 
 type KnowledgeAssetRepo interface {

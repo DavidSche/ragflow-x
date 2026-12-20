@@ -288,6 +288,7 @@ func (m *Mock) DeleteAgentSession(ctx context.Context, agentID, sessionID string
 func (m *Mock) AgentChatCompletion(ctx context.Context, req CompletionRequest) (*CompletionResponse, error) {
 	content := "mock agent response"
 	m.mu.Lock()
+	m.agentChatCompletionCalls++
 	m.lastAgentMessages = append([]Message(nil), req.Messages...)
 	m.mu.Unlock()
 	if len(req.Messages) > 0 {
