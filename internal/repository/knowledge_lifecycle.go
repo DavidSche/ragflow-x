@@ -19,6 +19,7 @@ type KnowledgeLifecycleRepo interface {
 	CountAssetDependencies(ctx context.Context, tenantID string) (int64, error)
 
 	GetChangeCase(ctx context.Context, tenantID, id string) (*model.KnowledgeChangeCase, error)
+	GetChangeCaseByValidationRun(ctx context.Context, tenantID, runID string) (*model.KnowledgeChangeCase, error)
 	GetOpenChangeCase(ctx context.Context, tenantID, assetType, assetID, changeType string) (*model.KnowledgeChangeCase, error)
 	GetChangeCaseByIdempotency(ctx context.Context, tenantID, createdBy, key string) (*model.KnowledgeChangeCase, error)
 	CreateChangeCase(ctx context.Context, row *model.KnowledgeChangeCase) error
@@ -32,6 +33,7 @@ type KnowledgeLifecycleRepo interface {
 	CreateRetrievalControl(ctx context.Context, row *model.RetrievalControl) error
 	GetRetrievalControl(ctx context.Context, tenantID, id string) (*model.RetrievalControl, error)
 	GetRetrievalControlByCase(ctx context.Context, tenantID, caseID string) (*model.RetrievalControl, error)
+	ListRetrievalControlsByAsset(ctx context.Context, tenantID, targetType, targetID string) ([]model.RetrievalControl, error)
 	ListBlockedRetrievalControls(ctx context.Context, tenantID string) ([]model.RetrievalControl, error)
 	HasBlockedRetrievalControl(ctx context.Context, tenantID string, datasetIDs []string) (bool, error)
 	UpdateRetrievalControlCleanup(ctx context.Context, tenantID, id string, cleanupState, cleanupError string, attempts int) error
@@ -130,6 +132,22 @@ func (s *store) GetChangeCase(ctx context.Context, tenantID, id string) (*model.
 	return &row, nil
 }
 
+func (s *store) GetChangeCaseByValidationRun(ctx context.Context, tenantID, runID string) (*model.KnowledgeChangeCase, error) {
+	if runID == "" {
+		return nil, nil
+	}
+	var row model.KnowledgeChangeCase
+	err := s.WithContext(ctx).Where("tenant_id = ? AND validation_run_id = ?", tenantID, runID).
+		Order("updated_at DESC").First(&row).Error
+	if err == gorm.ErrRecordNotFound {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
 func (s *store) GetOpenChangeCase(ctx context.Context, tenantID, assetType, assetID, changeType string) (*model.KnowledgeChangeCase, error) {
 	var row model.KnowledgeChangeCase
 	err := s.WithContext(ctx).Where("tenant_id = ? AND asset_type = ? AND asset_id = ? AND change_type = ? AND open_marker IS NOT NULL",
@@ -181,6 +199,8 @@ func (s *store) UpdateChangeCaseCAS(ctx context.Context, row *model.KnowledgeCha
 			"validation_run_id":         row.ValidationRunID,
 			"validation_decision":       row.ValidationDecision,
 			"validation_coverage":       row.ValidationCoverage,
+			"validation_eval_set_id":    row.ValidationEvalSetID,
+			"validation_wait_reason":    row.ValidationWaitReason,
 			"approval_id":               row.ApprovalID,
 			"publish_attempt_id":        row.PublishAttemptID,
 			"retirement_request_id":     row.RetirementRequestID,
@@ -288,6 +308,17 @@ func (s *store) GetRetrievalControlByCase(ctx context.Context, tenantID, caseID 
 		return nil, err
 	}
 	return &row, nil
+}
+
+// ListRetrievalControlsByAsset returns every control (blocked and released)
+// written for one asset, newest control_seq first. The expert view needs the
+// historical controls of a restore/retire case, not only the still-blocked ones.
+func (s *store) ListRetrievalControlsByAsset(ctx context.Context, tenantID, targetType, targetID string) ([]model.RetrievalControl, error) {
+	var rows []model.RetrievalControl
+	err := s.WithContext(ctx).
+		Where("tenant_id = ? AND target_type = ? AND target_id = ?", tenantID, targetType, targetID).
+		Order("control_seq DESC").Find(&rows).Error
+	return rows, err
 }
 
 func (s *store) ListBlockedRetrievalControls(ctx context.Context, tenantID string) ([]model.RetrievalControl, error) {

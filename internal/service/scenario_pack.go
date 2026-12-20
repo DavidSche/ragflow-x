@@ -165,6 +165,38 @@ type ScenarioPackRuntimeExtension struct {
 	RAGFlow *ScenarioPackRAGFlowExtension `json:"ragflow,omitempty"`
 }
 
+// ScenarioPackGovernance carries the governance defaults a scenario pack
+// suggests for datasets instantiated from it (E4-T1). They are suggestions only:
+// instantiation writes them with confirmation_state=suggested and never as
+// confirmed, and tenant default policy still wins per field.
+type ScenarioPackGovernance struct {
+	Sensitivity        string `json:"sensitivity,omitempty"`
+	BusinessDomain     string `json:"businessDomain,omitempty"`
+	ReviewIntervalDays int    `json:"reviewIntervalDays,omitempty"`
+	ValidityDays       int    `json:"validityDays,omitempty"`
+}
+
+func (g *ScenarioPackGovernance) Validate() error {
+	if g == nil {
+		return nil
+	}
+	if g.Sensitivity != "" {
+		if _, _, ok := canonicalSensitivityValue(g.Sensitivity); !ok {
+			return scenarioPackError("governance.sensitivity is not a supported sensitivity value", nil)
+		}
+	}
+	if strings.TrimSpace(g.BusinessDomain) != "" && len([]rune(strings.TrimSpace(g.BusinessDomain))) > 64 {
+		return scenarioPackError("governance.businessDomain must be at most 64 characters", nil)
+	}
+	if g.ReviewIntervalDays < 0 || g.ReviewIntervalDays > 3650 {
+		return scenarioPackError("governance.reviewIntervalDays must be between 1 and 3650", nil)
+	}
+	if g.ValidityDays < 0 || g.ValidityDays > 3650 {
+		return scenarioPackError("governance.validityDays must be between 1 and 3650", nil)
+	}
+	return nil
+}
+
 // ScenarioPack is the v3 payload: engine-independent core plus a namespaced
 // runtime extension (doc/276 §6.2).
 type ScenarioPack struct {
@@ -173,6 +205,7 @@ type ScenarioPack struct {
 	Knowledge        *ScenarioTemplateKnowledge   `json:"knowledge,omitempty"`
 	Application      ScenarioPackApplication      `json:"application"`
 	Eval             ScenarioPackEval             `json:"eval,omitempty"`
+	Governance       *ScenarioPackGovernance      `json:"governance,omitempty"`
 	RuntimeExtension ScenarioPackRuntimeExtension `json:"runtimeExtension,omitempty"`
 	Requires         ScenarioPackRequires         `json:"requires,omitempty"`
 }
@@ -204,6 +237,9 @@ func (p *ScenarioPack) ValidateDraft() error {
 		if err := p.Knowledge.Validate(); err != nil {
 			return err
 		}
+	}
+	if err := p.Governance.Validate(); err != nil {
+		return err
 	}
 	for _, threshold := range []float64{p.Eval.Thresholds.ReturnRate, p.Eval.Thresholds.EvidenceLocatableRate} {
 		if threshold < 0 || threshold > 1 {
@@ -267,6 +303,9 @@ func (p *ScenarioPack) Validate() error {
 		if err := p.Knowledge.Validate(); err != nil {
 			return err
 		}
+	}
+	if err := p.Governance.Validate(); err != nil {
+		return err
 	}
 	for _, threshold := range []float64{p.Eval.Thresholds.ReturnRate, p.Eval.Thresholds.EvidenceLocatableRate} {
 		if threshold < 0 || threshold > 1 {

@@ -23,6 +23,7 @@ type lifecycleCaseWriteRequest struct {
 	Reason             string `json:"reason"`
 	Decision           string `json:"decision"`
 	RunID              string `json:"validation_run_id"`
+	EvalSetID          string `json:"eval_set_id"`
 	ApprovalID         string `json:"approval_id"`
 }
 
@@ -93,12 +94,12 @@ func getKnowledgeChangeCase(c *gin.Context) {
 	}
 	tenantID, _, _ := governanceContext(c)
 	h := c.MustGet("handler").(*Handler)
-	item, impacts, err := h.Service.GetKnowledgeChangeCaseDetail(c.Request.Context(), tenantID, c.Param("id"))
+	detail, err := h.Service.GetKnowledgeChangeCaseDetail(c.Request.Context(), tenantID, c.Param("id"))
 	if err != nil {
 		response.Err(c, err)
 		return
 	}
-	response.OK(c, gin.H{"case": item, "impact_items": impacts})
+	response.OK(c, detail)
 }
 
 // POST /api/v1/knowledge-ops/change-cases/:id/impact-analysis
@@ -129,6 +130,19 @@ func validateKnowledgeChangeCase(c *gin.Context) {
 	_ = c.ShouldBindJSON(&body)
 	tenantID, userID, _ := governanceContext(c)
 	h := c.MustGet("handler").(*Handler)
+	if body.EvalSetID != "" {
+		outcome, err := h.Service.RequestKnowledgeValidationForCase(c.Request.Context(), tenantID, userID, c.Param("id"), body.ExpectedRowVersion, body.Decision, body.RunID, body.EvalSetID)
+		if err != nil {
+			response.Err(c, err)
+			return
+		}
+		if !outcome.Accepted {
+			c.JSON(202, response.Body{Code: 0, Message: "validation waiting for eval set readiness", Data: outcome, TraceID: c.GetString("request_id")})
+			return
+		}
+		response.OK(c, outcome)
+		return
+	}
 	item, err := h.Service.RequestKnowledgeValidationGate(c.Request.Context(), tenantID, userID, c.Param("id"), body.ExpectedRowVersion, body.Decision, body.RunID)
 	if err != nil {
 		response.Err(c, err)
@@ -250,9 +264,9 @@ func retryKnowledgeRetirementCleanup(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	tenantID, _, _ := governanceContext(c)
+	tenantID, userID, _ := governanceContext(c)
 	h := c.MustGet("handler").(*Handler)
-	control, err := h.Service.RetryKnowledgeRetirementCleanup(c.Request.Context(), tenantID, c.Param("caseId"))
+	control, err := h.Service.RetryKnowledgeRetirementCleanup(c.Request.Context(), tenantID, userID, c.Param("caseId"))
 	if err != nil {
 		response.Err(c, err)
 		return

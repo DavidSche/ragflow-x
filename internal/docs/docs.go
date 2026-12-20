@@ -199,6 +199,112 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeCalibration": {
+                "properties": {
+                    "agreement_rate": {
+                        "type": "number"
+                    },
+                    "annotators": {
+                        "type": "string"
+                    },
+                    "calibrated_at": {
+                        "type": "string"
+                    },
+                    "calibration_set_hash": {
+                        "type": "string"
+                    },
+                    "calibration_set_version": {
+                        "type": "string"
+                    },
+                    "confusion_json": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "created_by": {
+                        "type": "string"
+                    },
+                    "disagreements_json": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "protocol_id": {
+                        "type": "string"
+                    },
+                    "review_due_at": {
+                        "type": "string"
+                    },
+                    "sample_count": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeProtocol": {
+                "properties": {
+                    "allowed_tenant_ids": {
+                        "type": "string"
+                    },
+                    "approved_by": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "created_by": {
+                        "type": "string"
+                    },
+                    "effective_at": {
+                        "type": "string"
+                    },
+                    "expires_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "judge_method": {
+                        "type": "string"
+                    },
+                    "model_route": {
+                        "type": "string"
+                    },
+                    "model_version": {
+                        "type": "string"
+                    },
+                    "output_schema_json": {
+                        "type": "string"
+                    },
+                    "prompt_hash": {
+                        "type": "string"
+                    },
+                    "prompt_version": {
+                        "type": "string"
+                    },
+                    "protocol_version": {
+                        "type": "string"
+                    },
+                    "review_due_at": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_model.AnswerRun": {
                 "properties": {
                     "answer_status": {
@@ -269,6 +375,12 @@ const docTemplate = `{
                     "artifacts": {
                         "type": "string"
                     },
+                    "assistant_release_id": {
+                        "type": "string"
+                    },
+                    "binding_status": {
+                        "type": "string"
+                    },
                     "canonical_hash": {
                         "type": "string"
                     },
@@ -296,6 +408,13 @@ const docTemplate = `{
                     "id": {
                         "type": "string"
                     },
+                    "knowledge_binding": {
+                        "type": "string"
+                    },
+                    "knowledge_version": {
+                        "description": "E3 answer binding (doc/develop/431 D-E3-1): frozen on the snapshot itself\nso a configuration change after delivery cannot rewrite what this answer\nwas produced against. Legacy rows keep unbound.",
+                        "type": "string"
+                    },
                     "lifecycle_state": {
                         "type": "string"
                     },
@@ -306,6 +425,9 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "reason_code": {
+                        "type": "string"
+                    },
+                    "retrieval_config_version": {
                         "type": "string"
                     },
                     "summary": {
@@ -1103,6 +1225,71 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "user_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.ChangeImpactItem": {
+                "properties": {
+                    "analysis_seq": {
+                        "type": "integer"
+                    },
+                    "case_id": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "dependency_id": {
+                        "type": "string"
+                    },
+                    "dependency_type": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "impact_status": {
+                        "type": "string"
+                    },
+                    "owner_id": {
+                        "type": "string"
+                    },
+                    "project_id": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "required_action": {
+                        "type": "string"
+                    },
+                    "resolved_at": {
+                        "type": "string"
+                    },
+                    "resolved_by": {
+                        "type": "string"
+                    },
+                    "source_id": {
+                        "type": "string"
+                    },
+                    "source_type": {
+                        "type": "string"
+                    },
+                    "source_version": {
+                        "type": "string"
+                    },
+                    "target_id": {
+                        "type": "string"
+                    },
+                    "target_type": {
+                        "type": "string"
+                    },
+                    "target_version": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
                         "type": "string"
                     }
                 },
@@ -2617,6 +2804,18 @@ const docTemplate = `{
             },
             "github_com_ragflow-x_ragflow-x_internal_model.EvalCase": {
                 "properties": {
+                    "assistant_release_id": {
+                        "type": "string"
+                    },
+                    "binding_status": {
+                        "type": "string"
+                    },
+                    "confirmed_at": {
+                        "type": "string"
+                    },
+                    "confirmed_by": {
+                        "type": "string"
+                    },
                     "created_at": {
                         "type": "string"
                     },
@@ -2638,10 +2837,23 @@ const docTemplate = `{
                     "id": {
                         "type": "string"
                     },
+                    "knowledge_version": {
+                        "type": "string"
+                    },
                     "question": {
                         "type": "string"
                     },
+                    "redaction_summary_json": {
+                        "type": "string"
+                    },
+                    "retrieval_config_version": {
+                        "type": "string"
+                    },
                     "source": {
+                        "type": "string"
+                    },
+                    "source_answer_snapshot_id": {
+                        "description": "E3 feedback-closure provenance (doc/develop/431 §4.2). The source\nsnapshot binding is copied when the case is created and never refreshed\nfrom current configuration; missing fields stay unbound/partial.",
                         "type": "string"
                     },
                     "source_feedback_comment": {
@@ -4065,7 +4277,13 @@ const docTemplate = `{
                     "validation_decision": {
                         "type": "string"
                     },
+                    "validation_eval_set_id": {
+                        "type": "string"
+                    },
                     "validation_run_id": {
+                        "type": "string"
+                    },
+                    "validation_wait_reason": {
                         "type": "string"
                     }
                 },
@@ -7438,6 +7656,35 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_model.TenantEvalJudgePolicy": {
+                "properties": {
+                    "advisory_accept_required": {
+                        "type": "boolean"
+                    },
+                    "answer_judge_blocking": {
+                        "type": "boolean"
+                    },
+                    "answer_judge_calibration_id": {
+                        "type": "string"
+                    },
+                    "answer_judge_threshold": {
+                        "type": "number"
+                    },
+                    "retrieval_regression_mode": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "updated_by": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_model.ToolRegistry": {
                 "properties": {
                     "active": {
@@ -10400,6 +10647,20 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConfirmEvalCaseInput": {
+                "properties": {
+                    "expected_answer": {
+                        "type": "string"
+                    },
+                    "expected_citation_doc_ids": {
+                        "type": "string"
+                    },
+                    "expected_keywords": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.ConfirmReportOutlineResult": {
                 "properties": {
                     "attempt_seq": {
@@ -13131,6 +13392,70 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeChangeCaseDetail": {
+                "properties": {
+                    "case": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.KnowledgeChangeCase"
+                    },
+                    "controls": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.RetrievalControl"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "controls_status": {
+                        "type": "string"
+                    },
+                    "impact_items": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.ChangeImpactItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "publish_debt": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeChangePublishDebt"
+                    },
+                    "timeline": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.AuditLog"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "timeline_status": {
+                        "type": "string"
+                    },
+                    "timeline_total": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeChangePublishDebt": {
+                "properties": {
+                    "attempt_id": {
+                        "type": "string"
+                    },
+                    "debt_pending": {
+                        "type": "boolean"
+                    },
+                    "engine_phase": {
+                        "type": "string"
+                    },
+                    "last_error": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "summary": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeFreshnessOverview": {
                 "properties": {
                     "datasets": {
@@ -13522,6 +13847,26 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeValidationWait": {
+                "properties": {
+                    "accepted": {
+                        "type": "boolean"
+                    },
+                    "case": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.KnowledgeChangeCase"
+                    },
+                    "gate": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.QualityGateView"
+                    },
+                    "run": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.EvaluationRun"
+                    },
+                    "wait_reason": {
                         "type": "string"
                     }
                 },
@@ -14602,6 +14947,144 @@ const docTemplate = `{
                     },
                     "total": {
                         "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.QualityBindingCoverage": {
+                "properties": {
+                    "bound": {
+                        "type": "integer"
+                    },
+                    "partial": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    },
+                    "unbound": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.QualityGateCheck": {
+                "properties": {
+                    "detail": {
+                        "type": "string"
+                    },
+                    "source": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "wait_on": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.QualityGateView": {
+                "properties": {
+                    "advisory_accept_required": {
+                        "type": "boolean"
+                    },
+                    "answer_regression": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.QualityGateCheck"
+                    },
+                    "dataset_id": {
+                        "type": "string"
+                    },
+                    "retrieval_regression": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.QualityGateCheck"
+                    },
+                    "retrieval_regression_mode": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.QualityLayerCard": {
+                "properties": {
+                    "as_of": {
+                        "type": "string"
+                    },
+                    "how_to_improve": {
+                        "type": "string"
+                    },
+                    "key": {
+                        "type": "string"
+                    },
+                    "metrics": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.QualityLayerMetric"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "summary": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.QualityLayerMetric": {
+                "properties": {
+                    "denominator": {
+                        "type": "integer"
+                    },
+                    "hint": {
+                        "type": "string"
+                    },
+                    "key": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "numerator": {
+                        "type": "integer"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "number"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.QualityLayersView": {
+                "properties": {
+                    "as_of": {
+                        "type": "string"
+                    },
+                    "binding_coverage": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.QualityBindingCoverage"
+                    },
+                    "layers": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.QualityLayerCard"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "legacy_excluded": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "scoring_note": {
+                        "type": "string"
+                    },
+                    "scoring_policy": {
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -20147,6 +20630,82 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.AnswerJudgeCalibrationEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeCalibration"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.AnswerJudgeCalibrationListEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeCalibration"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.AnswerJudgeProtocolEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeProtocol"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.AnswerJudgeProtocolListEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeProtocol"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.ApplyAssistantReleaseEnvelope": {
                 "properties": {
                     "code": {
@@ -23730,6 +24289,23 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.EvalCaseEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.EvalCase"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.EvaluateReleaseGateEnvelope": {
                 "properties": {
                     "code": {
@@ -26233,6 +26809,23 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.KnowledgeChangeCaseDetailEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeChangeCaseDetail"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.KnowledgeChangeCaseEnvelope": {
                 "properties": {
                     "code": {
@@ -26471,6 +27064,23 @@ const docTemplate = `{
                     },
                     "data": {
                         "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.KnowledgeTaskSummary"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeValidationWaitEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeValidationWait"
                     },
                     "message": {
                         "type": "string"
@@ -31005,6 +31615,40 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.QualityGateEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.QualityGateView"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.QualityLayersEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.QualityLayersView"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.ReadyEnvelope": {
                 "properties": {
                     "code": {
@@ -33191,6 +33835,23 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.TenantEvalJudgePolicyEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.TenantEvalJudgePolicy"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.TenantPage": {
                 "properties": {
                     "items": {
@@ -35047,6 +35708,73 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.answerJudgeCalibrationRequest": {
+                "properties": {
+                    "agreement_rate": {
+                        "type": "number"
+                    },
+                    "annotators": {
+                        "type": "string"
+                    },
+                    "calibration_set_hash": {
+                        "type": "string"
+                    },
+                    "calibration_set_version": {
+                        "type": "string"
+                    },
+                    "confusion_json": {
+                        "type": "string"
+                    },
+                    "disagreements_json": {
+                        "type": "string"
+                    },
+                    "protocol_id": {
+                        "type": "string"
+                    },
+                    "review_due_at": {
+                        "type": "string"
+                    },
+                    "sample_count": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.answerJudgeProtocolRequest": {
+                "properties": {
+                    "allowed_tenant_ids": {
+                        "type": "string"
+                    },
+                    "expires_at": {
+                        "type": "string"
+                    },
+                    "judge_method": {
+                        "type": "string"
+                    },
+                    "model_route": {
+                        "type": "string"
+                    },
+                    "model_version": {
+                        "type": "string"
+                    },
+                    "output_schema_json": {
+                        "type": "string"
+                    },
+                    "prompt_hash": {
+                        "type": "string"
+                    },
+                    "prompt_version": {
+                        "type": "string"
+                    },
+                    "protocol_version": {
+                        "type": "string"
+                    },
+                    "review_due_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.approvalActionRequest": {
                 "properties": {
                     "comment": {
@@ -35472,6 +36200,9 @@ const docTemplate = `{
                     "decision": {
                         "type": "string"
                     },
+                    "eval_set_id": {
+                        "type": "string"
+                    },
                     "expected_row_version": {
                         "type": "integer"
                     },
@@ -35867,6 +36598,26 @@ const docTemplate = `{
                 "required": [
                     "name"
                 ],
+                "type": "object"
+            },
+            "internal_handler.tenantEvalJudgePolicyRequest": {
+                "properties": {
+                    "advisory_accept_required": {
+                        "type": "boolean"
+                    },
+                    "answer_judge_blocking": {
+                        "type": "boolean"
+                    },
+                    "answer_judge_calibration_id": {
+                        "type": "string"
+                    },
+                    "answer_judge_threshold": {
+                        "type": "number"
+                    },
+                    "retrieval_regression_mode": {
+                        "type": "string"
+                    }
+                },
                 "type": "object"
             },
             "internal_handler.updateDatasetRequest": {
@@ -58470,6 +59221,66 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/v1/datasets/{id}/quality-gates": {
+            "get": {
+                "description": "返回检索回归与回答回归的门禁检查状态与原因；与文档门禁、E2 case 详情共用同一计算；未校准或不可比时保持 skipped，绝不为 passed。",
+                "operationId": "getDatasetQualityGates",
+                "x-ragflow-permission": "read:knowledge-lifecycle",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.QualityGateEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:knowledge-lifecycle 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取数据集质量门禁解释",
+                "tags": [
+                    "knowledge-quality"
+                ]
+            }
+        },
         "/api/v1/datasets/{id}/retrieval-test": {
             "post": {
                 "description": "TestDatasetRetrieval runs a one-shot interactive retrieval against one dataset (C2 retrieval-test panel, 221 §5.4). Read-path: read dataset + resolved tenant scope; every execution is recorded as a knowledge-ops event inside the service layer.。需要权限 read:dataset（由 accessRules 强制）。请求体类型 service.DatasetRetrievalTestInput。成功返回 *service.DatasetRetrievalTestResult。声明了 3 个业务错误码：40120(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
@@ -61384,6 +62195,99 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/v1/eval-cases/{id}/confirm": {
+            "post": {
+                "description": "人工补全期望答案/关键词/期望引用并确认用例；确认前用例不可参与验证运行，系统不自动用原回答填充。需要 manage:eval-set。",
+                "operationId": "confirmEvalCase",
+                "x-ragflow-permission": "manage:eval-set",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "评估用例 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConfirmEvalCaseInput",
+                                "summary": "body",
+                                "description": "确认内容"
+                            }
+                        }
+                    },
+                    "description": "确认内容",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.EvalCaseEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "400 缺少期望答案/关键词/引用"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:eval-set 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 用例不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "人工确认评估用例",
+                "tags": [
+                    "eval-set"
+                ]
+            }
+        },
         "/api/v1/eval-cases/{id}/evidence": {
             "get": {
                 "description": "需要权限 read:eval-set（由 accessRules 强制）。成功返回 *repository.EvidenceSnapshotBundle。声明了 1 个业务错误码：40090(400)（括号内是 HTTP 状态）",
@@ -61598,6 +62502,413 @@ const docTemplate = `{
                 "summary": "revalidate Eval Case Evidence",
                 "tags": [
                     "eval-set"
+                ]
+            }
+        },
+        "/api/v1/eval-judge/calibrations": {
+            "get": {
+                "description": "按协议返回人工标注校准制品。需要 read:eval-judge。",
+                "operationId": "listAnswerJudgeCalibrations",
+                "x-ragflow-permission": "read:eval-judge",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "协议 ID 过滤",
+                        "in": "query",
+                        "name": "protocol_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.AnswerJudgeCalibrationListEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:eval-judge 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "列出判分校准制品",
+                "tags": [
+                    "eval-judge"
+                ]
+            },
+            "post": {
+                "description": "为 active 且未过期的协议登记人工校准制品；过期协议拒绝新校准。需要 manage:eval-judge。",
+                "operationId": "createAnswerJudgeCalibration",
+                "x-ragflow-permission": "manage:eval-judge",
+                "x-error-codes": ["41195"],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.answerJudgeCalibrationRequest",
+                                "summary": "body",
+                                "description": "校准制品"
+                            }
+                        }
+                    },
+                    "description": "校准制品",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.AnswerJudgeCalibrationEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "400 参数缺失"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:eval-judge 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 协议不存在"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "41195 协议非 active 或已过期"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "登记判分校准制品",
+                "tags": [
+                    "eval-judge"
+                ]
+            }
+        },
+        "/api/v1/eval-judge/policy": {
+            "get": {
+                "description": "返回检索回归模式（advisory/enforce）、advisory 显式接受要求与回答判分校准配置。需要 read:eval-judge。",
+                "operationId": "getEvalJudgePolicy",
+                "x-ragflow-permission": "read:eval-judge",
+                "x-error-codes": [],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.TenantEvalJudgePolicyEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:eval-judge 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取租户判分与检索回归策略",
+                "tags": [
+                    "eval-judge"
+                ]
+            },
+            "put": {
+                "description": "更新检索回归模式与回答判分策略；启用阻断时必须同时提供未过期校准制品与明确阈值，否则拒绝。需要 manage:eval-judge。",
+                "operationId": "updateEvalJudgePolicy",
+                "x-ragflow-permission": "manage:eval-judge",
+                "x-error-codes": ["41195"],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.tenantEvalJudgePolicyRequest",
+                                "summary": "body",
+                                "description": "策略配置"
+                            }
+                        }
+                    },
+                    "description": "策略配置",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.TenantEvalJudgePolicyEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "400 模式非法或缺少阈值"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:eval-judge 权限"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "41195 校准或协议失效"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "更新租户判分与检索回归策略",
+                "tags": [
+                    "eval-judge"
+                ]
+            }
+        },
+        "/api/v1/eval-judge/protocols": {
+            "get": {
+                "description": "返回租户已注册的不可变回答判分协议版本。需要 read:eval-judge。",
+                "operationId": "listAnswerJudgeProtocols",
+                "x-ragflow-permission": "read:eval-judge",
+                "x-error-codes": [],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.AnswerJudgeProtocolListEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:eval-judge 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "列出回答判分协议",
+                "tags": [
+                    "eval-judge"
+                ]
+            },
+            "post": {
+                "description": "创建新的不可变判分协议版本；模型或提示词变化必须创建新版本。需要 manage:eval-judge。",
+                "operationId": "createAnswerJudgeProtocol",
+                "x-ragflow-permission": "manage:eval-judge",
+                "x-error-codes": ["40984"],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.answerJudgeProtocolRequest",
+                                "summary": "body",
+                                "description": "判分协议"
+                            }
+                        }
+                    },
+                    "description": "判分协议",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.AnswerJudgeProtocolEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "400 参数缺失"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:eval-judge 权限"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40984 协议版本已存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "注册回答判分协议",
+                "tags": [
+                    "eval-judge"
                 ]
             }
         },
@@ -66069,7 +67380,7 @@ const docTemplate = `{
                 "description": "对退役 case 关联的检索控制重新执行清理，不改变控制状态；返回最新控制行。需要 manage:knowledge-lifecycle。",
                 "operationId": "retryKnowledgeRetirementCleanup",
                 "x-ragflow-permission": "manage:knowledge-lifecycle",
-                "x-error-codes": ["41180"],
+                "x-error-codes": ["41180", "41195"],
                 "parameters": [
                     {
                         "description": "退役 case ID",
@@ -66081,6 +67392,18 @@ const docTemplate = `{
                         }
                     }
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.lifecycleCaseWriteRequest",
+                                "summary": "body",
+                                "description": "可选 expected_row_version"
+                            }
+                        }
+                    },
+                    "description": "可选 expected_row_version"
+                },
                 "responses": {
                     "200": {
                         "content": {
@@ -66130,7 +67453,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "41180 状态不允许重试"
+                        "description": "41180 版本冲突或 41195 case 非待退役/控制非 blocked"
                     }
                 },
                 "security": [
@@ -66567,7 +67890,7 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/change-cases/{id}": {
             "get": {
-                "description": "返回指定 case 的九态流程字段、影响索引状态、验证/审批/发布关联与行版本。需要 read:knowledge-lifecycle。",
+                "description": "返回指定 case 的九态流程字段、影响索引状态、验证/审批/发布关联与行版本，并附专家层：发布后索引债务（old_cleanup_pending 等）、该资产检索控制与清理详情、case 审计时间线（含清理尝试与并发冲突）；读取失败的区块标记 unavailable，不伪装为空。需要 read:knowledge-lifecycle。",
                 "operationId": "getKnowledgeChangeCase",
                 "x-ragflow-permission": "read:knowledge-lifecycle",
                 "x-error-codes": [],
@@ -66587,7 +67910,7 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseEnvelope"
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseDetailEnvelope"
                                 }
                             }
                         },
@@ -66838,6 +68161,18 @@ const docTemplate = `{
                         }
                     }
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.lifecycleCaseWriteRequest",
+                                "summary": "body",
+                                "description": "可选 expected_row_version"
+                            }
+                        }
+                    },
+                    "description": "可选 expected_row_version"
+                },
                 "responses": {
                     "200": {
                         "content": {
@@ -66996,7 +68331,7 @@ const docTemplate = `{
         },
         "/api/v1/knowledge-ops/change-cases/{id}/validation": {
             "post": {
-                "description": "记录验证运行结论与覆盖范围并推进 case 状态；失败证据保留，不能以缺失覆盖代替通过。需要 manage:knowledge-lifecycle。",
+                "description": "记录验证运行结论与覆盖范围并推进 case 状态；失败证据保留，不能以缺失覆盖代替通过。传入 eval_set_id 时评估集未就绪返回 202 与等待原因，不创建空跑。需要 manage:knowledge-lifecycle。",
                 "operationId": "validateKnowledgeChangeCase",
                 "x-ragflow-permission": "manage:knowledge-lifecycle",
                 "x-error-codes": ["40060", "41180"],
@@ -67029,11 +68364,21 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseEnvelope"
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeValidationWaitEnvelope"
                                 }
                             }
                         },
                         "description": "OK"
+                    },
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeValidationWaitEnvelope"
+                                }
+                            }
+                        },
+                        "description": "评估集未就绪，返回等待原因，不创建空跑通过"
                     },
                     "400": {
                         "content": {
@@ -79658,6 +81003,55 @@ const docTemplate = `{
                 "summary": "update Quality Profile",
                 "tags": [
                     "quality-profile"
+                ]
+            }
+        },
+        "/api/v1/quality/layers": {
+            "get": {
+                "description": "返回 L1 知识质量、L2 线上代理、L3 评估闭环三层指标，每项带分子/分母；分母为 0 时 value=null 并给出原因；不输出综合分，不读取 legacy average_quality_score。",
+                "operationId": "getQualityLayers",
+                "x-ragflow-permission": "read:knowledge-ops",
+                "x-error-codes": [],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.QualityLayersEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无读权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取三层知识质量指标",
+                "tags": [
+                    "knowledge-quality"
                 ]
             }
         },

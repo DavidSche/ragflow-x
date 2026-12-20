@@ -84,8 +84,8 @@ describe("scenario template catalog projection", () => {
   });
 
   it("keeps the builtin key list aligned with the backend seed", () => {
-    expect(SCENARIO_TEMPLATE_KEYS).toHaveLength(9);
-    expect(new Set(SCENARIO_TEMPLATE_KEYS).size).toBe(9);
+    expect(SCENARIO_TEMPLATE_KEYS).toHaveLength(11);
+    expect(new Set(SCENARIO_TEMPLATE_KEYS).size).toBe(11);
   });
 
   it("passes the server-resolved prompt and parameters through untouched", () => {

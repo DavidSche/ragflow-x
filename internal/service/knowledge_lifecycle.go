@@ -134,22 +134,16 @@ func (s *Service) ListKnowledgeChangeCases(ctx context.Context, tenantID string,
 	return s.Store.ListChangeCases(ctx, tenantID, filter)
 }
 
-// GetKnowledgeChangeCaseDetail returns the case with its current impact items.
-func (s *Service) GetKnowledgeChangeCaseDetail(ctx context.Context, tenantID, caseID string) (*model.KnowledgeChangeCase, []model.ChangeImpactItem, error) {
-	item, err := s.getChangeCase(ctx, tenantID, caseID)
-	if err != nil {
-		return nil, nil, err
-	}
-	items, err := s.Store.ListImpactItems(ctx, tenantID, item.ID, item.AnalysisSeq)
-	if err != nil {
-		return nil, nil, err
-	}
-	return item, items, nil
+// rejectStaleCaseVersion returns the standard 41180 conflict after auditing the
+// rejected concurrent attempt; the case row is left untouched.
+func (s *Service) rejectStaleCaseVersion(ctx context.Context, item *model.KnowledgeChangeCase, expectedVersion int64, action string) error {
+	s.recordCaseCASConflict(ctx, item, expectedVersion, action)
+	return httperr.New(409, 41180, "governance version changed; refresh and retry")
 }
 
 func (s *Service) saveCaseCAS(ctx context.Context, item *model.KnowledgeChangeCase, expectedVersion int64, action string) error {
 	if expectedVersion != item.RowVersion {
-		return httperr.New(409, 41180, "governance version changed; refresh and retry")
+		return s.rejectStaleCaseVersion(ctx, item, expectedVersion, action)
 	}
 	item.RowVersion = expectedVersion + 1
 	if isTerminalCaseState(item.State) {
@@ -164,6 +158,7 @@ func (s *Service) saveCaseCAS(ctx context.Context, item *model.KnowledgeChangeCa
 		return err
 	}
 	if !ok {
+		s.recordCaseCASConflict(ctx, item, expectedVersion, action)
 		return httperr.New(409, 41180, "governance version changed; refresh and retry")
 	}
 	if action != "" {
@@ -213,7 +208,7 @@ func (s *Service) AnalyzeKnowledgeChangeCase(ctx context.Context, tenantID, acto
 		return nil, err
 	}
 	if expectedVersion != item.RowVersion {
-		return nil, httperr.New(409, 41180, "governance version changed; refresh and retry")
+		return nil, s.rejectStaleCaseVersion(ctx, item, expectedVersion, "knowledge_change_case.analyze")
 	}
 	if item.State != model.CaseStateDetected && item.State != model.CaseStateImpactPending {
 		return nil, httperr.New(409, 41195, "change case cannot be analyzed in this state")
@@ -324,7 +319,7 @@ func (s *Service) RequestKnowledgeValidationGate(ctx context.Context, tenantID, 
 		return nil, err
 	}
 	if expectedVersion != item.RowVersion {
-		return nil, httperr.New(409, 41180, "governance version changed; refresh and retry")
+		return nil, s.rejectStaleCaseVersion(ctx, item, expectedVersion, "knowledge_change_case.validate")
 	}
 	if item.State != model.CaseStateImpactPending && item.State != model.CaseStateDetected && item.State != model.CaseStateValidationFailed && item.State != model.CaseStateApprovalPending {
 		return nil, httperr.New(409, 41195, "change case is not ready for validation")
@@ -368,7 +363,7 @@ func (s *Service) AcceptKnowledgeChangeRisk(ctx context.Context, tenantID, actor
 		return nil, err
 	}
 	if expectedVersion != item.RowVersion {
-		return nil, httperr.New(409, 41180, "governance version changed; refresh and retry")
+		return nil, s.rejectStaleCaseVersion(ctx, item, expectedVersion, "knowledge_change_case.risk_accept")
 	}
 	now := time.Now().UTC()
 	actor := actorID
@@ -391,7 +386,7 @@ func (s *Service) SubmitKnowledgeChangeApproval(ctx context.Context, tenantID, a
 		return nil, err
 	}
 	if expectedVersion != item.RowVersion {
-		return nil, httperr.New(409, 41180, "governance version changed; refresh and retry")
+		return nil, s.rejectStaleCaseVersion(ctx, item, expectedVersion, "knowledge_change_case.submit_approval")
 	}
 	if strings.TrimSpace(approvalID) != "" {
 		item.ApprovalID = approvalID
@@ -437,7 +432,7 @@ func (s *Service) DecideKnowledgeChangeApproval(ctx context.Context, tenantID, a
 		return nil, httperr.New(409, 41195, "change case is not pending approval")
 	}
 	if expectedVersion != item.RowVersion {
-		return nil, httperr.New(409, 41180, "governance version changed; refresh and retry")
+		return nil, s.rejectStaleCaseVersion(ctx, item, expectedVersion, "knowledge_change_case.approval_decision")
 	}
 	if strings.TrimSpace(item.ApprovalID) != "" {
 		approval, err := s.Store.GetApproval(ctx, tenantID, item.ApprovalID)
@@ -486,7 +481,7 @@ func (s *Service) ExecuteKnowledgeChangePublish(ctx context.Context, tenantID, a
 		return nil, httperr.New(409, 41195, "change case is not ready to publish")
 	}
 	if expectedVersion != item.RowVersion {
-		return nil, httperr.New(409, 41180, "governance version changed; refresh and retry")
+		return nil, s.rejectStaleCaseVersion(ctx, item, expectedVersion, "knowledge_change_case.publish")
 	}
 	if strings.TrimSpace(reason) == "" {
 		reason = item.TargetVersionLabel
@@ -500,8 +495,25 @@ func (s *Service) ExecuteKnowledgeChangePublish(ctx context.Context, tenantID, a
 	if item.ChangeType != model.ChangeTypeUpdate || item.AssetType != model.LifecycleAssetTypeLogicalDocument {
 		return nil, httperr.New(409, 41195, "publish execution only applies to logical-document updates or restores")
 	}
-	outcome, err := s.RequestDocumentVersionPublish(ctx, tenantID, actorID, item.AssetID, SupersedeDocumentVersionInput{Reason: reason})
+	if strings.TrimSpace(item.TargetVersionID) == "" {
+		return nil, httperr.New(409, 41195, "publish target version is required")
+	}
+	outcome, err := s.RequestDocumentVersionPublish(ctx, tenantID, actorID, item.AssetID, SupersedeDocumentVersionInput{VersionID: item.TargetVersionID, Reason: reason})
 	if err != nil {
+		// Fault class 2 (doc/develop/430 §7.1): eval passed but the publish
+		// failed. The case stays publish_pending with a bumped attempt, the
+		// error and the publish attempt id (when the gate created one), and a
+		// revision conflict does not silently drop the failure evidence.
+		item.AttemptCount++
+		item.LastError = truncateForAudit(err.Error(), 500)
+		if open, openErr := s.Store.GetOpenVersionPublishAttempt(ctx, tenantID, item.AssetID); openErr == nil && open != nil {
+			item.PublishAttemptID = open.ID
+		}
+		item.UpdatedBy = actorID
+		item.UpdatedAt = time.Now().UTC()
+		if saveErr := s.saveCaseCAS(ctx, item, expectedVersion, "knowledge_change_case.publish_failed"); saveErr != nil {
+			return nil, err
+		}
 		return nil, err
 	}
 	if outcome == nil || outcome.Published == nil {
@@ -514,7 +526,7 @@ func (s *Service) ExecuteKnowledgeChangePublish(ctx context.Context, tenantID, a
 		} else {
 			item.LastError = "publish intent is blocked"
 		}
-		_ = s.saveCaseCAS(ctx, item, expectedVersion, "")
+		_ = s.saveCaseCAS(ctx, item, expectedVersion, "knowledge_change_case.publish_blocked")
 		return nil, httperr.New(409, 41194, "publish intent is blocked")
 	}
 	item.PublishAttemptID = outcome.Published.PublishAttemptID
@@ -580,7 +592,7 @@ func (s *Service) executeKnowledgeRestorePublish(ctx context.Context, tenantID, 
 		if blockErr != nil {
 			return nil, blockErr
 		}
-		return nil, httperr.New(409, 42263, "restored asset availability probe failed")
+		return nil, httperr.New(403, 42263, "restored asset availability probe failed")
 	}
 	if targetVersion != nil {
 		item.TargetVersionID = targetVersion.ID
@@ -742,7 +754,7 @@ func (s *Service) CancelKnowledgeChangeCase(ctx context.Context, tenantID, actor
 		return nil, httperr.New(409, 41195, "change case is closed")
 	}
 	if expectedVersion != item.RowVersion {
-		return nil, httperr.New(409, 41180, "governance version changed; refresh and retry")
+		return nil, s.rejectStaleCaseVersion(ctx, item, expectedVersion, "knowledge_change_case.cancel")
 	}
 	closeReason := model.CaseCloseReasonWithdrawn
 	if item.State == model.CaseStateApprovalPending && strings.TrimSpace(reason) == "approval_rejected" {
@@ -765,6 +777,12 @@ func (s *Service) StartKnowledgeChangeRetirement(ctx context.Context, tenantID, 
 	item, err := s.OpenKnowledgeChangeCase(ctx, tenantID, actorID, input)
 	if err != nil {
 		return nil, err
+	}
+	// Idempotent replay (doc/develop/430 §7.1 fault 5): a repeated retirement
+	// click with the same idempotency key returns the case already blocked; it
+	// must not create a second retrieval control or re-run the block.
+	if item.RetirementRequestID != "" || item.State != model.CaseStateDetected {
+		return item, nil
 	}
 	datasetID := input.AssetID
 	targetType := input.AssetType
@@ -878,15 +896,111 @@ func (s *Service) ReconcilePendingKnowledgeRetirements(ctx context.Context, tena
 			continue
 		}
 		processed++
-		err := s.executeRetrievalCleanup(ctx, tenantID, control)
-		attempts := control.CleanupAttempts + 1
-		if err != nil {
-			_ = s.Store.UpdateRetrievalControlCleanup(ctx, tenantID, control.ID, model.CleanupFailed, truncateForAudit(err.Error(), 500), attempts)
-			continue
-		}
-		_ = s.Store.UpdateRetrievalControlCleanup(ctx, tenantID, control.ID, model.CleanupVerified, "", attempts)
+		_, _ = s.attemptRetrievalCleanup(ctx, tenantID, control, "system", "reconcile")
 	}
 	return processed, nil
+}
+
+// ReverifyBlockedKnowledgeRetirements is the startup/restore reconciliation
+// entry (doc/develop/430 §7.2 backup/restore cross-check). It does not trust a
+// persisted `cleanup_verified` mark: a restored database snapshot can carry a
+// verified control whose engine documents were re-enabled (the engine metadata
+// is restored independently of the database). Every blocked control that claims
+// verified cleanup is downgraded and re-verified against the engine before
+// ConfirmKnowledgeRetirement may rely on it again. Pending/failed controls are
+// then processed by the ordinary reconcile pass.
+func (s *Service) ReverifyBlockedKnowledgeRetirements(ctx context.Context) (int, error) {
+	total := 0
+	for page := 1; ; page++ {
+		tenants, _, err := s.Store.ListTenants(ctx, page, 100, repository.TenantFilter{})
+		if err != nil {
+			return total, err
+		}
+		for _, tenant := range tenants {
+			count, err := s.ReverifyBlockedKnowledgeRetirementsForTenant(ctx, tenant.ID)
+			total += count
+			if err != nil {
+				return total, err
+			}
+		}
+		if len(tenants) < 100 {
+			return total, nil
+		}
+	}
+}
+
+// ReverifyBlockedKnowledgeRetirementsForTenant is the per-tenant step behind
+// ReverifyBlockedKnowledgeRetirements.
+func (s *Service) ReverifyBlockedKnowledgeRetirementsForTenant(ctx context.Context, tenantID string) (int, error) {
+	controls, err := s.Store.ListBlockedRetrievalControls(ctx, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	processed := 0
+	for _, control := range controls {
+		processed++
+		if control.CleanupState == model.CleanupVerified {
+			// Downgrade the stale mark first so a crash mid-reverify leaves
+			// the control pending rather than falsely verified.
+			control.CleanupState = model.CleanupPending
+			control.CleanupError = ""
+			if err := s.Store.UpdateRetrievalControlCleanup(ctx, tenantID, control.ID, model.CleanupPending, "", control.CleanupAttempts); err != nil {
+				return processed, err
+			}
+			_, _ = s.attemptRetrievalCleanup(ctx, tenantID, control, "system", "restore_reverify")
+			continue
+		}
+		_, _ = s.attemptRetrievalCleanup(ctx, tenantID, control, "system", "restore_reverify")
+	}
+	return processed, nil
+}
+
+// attemptRetrievalCleanup runs one engine cleanup attempt for a blocked
+// control, persists the resulting cleanup state and audits the attempt. It
+// returns the engine/cleanup error; the persisted cleanup state is the source
+// of truth and never regresses to verified on failure.
+func (s *Service) attemptRetrievalCleanup(ctx context.Context, tenantID string, control model.RetrievalControl, actorID, trigger string) (*model.RetrievalControl, error) {
+	attempts := control.CleanupAttempts + 1
+	err := s.executeRetrievalCleanup(ctx, tenantID, control)
+	if err != nil {
+		truncated := truncateForAudit(err.Error(), 500)
+		if updateErr := s.Store.UpdateRetrievalControlCleanup(ctx, tenantID, control.ID, model.CleanupFailed, truncated, attempts); updateErr != nil {
+			return nil, updateErr
+		}
+		control.CleanupState = model.CleanupFailed
+		control.CleanupError = truncated
+		control.CleanupAttempts = attempts
+		s.recordRetrievalCleanupAudit(ctx, control, actorID, trigger, "FAILED", truncated)
+		return &control, err
+	}
+	if updateErr := s.Store.UpdateRetrievalControlCleanup(ctx, tenantID, control.ID, model.CleanupVerified, "", attempts); updateErr != nil {
+		return nil, updateErr
+	}
+	control.CleanupState = model.CleanupVerified
+	control.CleanupError = ""
+	control.CleanupAttempts = attempts
+	s.recordRetrievalCleanupAudit(ctx, control, actorID, trigger, "SUCCESS", "")
+	return &control, nil
+}
+
+// recordCaseCASConflict audits a rejected concurrent write without changing
+// the case state (doc/develop/430 §7.1 fault 6).
+func (s *Service) recordCaseCASConflict(ctx context.Context, item *model.KnowledgeChangeCase, expectedVersion int64, action string) {
+	if item == nil {
+		return
+	}
+	if action == "" {
+		action = "knowledge_change_case.update"
+	}
+	_ = s.RecordAudit(ctx, &model.AuditLog{
+		TenantID: item.TenantID, UserID: item.UpdatedBy, Action: action,
+		Resource: "knowledge-change-case", ResourceID: item.ID, Result: "CONFLICT",
+		DetailJSON: lifecycleAuditDetail(map[string]interface{}{
+			"expected_row_version": expectedVersion,
+			"current_row_version":  item.RowVersion,
+			"attempted_state":      item.State,
+		}),
+	})
 }
 
 func (s *Service) executeRetrievalCleanup(ctx context.Context, tenantID string, control model.RetrievalControl) error {
@@ -1239,7 +1353,16 @@ func (s *Service) ListLifecycleDependencies(ctx context.Context, tenantID, targe
 }
 
 // RetryKnowledgeRetirementCleanup runs cleanup again for the case's control.
-func (s *Service) RetryKnowledgeRetirementCleanup(ctx context.Context, tenantID, caseID string) (*model.RetrievalControl, error) {
+// The case must still be retirement_pending: a retry can never revive or
+// re-open a retired/restored asset (the control state is re-read first).
+func (s *Service) RetryKnowledgeRetirementCleanup(ctx context.Context, tenantID, actorID, caseID string) (*model.RetrievalControl, error) {
+	item, err := s.getChangeCase(ctx, tenantID, caseID)
+	if err != nil {
+		return nil, err
+	}
+	if item.State != model.CaseStateRetirementPending {
+		return nil, httperr.New(409, 41195, "change case is not retirement pending")
+	}
 	control, err := s.Store.GetRetrievalControlByCase(ctx, tenantID, caseID)
 	if err != nil {
 		return nil, err
@@ -1247,18 +1370,10 @@ func (s *Service) RetryKnowledgeRetirementCleanup(ctx context.Context, tenantID,
 	if control == nil {
 		return nil, httperr.NotFound("retrieval control not found")
 	}
-	err = s.executeRetrievalCleanup(ctx, tenantID, *control)
-	attempts := control.CleanupAttempts + 1
-	if err != nil {
-		_ = s.Store.UpdateRetrievalControlCleanup(ctx, tenantID, control.ID, model.CleanupFailed, truncateForAudit(err.Error(), 500), attempts)
-		return nil, err
+	if control.State != model.RetrievalControlBlocked {
+		return nil, httperr.New(409, 41195, "retrieval control is not blocked")
 	}
-	if err := s.Store.UpdateRetrievalControlCleanup(ctx, tenantID, control.ID, model.CleanupVerified, "", attempts); err != nil {
-		return nil, err
-	}
-	control.CleanupState = model.CleanupVerified
-	control.CleanupAttempts = attempts
-	return control, nil
+	return s.attemptRetrievalCleanup(ctx, tenantID, *control, actorID, "retry")
 }
 
 // Aliases for the HTTP layer.

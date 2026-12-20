@@ -79,28 +79,36 @@ type AnswerRun struct {
 func (AnswerRun) TableName() string { return "rgx_answer_run" }
 
 type AnswerSnapshot struct {
-	ID                  string     `gorm:"column:id;primaryKey;size:32" json:"id"`
-	TenantID            string     `gorm:"column:tenant_id;size:32;not null;index" json:"tenant_id"`
-	ProjectID           string     `gorm:"column:project_id;size:32;index" json:"project_id"`
-	AnswerRunID         string     `gorm:"column:answer_run_id;size:32;not null;uniqueIndex" json:"answer_run_id"`
-	AnswerSchemaVersion string     `gorm:"column:answer_schema_version;size:32;not null;index" json:"answer_schema_version"`
-	LifecycleState      string     `gorm:"column:lifecycle_state;size:16;not null" json:"lifecycle_state"`
-	AnswerStatus        string     `gorm:"column:answer_status;size:32;not null;index" json:"answer_status"`
-	CompletionReason    string     `gorm:"column:completion_reason;size:24;not null" json:"completion_reason"`
-	ReasonCode          string     `gorm:"column:reason_code;size:96;not null" json:"reason_code"`
-	UserMessage         string     `gorm:"column:user_message;type:text" json:"user_message"`
-	AdminReason         string     `gorm:"column:admin_reason;type:text" json:"admin_reason"`
-	Summary             string     `gorm:"column:summary;type:text" json:"summary"`
-	Content             string     `gorm:"column:content;type:text;not null" json:"content"`
-	CitationsJSON       string     `gorm:"column:citations_json;type:text;not null" json:"citations"`
-	ArtifactsJSON       string     `gorm:"column:artifacts_json;type:text;not null" json:"artifacts"`
-	ExecutionJSON       string     `gorm:"column:execution_json;type:text;not null" json:"execution"`
-	LimitationsJSON     string     `gorm:"column:limitations_json;type:text;not null" json:"limitations"`
-	ActionsJSON         string     `gorm:"column:actions_json;type:text;not null" json:"actions"`
-	CanonicalHash       string     `gorm:"column:canonical_hash;size:64;not null;index" json:"canonical_hash"`
-	HashAlgorithm       string     `gorm:"column:hash_algorithm;size:16;not null" json:"hash_algorithm"`
-	CreatedAt           time.Time  `gorm:"column:created_at;not null;index" json:"created_at"`
-	CompletedAt         *time.Time `gorm:"column:completed_at" json:"completed_at"`
+	ID                  string `gorm:"column:id;primaryKey;size:32" json:"id"`
+	TenantID            string `gorm:"column:tenant_id;size:32;not null;index" json:"tenant_id"`
+	ProjectID           string `gorm:"column:project_id;size:32;index" json:"project_id"`
+	AnswerRunID         string `gorm:"column:answer_run_id;size:32;not null;uniqueIndex" json:"answer_run_id"`
+	AnswerSchemaVersion string `gorm:"column:answer_schema_version;size:32;not null;index" json:"answer_schema_version"`
+	LifecycleState      string `gorm:"column:lifecycle_state;size:16;not null" json:"lifecycle_state"`
+	AnswerStatus        string `gorm:"column:answer_status;size:32;not null;index" json:"answer_status"`
+	CompletionReason    string `gorm:"column:completion_reason;size:24;not null" json:"completion_reason"`
+	ReasonCode          string `gorm:"column:reason_code;size:96;not null" json:"reason_code"`
+	UserMessage         string `gorm:"column:user_message;type:text" json:"user_message"`
+	AdminReason         string `gorm:"column:admin_reason;type:text" json:"admin_reason"`
+	Summary             string `gorm:"column:summary;type:text" json:"summary"`
+	Content             string `gorm:"column:content;type:text;not null" json:"content"`
+	CitationsJSON       string `gorm:"column:citations_json;type:text;not null" json:"citations"`
+	ArtifactsJSON       string `gorm:"column:artifacts_json;type:text;not null" json:"artifacts"`
+	ExecutionJSON       string `gorm:"column:execution_json;type:text;not null" json:"execution"`
+	LimitationsJSON     string `gorm:"column:limitations_json;type:text;not null" json:"limitations"`
+	ActionsJSON         string `gorm:"column:actions_json;type:text;not null" json:"actions"`
+	CanonicalHash       string `gorm:"column:canonical_hash;size:64;not null;index" json:"canonical_hash"`
+	HashAlgorithm       string `gorm:"column:hash_algorithm;size:16;not null" json:"hash_algorithm"`
+	// E3 answer binding (doc/develop/431 D-E3-1): frozen on the snapshot itself
+	// so a configuration change after delivery cannot rewrite what this answer
+	// was produced against. Legacy rows keep unbound.
+	KnowledgeVersion       string     `gorm:"column:knowledge_version;size:64" json:"knowledge_version"`
+	AssistantReleaseID     string     `gorm:"column:assistant_release_id;size:32" json:"assistant_release_id"`
+	RetrievalConfigVersion string     `gorm:"column:retrieval_config_version;size:64" json:"retrieval_config_version"`
+	KnowledgeBindingJSON   string     `gorm:"column:knowledge_binding_json;type:text" json:"knowledge_binding,omitempty"`
+	BindingStatus          string     `gorm:"column:binding_status;size:16;not null;default:unbound;index" json:"binding_status"`
+	CreatedAt              time.Time  `gorm:"column:created_at;not null;index" json:"created_at"`
+	CompletedAt            *time.Time `gorm:"column:completed_at" json:"completed_at"`
 }
 
 func (AnswerSnapshot) TableName() string { return "rgx_answer_snapshot" }

@@ -1,7 +1,7 @@
 # Operations Runbook and Failure Drill SOP
 
-> Updated: 2026-12-17 | Applies to: RAGFlow-X v0.7.7 (schema migration v219 and later)
-> — v0.7.7 brings the schema through migration 219.
+> Updated: 2026-12-17 | Applies to: RAGFlow-X v0.7.7 (schema migration v221 and later)
+> — v0.7.7 brings the schema through migration 221.
 > Note: `doc/NNN` identifiers are provenance references to the design record behind each procedure.
 
 ## Audience and boundaries
@@ -36,7 +36,7 @@ Do not bypass approvals to modify production data.
 ## Upgrade
 
 1. Announce the maintenance window.
-2. Back up the database and audit table.
+2. Back up all four domains (ragflow-x database, engine metadata, object storage, configuration/secrets) per the [Backup, restore and upgrade/rollback SOP](./backup-restore-and-upgrade-rollback-sop.md); never proceed with an unverified backup.
 3. Obtain the release artifact: v0.7.7 ships as a **binary archive** (frontend embedded) and as
    the multi-arch image `ghcr.io/davidsche/ragflow-x:v0.7.7` (a `PUSH_IMAGE=false` release carries
    the archive only). To run a container from source in staging, use `docker compose up -d --build`
@@ -44,7 +44,7 @@ Do not bypass approvals to modify production data.
 4. Call `POST /api/v1/system/capabilities/verify` and confirm the engine
    version band and capability state before touching storage.
 5. Apply migrations with the migration account. v0.7.7 brings the schema to
-   **219**; every step is forward-only and re-runnable (steps through 166 are in the
+   **221**; every step is forward-only and re-runnable (steps through 166 are in the
    migration map below, 167–218 in the version table in `internal/db/migrate.go`).
 6. Start the new version with the runtime account.
 7. Verify health, audit verification, task workers, gateway, and UI login.
@@ -54,7 +54,12 @@ Do not bypass approvals to modify production data.
    - Dashboards and health endpoints no longer return the legacy average quality score or low-quality count; they report registration completeness and runtime risk as two separate metrics. The asset-360 quality block reports `not_implemented`, not “no quality issues”.
    - Formal acceptance requires an independent clean demo tenant with repeatable scripts/data; shared test environments such as 151 are for existence and upgrade-impact drills only, and their historical unconfirmed readings do not replace acceptance. Scenarios A/B/C/D, the 8 base checks and dual-driver migration 219 verification must be archived as release-gate evidence before acceptance is declared.
    - Rollback impact: older versions ignore the new governance tables/columns, but rolling back removes the external-egress gate and `confirm:own`, which can allow unconfirmed data to egress. If rollback is unavoidable, isolate external traffic and complete approval first. Never drop the new tables/columns manually; follow the database recovery plan.
-9. Keep the previous artifact available for rollback.
+9. **Lifecycle, retirement and quality (v0.7.7 / migrations 220–221)**:
+   - Migration 220 adds the knowledge change case / impact / retrieval-control surface; migration 221 adds the quality-layer and feedback tables. Both are additive; the migration drill proves v219 -> 220 -> 221 keeps baseline tables/columns and is idempotent. Rollback is snapshot restore, not down migration.
+   - Confirm no change case is stuck in `retirement_pending` with unverified cleanup (`403/42263` blocks retrieval for the referenced asset), and that conflicting writes answer `409/41180` rather than silently overwriting.
+   - Check `GET /api/v1/quality/layers` for three layers with explicit numerators/denominators: metrics with no denominator read `indeterminate` with a reason, never `0`, and legacy average-quality/low-quality fields stay excluded. `GET /api/v1/datasets/:id/quality-gates` reports `skipped` separately from `passed`.
+   - Converted badcases stay `draft` until confirmed via `POST /api/v1/eval-cases/:id/confirm`; the original answer is never copied as ground truth automatically.
+10. Keep the previous artifact available for rollback.
 
 ### Migration map (150–166)
 
@@ -136,8 +141,7 @@ troubleshooting, compare against `GET /api/v1/system/capabilities` — its
 ## Rollback
 
 1. Stop the new version.
-2. Restore or roll back the database only when the release procedure explicitly
-   requires it. Do not guess schema compatibility.
+2. Restore the pre-upgrade snapshot per the [Backup, restore and upgrade/rollback SOP](./backup-restore-and-upgrade-rollback-sop.md) when the release procedure requires it. Restore to an isolated target first, verify the manifest and audit chain, and only then switch traffic. Do not guess schema compatibility and do not run down migrations.
 3. Start the previous version.
 4. Run health checks and audit-chain verification.
 5. Re-check platform defaults after a rollback: `GET /api/v1/model-providers/defaults`
@@ -376,3 +380,11 @@ tenant the report gives it; the delete is the same repository method the cascade
 - Every change-case write requires the current `expected_row_version`; a mismatch returns `409 / 41180`. Refresh and retry; never force-overwrite.
 - Change-case approvals reuse the shared approval engine (`knowledge-change-case` object type); a case cannot enter `publish_pending` without approval. Publication reuses the existing publication gate and publish-attempt reconciliation: gate block `409 / 41194`, intent not open `409 / 41195`.
 - Evaluation and publication gates stay separate. High-impact changes without evaluation coverage remain at validation and may add an evaluation run or record an explicit risk acceptance with a required reason (stored in audit and evidence snapshot).
+
+## Knowledge quality layers and feedback loop (E3, 2026-12-20)
+
+- `GET /api/v1/quality/layers` returns L1 knowledge quality, L2 retrieval/answer proxies, and L3 evaluation/evidence loop. Every metric carries an explicit numerator/denominator. A zero denominator or missing evidence returns `indeterminate` with a reason; never substitute `0`, a weighted composite score, or the legacy average-quality/low-quality fields.
+- `GET /api/v1/datasets/:id/quality-gates` reports retrieval regression and answer regression separately; `skipped` (for example when answer regression or vector integrity is not enabled) is not a pass. Advisory acceptance is shown explicitly.
+- Feedback closure: a badcase converted through `POST /api/v1/knowledge-ops/events/:id/to-eval-case` is desensitised and stays `draft` with `redaction_summary_json`. Only `POST /api/v1/eval-cases/:id/confirm` with an expected answer, keywords, or expected citation document ids moves it to confirmed; a missing answer/keyword/citation set answers `400 / 40090`.
+- Judge protocols and calibrations are managed via `/api/v1/eval-judge/protocols` and `/api/v1/eval-judge/calibrations`. An inactive/expired protocol cannot accept calibration or be enabled (`409 / 41195`); when a judge protocol output schema is invalidated, the protocol is retired and its calibrations become `stale` — recalibrate before re-enabling.
+- Change-case validation runs record `validation_eval_set_id` and `validation_wait_reason`; when evaluation readiness is incomplete the workflow stays `validation_pending` with an explicit wait reason instead of reporting a pass.

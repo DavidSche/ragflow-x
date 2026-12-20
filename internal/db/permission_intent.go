@@ -88,6 +88,8 @@ var businessUserReadRules = []BusinessUserReadRule{
 		Rationale: "Knowledge profiles are an operator tuning surface."},
 	{Resource: "knowledge-lifecycle", Intent: BusinessUserReadDenied, Journey: JourneyOperations,
 		Rationale: "Lifecycle states drive operator remediation, not consumption."},
+	{Resource: "eval-judge", Intent: BusinessUserReadDenied, Journey: JourneyGovernance,
+		Rationale: "Answer judge protocol and calibration administration is admin-only (doc/develop/431 §5)."},
 	{Resource: "freshness-policy", Intent: BusinessUserReadDenied, Journey: JourneyGovernance,
 		Rationale: "The workspace's staleness default is a promise an admin makes on everyone's behalf; the consumer already sees its effect as the SLA reading on every dataset row, so only configuring it is withheld (doc/412 G4)."},
 	{Resource: "compilation", Intent: BusinessUserReadDenied, Journey: JourneyOperations,

@@ -15,6 +15,7 @@ import { normalizeAssetMapItems } from "../../lib/assetMap";
 import { PARAMETER_PROFILES, PROMPT_PRESETS } from "../workbench/prompt-presets";
 import { KnowledgeHealthCards, type KnowledgeHealthSummary } from "./KnowledgeHealthCards";
 import { KnowledgeChangeWorkbench } from "./KnowledgeChangeWorkbench";
+import { KnowledgeQualityPanel } from "./KnowledgeQualityPanel";
 
 interface PageEnvelope<T> { items: T[]; total: number; }
 interface TemplateAsset {
@@ -31,7 +32,13 @@ interface LifecycleDataset {
   quality_score: number; lifecycle_status: string;
 }
 interface EvalSet { id: string; name: string; app_type: string; item_count: number; status: string; }
-interface EvalCase { id: string; question: string; expected_answer: string; source: string; }
+interface EvalCase {
+  id: string; question: string; expected_answer: string; source: string;
+  status?: string; expected_keywords?: string; expected_citation_doc_ids?: string;
+  source_answer_snapshot_id?: string; knowledge_version?: string; assistant_release_id?: string;
+  retrieval_config_version?: string; binding_status?: string; redaction_summary_json?: string;
+  confirmed_by?: string; confirmed_at?: string;
+}
 interface PolicyObject { id: string; name: string; }
 interface KnowledgeAssetEvidence {
   answer_snapshot_id: string; request_id: string; citation_id: string; chunk_id: string;
@@ -82,6 +89,8 @@ export const AssetGovernanceBoard = () => {
   const [evalSets, setEvalSets] = useState<EvalSet[]>([]);
   const [evalCases, setEvalCases] = useState<EvalCase[]>([]);
   const [selectedEvalSet, setSelectedEvalSet] = useState<string>("");
+  const [confirmingCase, setConfirmingCase] = useState<EvalCase | null>(null);
+  const [confirmForm, setConfirmForm] = useState({ expected_answer: "", expected_keywords: "", expected_citation_doc_ids: "" });
   const [templateForm, setTemplateForm] = useState(emptyTemplate);
   const [editingTemplate, setEditingTemplate] = useState<TemplateAsset | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -210,6 +219,22 @@ export const AssetGovernanceBoard = () => {
     setLifecycleForm(null);
   }, t("assetGovernance.lifecycle_updated"));
 
+  const confirmEvalCase = async () => {
+    if (!confirmingCase) return;
+    if (!confirmForm.expected_answer.trim() && !confirmForm.expected_keywords.trim() && !confirmForm.expected_citation_doc_ids.trim()) {
+      notify(t("assetGovernance.eval_confirm_required"), { type: "warning" });
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.post(`/eval-cases/${confirmingCase.id}/confirm`, confirmForm);
+      notify(t("assetGovernance.eval_confirm_success"), { type: "success" });
+      setConfirmingCase(null);
+      setConfirmForm({ expected_answer: "", expected_keywords: "", expected_citation_doc_ids: "" });
+      if (selectedEvalSet) await loadCases(selectedEvalSet);
+    } catch (error) { fail(error, notify); } finally { setBusy(false); }
+  };
+
   const createEvalSet = () => run(async () => {
     const cases = evalForm.cases.split("\n").filter(Boolean).map((line) => {
       const [question, expected = "", keywords = ""] = line.split("|");
@@ -255,6 +280,7 @@ export const AssetGovernanceBoard = () => {
           <TabsTrigger value="asset-map">{t("assetGovernance.asset_map_title")}</TabsTrigger>
           <TabsTrigger value="knowledge-health">{t("assetGovernance.knowledge_health_title")}</TabsTrigger>
           <TabsTrigger value="changes">{t("assetGovernance.change_title")}</TabsTrigger>
+          <TabsTrigger value="quality">{t("assetGovernance.quality_layers_title")}</TabsTrigger>
           <TabsTrigger value="evals">{t("assetGovernance.tab_evals")}</TabsTrigger>
         </TabsList>
 
@@ -443,6 +469,10 @@ export const AssetGovernanceBoard = () => {
 
         <TabsContent value="changes"><KnowledgeChangeWorkbench /></TabsContent>
 
+        <TabsContent value="quality">
+          <KnowledgeQualityPanel datasets={datasets} onOpenEvalCases={() => setTab("evals")} />
+        </TabsContent>
+
         <TabsContent value="evals" className="grid gap-4 lg:grid-cols-[360px_1fr]">
           <Card><CardHeader><CardTitle className="text-sm">{t("assetGovernance.create_eval_set")}</CardTitle></CardHeader><CardContent className="space-y-3">
             <Input placeholder={t("assetGovernance.eval_name_placeholder")} value={evalForm.name} onChange={(event) => setEvalForm({ ...evalForm, name: event.target.value })} />
@@ -452,10 +482,41 @@ export const AssetGovernanceBoard = () => {
           </CardContent></Card>
           <div className="space-y-3">
             {evalSets.map((item) => (<Card key={item.id}><CardContent className="flex items-center justify-between"><div><div className="font-medium">{item.name}</div><div className="text-xs text-muted-foreground">{item.app_type} · {item.item_count} {t("assetGovernance.eval_items_suffix")} · {item.status}</div></div><Button size="sm" variant="outline" onClick={() => void loadCases(item.id)}>{t("assetGovernance.view")}</Button></CardContent></Card>))}
-            {selectedEvalSet ? <Card><CardHeader><CardTitle className="text-sm">{t("assetGovernance.eval_cases")}</CardTitle></CardHeader><CardContent className="space-y-2">{evalCases.map((item) => (<div key={item.id} className="rounded border p-2"><div className="text-sm">{item.question}</div><div className="text-xs text-muted-foreground">{item.source} · {item.expected_answer || t("assetGovernance.no_expected_answer")}</div></div>))}</CardContent></Card> : null}
+            {selectedEvalSet ? <Card><CardHeader><CardTitle className="text-sm">{t("assetGovernance.eval_cases")}</CardTitle></CardHeader><CardContent className="space-y-2">{evalCases.map((item) => (<div key={item.id} className="rounded border p-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-sm">{item.question}</div>
+                {item.status === "draft" ? (
+                  <Button size="sm" variant="outline" onClick={() => { setConfirmingCase(item); setConfirmForm({ expected_answer: item.expected_answer || "", expected_keywords: "", expected_citation_doc_ids: "" }); }}>
+                    {t("assetGovernance.eval_confirm_action")}
+                  </Button>
+                ) : null}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {item.source} · {item.binding_status || "unbound"} · {item.expected_answer || t("assetGovernance.no_expected_answer")}
+              </div>
+              {item.redaction_summary_json ? (
+                <div className="text-xs text-muted-foreground">{t("assetGovernance.eval_redaction_summary")}: {item.redaction_summary_json}</div>
+              ) : null}
+              {item.confirmed_at ? (
+                <div className="text-xs text-muted-foreground">{t("assetGovernance.eval_confirmed_at")}: {item.confirmed_at}</div>
+              ) : null}
+            </div>))}</CardContent></Card> : null}
           </div>
         </TabsContent>
       </Tabs>
+
+      <Dialog open={!!confirmingCase} onOpenChange={(open) => !open && setConfirmingCase(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{t("assetGovernance.eval_confirm_title")}</DialogTitle></DialogHeader>
+          <p className="text-xs text-muted-foreground">{t("assetGovernance.eval_confirm_hint")}</p>
+          <div className="grid gap-3">
+            <div className="space-y-1"><Label>{t("assetGovernance.eval_expected_answer")}</Label><Textarea rows={3} value={confirmForm.expected_answer} onChange={(event) => setConfirmForm({ ...confirmForm, expected_answer: event.target.value })} /></div>
+            <div className="space-y-1"><Label>{t("assetGovernance.eval_expected_keywords")}</Label><Input value={confirmForm.expected_keywords} onChange={(event) => setConfirmForm({ ...confirmForm, expected_keywords: event.target.value })} /></div>
+            <div className="space-y-1"><Label>{t("assetGovernance.eval_expected_citations")}</Label><Input value={confirmForm.expected_citation_doc_ids} onChange={(event) => setConfirmForm({ ...confirmForm, expected_citation_doc_ids: event.target.value })} /></div>
+            <Button onClick={() => void confirmEvalCase()} disabled={busy}>{t("assetGovernance.eval_confirm_submit")}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent className="max-w-2xl"><DialogHeader><DialogTitle>{editingTemplate ? t("assetGovernance.save_template_version") : t("assetGovernance.new_template")}</DialogTitle></DialogHeader>
         <div className="grid gap-3">

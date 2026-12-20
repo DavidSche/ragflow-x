@@ -766,6 +766,15 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "GET", Path: "/api/v1/eval-cases/:id/evidence", Action: "read", Resource: "eval-set", Resolve: resolveEvalCaseScope(svc)},
 		{Method: "PUT", Path: "/api/v1/eval-cases/:id/evidence", Action: "manage", Resource: "eval-set", Resolve: resolveEvalCaseScope(svc)},
 		{Method: "POST", Path: "/api/v1/eval-cases/:id/revalidate", Action: "execute", Resource: "eval-set", Resolve: resolveEvalCaseScope(svc)},
+		{Method: "POST", Path: "/api/v1/eval-cases/:id/confirm", Action: "manage", Resource: "eval-set", Resolve: resolveEvalCaseScope(svc)},
+		{Method: "GET", Path: "/api/v1/quality/layers", Action: "read", Resource: "knowledge-ops"},
+		{Method: "GET", Path: "/api/v1/datasets/:id/quality-gates", Action: "read", Resource: "knowledge-lifecycle"},
+		{Method: "GET", Path: "/api/v1/eval-judge/protocols", Action: "read", Resource: "eval-judge"},
+		{Method: "POST", Path: "/api/v1/eval-judge/protocols", Action: "manage", Resource: "eval-judge"},
+		{Method: "GET", Path: "/api/v1/eval-judge/calibrations", Action: "read", Resource: "eval-judge"},
+		{Method: "POST", Path: "/api/v1/eval-judge/calibrations", Action: "manage", Resource: "eval-judge"},
+		{Method: "GET", Path: "/api/v1/eval-judge/policy", Action: "read", Resource: "eval-judge"},
+		{Method: "PUT", Path: "/api/v1/eval-judge/policy", Action: "manage", Resource: "eval-judge"},
 
 		// ---- report answers (doc/288 §11.4) ----------------------------------
 		// Every report route takes the tenant from the session, never from the

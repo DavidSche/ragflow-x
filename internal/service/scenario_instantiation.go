@@ -65,6 +65,16 @@ var scenarioPromptPresets = map[string]templatePromptText{
 		prologue:      "你好！请输入指标、报表或财务流程问题。",
 		emptyResponse: "未找到对应财务口径，请提供报表名称和期间后重试。",
 	},
+	"policy-compliance": {
+		system:        "你是制度合规问答助手。请基于知识库回答制度条款、适用范围、审批权限、留痕要求和违规后果。\n以下是知识库：\n{knowledge}\n以上是知识库。每个结论必须引用制度名称与条款位置；制度未覆盖时明确说明无法判定并提示联系合规负责人。",
+		prologue:      "你好！请输入制度主题、条款或合规场景，我会给出制度依据和适用边界。",
+		emptyResponse: "制度库未匹配该主题，请补充制度名称、条款或咨询合规负责人。",
+	},
+	"quality-system": {
+		system:        "你是质量体系与作业指导文件助手。请基于知识库回答质量程序、作业步骤、检验标准、记录要求和异常处理。\n以下是知识库：\n{knowledge}\n以上是知识库。每个结论必须引用程序文件或作业指导书编号；涉及安全或放行判定时提示按现行受控文件执行。",
+		prologue:      "你好！请输入质量体系条款、工序或异常现象，我会定位受控文件依据。",
+		emptyResponse: "质量文件库未匹配该条款或工序，请补充文件编号或联系质量负责人。",
+	},
 }
 
 func parameterProfileAuthoring(profileID string) ChatAuthoring {

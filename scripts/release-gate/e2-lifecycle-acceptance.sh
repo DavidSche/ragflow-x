@@ -12,7 +12,7 @@ cd "$ROOT"
 
 echo "== service: lifecycle states, CAS, restore, retirement controls, impact/supersedes =="
 go test ./internal/service \
-  -run '^(TestKnowledgeLifecycle|TestKnowledgeImpact|TestDuplicateCandidateSupersedes|TestKnowledgeChangeCaseTransitionsNotify)' \
+  -run '^(TestKnowledgeLifecycle|TestKnowledgeImpact|TestKnowledgeChangeCaseDetail|TestDuplicateCandidateSupersedes|TestKnowledgeChangeCaseTransitionsNotify)' \
   -count=1 -v -timeout 20m
 
 echo "== handler: governance HTTP contracts =="

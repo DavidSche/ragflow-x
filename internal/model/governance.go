@@ -141,6 +141,18 @@ type EvalCase struct {
 	CreatedBy              string    `gorm:"column:created_by;size:32" json:"created_by"`
 	CreatedAt              time.Time `gorm:"column:created_at" json:"created_at"`
 	UpdatedAt              time.Time `gorm:"column:updated_at" json:"updated_at"`
+
+	// E3 feedback-closure provenance (doc/develop/431 §4.2). The source
+	// snapshot binding is copied when the case is created and never refreshed
+	// from current configuration; missing fields stay unbound/partial.
+	SourceAnswerSnapshotID string     `gorm:"column:source_answer_snapshot_id;size:32;index" json:"source_answer_snapshot_id"`
+	KnowledgeVersion       string     `gorm:"column:knowledge_version;size:64" json:"knowledge_version"`
+	AssistantReleaseID     string     `gorm:"column:assistant_release_id;size:32" json:"assistant_release_id"`
+	RetrievalConfigVersion string     `gorm:"column:retrieval_config_version;size:64" json:"retrieval_config_version"`
+	BindingStatus          string     `gorm:"column:binding_status;size:16;not null;default:unbound" json:"binding_status"`
+	RedactionSummaryJSON   string     `gorm:"column:redaction_summary_json;type:text" json:"redaction_summary_json"`
+	ConfirmedBy            string     `gorm:"column:confirmed_by;size:32" json:"confirmed_by"`
+	ConfirmedAt            *time.Time `gorm:"column:confirmed_at" json:"confirmed_at"`
 }
 
 func (EvalCase) TableName() string { return "rgx_eval_case" }

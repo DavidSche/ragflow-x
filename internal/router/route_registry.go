@@ -60,6 +60,7 @@ func ResourceTypeRegistry() map[string]ResourceTypeDefinition {
 		"enterprise-connection": {ResourceScope: ResourceScopePlatform, AllowedActions: resourceActions("read", "test", "manage"), SupportsGovernanceRead: true, SupportsCrossTenantWrite: true, RequiresApproval: true, RequiresActingContext: true},
 		"connector":             {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage"), SupportsGovernanceRead: true, RequiresApproval: true},
 		"eval-set":              {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute"), SupportsGovernanceRead: true},
+		"eval-judge":            {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage"), SupportsGovernanceRead: true},
 		"ragflow-sync":          {ResourceScope: ResourceScopePlatform, AllowedActions: resourceActions("read", "manage"), SupportsGovernanceRead: true},
 		"knowledge-lifecycle":   {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "confirm:own"), SupportsGovernanceRead: true},
 		"knowledge-ops":         {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage"), SupportsGovernanceRead: true},

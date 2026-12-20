@@ -1,7 +1,7 @@
 # 运维 Runbook 与故障演练 SOP
 
 > 日期：2026-12-17\
-> 适用版本：RAGFlow-X v0.7.7（迁移 v219 起；v0.2.0 起的升级路径见第 16 节，167 起的每次迁移见 `internal/db/migrate.go` 的版本表）
+> 适用版本：RAGFlow-X v0.7.7（迁移 v221 起；v0.2.0 起的升级路径见第 16 节，167 起的每次迁移见 `internal/db/migrate.go` 的版本表）
 > 状态：SOP 已发布；真实环境演练记录仍为空，必须按第 13 节证据模板归档后才可宣布运维验收完成。
 > 说明：文中 `doc/NNN` 为对应设计记录的编号，用作出处。
 
@@ -38,7 +38,8 @@
 4. 打开 **系统与用量 → 告警** 或 `GET /api/v1/alerts`，处理 OPEN 告警。
 5. 打开 `GET /api/v1/tasks/jobs`，确认同步、文档与保留任务无长期 RUNNING。
 6. 抽查最近 Gateway 审计：请求 2xx/4xx/5xx 分布、配额结果、trace_id 是否完整。
-7. 检查 `GET /api/v1/alerts/deliveries`，确认通知终态不是长期 PENDING/RETRY。
+7. 检查 `GET /api/v1/alerts/deliveries`，确认通知终态不是长期 PENDING/RETRY；抽查通知中心未读与订阅开关（`/api/v1/notifications/subscriptions`）。
+8. 按 [备份恢复与升级回滚 SOP](./backup-restore-and-upgrade-rollback-sop.md) 检查每日四域备份（数据库、引擎元数据、对象存储、配置密钥）的清单校验结果与审计链。
 
 通过标准：无未处理 CRITICAL 告警；能力探测无 UNKNOWN；任务无心跳过期；审计链 `GET /api/v1/audit/verify` 为 true。
 
@@ -99,7 +100,7 @@
 
 ### 升级后
 
-1. 确认迁移版本与预期一致：v0.7.7 应为 **219**（166 及之前的每一步见 §16.2，167–218 的每次变更与回滚影响见
+1. 确认迁移版本与预期一致：v0.7.7 应为 **221**（166 及之前的每一步见 §16.2，167–218 的每次变更与回滚影响见
    `internal/db/migrate.go` 的版本表）。
 2. 执行第 3 节健康检查。
 3. 用真实 API Key 分别 smoke Chat、Search App、Agent 的授权、拒绝和配额路径。
@@ -599,9 +600,9 @@ go run ./cmd/orphan-documents -config config/config.yaml   --dataset-ids=<报告
 **通过标准**：清理后重跑报数命令，孤儿文档数为 0；`GET /api/v1/logical-documents/{id}` 对已删
 数据集下的文档返回 404。
 
-## 16. 知识资产变更与生命周期（E2，2026-12-20 新增）
+## 20. 知识资产变更与生命周期（E2，2026-12-20 新增）
 
-### 16.1 退役与检索阻断
+### 20.1 退役与检索阻断
 
 - 退役只有人工发起：`POST /api/v1/knowledge-lifecycle/retirements` 在同一事务内创建退役 case 并写入 `rgx_retrieval_control(blocked)`，随后异步清理引擎侧资产。系统不会按到期时间自动退役，到期/复核只产生提醒。
 - 所有检索入口（对话、搜索、智能体、知识策略、报告、证据预览、试运行、评估执行器、检索测试）在召回前执行检索控制检查：
@@ -610,8 +611,17 @@ go run ./cmd/orphan-documents -config config/config.yaml   --dataset-ids=<报告
 - 退役确认要求清理已验证：只有清理状态为 `verified` 后，具备 `confirm:own` 权限的操作者才能确认进入 `retired`。若清理失败或超时，调用 `POST /api/v1/knowledge-lifecycle/retirements/:caseId/cleanup-retry` 重试，禁止直接手工把 case 改成 `retired`。
 - 恢复必须通过 `POST /api/v1/knowledge-lifecycle/restorations` 创建恢复 case 并重新走验证与发布门禁；确认前不得人工删除阻断控制行。
 
-### 16.2 版本冲突与审批
+### 20.2 版本冲突与审批
 
 - 所有变更 case 写接口都要求携带当前 `expected_row_version`；版本不一致返回 `409 / 41180`，刷新后重试，不得忽略冲突强制覆盖。
 - 变更 case 审批复用既有审批引擎（对象类型 `knowledge-change-case`），未通过审批时不能进入 `publish_pending`；发布复用既有发布门禁与发布尝试对账，门禁阻塞返回 `409 / 41194`，发布意图不处于可执行状态返回 `409 / 41195`。
 - 评估门与发布门不合并：高风险变更若缺少评估覆盖会停在验证阶段，允许补充评估运行，或由有权限管理员记录必填原因的风险接受（写入审计与证据快照）。
+
+## 21. 知识质量层与反馈闭环（E3，2026-12-20 新增）
+
+- `GET /api/v1/quality/layers` 返回 L1 知识质量、L2 检索与回答代理、L3 评估与证据闭环三层指标；每个指标都带显式分子/分母。分母为 0 或证据不足时返回 `indeterminate` 与原因，禁止用 0、加权综合分或旧版 `average_quality_score`/`low_quality_count` 替代。
+- `GET /api/v1/datasets/:id/quality-gates` 分别报告检索回归与回答回归；`skipped`（例如尚未开启答案回归或向量完整性）不等于通过，顾问式接受状态需显式展示。
+- 反馈闭环：`POST /api/v1/knowledge-ops/events/:id/to-eval-case` 将坏例脱敏后转成 `draft` 评测用例并记录 `redaction_summary_json`；必须由 `POST /api/v1/eval-cases/:id/confirm` 提供期望答案、关键词或期望引用文档 ID 后才确认生效（缺少三者返回 `400 / 40090`），系统不会把原回答自动当标准答案。
+- 评审协议与校准通过 `/api/v1/eval-judge/protocols`、`/api/v1/eval-judge/calibrations` 管理；非活跃或过期协议不能新增校准、也不能被启用（`409 / 41195`）。评审协议输出协议失效时协议退役、其校准标记为 `stale`，重新校准后才能再启用。
+- 知识变更用例的验证运行记录 `validation_eval_set_id` 与 `validation_wait_reason`；评估就绪度不足时停留在 `validation_pending` 并给出明确等待原因，不得按通过处理。
+- 升级与回滚的备份、四域恢复和实测 RPO/RTO 口径见 [备份恢复与升级回滚 SOP](./backup-restore-and-upgrade-rollback-sop.md)。

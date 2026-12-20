@@ -941,6 +941,14 @@ type KnowledgeChangeCaseEnvelope struct {
 	Data *model.KnowledgeChangeCase `json:"data"`
 }
 
+// KnowledgeChangeCaseDetailEnvelope is the success envelope of the change
+// case expert-layer read (case, impact items, publish debt, controls, audit
+// timeline).
+type KnowledgeChangeCaseDetailEnvelope struct {
+	EnvelopeMeta
+	Data service.KnowledgeChangeCaseDetail `json:"data"`
+}
+
 // KnowledgeChangeCasePage is the paginated change case list payload.
 type KnowledgeChangeCasePage struct {
 	Items    []model.KnowledgeChangeCase `json:"items"`
@@ -980,4 +988,58 @@ type ReportCitationImpactEnvelope struct {
 type KnowledgeRetrievalControlEnvelope struct {
 	EnvelopeMeta
 	Data *model.RetrievalControl `json:"data"`
+}
+
+// QualityLayersEnvelope is the success envelope of GET /api/v1/quality/layers.
+type QualityLayersEnvelope struct {
+	EnvelopeMeta
+	Data *service.QualityLayersView `json:"data"`
+}
+
+// QualityGateEnvelope is the success envelope of GET /api/v1/datasets/{id}/quality-gates.
+type QualityGateEnvelope struct {
+	EnvelopeMeta
+	Data *service.QualityGateView `json:"data"`
+}
+
+// AnswerJudgeProtocolEnvelope is the success envelope of protocol create/read.
+type AnswerJudgeProtocolEnvelope struct {
+	EnvelopeMeta
+	Data *model.AnswerJudgeProtocol `json:"data"`
+}
+
+// AnswerJudgeProtocolListEnvelope is the success envelope of protocol list.
+type AnswerJudgeProtocolListEnvelope struct {
+	EnvelopeMeta
+	Data []model.AnswerJudgeProtocol `json:"data"`
+}
+
+// AnswerJudgeCalibrationEnvelope is the success envelope of calibration create/read.
+type AnswerJudgeCalibrationEnvelope struct {
+	EnvelopeMeta
+	Data *model.AnswerJudgeCalibration `json:"data"`
+}
+
+// AnswerJudgeCalibrationListEnvelope is the success envelope of calibration list.
+type AnswerJudgeCalibrationListEnvelope struct {
+	EnvelopeMeta
+	Data []model.AnswerJudgeCalibration `json:"data"`
+}
+
+// TenantEvalJudgePolicyEnvelope is the success envelope of eval judge policy.
+type TenantEvalJudgePolicyEnvelope struct {
+	EnvelopeMeta
+	Data *model.TenantEvalJudgePolicy `json:"data"`
+}
+
+// KnowledgeValidationWaitEnvelope is the 200/202 envelope of E2 validation with an eval set.
+type KnowledgeValidationWaitEnvelope struct {
+	EnvelopeMeta
+	Data *service.KnowledgeValidationWait `json:"data"`
+}
+
+// EvalCaseEnvelope is the success envelope of eval case confirmation.
+type EvalCaseEnvelope struct {
+	EnvelopeMeta
+	Data *model.EvalCase `json:"data"`
 }

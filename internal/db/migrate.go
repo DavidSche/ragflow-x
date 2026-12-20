@@ -4537,6 +4537,13 @@ var migrations = []Migration{
 			return applyKnowledgeLifecycleMigration(tx)
 		},
 	},
+	{
+		Version: 221,
+		Name:    "knowledge_quality",
+		Migrate: func(tx *gorm.DB) error {
+			return applyKnowledgeQualityMigration(tx)
+		},
+	},
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`
@@ -4579,7 +4586,8 @@ func evaluationScopeCondition(columnPrefix string) string {
 	return "(" +
 		"(" + columnPrefix + "evaluation_scope = 'release' AND " + columnPrefix + "release_candidate_id IS NOT NULL AND " + columnPrefix + "release_candidate_id <> '' AND " + columnPrefix + "candidate_version IS NOT NULL AND " + columnPrefix + "x_strategy_id IS NULL AND " + columnPrefix + "x_memory_policy_id IS NULL) OR " +
 		"(" + columnPrefix + "evaluation_scope = 'compilation_strategy' AND " + columnPrefix + "x_strategy_id IS NOT NULL AND " + columnPrefix + "x_strategy_id <> '' AND " + columnPrefix + "x_memory_policy_id IS NULL AND " + columnPrefix + "release_candidate_id IS NULL AND " + columnPrefix + "candidate_version IS NULL) OR " +
-		"(" + columnPrefix + "evaluation_scope = 'memory_policy' AND " + columnPrefix + "x_memory_policy_id IS NOT NULL AND " + columnPrefix + "x_memory_policy_id <> '' AND " + columnPrefix + "x_strategy_id IS NULL AND " + columnPrefix + "release_candidate_id IS NULL AND " + columnPrefix + "candidate_version IS NULL)" +
+		"(" + columnPrefix + "evaluation_scope = 'memory_policy' AND " + columnPrefix + "x_memory_policy_id IS NOT NULL AND " + columnPrefix + "x_memory_policy_id <> '' AND " + columnPrefix + "x_strategy_id IS NULL AND " + columnPrefix + "release_candidate_id IS NULL AND " + columnPrefix + "candidate_version IS NULL) OR " +
+		"(" + columnPrefix + "evaluation_scope = 'knowledge_change' AND " + columnPrefix + "x_memory_policy_id IS NULL AND " + columnPrefix + "x_strategy_id IS NULL AND " + columnPrefix + "release_candidate_id IS NULL AND " + columnPrefix + "candidate_version IS NULL)" +
 		")"
 }
 
@@ -5671,6 +5679,8 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RolePlatformAdmin, "read", "eval-set"},
 		{model.RolePlatformAdmin, "manage", "eval-set"},
 		{model.RolePlatformAdmin, "execute", "eval-set"},
+		{model.RolePlatformAdmin, "read", "eval-judge"},
+		{model.RolePlatformAdmin, "manage", "eval-judge"},
 		{model.RolePlatformAdmin, "read", "release-governance"},
 		{model.RolePlatformAdmin, "manage", "release-governance"},
 		{model.RolePlatformAdmin, "execute", "release-governance"},
@@ -5817,6 +5827,8 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleTenantAdmin, "read", "eval-set"},
 		{model.RoleTenantAdmin, "manage", "eval-set"},
 		{model.RoleTenantAdmin, "execute", "eval-set"},
+		{model.RoleTenantAdmin, "read", "eval-judge"},
+		{model.RoleTenantAdmin, "manage", "eval-judge"},
 		{model.RoleTenantAdmin, "read", "release-governance"},
 		{model.RoleTenantAdmin, "manage", "release-governance"},
 		{model.RoleTenantAdmin, "execute", "release-governance"},

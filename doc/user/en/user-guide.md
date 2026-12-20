@@ -1,6 +1,6 @@
 # RAGFlow-X User Guide
 
-> Applies to: RAGFlow-X v0.7.4 (schema migration v211 and later) | Updated: 2026-12-12
+> Applies to: RAGFlow-X v0.7.7 (schema migration v221 and later) | Updated: 2026-12-20
 
 This guide covers administrator and business-user workflows in RAGFlow-X. The
 product closes the gap between enterprise production requirements and RAGFlow's
@@ -240,6 +240,37 @@ Showing the button and the line requires `execute:task` on the task center.
 The document list shows parser quality status and gate actions. Open the
 quality dialog to review the final decision, scores, and fallback attempts.
 
+### Dataset governance fields, shared defaults and the egress gate
+
+Governance fields on datasets and knowledge assets (owner, owning team, business
+domain, sensitivity, review state, expiry date) follow a **suggest -> confirm**
+flow. The UI never presents a system suggestion or template default as already
+confirmed:
+
+- **Workspace default policy:** read with
+  `GET /api/v1/knowledge-lifecycle/governance-defaults` and change with
+  `PUT /api/v1/knowledge-lifecycle/governance-defaults`. A write carries
+  `expected_row_version`; a stale version answers `409 / 41180`, so refresh and
+  retry. Per-field precedence is confirmed value > workspace default policy >
+  source suggestion (connector/template/scenario pack).
+- **To-do list:** `GET /api/v1/knowledge-lifecycle/governance-todos` filters by
+  `todo_type`, `priority` (`P0`-`P3`), `asset_id`, and `field`, returning missing
+  or unconfirmed governance items.
+- **Confirming a field:** `POST /api/v1/datasets/{id}/governance/confirm`
+  accepts `field`, `value`, `reason`, and `expected_row_version` and writes an
+  audit entry; `claim` claims an unconfirmed item the caller owns. Confirmation
+  actions are own-scope (`confirm:own`), so another user's asset cannot be
+  confirmed on their behalf.
+- **Egress gate:** when a request leaves through an external model, an
+  unclassified sensitivity level or missing required governance information is
+  refused with `403 / 42262`. Complete and confirm the governance fields, then
+  retry.
+- **UI entry points:** the **Knowledge health** tab under asset governance shows
+  parse readiness, governance registration completeness, and runtime risks; the
+  dataset list requires `governance.read`. Field suggestions and confirmations
+  are currently operated through the APIs above; the UI shows real status only
+  and never fakes a confirmed value.
+
 ### Source connectors (six types)
 
 **Datasets → Source connectors** pull external content into a dataset
@@ -443,6 +474,66 @@ Agents support configurable workflows and versioning. A published agent can be
 selected from the conversation center. Use the execution timeline to inspect
 titles, summaries, durations, and statuses without exposing raw tool arguments.
 
+## Asset governance
+
+Open `/asset-governance`:
+
+- **Template assets:** create, edit, export, import, and archive templates;
+  platform admins may copy them across workspaces under governance grants.
+  Updating a template creates an immutable version record.
+- **Prompt policies:** set workspace- or app-level default presets/tiers;
+  inactive versions can be rolled back and history is auditable.
+- **Knowledge lifecycle:** maintain a dataset's owner, owning team, business
+  domain, sensitivity, review state, and expiry date. The legacy quality score
+  and low-quality count are retained for history only and are excluded from
+  every quality metric.
+- **Knowledge health:** summarises parse completion, governance registration
+  completeness (governed/un-governed datasets), runtime risk count and reasons,
+  missing-citation count, and missing-field classification. Every metric shows
+  its numerator and denominator; when the sample is empty it reads
+  **Indeterminate** rather than zero.
+- **Knowledge change workbench** (tab **Knowledge change workbench**):
+  - Filter cases by state (Detected, Analyzing impact, Impact ready, Pending
+    validation, Validation failed, Pending approval, Pending publish, Published,
+    Pending retirement confirmation, Retired, Closed). Each row exposes one
+    primary action: Run impact analysis, Start validation, Retry validation,
+    Submit approval, Publish after approval, Retry retirement cleanup, or
+    Withdraw.
+  - **Open expert view** shows impact items, attempt count, validation run /
+    approval / publish-attempt IDs, and `row_version`. Every action carries
+    `expected_row_version`; a mismatch answers `409 / 41180`, so refresh before
+    retrying. At most one open case exists per asset and change type; creating a
+    duplicate answers `409 / 41195`.
+  - Publishing executes after approval. Only **needs manual review** is a
+    publish blocker that approval may override; every other blocker stays.
+    Retirement blocks retrieval (a hit answers `403 / 42263`). If cleanup did not
+    finish, use **Retry retirement cleanup** in the expert view; once cleanup is
+    verified the case stays in **Pending retirement confirmation** until a
+    permitted user calls `POST /api/v1/knowledge-lifecycle/retirements/{caseId}/confirm`.
+    To restore a retired or blocked asset, start the restore flow with
+    `POST /api/v1/knowledge-lifecycle/restorations` and follow the verification
+    prompts.
+- **Knowledge quality** (tab **Knowledge quality layers**): three layers - L1
+  Knowledge quality (governance completeness, parse completion), L2 Retrieval
+  and answer proxies (abstain rate, missing citation rate, negative-feedback
+  proxy, feedback coverage), and L3 Evaluation and evidence loop (full answer
+  binding rate, confirmed eval case rate). Each metric shows numerator /
+  denominator and how to improve; with insufficient sample or unready data it
+  shows **Indeterminate** plus the reason. There is no weighted composite score
+  and legacy fields are not mixed in.
+  - Answer binding coverage is shown separately as bound / partial / unbound /
+    total with a shortcut to evaluation sets.
+  - **Quality gates** check retrieval regression and answer regression per
+    dataset, including mode and wait reason; `skipped` (for example when answer
+    regression or vector integrity is not enabled) means not executed, not
+    passed.
+- **Evaluation sets:** create sets manually, generate them in bulk from
+  templates, or convert knowledge-operations badcases into evaluation cases. A
+  converted badcase lands as a draft with its redaction hits recorded; it only
+  takes effect after **Confirm case** in the evaluation-sets tab supplies an
+  expected answer, keywords, or expected citation document IDs. The original
+  answer is never copied automatically as ground truth.
+
 ## Approvals
 
 1. Submit a governed action.
@@ -587,6 +678,39 @@ be enabled. Only one active run is allowed per source at a time.
 - **Observability:** `GET /api/v1/system/settings/runtime/report` and the metrics
   endpoints report quota hits, alert backlog, and compilation task state.
 
+## Notification centre and subscriptions
+
+- Open **Governance and notifications -> Notifications** (`/notifications`) for
+  your personal inbox; the bell shows the unread count. Filter unread only or
+  by category (Approval / Report / Sync), and mark one row read or all read.
+- The **Notification subscriptions** panel exposes six switches - three
+  categories x two channels (In-app, daily email digest) - all on by default;
+  a user only writes the switches they flip.
+- Notification emails carry a one-time unsubscribe link
+  (`GET /api/v1/notifications/unsubscribe/:token`) that affects only that
+  category/channel.
+- Notifications are a per-user inbox; there is no cross-user or workspace-wide
+  read.
+
+## Backup, upgrade and rollback
+
+- Before go-live and before every upgrade, follow the [Backup, restore and
+  upgrade/rollback SOP](./backup-restore-and-upgrade-rollback-sop.md) and use
+  `backup-restore/rgx_backup.py` to back up four domains: the ragflow-x
+  database, engine metadata, object storage files, and configuration/secrets
+  (secrets are hashed for verification and never written in plaintext into the
+  manifest).
+- A backup fails loudly (missing critical table, integrity/foreign-key check
+  failure, empty dump, or invalid audit chain); never treat a failed backup as
+  usable. Restore goes to an isolated target by default and refuses to
+  overwrite without an explicit `--force`.
+- Record the baseline schema before upgrading; migrations are additive only.
+  Rollback is done by restoring the pre-upgrade snapshot, not by down
+  migrations (migrating toward a lower target is a no-op).
+- Locally drilled `rpo_seconds_at_backup` and `rto_seconds` readings describe
+  only that drill environment. **Do not promise RPO/RTO values before measuring
+  in the customer's target environment.**
+
 ## Daily checks
 
 | Check | Frequency | Notes |
@@ -599,9 +723,30 @@ be enabled. Only one active run is allowed per source at a time.
 | RAGFlow resource sync | Daily when scheduled | Review conflicts and missing resources |
 | Alerts and notifications | Daily | Clear OPEN alerts; keep deliveries out of long PENDING/RETRY |
 | Usage and quotas | Weekly | Adjust limits as needed |
-| Backup | Daily | Operational database and audit table |
+| Backup | Daily | Back up all four domains per the backup SOP and verify the manifest and audit chain |
+| Notifications | Daily | Clear unread items; confirm the daily digest and unsubscribe links work |
 
 ## Troubleshooting
+
+- **An action answers `409 / 41180`:** the governance object's or change case's
+  version changed (stale `row_version`). Refresh the detail, then retry with the
+  latest `expected_row_version`. Rejected concurrent writes are audited and take
+  no partial effect.
+- **An external-model request answers `403 / 42262`:** a related asset has an
+  unclassified sensitivity level or incomplete governance information and was
+  refused by the egress gate. Complete and confirm the dataset governance
+  fields (or set a workspace default policy), then retry.
+- **A quality metric reads "Indeterminate":** its denominator is zero in the
+  current window or the data it depends on does not exist yet (for example no
+  answer samples, or the eval case is not confirmed). It is an explicit
+  no-data state - not a score of zero and not a pass. Follow "how to improve" on
+  the card and check again.
+- **A change case has no primary action:** published, retired, and closed cases
+  are terminal and expose no primary action. In **Pending retirement
+  confirmation**, confirm retrieval cleanup first, then have a permitted user
+  call the retirement confirmation API. If a button is disabled, check for an
+  in-flight request or a missing resource permission.
+
 
 - **Menus are missing:** the account lacks the corresponding resource
   permissions. Ask an administrator to review the role.

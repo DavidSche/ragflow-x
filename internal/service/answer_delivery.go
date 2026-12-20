@@ -45,6 +45,12 @@ type AnswerDeliveryInput struct {
 	// Routing carries the grading-driven routing evidence (doc/develop/419 row
 	// 11); nil means the scenario has no routing channel.
 	Routing *SensitivityRoutingEvidence
+	// E3 answer binding (doc/develop/431 D-E3-1): frozen on AnswerSnapshot at
+	// delivery time. Missing fields are recorded honestly as partial/unbound,
+	// never filled from whichever configuration is current later.
+	KnowledgeVersion       string
+	RetrievalConfigVersion string
+	KnowledgeBinding       map[string]interface{}
 	// preparedRun lets orchestration start an AnswerRun before tool execution
 	// so lookup tools can read facts scoped to the same request.
 	preparedRun *model.AnswerRun
@@ -259,6 +265,14 @@ func (s *Service) FinalizeAnswerDelivery(ctx context.Context, input AnswerDelive
 	if err != nil {
 		return nil, err
 	}
+	assistantReleaseID := input.AssistantReleaseID
+	if assistantReleaseID == "" {
+		assistantReleaseID = run.AssistantReleaseID
+	}
+	bindingStatus, bindingJSON, err := answerSnapshotBinding(input.KnowledgeVersion, assistantReleaseID, input.RetrievalConfigVersion, input.KnowledgeBinding)
+	if err != nil {
+		return nil, err
+	}
 	snapshot := &model.AnswerSnapshot{
 		TenantID: input.TenantID, ProjectID: input.ProjectID, AnswerRunID: run.ID,
 		AnswerSchemaVersion: model.AnswerSchemaVersion, LifecycleState: input.LifecycleState,
@@ -268,7 +282,11 @@ func (s *Service) FinalizeAnswerDelivery(ctx context.Context, input AnswerDelive
 		CitationsJSON: citationsJSON, ArtifactsJSON: artifactsJSON,
 		ExecutionJSON: executionJSON, LimitationsJSON: limitationsJSON,
 		ActionsJSON: actionsJSON, CanonicalHash: sha256Hex(string(canonicalData)),
-		HashAlgorithm: model.AnswerHashAlgorithm, CreatedAt: now, CompletedAt: &now,
+		HashAlgorithm:    model.AnswerHashAlgorithm,
+		KnowledgeVersion: input.KnowledgeVersion, AssistantReleaseID: assistantReleaseID,
+		RetrievalConfigVersion: input.RetrievalConfigVersion,
+		KnowledgeBindingJSON:   bindingJSON, BindingStatus: bindingStatus,
+		CreatedAt: now, CompletedAt: &now,
 	}
 	if err := s.Store.CreateAnswerSnapshot(ctx, snapshot); err != nil {
 		return nil, err
@@ -591,4 +609,42 @@ func (s *Service) recordFailedAnswerDelivery(ctx context.Context, tenantID, prin
 
 func (s *Service) answerDeliveryFailed(requestID string, err error) {
 	logger.Warn("answer delivery snapshot write failed", "request_id", requestID, "error", err)
+}
+
+// answerSnapshotBinding classifies a snapshot's provenance by presence of the
+// three binding dimensions. Storing the classification (and JSON evidence) on
+// the snapshot makes later reports unable to mistake an old answer for one
+// produced under today's assistant/config.
+func answerSnapshotBinding(knowledgeVersion, assistantReleaseID, retrievalConfigVersion string, extra map[string]interface{}) (string, string, error) {
+	present := 0
+	for _, value := range []string{knowledgeVersion, assistantReleaseID, retrievalConfigVersion} {
+		if strings.TrimSpace(value) != "" {
+			present++
+		}
+	}
+	status := model.BindingStatusUnbound
+	if present == 3 {
+		status = model.BindingStatusBound
+	} else if present > 0 {
+		status = model.BindingStatusPartial
+	}
+	if len(extra) == 0 && present == 0 {
+		return status, "", nil
+	}
+	payload := map[string]interface{}{
+		"knowledge_version":        knowledgeVersion,
+		"assistant_release_id":     assistantReleaseID,
+		"retrieval_config_version": retrievalConfigVersion,
+		"status":                   status,
+	}
+	for key, value := range extra {
+		if _, reserved := payload[key]; !reserved {
+			payload[key] = value
+		}
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return "", "", err
+	}
+	return status, string(encoded), nil
 }

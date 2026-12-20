@@ -1,6 +1,6 @@
 # Scenario Templates: A Hands-On Guide
 
-> Applies to RAGFlow-X v0.6.1｜UI language: English｜Who this is for: workspace admins (`tenant_admin`) and
+> Applies to RAGFlow-X v0.7.7｜UI language: English｜Who this is for: workspace admins (`tenant_admin`) and
 > build teams with the "authoring" permission
 
 This guide only covers **where to click, what you will see, and what to do about it**. It does not explain
@@ -59,6 +59,20 @@ Answer two questions before picking:
 Picking wrong only costs a re-selection; it does not pollute data. Built-in platform templates are
 **usable as they are** — you do not have to copy them into your workspace first. Copying only matters when
 you want to change the template's own prompts/parameters, which is a platform-admin task outside this guide.
+
+**Two new business scenario packs (v0.7.7).** Besides the general scenarios, the platform ships two
+packs for policy and quality-management work. Both reuse the same scenario template assets and wizard:
+
+| Scenario pack | Key | Suggested datasets | Sample questions | Governance suggestion (suggestion only) |
+|---|---|---|---|---|
+| Policy compliance Q&A | `policy-compliance` | Policy documents, Compliance manual, Approval matrix | Which approval level does a procurement contract require? / How should a scenario not covered by policy be handled? | Sensitivity "internal", domain "Policy compliance", review every 180 days, valid 365 days |
+| Quality system and work instructions | `quality-system` | Quality manual, Work instructions, Inspection standards | Which items must a first-article inspection record? / Which procedure applies to a batch nonconformance? | Sensitivity "internal", domain "Quality system", review every 90 days, valid 365 days |
+
+**Pack governance values are suggestions only.** When a pack is instantiated into an app or dataset,
+the wizard records those governance values as pending suggestions — never as already confirmed, and it
+never pins an approval policy version. Workspace default policy wins over pack suggestions per field;
+a permitted administrator confirms each field in the governance to-dos or governance APIs before it
+becomes the effective governance value.
 
 ---
 

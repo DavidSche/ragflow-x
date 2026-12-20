@@ -28,6 +28,8 @@ export const SCENARIO_TEMPLATE_KEYS = [
   "operations",
   "training",
   "finance",
+  "policy-compliance",
+  "quality-system",
 ] as const;
 
 export type ScenarioTemplateKey = (typeof SCENARIO_TEMPLATE_KEYS)[number];

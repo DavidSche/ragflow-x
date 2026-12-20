@@ -1044,7 +1044,11 @@ func (s *Service) CreateChatFromScenarioTemplate(
 				missing = append(missing, name)
 				continue
 			}
-			dataset, err := s.CreateDataset(ctx, tenantID, name)
+			var scenarioGovernance *ScenarioPackGovernance
+			if payload.Pack != nil {
+				scenarioGovernance = payload.Pack.Governance
+			}
+			dataset, err := s.createDataset(ctx, tenantID, userID, name, scenarioGovernance)
 			if err != nil {
 				return nil, err
 			}
@@ -1890,44 +1894,6 @@ func (s *Service) DeleteEvalSet(ctx context.Context, tenantID, evalSetID string)
 		return httperr.NotFound("evaluation set not found")
 	}
 	return nil
-}
-
-// ConvertBadcaseToEvalCase captures a real failure as an evaluation case.
-func (s *Service) ConvertBadcaseToEvalCase(ctx context.Context, tenantID string, scopeAll bool, eventID, evalSetID string) (*model.EvalCase, error) {
-	event, err := s.Store.GetKnowledgeOpsEvent(ctx, tenantID, eventID, scopeAll)
-	if err != nil {
-		return nil, err
-	}
-	if event == nil {
-		return nil, httperr.NotFound("knowledge ops event not found")
-	}
-	eventTenantID := tenantID
-	if scopeAll {
-		eventTenantID = event.TenantID
-	}
-	evalSet, err := s.Store.GetEvalSet(ctx, eventTenantID, evalSetID)
-	if err != nil {
-		return nil, err
-	}
-	if evalSet == nil {
-		return nil, httperr.NotFound("evaluation set not found")
-	}
-	now := time.Now().UTC()
-	evalCase := &model.EvalCase{
-		ID: id.New(), TenantID: eventTenantID, EvalSetID: evalSetID, Question: event.Question,
-		ExpectedAnswer: "", ExpectedKeywords: "", ExpectedCitationDocIDs: "",
-		Source: model.EvalSourceBadcase, SourceID: event.ID,
-		SourceSessionID: event.SessionID, SourceRequestID: event.RequestID,
-		SourceFeedbackComment: event.FeedbackComment, Status: model.EvalStatusDraft,
-		CreatedBy: event.UserID, CreatedAt: now, UpdatedAt: now,
-	}
-	if err := s.Store.CreateEvalCases(ctx, eventTenantID, []model.EvalCase{*evalCase}); err != nil {
-		return nil, err
-	}
-	if _, err := s.Store.LinkKnowledgeOpsEvalCase(ctx, eventTenantID, eventID, evalSetID, evalCase.ID); err != nil {
-		return nil, err
-	}
-	return evalCase, nil
 }
 
 type governanceDatasetSnapshot struct {

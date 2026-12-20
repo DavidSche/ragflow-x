@@ -153,6 +153,7 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		handler.RegisterEvidenceSnapshotRoutes(protected)
 		handler.RegisterOutboxEventRoutes(protected)
 		handler.RegisterEvalCaseEvidenceRoutes(protected)
+		handler.RegisterKnowledgeQualityRoutes(protected)
 		handler.RegisterLogicalDocumentRoutes(protected)
 		handler.RegisterPublishIntentRoutes(protected)
 		handler.RegisterPublishAttemptRoutes(protected)

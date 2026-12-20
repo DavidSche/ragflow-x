@@ -126,6 +126,8 @@ type KnowledgeChangeCase struct {
 	ValidationRunID      string     `gorm:"column:validation_run_id;size:64;not null;default:''" json:"validation_run_id"`
 	ValidationDecision   string     `gorm:"column:validation_decision;size:32;not null;default:''" json:"validation_decision"`
 	ValidationCoverage   string     `gorm:"column:validation_coverage;size:32;not null;default:''" json:"validation_coverage"`
+	ValidationEvalSetID  string     `gorm:"column:validation_eval_set_id;size:32;not null;default:''" json:"validation_eval_set_id"`
+	ValidationWaitReason string     `gorm:"column:validation_wait_reason;size:512;not null;default:''" json:"validation_wait_reason"`
 	ApprovalID           string     `gorm:"column:approval_id;size:32;not null;default:''" json:"approval_id"`
 	PublishAttemptID     string     `gorm:"column:publish_attempt_id;size:64;not null;default:''" json:"publish_attempt_id"`
 	RetirementRequestID  string     `gorm:"column:retirement_request_id;size:32;not null;default:''" json:"retirement_request_id"`

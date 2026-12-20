@@ -20,6 +20,7 @@ func (s *Service) writeInitialDatasetGovernance(
 	tenantID, actorID string,
 	link *model.DatasetLink,
 	now time.Time,
+	scenarioDefaults *ScenarioPackGovernance,
 ) error {
 	var defaults *model.TenantGovernanceDefault
 	if d, derr := tx.GetTenantGovernanceDefault(ctx, tenantID); derr != nil {
@@ -77,6 +78,11 @@ func (s *Service) writeInitialDatasetGovernance(
 			link.Sensitivity = canon
 			markSuggested(sensitivityOrigin, model.OriginGovernanceSourceTenantDefault, policyVersion)
 		}
+	} else if scenarioDefaults != nil && strings.TrimSpace(actorID) != "" && scenarioDefaults.Sensitivity != "" {
+		if canon, _, ok := canonicalSensitivityValue(scenarioDefaults.Sensitivity); ok {
+			link.Sensitivity = canon
+			markSuggested(sensitivityOrigin, model.OriginGovernanceSourceCreator, nil)
+		}
 	}
 
 	// business_domain
@@ -84,6 +90,9 @@ func (s *Service) writeInitialDatasetGovernance(
 	if defaults != nil && defaults.DefaultBusinessDomain != nil && strings.TrimSpace(*defaults.DefaultBusinessDomain) != "" {
 		link.BusinessDomain = strings.TrimSpace(*defaults.DefaultBusinessDomain)
 		markSuggested(domainOrigin, model.OriginGovernanceSourceTenantDefault, policyVersion)
+	} else if scenarioDefaults != nil && strings.TrimSpace(actorID) != "" && strings.TrimSpace(scenarioDefaults.BusinessDomain) != "" {
+		link.BusinessDomain = strings.TrimSpace(scenarioDefaults.BusinessDomain)
+		markSuggested(domainOrigin, model.OriginGovernanceSourceCreator, nil)
 	}
 
 	// validity
@@ -103,6 +112,11 @@ func (s *Service) writeInitialDatasetGovernance(
 				markSuggested(validityOrigin, model.OriginGovernanceSourceTenantDefault, policyVersion)
 			}
 		}
+	} else if scenarioDefaults != nil && strings.TrimSpace(actorID) != "" && scenarioDefaults.ValidityDays > 0 {
+		link.ValidityMode = model.ValidityModeExpires
+		exp := link.CreatedAt.UTC().AddDate(0, 0, scenarioDefaults.ValidityDays)
+		link.ExpiresAt = &exp
+		markSuggested(validityOrigin, model.OriginGovernanceSourceCreator, nil)
 	}
 
 	// review (inherits tenant default through NULL interval)
@@ -110,6 +124,10 @@ func (s *Service) writeInitialDatasetGovernance(
 	if defaults != nil && defaults.DefaultReviewIntervalDays != nil && *defaults.DefaultReviewIntervalDays > 0 {
 		link.ReviewIntervalDays = nil
 		markSuggested(reviewOrigin, model.OriginGovernanceSourceTenantDefault, policyVersion)
+	} else if scenarioDefaults != nil && strings.TrimSpace(actorID) != "" && scenarioDefaults.ReviewIntervalDays > 0 {
+		days := scenarioDefaults.ReviewIntervalDays
+		link.ReviewIntervalDays = &days
+		markSuggested(reviewOrigin, model.OriginGovernanceSourceCreator, nil)
 	}
 
 	link.GovernanceVersion = 1

@@ -1,6 +1,6 @@
 # Built-In Roles and Permission Matrix
 
-> Version: v1.19 | Updated: 2026-12-12
+> Version: v1.20 | Updated: 2026-12-20
 
 The authoritative source is `BuiltinPermissionMatrix()` in
 `internal/db/migrate.go`. The service reconciles built-in permissions from this
@@ -149,6 +149,7 @@ The grid is the same matrix as the Chinese reference (`doc/user/zh-CN/permission
 | knowledge-lifecycle | R M | R M C(own) | R C(own) | - | - | R C(own) |
 | freshness-policy | R M | R M | - | - | - | - |
 | eval-set | R M E | R M E | R M E | - | - | R |
+| eval-judge | R M | R M | - | - | - | - |
 | release-governance | R M E | R M E | R E | - | - | R E |
 | report | R M E D(own) | R M E D(own) | R E D(own) | R E D(own) | - | R E D(own) |
 | report-template | R M | R M | R | R | - | R |
@@ -333,10 +334,15 @@ had already reached the latest schema version. Startup reconciliation replaces
 the built-in matrix with current explicit grants and prevents stale wildcard
 permissions from remaining active.
 
-As of schema 219 the matrix holds **482 rows across 66 resources with
+As of schema 221 the matrix holds **486 rows across 67 resources with
 zero read-privilege inversions**. `viewer` keeps read-only access to 14 business
 resources, `trial-run` has been its own resource (`read`/`execute`) since
 migration 160, and the superset edges `business_user ⊇ viewer` and
 `team_admin ⊇ business_user` are declared in `role_lattice.go` and guarded by
-tests. `doc/NNN` identifiers in this document are provenance references to the
-design record behind each decision.
+tests. The knowledge change workbench reuses `knowledge-lifecycle`
+(`read`/`manage`/`confirm:own`) for case actions and `logical-document:execute`
+for publish execution; the three quality layers read `knowledge-ops:read`,
+dataset quality gates read `knowledge-lifecycle:read`, and eval-case
+confirmation plus judge protocols/calibrations use `eval-set:manage` and
+`eval-judge:read/manage`. `doc/NNN` identifiers in this document are provenance
+references to the design record behind each decision.

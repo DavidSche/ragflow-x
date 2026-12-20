@@ -31,16 +31,16 @@ type DatasetSummary struct {
 
 // CreateDataset creates the dataset in RAGFlow and records the mapping link.
 func (s *Service) CreateDataset(ctx context.Context, tenantID, name string) (*DatasetSummary, error) {
-	return s.createDataset(ctx, tenantID, "", name)
+	return s.createDataset(ctx, tenantID, "", name, nil)
 }
 
 // CreateDatasetWithActor is CreateDataset with the authenticated creator used
 // for the initial owner suggestion (434 F5-04). The HTTP contract is unchanged.
 func (s *Service) CreateDatasetWithActor(ctx context.Context, tenantID, actorID, name string) (*DatasetSummary, error) {
-	return s.createDataset(ctx, tenantID, actorID, name)
+	return s.createDataset(ctx, tenantID, actorID, name, nil)
 }
 
-func (s *Service) createDataset(ctx context.Context, tenantID, actorID, name string) (*DatasetSummary, error) {
+func (s *Service) createDataset(ctx context.Context, tenantID, actorID, name string, scenarioDefaults *ScenarioPackGovernance) (*DatasetSummary, error) {
 	name, err := normalizeDisplayName(name, "dataset name is required", 40010)
 	if err != nil {
 		return nil, err
@@ -82,7 +82,7 @@ func (s *Service) createDataset(ctx context.Context, tenantID, actorID, name str
 		UpdatedAt:        now,
 	}
 	if err := s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
-		return s.writeInitialDatasetGovernance(ctx, tx, tenantID, actorID, link, now)
+		return s.writeInitialDatasetGovernance(ctx, tx, tenantID, actorID, link, now, scenarioDefaults)
 	}); err != nil {
 		if deleteErr := s.RAGFlow.DeleteDataset(ctx, ds.ID); deleteErr != nil {
 			logger.Warn("failed to roll back external dataset after local persistence failure",

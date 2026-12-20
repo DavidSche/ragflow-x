@@ -58,6 +58,16 @@ func TestUserDocVersionHeadings(t *testing.T) {
 			what: "en audit SOP",
 			res:  []*regexp.Regexp{enHeader},
 		},
+		{
+			doc:  filepath.Join("..", "..", "doc", "user", "zh-CN", "backup-restore-and-upgrade-rollback-sop.md"),
+			what: "zh backup/rollback SOP",
+			res:  []*regexp.Regexp{zhHeader},
+		},
+		{
+			doc:  filepath.Join("..", "..", "doc", "user", "en", "backup-restore-and-upgrade-rollback-sop.md"),
+			what: "en backup/rollback SOP",
+			res:  []*regexp.Regexp{enHeader},
+		},
 	}
 
 	for _, c := range cases {

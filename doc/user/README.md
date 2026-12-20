@@ -1,6 +1,6 @@
 # RAGFlow-X User Documentation
 
-> Applies to RAGFlow-X v0.7.4 (schema migration v211 and later) | Updated: 2026-12-12
+> Applies to RAGFlow-X v0.7.7 (schema migration v221 and later) | Updated: 2026-12-20
 
 This directory holds administrator and business-user documentation. Chinese is
 the primary language ([`zh-CN`](./zh-CN)); English equivalents are under
@@ -19,6 +19,7 @@ private data centers.
 | Built-in permission matrix | [zh-CN/permission-matrix.md](./zh-CN/permission-matrix.md) | [en/permission-matrix.md](./en/permission-matrix.md) |
 | Operations and failure drill SOP | [zh-CN/operations-runbook-and-failure-drill-sop.md](./zh-CN/operations-runbook-and-failure-drill-sop.md) | [en/operations-runbook-and-failure-drill-sop.md](./en/operations-runbook-and-failure-drill-sop.md) |
 | Audit-chain backup and repair SOP | [zh-CN/audit-chain-backup-and-repair-sop.md](./zh-CN/audit-chain-backup-and-repair-sop.md) | [en/audit-chain-backup-and-repair-sop.md](./en/audit-chain-backup-and-repair-sop.md) |
+| Backup, restore and upgrade/rollback SOP | [zh-CN/backup-restore-and-upgrade-rollback-sop.md](./zh-CN/backup-restore-and-upgrade-rollback-sop.md) | [en/backup-restore-and-upgrade-rollback-sop.md](./en/backup-restore-and-upgrade-rollback-sop.md) |
 | Scenario template best practices | [zh-CN/scenario-template-best-practices.md](./zh-CN/scenario-template-best-practices.md) | [en/scenario-template-best-practices.md](./en/scenario-template-best-practices.md) |
 | Agent practice kit (corpus, canvas DSL, question list, worksheet, mock work-order API) | [zh-CN/agent-lab/](./zh-CN/agent-lab/) · [zip](./zh-CN/ragflow-x-agent-lab.zip) | — |
 
@@ -50,7 +51,7 @@ See the user guide's install section and the repository README.
 
 # RAGFlow-X 用户文档
 
-> 适用版本：RAGFlow-X v0.7.4（迁移 v211 起）｜ 更新日期：2026-12-12
+> 适用版本：RAGFlow-X v0.7.7（迁移 v221 起）｜ 更新日期：2026-12-20
 
 本目录面向管理员和业务用户。中文是主要文档语言，位于 [`zh-CN`](./zh-CN)；英文文档位于
 [`en`](./en)；共用截图位于 [`images`](./images)。
@@ -66,6 +67,7 @@ RAGFlow-X 的定位是消除企业生产需求与 RAGFlow 核心 RAG 引擎之�
 | 内置角色与权限矩阵 | [zh-CN/permission-matrix.md](./zh-CN/permission-matrix.md) | [en/permission-matrix.md](./en/permission-matrix.md) |
 | 运维 Runbook 与故障演练 SOP | [zh-CN/operations-runbook-and-failure-drill-sop.md](./zh-CN/operations-runbook-and-failure-drill-sop.md) | [en/operations-runbook-and-failure-drill-sop.md](./en/operations-runbook-and-failure-drill-sop.md) |
 | 审计链备份与修复 SOP | [zh-CN/audit-chain-backup-and-repair-sop.md](./zh-CN/audit-chain-backup-and-repair-sop.md) | [en/audit-chain-backup-and-repair-sop.md](./en/audit-chain-backup-and-repair-sop.md) |
+| 备份恢复与升级回滚 SOP | [zh-CN/backup-restore-and-upgrade-rollback-sop.md](./zh-CN/backup-restore-and-upgrade-rollback-sop.md) | [en/backup-restore-and-upgrade-rollback-sop.md](./en/backup-restore-and-upgrade-rollback-sop.md) |
 | 场景模板最佳实践 | [zh-CN/scenario-template-best-practices.md](./zh-CN/scenario-template-best-practices.md) | [en/scenario-template-best-practices.md](./en/scenario-template-best-practices.md) |
 | 智能体演练包（语料、画布 DSL、问题清单、练习册、模拟工单接口） | [zh-CN/agent-lab/](./zh-CN/agent-lab/) · [zip](./zh-CN/ragflow-x-agent-lab.zip) | — |
 

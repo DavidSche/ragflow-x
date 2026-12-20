@@ -166,6 +166,9 @@ func (s *Service) ExecuteScopedEvaluationRun(ctx context.Context, tenantID, runI
 	if err := s.Store.CompleteEvaluationRunWithGate(ctx, tenantID, run.ID, model.EvaluationRunCompleted, gateMetrics, &pass, gateStatus, gateReason); err != nil {
 		return nil, err
 	}
+	if err := s.SyncChangeCaseValidationRun(ctx, tenantID, run.ID); err != nil {
+		return nil, err
+	}
 	return s.Store.GetEvaluationRun(ctx, tenantID, run.ID)
 }
 
@@ -653,10 +656,72 @@ func (s *Service) executeScopedEvaluationArm(
 			}
 			results[item.CaseID] = *result
 		}
+	case "knowledge_change":
+		dataset, err := s.knowledgeChangeEvaluationDataset(ctx, run.TenantID, run.ExecutionConfig)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.EnforceRetrievalControls(ctx, run.TenantID, []string{dataset.ID, dataset.RAGFlowDatasetID}); err != nil {
+			return nil, err
+		}
+		for _, item := range cases {
+			startedAt := time.Now()
+			response, searchErr := s.RAGFlow.SearchDataset(ctx, dataset.RAGFlowDatasetID, ragflow.SearchDatasetRequest{
+				Question: item.Question, Page: 1, Size: protocol.TopK, TopK: protocol.TopK,
+				IncludeKnowledgeCompilation: arm == model.EvaluationArmExperiment,
+			})
+			if searchErr != nil {
+				return nil, httperr.New(502, 50280, "scoped evaluation retrieval failed")
+			}
+			if response == nil {
+				response = &ragflow.SearchDatasetResult{}
+			}
+			result, encodeErr := scopedRetrievalResult(run, item, arm, response.Chunks, protocol, startedAt, nil)
+			if encodeErr != nil {
+				return nil, encodeErr
+			}
+			if err := s.Store.CreateEvaluationCaseResult(ctx, result); err != nil {
+				return nil, httperr.New(409, 40985, "scoped evaluation result already exists")
+			}
+			results[item.CaseID] = *result
+		}
 	default:
 		return nil, httperr.BadRequest(40072, "unsupported scoped evaluation scope")
 	}
 	return results, nil
+}
+
+// knowledgeChangeEvaluationDataset resolves the dataset a knowledge_change
+// validation run points at from the frozen binding written when the E2 case
+// requested validation.
+func (s *Service) knowledgeChangeEvaluationDataset(ctx context.Context, tenantID, executionConfig string) (*model.DatasetLink, error) {
+	var config struct {
+		Binding struct {
+			AssetType string `json:"asset_type"`
+			AssetID   string `json:"asset_id"`
+		} `json:"binding"`
+	}
+	if err := json.Unmarshal([]byte(executionConfig), &config); err != nil {
+		return nil, httperr.BadRequest(40072, "knowledge change evaluation binding is invalid")
+	}
+	datasetID := ""
+	switch config.Binding.AssetType {
+	case model.LifecycleAssetTypeDataset:
+		datasetID = config.Binding.AssetID
+	case model.LifecycleAssetTypeLogicalDocument:
+		doc, err := s.Store.GetLogicalDocument(ctx, tenantID, config.Binding.AssetID)
+		if err != nil || doc == nil {
+			return nil, httperr.BadRequest(40072, "knowledge change evaluation logical document is unavailable")
+		}
+		datasetID = doc.DatasetID
+	default:
+		return nil, httperr.BadRequest(40072, "knowledge change evaluation asset type is unsupported")
+	}
+	dataset, err := s.Store.GetDatasetLink(ctx, tenantID, datasetID)
+	if err != nil || dataset == nil || dataset.RAGFlowDatasetID == "" {
+		return nil, httperr.BadRequest(40072, "knowledge change evaluation dataset is unavailable")
+	}
+	return dataset, nil
 }
 
 func scopedRetrievalResult(
@@ -2111,5 +2176,6 @@ func (s *Service) failScopedEvaluationRun(ctx context.Context, run *model.Evalua
 	); completeErr != nil {
 		return nil, completeErr
 	}
+	_ = s.SyncChangeCaseValidationRun(ctx, run.TenantID, run.ID)
 	return nil, evalErr
 }

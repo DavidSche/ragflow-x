@@ -3800,6 +3800,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/datasets/{id}/quality-gates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取数据集质量门禁解释
+         * @description 返回检索回归与回答回归的门禁检查状态与原因；与文档门禁、E2 case 详情共用同一计算；未校准或不可比时保持 skipped，绝不为 passed。
+         */
+        get: operations["getDatasetQualityGates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/datasets/{id}/retrieval-test": {
         parameters: {
             query?: never;
@@ -4337,6 +4357,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/eval-cases/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 人工确认评估用例
+         * @description 人工补全期望答案/关键词/期望引用并确认用例；确认前用例不可参与验证运行，系统不自动用原回答填充。需要 manage:eval-set。
+         */
+        post: operations["confirmEvalCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/eval-cases/{id}/evidence": {
         parameters: {
             query?: never;
@@ -4375,6 +4415,78 @@ export type paths = {
          * @description 需要权限 execute:eval-set（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *repository.EvidenceSnapshotBundle。声明了 2 个业务错误码：40090(400)、40996(409)（括号内是 HTTP 状态）
          */
         post: operations["revalidateEvalCaseEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/eval-judge/calibrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出判分校准制品
+         * @description 按协议返回人工标注校准制品。需要 read:eval-judge。
+         */
+        get: operations["listAnswerJudgeCalibrations"];
+        put?: never;
+        /**
+         * 登记判分校准制品
+         * @description 为 active 且未过期的协议登记人工校准制品；过期协议拒绝新校准。需要 manage:eval-judge。
+         */
+        post: operations["createAnswerJudgeCalibration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/eval-judge/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取租户判分与检索回归策略
+         * @description 返回检索回归模式（advisory/enforce）、advisory 显式接受要求与回答判分校准配置。需要 read:eval-judge。
+         */
+        get: operations["getEvalJudgePolicy"];
+        /**
+         * 更新租户判分与检索回归策略
+         * @description 更新检索回归模式与回答判分策略；启用阻断时必须同时提供未过期校准制品与明确阈值，否则拒绝。需要 manage:eval-judge。
+         */
+        put: operations["updateEvalJudgePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/eval-judge/protocols": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出回答判分协议
+         * @description 返回租户已注册的不可变回答判分协议版本。需要 read:eval-judge。
+         */
+        get: operations["listAnswerJudgeProtocols"];
+        put?: never;
+        /**
+         * 注册回答判分协议
+         * @description 创建新的不可变判分协议版本；模型或提示词变化必须创建新版本。需要 manage:eval-judge。
+         */
+        post: operations["createAnswerJudgeProtocol"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5169,6 +5281,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/knowledge-lifecycle/dependencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询知识资产依赖
+         * @description 按 target_type/target_id 返回派生依赖索引行及 relation_index_status；索引未构建时返回 not_built。需要 read:knowledge-lifecycle。
+         */
+        get: operations["listKnowledgeLifecycleDependencies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowledge-lifecycle/governance-defaults": {
         parameters: {
             query?: never;
@@ -5233,6 +5365,86 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/knowledge-lifecycle/restorations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 发起知识资产恢复
+         * @description 为已退役资产创建恢复 case 并解除检索阻断，同一资产未终态恢复唯一；不走撤回快捷方式。需要 manage:knowledge-lifecycle 与发布所需权限。
+         */
+        post: operations["createKnowledgeRestoration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-lifecycle/retirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 发起知识资产退役
+         * @description 同步校验权限与资产存在后，在同一事务内创建退役 case 并写入 blocked 检索控制；提交后异步执行影响分析与清理，清理验证通过前不得确认退役。需要 manage:knowledge-lifecycle。
+         */
+        post: operations["createKnowledgeRetirement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-lifecycle/retirements/{caseId}/cleanup-retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 重试退役清理
+         * @description 对退役 case 关联的检索控制重新执行清理，不改变控制状态；返回最新控制行。需要 manage:knowledge-lifecycle。
+         */
+        post: operations["retryKnowledgeRetirementCleanup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-lifecycle/retirements/{caseId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 最终确认知识资产退役
+         * @description 仅在清理验证通过后允许确认 retired；租户启用双人审批时强制确认人不同于申请人。需要 confirm:own 权限。请求体可携带 expected_row_version。
+         */
+        post: operations["confirmKnowledgeRetirement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowledge-ops": {
         parameters: {
             query?: never;
@@ -5267,6 +5479,150 @@ export type paths = {
         get: operations["knowledgeOpsAnswerQuality"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/change-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出知识变更 case
+         * @description 按当前租户列出知识资产变更/退役/恢复流程 case，支持资产、状态和状态分组过滤并分页。需要 read:knowledge-lifecycle。
+         */
+        get: operations["listKnowledgeChangeCases"];
+        put?: never;
+        /**
+         * 创建知识变更 case
+         * @description 为知识资产创建变更流程 case；同资产同开启态互斥，idempotency_key 幂等，expected_row_version 冲突返回 409/41180。需要 manage:knowledge-lifecycle。
+         */
+        post: operations["createKnowledgeChangeCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/change-cases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取知识变更 case 详情
+         * @description 返回指定 case 的九态流程字段、影响索引状态、验证/审批/发布关联与行版本，并附专家层：发布后索引债务（old_cleanup_pending 等）、该资产检索控制与清理详情、case 审计时间线（含清理尝试与并发冲突）；读取失败的区块标记 unavailable，不伪装为空。需要 read:knowledge-lifecycle。
+         */
+        get: operations["getKnowledgeChangeCase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/change-cases/{id}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提交知识变更审批
+         * @description 通过共享审批引擎为 case 提交 update/retire 审批；未命中审批策略时直接记录无审批并允许继续流程。需要 manage:knowledge-lifecycle。
+         */
+        post: operations["submitKnowledgeChangeApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/change-cases/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 取消知识变更 case
+         * @description 取消尚未终态的 case；若关联审批仍待处理则拒绝取消并返回 409/40905。需要 manage:knowledge-lifecycle 与 expected_row_version。
+         */
+        post: operations["cancelKnowledgeChangeCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/change-cases/{id}/impact-analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 刷新知识变更影响分析
+         * @description 重建依赖索引并生成该 case 的影响清单，递增 analysis_seq；依赖索引不完整时返回 partial 状态与原因。需要 manage:knowledge-lifecycle。
+         */
+        post: operations["analyzeKnowledgeChangeCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/change-cases/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 执行知识变更发布
+         * @description 在验证门、审批门与发布权限均满足时执行发布并记录 publish_attempt_id，使用乐观锁幂等推进。需要 execute:logical-document 与 case 归属范围。
+         */
+        post: operations["publishKnowledgeChangeCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/change-cases/{id}/validation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提交知识变更验证门
+         * @description 记录验证运行结论与覆盖范围并推进 case 状态；失败证据保留，不能以缺失覆盖代替通过。传入 eval_set_id 时评估集未就绪返回 202 与等待原因，不创建空跑。需要 manage:knowledge-lifecycle。
+         */
+        post: operations["validateKnowledgeChangeCase"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7477,6 +7833,26 @@ export type paths = {
         patch: operations["updateQualityProfile"];
         trace?: never;
     };
+    "/api/v1/quality/layers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取三层知识质量指标
+         * @description 返回 L1 知识质量、L2 线上代理、L3 评估闭环三层指标，每项带分子/分母；分母为 0 时 value=null 并给出原因；不输出综合分，不读取 legacy average_quality_score。
+         */
+        get: operations["getQualityLayers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/query-templates": {
         parameters: {
             query?: never;
@@ -8331,6 +8707,26 @@ export type paths = {
          * @description unarchiveReport returns a report to the daily list. No body: the only thing to say is "not archived any more".。需要权限 delete:own:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportDetail。声明了 3 个业务错误码：44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）
          */
         post: operations["unarchiveReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/citation-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 聚合报告对知识资产的引用影响
+         * @description 按报告修订去重汇总目标知识资产被保存报告引用的数量，并区分已确认版本引用、版本未知引用和无法核实引用；无法映射的引擎文档计为 partial。需要 read:knowledge-lifecycle。
+         */
+        get: operations["getReportCitationImpact"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10984,6 +11380,42 @@ export type components = {
             tenant_id?: string;
             updated_at?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeCalibration": {
+            agreement_rate?: number;
+            annotators?: string;
+            calibrated_at?: string;
+            calibration_set_hash?: string;
+            calibration_set_version?: string;
+            confusion_json?: string;
+            created_at?: string;
+            created_by?: string;
+            disagreements_json?: string;
+            id?: string;
+            protocol_id?: string;
+            review_due_at?: string;
+            sample_count?: number;
+            status?: string;
+            tenant_id?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeProtocol": {
+            allowed_tenant_ids?: string;
+            approved_by?: string;
+            created_at?: string;
+            created_by?: string;
+            effective_at?: string;
+            expires_at?: string;
+            id?: string;
+            judge_method?: string;
+            model_route?: string;
+            model_version?: string;
+            output_schema_json?: string;
+            prompt_hash?: string;
+            prompt_version?: string;
+            protocol_version?: string;
+            review_due_at?: string;
+            status?: string;
+            tenant_id?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_model.AnswerRun": {
             answer_status?: string;
             assistant_id?: string;
@@ -11008,6 +11440,8 @@ export type components = {
             answer_schema_version?: string;
             answer_status?: string;
             artifacts?: string;
+            assistant_release_id?: string;
+            binding_status?: string;
             canonical_hash?: string;
             citations?: string;
             completed_at?: string;
@@ -11017,10 +11451,18 @@ export type components = {
             execution?: string;
             hash_algorithm?: string;
             id?: string;
+            knowledge_binding?: string;
+            /**
+             * @description E3 answer binding (doc/develop/431 D-E3-1): frozen on the snapshot itself
+             *     so a configuration change after delivery cannot rewrite what this answer
+             *     was produced against. Legacy rows keep unbound.
+             */
+            knowledge_version?: string;
             lifecycle_state?: string;
             limitations?: string;
             project_id?: string;
             reason_code?: string;
+            retrieval_config_version?: string;
             summary?: string;
             tenant_id?: string;
             user_message?: string;
@@ -11186,6 +11628,23 @@ export type components = {
             tenant_id?: string;
             updated_at?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_model.AssetDependency": {
+            active?: boolean;
+            created_at?: string;
+            dependency_type?: string;
+            discovered_at?: string;
+            evidence_ref?: string;
+            id?: string;
+            pinned?: boolean;
+            source_id?: string;
+            source_type?: string;
+            source_version?: string;
+            target_id?: string;
+            target_type?: string;
+            target_version?: string;
+            tenant_id?: string;
+            updated_at?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_model.Assistant": {
             created_at?: string;
             current_assistant_release_id?: string;
@@ -11323,6 +11782,28 @@ export type components = {
             tenant_id?: string;
             trace_id?: string;
             user_id?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.ChangeImpactItem": {
+            analysis_seq?: number;
+            case_id?: string;
+            created_at?: string;
+            dependency_id?: string;
+            dependency_type?: string;
+            id?: string;
+            impact_status?: string;
+            owner_id?: string;
+            project_id?: string;
+            reason?: string;
+            required_action?: string;
+            resolved_at?: string;
+            resolved_by?: string;
+            source_id?: string;
+            source_type?: string;
+            source_version?: string;
+            target_id?: string;
+            target_type?: string;
+            target_version?: string;
+            tenant_id?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.ChatCitationAuditFinding": {
             chunk_id?: string;
@@ -12064,6 +12545,10 @@ export type components = {
             visibility?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.EvalCase": {
+            assistant_release_id?: string;
+            binding_status?: string;
+            confirmed_at?: string;
+            confirmed_by?: string;
             created_at?: string;
             created_by?: string;
             eval_set_id?: string;
@@ -12071,8 +12556,17 @@ export type components = {
             expected_citation_doc_ids?: string;
             expected_keywords?: string;
             id?: string;
+            knowledge_version?: string;
             question?: string;
+            redaction_summary_json?: string;
+            retrieval_config_version?: string;
             source?: string;
+            /**
+             * @description E3 feedback-closure provenance (doc/develop/431 §4.2). The source
+             *     snapshot binding is copied when the case is created and never refreshed
+             *     from current configuration; missing fields stay unbound/partial.
+             */
+            source_answer_snapshot_id?: string;
             source_feedback_comment?: string;
             source_id?: string;
             source_request_id?: string;
@@ -12594,6 +13088,43 @@ export type components = {
             status?: string;
             strategy_id?: string;
             tenant_id?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.KnowledgeChangeCase": {
+            analysis_seq?: number;
+            approval_id?: string;
+            asset_id?: string;
+            asset_type?: string;
+            attempt_count?: number;
+            change_type?: string;
+            close_reason?: string;
+            created_at?: string;
+            created_by?: string;
+            id?: string;
+            idempotency_key?: string;
+            impact_index_reasons_json?: string;
+            impact_index_status?: string;
+            impact_level?: string;
+            last_error?: string;
+            project_id?: string;
+            publish_attempt_id?: string;
+            retirement_request_id?: string;
+            risk_acceptance_reason?: string;
+            risk_accepted_at?: string;
+            risk_accepted_by?: string;
+            row_version?: number;
+            source_event_id?: string;
+            source_revision_id?: string;
+            state?: string;
+            target_version_id?: string;
+            target_version_label?: string;
+            tenant_id?: string;
+            updated_at?: string;
+            updated_by?: string;
+            validation_coverage?: string;
+            validation_decision?: string;
+            validation_eval_set_id?: string;
+            validation_run_id?: string;
+            validation_wait_reason?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.KnowledgeOpsCostAttribution": {
             assistant_id?: string;
@@ -13500,6 +14031,27 @@ export type components = {
             target_tenant_id?: string;
             updated_at?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_model.RetrievalControl": {
+            case_id?: string;
+            cleanup_attempts?: number;
+            cleanup_error?: string;
+            cleanup_state?: string;
+            containing_dataset_id?: string;
+            control_seq?: number;
+            created_at?: string;
+            created_by?: string;
+            effective_at?: string;
+            id?: string;
+            reason?: string;
+            released_at?: string;
+            released_by?: string;
+            scope?: string;
+            state?: string;
+            target_id?: string;
+            target_type?: string;
+            tenant_id?: string;
+            updated_at?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_model.RevisionCitationImpact": {
             chats?: number;
             citations?: number;
@@ -13951,6 +14503,16 @@ export type components = {
             status?: string;
             type?: string;
             updated_at?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.TenantEvalJudgePolicy": {
+            advisory_accept_required?: boolean;
+            answer_judge_blocking?: boolean;
+            answer_judge_calibration_id?: string;
+            answer_judge_threshold?: number;
+            retrieval_regression_mode?: string;
+            tenant_id?: string;
+            updated_at?: string;
+            updated_by?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.ToolRegistry": {
             active?: boolean;
@@ -14517,6 +15079,16 @@ export type components = {
             document_version?: string;
             request_id?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_repository.KnowledgeAssetRelation": {
+            dependency_type?: string;
+            pinned?: boolean;
+            source_id?: string;
+            source_type?: string;
+            source_version?: string;
+            target_id?: string;
+            target_type?: string;
+            target_version?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_repository.KnowledgeAssetTask": {
             category?: string;
             created_at?: string;
@@ -14568,6 +15140,13 @@ export type components = {
             pushdown_enabled?: boolean;
             quality_score?: number;
             ragflow_dataset_id?: string;
+            /**
+             * @description E2 dependency index projection (doc/develop/430 §3.1). The status is
+             *     not_built when the tenant has no dependency rows yet, never an empty
+             *     "no impact" claim.
+             */
+            relation_index_status?: string;
+            relations?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_repository.KnowledgeAssetRelation"][];
             review_status?: string;
             /**
              * @description ReviewStatusRuntime and NextReviewDue carry the E1 computed review fields
@@ -15072,6 +15651,11 @@ export type components = {
             missing_fields?: string[];
             required_fields?: string[];
             total?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConfirmEvalCaseInput": {
+            expected_answer?: string;
+            expected_citation_doc_ids?: string;
+            expected_keywords?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.ConfirmReportOutlineResult": {
             attempt_seq?: number;
@@ -16222,6 +16806,24 @@ export type components = {
             partial?: boolean;
             rounds?: number;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeChangeCaseDetail": {
+            case?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.KnowledgeChangeCase"];
+            controls?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.RetrievalControl"][];
+            controls_status?: string;
+            impact_items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ChangeImpactItem"][];
+            publish_debt?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeChangePublishDebt"];
+            timeline?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.AuditLog"][];
+            timeline_status?: string;
+            timeline_total?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeChangePublishDebt": {
+            attempt_id?: string;
+            debt_pending?: boolean;
+            engine_phase?: string;
+            last_error?: string;
+            state?: string;
+            summary?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeFreshnessOverview": {
             datasets?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DatasetFreshnessRow"][];
             totals?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FreshnessTotals"];
@@ -16382,6 +16984,13 @@ export type components = {
             regression_status?: string;
             resolution_note?: string;
             status?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeValidationWait": {
+            accepted?: boolean;
+            case?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.KnowledgeChangeCase"];
+            gate?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.QualityGateView"];
+            run?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.EvaluationRun"];
+            wait_reason?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.LifecycleStateCounts": {
             current?: number;
@@ -16867,6 +17476,50 @@ export type components = {
             ready?: number;
             total?: number;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.QualityBindingCoverage": {
+            bound?: number;
+            partial?: number;
+            total?: number;
+            unbound?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.QualityGateCheck": {
+            detail?: string;
+            source?: string;
+            status?: string;
+            wait_on?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.QualityGateView": {
+            advisory_accept_required?: boolean;
+            answer_regression?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.QualityGateCheck"];
+            dataset_id?: string;
+            retrieval_regression?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.QualityGateCheck"];
+            retrieval_regression_mode?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.QualityLayerCard": {
+            as_of?: string;
+            how_to_improve?: string;
+            key?: string;
+            metrics?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.QualityLayerMetric"][];
+            summary?: string;
+            title?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.QualityLayerMetric": {
+            denominator?: number;
+            hint?: string;
+            key?: string;
+            label?: string;
+            numerator?: number;
+            reason?: string;
+            value?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.QualityLayersView": {
+            as_of?: string;
+            binding_coverage?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.QualityBindingCoverage"];
+            layers?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.QualityLayerCard"][];
+            legacy_excluded?: string[];
+            scoring_note?: string;
+            scoring_policy?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.RAGFlowCapability": {
             api_profile?: string;
             /** @description dataset_ids = link_id | link_name | engine_id → kb_ids (doc/252) */
@@ -17080,6 +17733,21 @@ export type components = {
             job_id?: string;
             report_id?: string;
             status?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ReportCitationImpactEntry": {
+            citations?: number;
+            report_id?: string;
+            revision?: number;
+            revision_id?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ReportCitationImpactView": {
+            reasons?: string[];
+            reports?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ReportCitationImpactEntry"][];
+            status?: string;
+            target_id?: string;
+            target_type?: string;
+            target_version?: string;
+            total_citations?: number;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.ReportConcurrencyView": {
             active?: number;
@@ -19264,6 +19932,53 @@ export type components = {
             type?: string;
             updated_at?: string;
         };
+        "internal_handler.AnswerJudgeCalibrationEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeCalibration"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.AnswerJudgeCalibrationListEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeCalibration"][];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.answerJudgeCalibrationRequest": {
+            agreement_rate?: number;
+            annotators?: string;
+            calibration_set_hash?: string;
+            calibration_set_version?: string;
+            confusion_json?: string;
+            disagreements_json?: string;
+            protocol_id?: string;
+            review_due_at?: string;
+            sample_count?: number;
+        };
+        "internal_handler.AnswerJudgeProtocolEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeProtocol"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.AnswerJudgeProtocolListEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeProtocol"][];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.answerJudgeProtocolRequest": {
+            allowed_tenant_ids?: string;
+            expires_at?: string;
+            judge_method?: string;
+            model_route?: string;
+            model_version?: string;
+            output_schema_json?: string;
+            prompt_hash?: string;
+            prompt_version?: string;
+            protocol_version?: string;
+            review_due_at?: string;
+        };
         "internal_handler.ApplyAssistantReleaseEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.AssistantRelease"];
@@ -20636,6 +21351,12 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.EvalCaseEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.EvalCase"];
+            message?: string;
+            trace_id?: string;
+        };
         "internal_handler.EvaluateReleaseGateEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ReleaseGateDecision"];
@@ -21528,6 +22249,30 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.KnowledgeChangeCaseDetailEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeChangeCaseDetail"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.KnowledgeChangeCaseEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.KnowledgeChangeCase"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.KnowledgeChangeCaseListEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.KnowledgeChangeCasePage"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.KnowledgeChangeCasePage": {
+            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.KnowledgeChangeCase"][];
+            page?: number;
+            page_size?: number;
+            total?: number;
+        };
         "internal_handler.KnowledgeFreshnessOverviewEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeFreshnessOverview"];
@@ -21539,6 +22284,16 @@ export type components = {
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeHealthSummary"];
             message?: string;
             trace_id?: string;
+        };
+        "internal_handler.KnowledgeLifecycleDependencyEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.KnowledgeLifecycleDependencyPage"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.KnowledgeLifecycleDependencyPage": {
+            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.AssetDependency"][];
+            relation_index_status?: string;
         };
         "internal_handler.KnowledgeOpsAnswerQualityEnvelope": {
             code?: number;
@@ -21574,11 +22329,39 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.KnowledgeRetrievalControlEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.RetrievalControl"];
+            message?: string;
+            trace_id?: string;
+        };
         "internal_handler.KnowledgeTaskSummaryEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.KnowledgeTaskSummary"];
             message?: string;
             trace_id?: string;
+        };
+        "internal_handler.KnowledgeValidationWaitEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeValidationWait"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.lifecycleCaseWriteRequest": {
+            approval_id?: string;
+            asset_id?: string;
+            asset_type?: string;
+            change_type?: string;
+            decision?: string;
+            eval_set_id?: string;
+            expected_row_version?: number;
+            idempotency_key?: string;
+            reason?: string;
+            source_event_id?: string;
+            source_revision_id?: string;
+            target_version_id?: string;
+            target_version_label?: string;
+            validation_run_id?: string;
         };
         "internal_handler.ListAgentsEnvelope": {
             code?: number;
@@ -23088,6 +23871,18 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.QualityGateEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.QualityGateView"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.QualityLayersEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.QualityLayersView"];
+            message?: string;
+            trace_id?: string;
+        };
         "internal_handler.ReadyEnvelope": {
             code?: number;
             data?: components["schemas"]["internal_handler.ReadyResponse"];
@@ -23223,6 +24018,12 @@ export type components = {
         "internal_handler.RepairAuditChainResponse": {
             tenant_id?: string;
             valid?: boolean;
+        };
+        "internal_handler.ReportCitationImpactEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ReportCitationImpactView"];
+            message?: string;
+            trace_id?: string;
         };
         "internal_handler.ReportRuntimeSettingStateEnvelope": {
             code?: number;
@@ -23902,6 +24703,19 @@ export type components = {
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.Tenant"];
             message?: string;
             trace_id?: string;
+        };
+        "internal_handler.TenantEvalJudgePolicyEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.TenantEvalJudgePolicy"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.tenantEvalJudgePolicyRequest": {
+            advisory_accept_required?: boolean;
+            answer_judge_blocking?: boolean;
+            answer_judge_calibration_id?: string;
+            answer_judge_threshold?: number;
+            retrieval_regression_mode?: string;
         };
         "internal_handler.TenantPage": {
             items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.Tenant"][];
@@ -39760,6 +40574,47 @@ export interface operations {
             };
         };
     };
+    getDatasetQualityGates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.QualityGateEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     testDatasetRetrieval: {
         parameters: {
             query?: {
@@ -41714,6 +42569,70 @@ export interface operations {
             };
         };
     };
+    confirmEvalCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 评估用例 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 确认内容 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConfirmEvalCaseInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.EvalCaseEnvelope"];
+                };
+            };
+            /** @description 400 缺少期望答案/关键词/引用 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:eval-set 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 用例不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     getEvalCaseEvidence: {
         parameters: {
             query?: never;
@@ -41847,6 +42766,315 @@ export interface operations {
                 };
             };
             /** @description 错误码 40996 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    listAnswerJudgeCalibrations: {
+        parameters: {
+            query?: {
+                /** @description 协议 ID 过滤 */
+                protocol_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.AnswerJudgeCalibrationListEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:eval-judge 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    createAnswerJudgeCalibration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 校准制品 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.answerJudgeCalibrationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.AnswerJudgeCalibrationEnvelope"];
+                };
+            };
+            /** @description 400 参数缺失 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:eval-judge 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 协议不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41195 协议非 active 或已过期 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getEvalJudgePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.TenantEvalJudgePolicyEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:eval-judge 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    updateEvalJudgePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 策略配置 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.tenantEvalJudgePolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.TenantEvalJudgePolicyEnvelope"];
+                };
+            };
+            /** @description 400 模式非法或缺少阈值 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:eval-judge 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41195 校准或协议失效 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    listAnswerJudgeProtocols: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.AnswerJudgeProtocolListEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:eval-judge 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    createAnswerJudgeProtocol: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 判分协议 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.answerJudgeProtocolRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.AnswerJudgeProtocolEnvelope"];
+                };
+            };
+            /** @description 400 参数缺失 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:eval-judge 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40984 协议版本已存在 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -44426,6 +45654,49 @@ export interface operations {
             };
         };
     };
+    listKnowledgeLifecycleDependencies: {
+        parameters: {
+            query?: {
+                /** @description 目标资产 ID */
+                target_id?: string;
+                /** @description 目标资产类型 */
+                target_type?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeLifecycleDependencyEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     getGovernanceDefaults: {
         parameters: {
             query?: never;
@@ -44654,6 +45925,256 @@ export interface operations {
             };
         };
     };
+    createKnowledgeRestoration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 恢复请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.lifecycleCaseWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeChangeCaseEnvelope"];
+                };
+            };
+            /** @description 40060 请求体非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41180 版本冲突或存在未关闭恢复 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    createKnowledgeRetirement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 退役申请请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.lifecycleCaseWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeChangeCaseEnvelope"];
+                };
+            };
+            /** @description 40060 请求体非法或缺少原因/生效时间 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41180 版本冲突或存在未关闭 case */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    retryKnowledgeRetirementCleanup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 退役 case ID */
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        /** @description 可选 expected_row_version */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.lifecycleCaseWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeRetrievalControlEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 case 或控制行不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41180 版本冲突或 41195 case 非待退役/控制非 blocked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    confirmKnowledgeRetirement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 退役 case ID */
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        /** @description 确认请求（含 expected_row_version） */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.lifecycleCaseWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeChangeCaseEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 confirm:own 权限或违反双人约束 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 case 不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41180 版本冲突或清理尚未通过 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     knowledgeOpsSummary: {
         parameters: {
             query?: {
@@ -44735,6 +46256,506 @@ export interface operations {
             };
             /** @description 错误码 403 / 40304 / 40305 */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    listKnowledgeChangeCases: {
+        parameters: {
+            query?: {
+                /** @description 资产 ID 过滤 */
+                asset_id?: string;
+                /** @description 资产类型过滤 */
+                asset_type?: string;
+                /** @description 页码，默认 1 */
+                page?: number;
+                /** @description 每页条数，默认 20，最大 100 */
+                page_size?: number;
+                /** @description case 状态过滤 */
+                state?: string;
+                /** @description case 状态分组过滤 */
+                state_group?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeChangeCaseListEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    createKnowledgeChangeCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description case 创建请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.lifecycleCaseWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeChangeCaseEnvelope"];
+                };
+            };
+            /** @description 40060 请求体非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41180 版本冲突或存在未关闭 case */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getKnowledgeChangeCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description case ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeChangeCaseDetailEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 case 不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    submitKnowledgeChangeApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description case ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 审批提交请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.lifecycleCaseWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeChangeCaseEnvelope"];
+                };
+            };
+            /** @description 40060 请求体非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41180 版本冲突或状态不允许提交审批 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    cancelKnowledgeChangeCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description case ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 取消请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.lifecycleCaseWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeChangeCaseEnvelope"];
+                };
+            };
+            /** @description 40060 请求体非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40905 审批仍待处理或 41180 版本冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    analyzeKnowledgeChangeCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description case ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 可选 expected_row_version */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.lifecycleCaseWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeChangeCaseEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 case 不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41180 版本冲突或状态不允许分析 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    publishKnowledgeChangeCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description case ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 发布请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.lifecycleCaseWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeChangeCaseEnvelope"];
+                };
+            };
+            /** @description 40060 请求体非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 execute:logical-document 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41194 发布门禁阻塞或审批未通过 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    validateKnowledgeChangeCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description case ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 验证提交请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.lifecycleCaseWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeValidationWaitEnvelope"];
+                };
+            };
+            /** @description 评估集未就绪，返回等待原因，不创建空跑通过 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeValidationWaitEnvelope"];
+                };
+            };
+            /** @description 40060 请求体非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-lifecycle 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 case 不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41180 版本冲突或状态不允许验证 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -53134,6 +55155,44 @@ export interface operations {
             };
         };
     };
+    getQualityLayers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.QualityLayersEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无读权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     listQueryTemplates: {
         parameters: {
             query?: {
@@ -56083,6 +58142,51 @@ export interface operations {
             };
             /** @description 错误码 44104 */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getReportCitationImpact: {
+        parameters: {
+            query?: {
+                /** @description 目标资产 ID */
+                target_id?: string;
+                /** @description 目标资产类型 */
+                target_type?: string;
+                /** @description 目标版本 */
+                target_version?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ReportCitationImpactEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-lifecycle 权限 */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -527,7 +527,107 @@ var builtinScenarioTemplates = []BuiltinScenarioTemplate{
 			Requires:         ScenarioPackRequires{PackSchema: "v3"},
 		}),
 	},
-}
+
+	{
+		Key:         "policy-compliance",
+		Name:        "制度合规问答",
+		Description: "制度条款、适用范围、审批权限与留痕要求统一口径，必须给出条款依据。",
+		Payload: builtinScenarioPayload(&ScenarioPack{
+			Schema: ScenarioPackSchemaV3,
+			Business: ScenarioPackBusiness{
+				Role:             "制度合规问答助手",
+				ExpectedOutcome:  "制度合规问题可追溯依据，减少口头解释和越权承诺。",
+				PermissionAdvice: "全员可访问；合规、审计和敏感制度文档按团队权限隔离。",
+				SampleQuestions:  []string{"采购合同需要哪一级审批？", "制度未覆盖的场景如何处理？"},
+				PublishChecklist: []string{"确认现行制度版本与生效日期", "核对条款引用定位", "复核敏感制度权限"},
+				Translations: map[string]ScenarioTemplateTranslation{
+					"en": {
+						Name:               "Policy compliance Q&A",
+						Description:        "Consistent answers on policy clauses, applicability, approval authority and audit evidence, always with clause citations.",
+						DatasetSuggestions: []string{"Policy documents", "Compliance manual", "Approval matrix"},
+						SampleQuestions:    []string{"Which approval level does a procurement contract require?", "How should a scenario not covered by policy be handled?"},
+						EvaluationQuestions: []string{
+							"Which approval authority applies to procurement contracts?",
+							"What evidence must be retained for a policy exception?",
+						},
+						PermissionAdvice: "Available to everyone; restricted policies are isolated per team.",
+						PublishChecklist: []string{"Confirm the effective policy version and date", "Verify clause citation anchors", "Review restricted policy access"},
+						ExpectedOutcome:  "Policy answers carry traceable clauses and reduce verbal or overreaching commitments.",
+					},
+				},
+			},
+			Knowledge: builtinScenarioKnowledge("book", []string{"制度文件", "合规手册", "审批权限表"}, requireVectorOperational, requireCitationConfig),
+			Application: ScenarioPackApplication{
+				AppType:       "chat",
+				AppTypes:      []string{"chat", "search", "agent"},
+				Prompt:        builtinScenarioPrompt("policy-compliance"),
+				Parameters:    builtinScenarioParameters("citation-strict"),
+				ProfileSource: "citation-strict",
+			},
+			Eval: ScenarioPackEval{Questions: builtinScenarioQuestions(
+				"采购合同需要哪一级审批？",
+				"制度未覆盖的场景应如何处理？",
+			)},
+			Governance: &ScenarioPackGovernance{
+				Sensitivity:        model.SensitivityInternal,
+				BusinessDomain:     "制度合规",
+				ReviewIntervalDays: 180,
+				ValidityDays:       365,
+			},
+			RuntimeExtension: builtinScenarioAgent("policy-compliance"),
+			Requires:         ScenarioPackRequires{PackSchema: "v3"},
+		}),
+	},
+	{
+		Key:         "quality-system",
+		Name:        "质量体系与作业指导文件",
+		Description: "质量程序、作业步骤、检验标准与异常处理，按受控文件编号引用。",
+		Payload: builtinScenarioPayload(&ScenarioPack{
+			Schema: ScenarioPackSchemaV3,
+			Business: ScenarioPackBusiness{
+				Role:             "质量体系与作业指导文件助手",
+				ExpectedOutcome:  "一线和质量人员按现行受控文件执行，减少误用旧版作业指导书。",
+				PermissionAdvice: "质量、生产和技术人员可访问；受控文件发布须走审批与换版。",
+				SampleQuestions:  []string{"首件检验需要记录哪些项目？", "出现批量不合格按哪份程序处理？"},
+				PublishChecklist: []string{"确认受控文件编号与版本", "核对检验标准与记录表单", "配置异常升级流程"},
+				Translations: map[string]ScenarioTemplateTranslation{
+					"en": {
+						Name:               "Quality system and work instructions",
+						Description:        "Quality procedures, work steps, inspection criteria and nonconformance handling, cited by controlled document number.",
+						DatasetSuggestions: []string{"Quality manual", "Work instructions", "Inspection standards"},
+						SampleQuestions:    []string{"Which items must a first-article inspection record?", "Which procedure applies to a batch nonconformance?"},
+						EvaluationQuestions: []string{
+							"What are the required first-article inspection records?",
+							"Which procedure governs batch nonconformance handling?",
+						},
+						PermissionAdvice: "Available to quality, production and engineering staff; controlled documents publish through version approval.",
+						PublishChecklist: []string{"Confirm controlled document numbers and versions", "Verify inspection criteria and record forms", "Configure nonconformance escalation"},
+						ExpectedOutcome:  "Frontline and quality staff follow current controlled documents and avoid superseded work instructions.",
+					},
+				},
+			},
+			Knowledge: builtinScenarioKnowledge("book", []string{"质量手册", "作业指导书", "检验标准"}, requireVectorOperational, requireMetadataReady),
+			Application: ScenarioPackApplication{
+				AppType:       "chat",
+				AppTypes:      []string{"chat", "search", "agent"},
+				Prompt:        builtinScenarioPrompt("quality-system"),
+				Parameters:    builtinScenarioParameters("safe"),
+				ProfileSource: "safe",
+			},
+			Eval: ScenarioPackEval{Questions: builtinScenarioQuestions(
+				"首件检验需要记录哪些项目？",
+				"批量不合格按哪份程序处理？",
+			)},
+			Governance: &ScenarioPackGovernance{
+				Sensitivity:        model.SensitivityInternal,
+				BusinessDomain:     "质量体系",
+				ReviewIntervalDays: 90,
+				ValidityDays:       365,
+			},
+			RuntimeExtension: builtinScenarioAgent("quality-system"),
+			Requires:         ScenarioPackRequires{PackSchema: "v3"},
+		}),
+	},}
 
 // BuiltinScenarioTemplates returns a defensive copy of the shipped catalog.
 func BuiltinScenarioTemplates() []BuiltinScenarioTemplate {

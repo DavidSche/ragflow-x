@@ -1941,12 +1941,12 @@ func contractCreateKnowledgeChangeCase() {}
 // contractGetKnowledgeChangeCase documents GET /api/v1/knowledge-ops/change-cases/{id}.
 //
 // @Summary 读取知识变更 case 详情
-// @Description 返回指定 case 的九态流程字段、影响索引状态、验证/审批/发布关联与行版本。需要 read:knowledge-lifecycle。
+// @Description 返回指定 case 的九态流程字段、影响索引状态、验证/审批/发布关联与行版本，并附专家层：发布后索引债务（old_cleanup_pending 等）、该资产检索控制与清理详情、case 审计时间线（含清理尝试与并发冲突）；读取失败的区块标记 unavailable，不伪装为空。需要 read:knowledge-lifecycle。
 // @Tags knowledge-lifecycle
 // @ID getKnowledgeChangeCase
 // @Produce json
 // @Param id path string true "case ID"
-// @Success 200 {object} KnowledgeChangeCaseEnvelope
+// @Success 200 {object} KnowledgeChangeCaseDetailEnvelope
 // @Failure 401 {object} docs.Envelope "401 未认证"
 // @Failure 403 {object} docs.Envelope "403 无 read:knowledge-lifecycle 权限"
 // @Failure 404 {object} docs.Envelope "404 case 不存在"
@@ -1960,8 +1960,10 @@ func contractGetKnowledgeChangeCase() {}
 // @Description 重建依赖索引并生成该 case 的影响清单，递增 analysis_seq；依赖索引不完整时返回 partial 状态与原因。需要 manage:knowledge-lifecycle。
 // @Tags knowledge-lifecycle
 // @ID analyzeKnowledgeChangeCase
+// @Accept json
 // @Produce json
 // @Param id path string true "case ID"
+// @Param body body lifecycleCaseWriteRequest false "可选 expected_row_version"
 // @Success 200 {object} KnowledgeChangeCaseEnvelope
 // @Failure 401 {object} docs.Envelope "401 未认证"
 // @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
@@ -1974,14 +1976,15 @@ func contractAnalyzeKnowledgeChangeCase() {}
 // contractValidateKnowledgeChangeCase documents POST /api/v1/knowledge-ops/change-cases/{id}/validation.
 //
 // @Summary 提交知识变更验证门
-// @Description 记录验证运行结论与覆盖范围并推进 case 状态；失败证据保留，不能以缺失覆盖代替通过。需要 manage:knowledge-lifecycle。
+// @Description 记录验证运行结论与覆盖范围并推进 case 状态；失败证据保留，不能以缺失覆盖代替通过。传入 eval_set_id 时评估集未就绪返回 202 与等待原因，不创建空跑。需要 manage:knowledge-lifecycle。
 // @Tags knowledge-lifecycle
 // @ID validateKnowledgeChangeCase
 // @Accept json
 // @Produce json
 // @Param id path string true "case ID"
 // @Param body body lifecycleCaseWriteRequest true "验证提交请求"
-// @Success 200 {object} KnowledgeChangeCaseEnvelope
+// @Success 200 {object} KnowledgeValidationWaitEnvelope
+// @Success 202 {object} KnowledgeValidationWaitEnvelope "评估集未就绪，返回等待原因，不创建空跑通过"
 // @Failure 400 {object} docs.Envelope "40060 请求体非法"
 // @Failure 401 {object} docs.Envelope "401 未认证"
 // @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
@@ -2105,13 +2108,15 @@ func contractCreateKnowledgeRetirement() {}
 // @Description 对退役 case 关联的检索控制重新执行清理，不改变控制状态；返回最新控制行。需要 manage:knowledge-lifecycle。
 // @Tags knowledge-lifecycle
 // @ID retryKnowledgeRetirementCleanup
+// @Accept json
 // @Produce json
 // @Param caseId path string true "退役 case ID"
+// @Param body body lifecycleCaseWriteRequest false "可选 expected_row_version"
 // @Success 200 {object} KnowledgeRetrievalControlEnvelope
 // @Failure 401 {object} docs.Envelope "401 未认证"
 // @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
 // @Failure 404 {object} docs.Envelope "404 case 或控制行不存在"
-// @Failure 409 {object} docs.Envelope "41180 状态不允许重试"
+// @Failure 409 {object} docs.Envelope "41180 版本冲突或 41195 case 非待退役/控制非 blocked"
 // @Security BearerAuth
 // @Router /api/v1/knowledge-lifecycle/retirements/{caseId}/cleanup-retry [post]
 func contractRetryKnowledgeRetirementCleanup() {}
@@ -2260,3 +2265,149 @@ var (
 	_ = service.GovernanceTodoPage{}
 	_ = service.Asset360View{}
 )
+
+// contractQualityLayers documents GET /api/v1/quality/layers.
+//
+// @Summary 读取三层知识质量指标
+// @Description 返回 L1 知识质量、L2 线上代理、L3 评估闭环三层指标，每项带分子/分母；分母为 0 时 value=null 并给出原因；不输出综合分，不读取 legacy average_quality_score。
+// @Tags knowledge-quality
+// @ID getQualityLayers
+// @Produce json
+// @Success 200 {object} QualityLayersEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无读权限"
+// @Security BearerAuth
+// @Router /api/v1/quality/layers [get]
+func contractQualityLayers() {}
+
+// contractQualityGates documents GET /api/v1/datasets/{id}/quality-gates.
+//
+// @Summary 读取数据集质量门禁解释
+// @Description 返回检索回归与回答回归的门禁检查状态与原因；与文档门禁、E2 case 详情共用同一计算；未校准或不可比时保持 skipped，绝不为 passed。
+// @Tags knowledge-quality
+// @ID getDatasetQualityGates
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Success 200 {object} QualityGateEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-lifecycle 权限"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/quality-gates [get]
+func contractQualityGates() {}
+
+// contractListAnswerJudgeProtocols documents GET /api/v1/eval-judge/protocols.
+//
+// @Summary 列出回答判分协议
+// @Description 返回租户已注册的不可变回答判分协议版本。需要 read:eval-judge。
+// @Tags eval-judge
+// @ID listAnswerJudgeProtocols
+// @Produce json
+// @Success 200 {object} AnswerJudgeProtocolListEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:eval-judge 权限"
+// @Security BearerAuth
+// @Router /api/v1/eval-judge/protocols [get]
+func contractListAnswerJudgeProtocols() {}
+
+// contractCreateAnswerJudgeProtocol documents POST /api/v1/eval-judge/protocols.
+//
+// @Summary 注册回答判分协议
+// @Description 创建新的不可变判分协议版本；模型或提示词变化必须创建新版本。需要 manage:eval-judge。
+// @Tags eval-judge
+// @ID createAnswerJudgeProtocol
+// @Accept json
+// @Produce json
+// @Param body body answerJudgeProtocolRequest true "判分协议"
+// @Success 200 {object} AnswerJudgeProtocolEnvelope
+// @Failure 400 {object} docs.Envelope "400 参数缺失"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:eval-judge 权限"
+// @Failure 409 {object} docs.Envelope "40984 协议版本已存在"
+// @Security BearerAuth
+// @Router /api/v1/eval-judge/protocols [post]
+func contractCreateAnswerJudgeProtocol() {}
+
+// contractListAnswerJudgeCalibrations documents GET /api/v1/eval-judge/calibrations.
+//
+// @Summary 列出判分校准制品
+// @Description 按协议返回人工标注校准制品。需要 read:eval-judge。
+// @Tags eval-judge
+// @ID listAnswerJudgeCalibrations
+// @Produce json
+// @Param protocol_id query string false "协议 ID 过滤"
+// @Success 200 {object} AnswerJudgeCalibrationListEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:eval-judge 权限"
+// @Security BearerAuth
+// @Router /api/v1/eval-judge/calibrations [get]
+func contractListAnswerJudgeCalibrations() {}
+
+// contractCreateAnswerJudgeCalibration documents POST /api/v1/eval-judge/calibrations.
+//
+// @Summary 登记判分校准制品
+// @Description 为 active 且未过期的协议登记人工校准制品；过期协议拒绝新校准。需要 manage:eval-judge。
+// @Tags eval-judge
+// @ID createAnswerJudgeCalibration
+// @Accept json
+// @Produce json
+// @Param body body answerJudgeCalibrationRequest true "校准制品"
+// @Success 200 {object} AnswerJudgeCalibrationEnvelope
+// @Failure 400 {object} docs.Envelope "400 参数缺失"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:eval-judge 权限"
+// @Failure 404 {object} docs.Envelope "404 协议不存在"
+// @Failure 409 {object} docs.Envelope "41195 协议非 active 或已过期"
+// @Security BearerAuth
+// @Router /api/v1/eval-judge/calibrations [post]
+func contractCreateAnswerJudgeCalibration() {}
+
+// contractGetEvalJudgePolicy documents GET /api/v1/eval-judge/policy.
+//
+// @Summary 读取租户判分与检索回归策略
+// @Description 返回检索回归模式（advisory/enforce）、advisory 显式接受要求与回答判分校准配置。需要 read:eval-judge。
+// @Tags eval-judge
+// @ID getEvalJudgePolicy
+// @Produce json
+// @Success 200 {object} TenantEvalJudgePolicyEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:eval-judge 权限"
+// @Security BearerAuth
+// @Router /api/v1/eval-judge/policy [get]
+func contractGetEvalJudgePolicy() {}
+
+// contractUpdateEvalJudgePolicy documents PUT /api/v1/eval-judge/policy.
+//
+// @Summary 更新租户判分与检索回归策略
+// @Description 更新检索回归模式与回答判分策略；启用阻断时必须同时提供未过期校准制品与明确阈值，否则拒绝。需要 manage:eval-judge。
+// @Tags eval-judge
+// @ID updateEvalJudgePolicy
+// @Accept json
+// @Produce json
+// @Param body body tenantEvalJudgePolicyRequest true "策略配置"
+// @Success 200 {object} TenantEvalJudgePolicyEnvelope
+// @Failure 400 {object} docs.Envelope "400 模式非法或缺少阈值"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:eval-judge 权限"
+// @Failure 409 {object} docs.Envelope "41195 校准或协议失效"
+// @Security BearerAuth
+// @Router /api/v1/eval-judge/policy [put]
+func contractUpdateEvalJudgePolicy() {}
+
+// contractConfirmEvalCase documents POST /api/v1/eval-cases/{id}/confirm.
+//
+// @Summary 人工确认评估用例
+// @Description 人工补全期望答案/关键词/期望引用并确认用例；确认前用例不可参与验证运行，系统不自动用原回答填充。需要 manage:eval-set。
+// @Tags eval-set
+// @ID confirmEvalCase
+// @Accept json
+// @Produce json
+// @Param id path string true "评估用例 ID"
+// @Param body body service.ConfirmEvalCaseInput true "确认内容"
+// @Success 200 {object} EvalCaseEnvelope
+// @Failure 400 {object} docs.Envelope "400 缺少期望答案/关键词/引用"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:eval-set 权限"
+// @Failure 404 {object} docs.Envelope "404 用例不存在"
+// @Security BearerAuth
+// @Router /api/v1/eval-cases/{id}/confirm [post]
+func contractConfirmEvalCase() {}

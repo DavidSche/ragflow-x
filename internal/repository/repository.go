@@ -70,6 +70,7 @@ type Store interface {
 	GovernanceRepo
 	KnowledgeGovernanceRepo
 	KnowledgeLifecycleRepo
+	KnowledgeQualityRepo
 	ReleaseGovernanceRepo
 	AssistantReleaseRepo
 	EnterpriseConnectionRepo
