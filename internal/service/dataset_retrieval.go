@@ -106,6 +106,9 @@ func (s *Service) TestDatasetRetrieval(
 	if found == nil {
 		return nil, httperr.NotFound("dataset not found")
 	}
+	if err := s.EnforceRetrievalControls(ctx, found.TenantID, []string{found.ID, found.RAGFlowDatasetID}); err != nil {
+		return nil, err
+	}
 
 	event := &model.KnowledgeOpsEvent{
 		RequestID: id.New(), TenantID: found.TenantID, UserID: actorID,

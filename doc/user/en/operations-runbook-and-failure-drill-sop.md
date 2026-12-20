@@ -359,3 +359,20 @@ tenant the report gives it; the delete is the same repository method the cascade
 
 **Pass criteria**: rerun the report — zero orphan documents; and
 `GET /api/v1/logical-documents/{id}` answers 404 for a document of a deleted dataset.
+
+## Knowledge asset change and lifecycle (E2, 2026-12-20)
+
+### Retirement and retrieval blocking
+
+- Retirement is always human-initiated: `POST /api/v1/knowledge-lifecycle/retirements` creates the retirement case and the `rgx_retrieval_control(blocked)` row in one transaction, then cleans up the engine-side asset asynchronously. Expiry/review only raises reminders; nothing retires automatically.
+- Every retrieval entry point (chat, search, agent, knowledge strategy, reports, evidence preview, trial runs, evaluation executor and retrieval test) enforces retrieval controls before recall:
+  - blocked asset: `403 / 42263` (`referenced asset is blocked by a lifecycle control`). Never bypass by deleting the control row, disabling the check or routing around it;
+  - control table unreadable: `503 / 50300`, fail closed and restore database availability instead of retrying around the gate.
+- Confirming retirement requires verified cleanup. Only after cleanup status is `verified` may an operator holding `confirm:own` move the case to `retired`. If cleanup fails, call `POST /api/v1/knowledge-lifecycle/retirements/:caseId/cleanup-retry`; never hand-edit the case to `retired`.
+- Restoration must go through `POST /api/v1/knowledge-lifecycle/restorations`, creating a restore case that re-runs validation and the publication gate. Do not delete the blocking control row manually before confirmation.
+
+### Version conflicts and approvals
+
+- Every change-case write requires the current `expected_row_version`; a mismatch returns `409 / 41180`. Refresh and retry; never force-overwrite.
+- Change-case approvals reuse the shared approval engine (`knowledge-change-case` object type); a case cannot enter `publish_pending` without approval. Publication reuses the existing publication gate and publish-attempt reconciliation: gate block `409 / 41194`, intent not open `409 / 41195`.
+- Evaluation and publication gates stay separate. High-impact changes without evaluation coverage remain at validation and may add an evaluation run or record an explicit risk acceptance with a required reason (stored in audit and evidence snapshot).

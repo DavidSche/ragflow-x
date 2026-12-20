@@ -153,6 +153,7 @@ func main() {
 			os.Exit(1)
 		}
 		go startApprovalMaintenance(workStop, mgr.Service, effectiveCfg.Approval.ExpireScanIntervalSec)
+		go startKnowledgeLifecycleWorker(workStop, mgr.Service)
 		go startChangeEventWorker(workStop, mgr.Service, effectiveCfg.Connector)
 		go startRuntimeHeartbeat(workStop, mgr.Service, effectiveCfg.Runtime.HeartbeatTimeoutSec)
 		go startMetricsRefresh(workStop, mgr.Service, effectiveCfg.Observability)
@@ -211,6 +212,32 @@ func startTaskWorker(stop <-chan struct{}, getSvc func() *service.Service, secon
 					logger.Warn("enqueue document sync jobs failed", "err", err)
 				}
 			}
+		}
+	}
+}
+
+// startKnowledgeLifecycleWorker reclaims blocked retirement cleanups after a
+// restart and keeps retrying pending engine cleanup. The first sweep runs
+// immediately rather than after one interval so a restart does not extend the
+// window in which a blocked control has no verified cleanup.
+func startKnowledgeLifecycleWorker(stop <-chan struct{}, getSvc func() *service.Service) {
+	const interval = 15 * time.Second
+	sweep := func() {
+		if s := getSvc(); s != nil {
+			if _, err := s.ReconcileAllPendingKnowledgeRetirements(context.Background()); err != nil {
+				logger.Warn("knowledge lifecycle cleanup sweep failed", "err", err)
+			}
+		}
+	}
+	sweep()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			sweep()
 		}
 	}
 }

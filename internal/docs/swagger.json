@@ -694,6 +694,56 @@
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_model.AssetDependency": {
+                "properties": {
+                    "active": {
+                        "type": "boolean"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "dependency_type": {
+                        "type": "string"
+                    },
+                    "discovered_at": {
+                        "type": "string"
+                    },
+                    "evidence_ref": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "pinned": {
+                        "type": "boolean"
+                    },
+                    "source_id": {
+                        "type": "string"
+                    },
+                    "source_type": {
+                        "type": "string"
+                    },
+                    "source_version": {
+                        "type": "string"
+                    },
+                    "target_id": {
+                        "type": "string"
+                    },
+                    "target_type": {
+                        "type": "string"
+                    },
+                    "target_version": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_model.Assistant": {
                 "properties": {
                     "created_at": {
@@ -3910,6 +3960,110 @@
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_model.KnowledgeChangeCase": {
+                "properties": {
+                    "analysis_seq": {
+                        "type": "integer"
+                    },
+                    "approval_id": {
+                        "type": "string"
+                    },
+                    "asset_id": {
+                        "type": "string"
+                    },
+                    "asset_type": {
+                        "type": "string"
+                    },
+                    "attempt_count": {
+                        "type": "integer"
+                    },
+                    "change_type": {
+                        "type": "string"
+                    },
+                    "close_reason": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "created_by": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "idempotency_key": {
+                        "type": "string"
+                    },
+                    "impact_index_reasons_json": {
+                        "type": "string"
+                    },
+                    "impact_index_status": {
+                        "type": "string"
+                    },
+                    "impact_level": {
+                        "type": "string"
+                    },
+                    "last_error": {
+                        "type": "string"
+                    },
+                    "project_id": {
+                        "type": "string"
+                    },
+                    "publish_attempt_id": {
+                        "type": "string"
+                    },
+                    "retirement_request_id": {
+                        "type": "string"
+                    },
+                    "risk_acceptance_reason": {
+                        "type": "string"
+                    },
+                    "risk_accepted_at": {
+                        "type": "string"
+                    },
+                    "risk_accepted_by": {
+                        "type": "string"
+                    },
+                    "row_version": {
+                        "type": "integer"
+                    },
+                    "source_event_id": {
+                        "type": "string"
+                    },
+                    "source_revision_id": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "target_version_id": {
+                        "type": "string"
+                    },
+                    "target_version_label": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "updated_by": {
+                        "type": "string"
+                    },
+                    "validation_coverage": {
+                        "type": "string"
+                    },
+                    "validation_decision": {
+                        "type": "string"
+                    },
+                    "validation_run_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_model.KnowledgeOpsCostAttribution": {
                 "properties": {
                     "assistant_id": {
@@ -6139,6 +6293,68 @@
                         "type": "string"
                     },
                     "target_tenant_id": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.RetrievalControl": {
+                "properties": {
+                    "case_id": {
+                        "type": "string"
+                    },
+                    "cleanup_attempts": {
+                        "type": "integer"
+                    },
+                    "cleanup_error": {
+                        "type": "string"
+                    },
+                    "cleanup_state": {
+                        "type": "string"
+                    },
+                    "containing_dataset_id": {
+                        "type": "string"
+                    },
+                    "control_seq": {
+                        "type": "integer"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "created_by": {
+                        "type": "string"
+                    },
+                    "effective_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "released_at": {
+                        "type": "string"
+                    },
+                    "released_by": {
+                        "type": "string"
+                    },
+                    "scope": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "target_id": {
+                        "type": "string"
+                    },
+                    "target_type": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
                         "type": "string"
                     },
                     "updated_at": {
@@ -14889,6 +15105,57 @@
                     },
                     "status": {
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ReportCitationImpactEntry": {
+                "properties": {
+                    "citations": {
+                        "type": "integer"
+                    },
+                    "report_id": {
+                        "type": "string"
+                    },
+                    "revision": {
+                        "type": "integer"
+                    },
+                    "revision_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ReportCitationImpactView": {
+                "properties": {
+                    "reasons": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "reports": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ReportCitationImpactEntry"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "target_id": {
+                        "type": "string"
+                    },
+                    "target_type": {
+                        "type": "string"
+                    },
+                    "target_version": {
+                        "type": "string"
+                    },
+                    "total_citations": {
+                        "type": "integer"
                     }
                 },
                 "type": "object"
@@ -25959,6 +26226,61 @@
                 },
                 "type": "object"
             },
+            "internal_handler.KnowledgeChangeCaseEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.KnowledgeChangeCase"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeChangeCaseListEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCasePage"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeChangeCasePage": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.KnowledgeChangeCase"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "page_size": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.KnowledgeFreshnessOverviewEnvelope": {
                 "properties": {
                     "code": {
@@ -25988,6 +26310,38 @@
                         "type": "string"
                     },
                     "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeLifecycleDependencyEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.KnowledgeLifecycleDependencyPage"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeLifecycleDependencyPage": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.AssetDependency"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "relation_index_status": {
                         "type": "string"
                     }
                 },
@@ -26076,6 +26430,23 @@
                         },
                         "type": "array",
                         "uniqueItems": false
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeRetrievalControlEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.RetrievalControl"
                     },
                     "message": {
                         "type": "string"
@@ -31021,6 +31392,23 @@
                 },
                 "type": "object"
             },
+            "internal_handler.ReportCitationImpactEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ReportCitationImpactView"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.ReportRuntimeSettingStateEnvelope": {
                 "properties": {
                     "code": {
@@ -35055,6 +35443,50 @@
                         "type": "string"
                     },
                     "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.lifecycleCaseWriteRequest": {
+                "properties": {
+                    "approval_id": {
+                        "type": "string"
+                    },
+                    "asset_id": {
+                        "type": "string"
+                    },
+                    "asset_type": {
+                        "type": "string"
+                    },
+                    "change_type": {
+                        "type": "string"
+                    },
+                    "decision": {
+                        "type": "string"
+                    },
+                    "expected_row_version": {
+                        "type": "integer"
+                    },
+                    "idempotency_key": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "source_event_id": {
+                        "type": "string"
+                    },
+                    "source_revision_id": {
+                        "type": "string"
+                    },
+                    "target_version_id": {
+                        "type": "string"
+                    },
+                    "target_version_label": {
+                        "type": "string"
+                    },
+                    "validation_run_id": {
                         "type": "string"
                     }
                 },
@@ -65061,6 +65493,73 @@
                 ]
             }
         },
+        "/api/v1/knowledge-lifecycle/dependencies": {
+            "get": {
+                "description": "按 target_type/target_id 返回派生依赖索引行及 relation_index_status；索引未构建时返回 not_built。需要 read:knowledge-lifecycle。",
+                "operationId": "listKnowledgeLifecycleDependencies",
+                "x-ragflow-permission": "read:knowledge-lifecycle",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "目标资产类型",
+                        "in": "query",
+                        "name": "target_type",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "目标资产 ID",
+                        "in": "query",
+                        "name": "target_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeLifecycleDependencyEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:knowledge-lifecycle 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "查询知识资产依赖",
+                "tags": [
+                    "knowledge-lifecycle"
+                ]
+            }
+        },
         "/api/v1/knowledge-lifecycle/governance-defaults": {
             "get": {
                 "description": "返回当前租户的默认治理策略只读视图（DefaultsView）。尚无默认行时不隐式创建，返回 policy_version=0 且六个默认字段全为 null。只读接口不写业务审计、不改版本、不生成待办。需要 read:knowledge-lifecycle。",
@@ -65394,6 +65893,342 @@
                 ]
             }
         },
+        "/api/v1/knowledge-lifecycle/restorations": {
+            "post": {
+                "description": "为已退役资产创建恢复 case 并解除检索阻断，同一资产未终态恢复唯一；不走撤回快捷方式。需要 manage:knowledge-lifecycle 与发布所需权限。",
+                "operationId": "createKnowledgeRestoration",
+                "x-ragflow-permission": "manage:knowledge-lifecycle",
+                "x-error-codes": ["40060", "41180"],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.lifecycleCaseWriteRequest",
+                                "summary": "body",
+                                "description": "恢复请求"
+                            }
+                        }
+                    },
+                    "description": "恢复请求",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40060 请求体非法"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-lifecycle 权限"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "41180 版本冲突或存在未关闭恢复"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "发起知识资产恢复",
+                "tags": [
+                    "knowledge-lifecycle"
+                ]
+            }
+        },
+        "/api/v1/knowledge-lifecycle/retirements": {
+            "post": {
+                "description": "同步校验权限与资产存在后，在同一事务内创建退役 case 并写入 blocked 检索控制；提交后异步执行影响分析与清理，清理验证通过前不得确认退役。需要 manage:knowledge-lifecycle。",
+                "operationId": "createKnowledgeRetirement",
+                "x-ragflow-permission": "manage:knowledge-lifecycle",
+                "x-error-codes": ["40060", "41180"],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.lifecycleCaseWriteRequest",
+                                "summary": "body",
+                                "description": "退役申请请求"
+                            }
+                        }
+                    },
+                    "description": "退役申请请求",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40060 请求体非法或缺少原因/生效时间"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-lifecycle 权限"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "41180 版本冲突或存在未关闭 case"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "发起知识资产退役",
+                "tags": [
+                    "knowledge-lifecycle"
+                ]
+            }
+        },
+        "/api/v1/knowledge-lifecycle/retirements/{caseId}/cleanup-retry": {
+            "post": {
+                "description": "对退役 case 关联的检索控制重新执行清理，不改变控制状态；返回最新控制行。需要 manage:knowledge-lifecycle。",
+                "operationId": "retryKnowledgeRetirementCleanup",
+                "x-ragflow-permission": "manage:knowledge-lifecycle",
+                "x-error-codes": ["41180"],
+                "parameters": [
+                    {
+                        "description": "退役 case ID",
+                        "in": "path",
+                        "name": "caseId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeRetrievalControlEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-lifecycle 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 case 或控制行不存在"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "41180 状态不允许重试"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "重试退役清理",
+                "tags": [
+                    "knowledge-lifecycle"
+                ]
+            }
+        },
+        "/api/v1/knowledge-lifecycle/retirements/{caseId}/confirm": {
+            "post": {
+                "description": "仅在清理验证通过后允许确认 retired；租户启用双人审批时强制确认人不同于申请人。需要 confirm:own 权限。请求体可携带 expected_row_version。",
+                "operationId": "confirmKnowledgeRetirement",
+                "x-ragflow-permission": "confirm:own:knowledge-lifecycle",
+                "x-error-codes": ["41180"],
+                "parameters": [
+                    {
+                        "description": "退役 case ID",
+                        "in": "path",
+                        "name": "caseId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.lifecycleCaseWriteRequest",
+                                "summary": "body",
+                                "description": "确认请求（含 expected_row_version）"
+                            }
+                        }
+                    },
+                    "description": "确认请求（含 expected_row_version）"
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 confirm:own 权限或违反双人约束"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 case 不存在"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "41180 版本冲突或清理尚未通过"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "最终确认知识资产退役",
+                "tags": [
+                    "knowledge-lifecycle"
+                ]
+            }
+        },
         "/api/v1/knowledge-ops": {
             "get": {
                 "description": "KnowledgeOpsSummary returns aggregate KPIs for a date range.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.KnowledgeOpsSummary。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
@@ -65541,6 +66376,717 @@
                 "summary": "KnowledgeOpsAnswerQuality returns the Q\u0026A proxy metrics (doc/301 §5.9 QA-3 / T20)",
                 "tags": [
                     "knowledge-ops"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/change-cases": {
+            "get": {
+                "description": "按当前租户列出知识资产变更/退役/恢复流程 case，支持资产、状态和状态分组过滤并分页。需要 read:knowledge-lifecycle。",
+                "operationId": "listKnowledgeChangeCases",
+                "x-ragflow-permission": "read:knowledge-lifecycle",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "页码，默认 1",
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "每页条数，默认 20，最大 100",
+                        "in": "query",
+                        "name": "page_size",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "资产类型过滤",
+                        "in": "query",
+                        "name": "asset_type",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "资产 ID 过滤",
+                        "in": "query",
+                        "name": "asset_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "case 状态过滤",
+                        "in": "query",
+                        "name": "state",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "case 状态分组过滤",
+                        "in": "query",
+                        "name": "state_group",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseListEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:knowledge-lifecycle 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "列出知识变更 case",
+                "tags": [
+                    "knowledge-lifecycle"
+                ]
+            },
+            "post": {
+                "description": "为知识资产创建变更流程 case；同资产同开启态互斥，idempotency_key 幂等，expected_row_version 冲突返回 409/41180。需要 manage:knowledge-lifecycle。",
+                "operationId": "createKnowledgeChangeCase",
+                "x-ragflow-permission": "manage:knowledge-lifecycle",
+                "x-error-codes": ["40060", "41180"],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.lifecycleCaseWriteRequest",
+                                "summary": "body",
+                                "description": "case 创建请求"
+                            }
+                        }
+                    },
+                    "description": "case 创建请求",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40060 请求体非法"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-lifecycle 权限"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "41180 版本冲突或存在未关闭 case"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "创建知识变更 case",
+                "tags": [
+                    "knowledge-lifecycle"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/change-cases/{id}": {
+            "get": {
+                "description": "返回指定 case 的九态流程字段、影响索引状态、验证/审批/发布关联与行版本。需要 read:knowledge-lifecycle。",
+                "operationId": "getKnowledgeChangeCase",
+                "x-ragflow-permission": "read:knowledge-lifecycle",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "case ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:knowledge-lifecycle 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 case 不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取知识变更 case 详情",
+                "tags": [
+                    "knowledge-lifecycle"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/change-cases/{id}/approval": {
+            "post": {
+                "description": "通过共享审批引擎为 case 提交 update/retire 审批；未命中审批策略时直接记录无审批并允许继续流程。需要 manage:knowledge-lifecycle。",
+                "operationId": "submitKnowledgeChangeApproval",
+                "x-ragflow-permission": "manage:knowledge-lifecycle",
+                "x-error-codes": ["40060", "41180"],
+                "parameters": [
+                    {
+                        "description": "case ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.lifecycleCaseWriteRequest",
+                                "summary": "body",
+                                "description": "审批提交请求"
+                            }
+                        }
+                    },
+                    "description": "审批提交请求",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40060 请求体非法"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-lifecycle 权限"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "41180 版本冲突或状态不允许提交审批"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "提交知识变更审批",
+                "tags": [
+                    "knowledge-lifecycle"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/change-cases/{id}/cancel": {
+            "post": {
+                "description": "取消尚未终态的 case；若关联审批仍待处理则拒绝取消并返回 409/40905。需要 manage:knowledge-lifecycle 与 expected_row_version。",
+                "operationId": "cancelKnowledgeChangeCase",
+                "x-ragflow-permission": "manage:knowledge-lifecycle",
+                "x-error-codes": ["40060", "40905", "41180"],
+                "parameters": [
+                    {
+                        "description": "case ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.lifecycleCaseWriteRequest",
+                                "summary": "body",
+                                "description": "取消请求"
+                            }
+                        }
+                    },
+                    "description": "取消请求",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40060 请求体非法"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-lifecycle 权限"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40905 审批仍待处理或 41180 版本冲突"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "取消知识变更 case",
+                "tags": [
+                    "knowledge-lifecycle"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/change-cases/{id}/impact-analysis": {
+            "post": {
+                "description": "重建依赖索引并生成该 case 的影响清单，递增 analysis_seq；依赖索引不完整时返回 partial 状态与原因。需要 manage:knowledge-lifecycle。",
+                "operationId": "analyzeKnowledgeChangeCase",
+                "x-ragflow-permission": "manage:knowledge-lifecycle",
+                "x-error-codes": ["41180"],
+                "parameters": [
+                    {
+                        "description": "case ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-lifecycle 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 case 不存在"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "41180 版本冲突或状态不允许分析"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "刷新知识变更影响分析",
+                "tags": [
+                    "knowledge-lifecycle"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/change-cases/{id}/publish": {
+            "post": {
+                "description": "在验证门、审批门与发布权限均满足时执行发布并记录 publish_attempt_id，使用乐观锁幂等推进。需要 execute:logical-document 与 case 归属范围。",
+                "operationId": "publishKnowledgeChangeCase",
+                "x-ragflow-permission": "execute:logical-document",
+                "x-error-codes": ["40060", "41194"],
+                "parameters": [
+                    {
+                        "description": "case ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.lifecycleCaseWriteRequest",
+                                "summary": "body",
+                                "description": "发布请求"
+                            }
+                        }
+                    },
+                    "description": "发布请求",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40060 请求体非法"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 execute:logical-document 权限"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "41194 发布门禁阻塞或审批未通过"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "执行知识变更发布",
+                "tags": [
+                    "knowledge-lifecycle"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/change-cases/{id}/validation": {
+            "post": {
+                "description": "记录验证运行结论与覆盖范围并推进 case 状态；失败证据保留，不能以缺失覆盖代替通过。需要 manage:knowledge-lifecycle。",
+                "operationId": "validateKnowledgeChangeCase",
+                "x-ragflow-permission": "manage:knowledge-lifecycle",
+                "x-error-codes": ["40060", "41180"],
+                "parameters": [
+                    {
+                        "description": "case ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.lifecycleCaseWriteRequest",
+                                "summary": "body",
+                                "description": "验证提交请求"
+                            }
+                        }
+                    },
+                    "description": "验证提交请求",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40060 请求体非法"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-lifecycle 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 case 不存在"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "41180 版本冲突或状态不允许验证"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "提交知识变更验证门",
+                "tags": [
+                    "knowledge-lifecycle"
                 ]
             }
         },
@@ -80259,6 +81805,81 @@
                 "summary": "createReport starts one report run",
                 "tags": [
                     "report"
+                ]
+            }
+        },
+        "/api/v1/reports/citation-impact": {
+            "get": {
+                "description": "按报告修订去重汇总目标知识资产被保存报告引用的数量，并区分已确认版本引用、版本未知引用和无法核实引用；无法映射的引擎文档计为 partial。需要 read:knowledge-lifecycle。",
+                "operationId": "getReportCitationImpact",
+                "x-ragflow-permission": "read:knowledge-lifecycle",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "目标资产类型",
+                        "in": "query",
+                        "name": "target_type",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "目标资产 ID",
+                        "in": "query",
+                        "name": "target_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "目标版本",
+                        "in": "query",
+                        "name": "target_version",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.ReportCitationImpactEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:knowledge-lifecycle 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "聚合报告对知识资产的引用影响",
+                "tags": [
+                    "knowledge-lifecycle"
                 ]
             }
         },

@@ -130,6 +130,15 @@ func (s *Service) reportEvidencePreviews(
 			logicalDatasetIDs = append(logicalDatasetIDs, binding.DatasetID)
 		}
 	}
+	if len(engineDatasetIDs) > 0 {
+		controlIDs := make([]string, 0, len(bindings)*2)
+		for _, binding := range bindings {
+			controlIDs = append(controlIDs, binding.DatasetID, binding.EngineDatasetID)
+		}
+		if err := s.EnforceRetrievalControls(ctx, tenantID, controlIDs); err != nil {
+			return previews
+		}
+	}
 	// One scope for every section: the outline is frozen in one step, and resolving
 	// per section would both multiply the reads and let two sections disagree about
 	// the same dataset.

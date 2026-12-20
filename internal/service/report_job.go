@@ -468,6 +468,9 @@ func (s *Service) freezeReportDatasets(
 		if link == nil {
 			return "", httperr.NotFound("dataset " + binding.DatasetID + " not found")
 		}
+		if err := s.EnforceRetrievalControls(ctx, tenantID, []string{link.ID, link.RAGFlowDatasetID}); err != nil {
+			return "", err
+		}
 		engineID := strings.TrimSpace(link.RAGFlowDatasetID)
 		if engineID == "" {
 			// A link without an engine id cannot be retrieved from; the capability

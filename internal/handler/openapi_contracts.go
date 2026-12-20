@@ -933,3 +933,51 @@ type Asset360Envelope struct {
 	EnvelopeMeta
 	Data service.Asset360View `json:"data"`
 }
+
+// KnowledgeChangeCaseEnvelope is the success envelope of change case mutations
+// and single-case reads.
+type KnowledgeChangeCaseEnvelope struct {
+	EnvelopeMeta
+	Data *model.KnowledgeChangeCase `json:"data"`
+}
+
+// KnowledgeChangeCasePage is the paginated change case list payload.
+type KnowledgeChangeCasePage struct {
+	Items    []model.KnowledgeChangeCase `json:"items"`
+	Total    int64                       `json:"total"`
+	Page     int                         `json:"page"`
+	PageSize int                         `json:"page_size"`
+}
+
+// KnowledgeChangeCaseListEnvelope is the success envelope of GET
+// /api/v1/knowledge-ops/change-cases.
+type KnowledgeChangeCaseListEnvelope struct {
+	EnvelopeMeta
+	Data KnowledgeChangeCasePage `json:"data"`
+}
+
+// KnowledgeLifecycleDependencyPage is the asset dependency list payload.
+type KnowledgeLifecycleDependencyPage struct {
+	Items               []model.AssetDependency `json:"items"`
+	RelationIndexStatus string                  `json:"relation_index_status"`
+}
+
+// KnowledgeLifecycleDependencyEnvelope is the success envelope of GET
+// /api/v1/knowledge-lifecycle/dependencies.
+type KnowledgeLifecycleDependencyEnvelope struct {
+	EnvelopeMeta
+	Data KnowledgeLifecycleDependencyPage `json:"data"`
+}
+
+// ReportCitationImpactEnvelope is the success envelope of GET
+// /api/v1/reports/citation-impact.
+type ReportCitationImpactEnvelope struct {
+	EnvelopeMeta
+	Data *service.ReportCitationImpactView `json:"data"`
+}
+
+// KnowledgeRetrievalControlEnvelope is the success envelope of cleanup retry.
+type KnowledgeRetrievalControlEnvelope struct {
+	EnvelopeMeta
+	Data *model.RetrievalControl `json:"data"`
+}

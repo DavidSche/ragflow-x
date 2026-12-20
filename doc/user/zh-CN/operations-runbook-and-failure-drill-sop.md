@@ -598,3 +598,20 @@ go run ./cmd/orphan-documents -config config/config.yaml   --dataset-ids=<报告
 
 **通过标准**：清理后重跑报数命令，孤儿文档数为 0；`GET /api/v1/logical-documents/{id}` 对已删
 数据集下的文档返回 404。
+
+## 16. 知识资产变更与生命周期（E2，2026-12-20 新增）
+
+### 16.1 退役与检索阻断
+
+- 退役只有人工发起：`POST /api/v1/knowledge-lifecycle/retirements` 在同一事务内创建退役 case 并写入 `rgx_retrieval_control(blocked)`，随后异步清理引擎侧资产。系统不会按到期时间自动退役，到期/复核只产生提醒。
+- 所有检索入口（对话、搜索、智能体、知识策略、报告、证据预览、试运行、评估执行器、检索测试）在召回前执行检索控制检查：
+  - 命中阻断：`403 / 42263`，提示 `referenced asset is blocked by a lifecycle control`。不得通过删除控制行、关闭检查或走未接线的旁路绕过；
+  - 控制表不可读：`503 / 50300`，按 fail-closed 拒绝服务，应先恢复数据库可用性而不是重试绕过。
+- 退役确认要求清理已验证：只有清理状态为 `verified` 后，具备 `confirm:own` 权限的操作者才能确认进入 `retired`。若清理失败或超时，调用 `POST /api/v1/knowledge-lifecycle/retirements/:caseId/cleanup-retry` 重试，禁止直接手工把 case 改成 `retired`。
+- 恢复必须通过 `POST /api/v1/knowledge-lifecycle/restorations` 创建恢复 case 并重新走验证与发布门禁；确认前不得人工删除阻断控制行。
+
+### 16.2 版本冲突与审批
+
+- 所有变更 case 写接口都要求携带当前 `expected_row_version`；版本不一致返回 `409 / 41180`，刷新后重试，不得忽略冲突强制覆盖。
+- 变更 case 审批复用既有审批引擎（对象类型 `knowledge-change-case`），未通过审批时不能进入 `publish_pending`；发布复用既有发布门禁与发布尝试对账，门禁阻塞返回 `409 / 41194`，发布意图不处于可执行状态返回 `409 / 41195`。
+- 评估门与发布门不合并：高风险变更若缺少评估覆盖会停在验证阶段，允许补充评估运行，或由有权限管理员记录必填原因的风险接受（写入审计与证据快照）。

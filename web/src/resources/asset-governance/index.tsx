@@ -14,6 +14,7 @@ import { api, unwrap, ApiError, type ApiEnvelope } from "../../lib/api";
 import { normalizeAssetMapItems } from "../../lib/assetMap";
 import { PARAMETER_PROFILES, PROMPT_PRESETS } from "../workbench/prompt-presets";
 import { KnowledgeHealthCards, type KnowledgeHealthSummary } from "./KnowledgeHealthCards";
+import { KnowledgeChangeWorkbench } from "./KnowledgeChangeWorkbench";
 
 interface PageEnvelope<T> { items: T[]; total: number; }
 interface TemplateAsset {
@@ -253,6 +254,7 @@ export const AssetGovernanceBoard = () => {
           <TabsTrigger value="knowledge">{t("assetGovernance.tab_knowledge")}</TabsTrigger>
           <TabsTrigger value="asset-map">{t("assetGovernance.asset_map_title")}</TabsTrigger>
           <TabsTrigger value="knowledge-health">{t("assetGovernance.knowledge_health_title")}</TabsTrigger>
+          <TabsTrigger value="changes">{t("assetGovernance.change_title")}</TabsTrigger>
           <TabsTrigger value="evals">{t("assetGovernance.tab_evals")}</TabsTrigger>
         </TabsList>
 
@@ -438,6 +440,8 @@ export const AssetGovernanceBoard = () => {
           ))}
           {assetMap.length === 0 ? <p className="text-sm text-muted-foreground">{t("assetGovernance.asset_map_empty")}</p> : null}
         </TabsContent>
+
+        <TabsContent value="changes"><KnowledgeChangeWorkbench /></TabsContent>
 
         <TabsContent value="evals" className="grid gap-4 lg:grid-cols-[360px_1fr]">
           <Card><CardHeader><CardTitle className="text-sm">{t("assetGovernance.create_eval_set")}</CardTitle></CardHeader><CardContent className="space-y-3">

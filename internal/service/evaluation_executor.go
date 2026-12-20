@@ -488,6 +488,21 @@ func (s *Service) executeScopedEvaluationArm(
 		if err != nil {
 			return nil, err
 		}
+		verificationCaseID := parseRestoreVerificationCaseID(run.ExecutionConfig)
+		if verificationCaseID != "" {
+			if run.EvaluationScope != model.EvaluationScopeCompilationStrategy {
+				return nil, httperr.BadRequest(40072, "restore verification requires a compilation strategy evaluation")
+			}
+			allowed, verifyErr := s.AuthorizeRestoreVerificationRead(ctx, run.TenantID, verificationCaseID, dataset.RAGFlowDatasetID, config.DocumentIDs)
+			if verifyErr != nil {
+				return nil, verifyErr
+			}
+			if len(allowed) > 0 {
+				config.DocumentIDs = allowed
+			}
+		} else if err := s.EnforceRetrievalControls(ctx, run.TenantID, []string{dataset.ID, dataset.RAGFlowDatasetID}); err != nil {
+			return nil, err
+		}
 		var provenance *compiledArtifactProvenanceIndex
 		if protocol.ContractVersion == scopedEvaluationContractVersionV3 &&
 			isSearchDatasetCompilationCapability(run.Capability) {

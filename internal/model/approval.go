@@ -28,6 +28,9 @@ const (
 	// is the owner's own call (§7.6), and a report's *content* is never approved,
 	// only its budget.
 	ApprovalObjectReport = "report"
+	// ApprovalObjectKnowledgeChangeCase routes knowledge lifecycle change cases
+	// through the shared approval engine instead of a second workflow store.
+	ApprovalObjectKnowledgeChangeCase = "knowledge-change-case"
 
 	ApprovalActionCreate                  = "create"
 	ApprovalActionUpdate                  = "update"

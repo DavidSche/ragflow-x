@@ -1900,6 +1900,259 @@ func contractGetAsset360() {}
 // @Router /api/v1/knowledge-lifecycle/governance-todos [get]
 func contractListGovernanceTodos() {}
 
+// contractListKnowledgeChangeCases documents GET /api/v1/knowledge-ops/change-cases.
+//
+// @Summary 列出知识变更 case
+// @Description 按当前租户列出知识资产变更/退役/恢复流程 case，支持资产、状态和状态分组过滤并分页。需要 read:knowledge-lifecycle。
+// @Tags knowledge-lifecycle
+// @ID listKnowledgeChangeCases
+// @Produce json
+// @Param page query int false "页码，默认 1"
+// @Param page_size query int false "每页条数，默认 20，最大 100"
+// @Param asset_type query string false "资产类型过滤"
+// @Param asset_id query string false "资产 ID 过滤"
+// @Param state query string false "case 状态过滤"
+// @Param state_group query string false "case 状态分组过滤"
+// @Success 200 {object} KnowledgeChangeCaseListEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-lifecycle 权限"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/change-cases [get]
+func contractListKnowledgeChangeCases() {}
+
+// contractCreateKnowledgeChangeCase documents POST /api/v1/knowledge-ops/change-cases.
+//
+// @Summary 创建知识变更 case
+// @Description 为知识资产创建变更流程 case；同资产同开启态互斥，idempotency_key 幂等，expected_row_version 冲突返回 409/41180。需要 manage:knowledge-lifecycle。
+// @Tags knowledge-lifecycle
+// @ID createKnowledgeChangeCase
+// @Accept json
+// @Produce json
+// @Param body body lifecycleCaseWriteRequest true "case 创建请求"
+// @Success 200 {object} KnowledgeChangeCaseEnvelope
+// @Failure 400 {object} docs.Envelope "40060 请求体非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
+// @Failure 409 {object} docs.Envelope "41180 版本冲突或存在未关闭 case"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/change-cases [post]
+func contractCreateKnowledgeChangeCase() {}
+
+// contractGetKnowledgeChangeCase documents GET /api/v1/knowledge-ops/change-cases/{id}.
+//
+// @Summary 读取知识变更 case 详情
+// @Description 返回指定 case 的九态流程字段、影响索引状态、验证/审批/发布关联与行版本。需要 read:knowledge-lifecycle。
+// @Tags knowledge-lifecycle
+// @ID getKnowledgeChangeCase
+// @Produce json
+// @Param id path string true "case ID"
+// @Success 200 {object} KnowledgeChangeCaseEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-lifecycle 权限"
+// @Failure 404 {object} docs.Envelope "404 case 不存在"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/change-cases/{id} [get]
+func contractGetKnowledgeChangeCase() {}
+
+// contractAnalyzeKnowledgeChangeCase documents POST /api/v1/knowledge-ops/change-cases/{id}/impact-analysis.
+//
+// @Summary 刷新知识变更影响分析
+// @Description 重建依赖索引并生成该 case 的影响清单，递增 analysis_seq；依赖索引不完整时返回 partial 状态与原因。需要 manage:knowledge-lifecycle。
+// @Tags knowledge-lifecycle
+// @ID analyzeKnowledgeChangeCase
+// @Produce json
+// @Param id path string true "case ID"
+// @Success 200 {object} KnowledgeChangeCaseEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
+// @Failure 404 {object} docs.Envelope "404 case 不存在"
+// @Failure 409 {object} docs.Envelope "41180 版本冲突或状态不允许分析"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/change-cases/{id}/impact-analysis [post]
+func contractAnalyzeKnowledgeChangeCase() {}
+
+// contractValidateKnowledgeChangeCase documents POST /api/v1/knowledge-ops/change-cases/{id}/validation.
+//
+// @Summary 提交知识变更验证门
+// @Description 记录验证运行结论与覆盖范围并推进 case 状态；失败证据保留，不能以缺失覆盖代替通过。需要 manage:knowledge-lifecycle。
+// @Tags knowledge-lifecycle
+// @ID validateKnowledgeChangeCase
+// @Accept json
+// @Produce json
+// @Param id path string true "case ID"
+// @Param body body lifecycleCaseWriteRequest true "验证提交请求"
+// @Success 200 {object} KnowledgeChangeCaseEnvelope
+// @Failure 400 {object} docs.Envelope "40060 请求体非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
+// @Failure 404 {object} docs.Envelope "404 case 不存在"
+// @Failure 409 {object} docs.Envelope "41180 版本冲突或状态不允许验证"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/change-cases/{id}/validation [post]
+func contractValidateKnowledgeChangeCase() {}
+
+// contractSubmitKnowledgeChangeApproval documents POST /api/v1/knowledge-ops/change-cases/{id}/approval.
+//
+// @Summary 提交知识变更审批
+// @Description 通过共享审批引擎为 case 提交 update/retire 审批；未命中审批策略时直接记录无审批并允许继续流程。需要 manage:knowledge-lifecycle。
+// @Tags knowledge-lifecycle
+// @ID submitKnowledgeChangeApproval
+// @Accept json
+// @Produce json
+// @Param id path string true "case ID"
+// @Param body body lifecycleCaseWriteRequest true "审批提交请求"
+// @Success 200 {object} KnowledgeChangeCaseEnvelope
+// @Failure 400 {object} docs.Envelope "40060 请求体非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
+// @Failure 409 {object} docs.Envelope "41180 版本冲突或状态不允许提交审批"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/change-cases/{id}/approval [post]
+func contractSubmitKnowledgeChangeApproval() {}
+
+// contractPublishKnowledgeChangeCase documents POST /api/v1/knowledge-ops/change-cases/{id}/publish.
+//
+// @Summary 执行知识变更发布
+// @Description 在验证门、审批门与发布权限均满足时执行发布并记录 publish_attempt_id，使用乐观锁幂等推进。需要 execute:logical-document 与 case 归属范围。
+// @Tags knowledge-lifecycle
+// @ID publishKnowledgeChangeCase
+// @Accept json
+// @Produce json
+// @Param id path string true "case ID"
+// @Param body body lifecycleCaseWriteRequest true "发布请求"
+// @Success 200 {object} KnowledgeChangeCaseEnvelope
+// @Failure 400 {object} docs.Envelope "40060 请求体非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 execute:logical-document 权限"
+// @Failure 409 {object} docs.Envelope "41194 发布门禁阻塞或审批未通过"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/change-cases/{id}/publish [post]
+func contractPublishKnowledgeChangeCase() {}
+
+// contractCancelKnowledgeChangeCase documents POST /api/v1/knowledge-ops/change-cases/{id}/cancel.
+//
+// @Summary 取消知识变更 case
+// @Description 取消尚未终态的 case；若关联审批仍待处理则拒绝取消并返回 409/40905。需要 manage:knowledge-lifecycle 与 expected_row_version。
+// @Tags knowledge-lifecycle
+// @ID cancelKnowledgeChangeCase
+// @Accept json
+// @Produce json
+// @Param id path string true "case ID"
+// @Param body body lifecycleCaseWriteRequest true "取消请求"
+// @Success 200 {object} KnowledgeChangeCaseEnvelope
+// @Failure 400 {object} docs.Envelope "40060 请求体非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
+// @Failure 409 {object} docs.Envelope "40905 审批仍待处理或 41180 版本冲突"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/change-cases/{id}/cancel [post]
+func contractCancelKnowledgeChangeCase() {}
+
+// contractListKnowledgeLifecycleDependencies documents GET /api/v1/knowledge-lifecycle/dependencies.
+//
+// @Summary 查询知识资产依赖
+// @Description 按 target_type/target_id 返回派生依赖索引行及 relation_index_status；索引未构建时返回 not_built。需要 read:knowledge-lifecycle。
+// @Tags knowledge-lifecycle
+// @ID listKnowledgeLifecycleDependencies
+// @Produce json
+// @Param target_type query string false "目标资产类型"
+// @Param target_id query string false "目标资产 ID"
+// @Success 200 {object} KnowledgeLifecycleDependencyEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-lifecycle 权限"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-lifecycle/dependencies [get]
+func contractListKnowledgeLifecycleDependencies() {}
+
+// contractGetReportCitationImpact documents GET /api/v1/reports/citation-impact.
+//
+// @Summary 聚合报告对知识资产的引用影响
+// @Description 按报告修订去重汇总目标知识资产被保存报告引用的数量，并区分已确认版本引用、版本未知引用和无法核实引用；无法映射的引擎文档计为 partial。需要 read:knowledge-lifecycle。
+// @Tags knowledge-lifecycle
+// @ID getReportCitationImpact
+// @Produce json
+// @Param target_type query string false "目标资产类型"
+// @Param target_id query string false "目标资产 ID"
+// @Param target_version query string false "目标版本"
+// @Success 200 {object} ReportCitationImpactEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-lifecycle 权限"
+// @Security BearerAuth
+// @Router /api/v1/reports/citation-impact [get]
+func contractGetReportCitationImpact() {}
+
+// contractCreateKnowledgeRetirement documents POST /api/v1/knowledge-lifecycle/retirements.
+//
+// @Summary 发起知识资产退役
+// @Description 同步校验权限与资产存在后，在同一事务内创建退役 case 并写入 blocked 检索控制；提交后异步执行影响分析与清理，清理验证通过前不得确认退役。需要 manage:knowledge-lifecycle。
+// @Tags knowledge-lifecycle
+// @ID createKnowledgeRetirement
+// @Accept json
+// @Produce json
+// @Param body body lifecycleCaseWriteRequest true "退役申请请求"
+// @Success 200 {object} KnowledgeChangeCaseEnvelope
+// @Failure 400 {object} docs.Envelope "40060 请求体非法或缺少原因/生效时间"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
+// @Failure 409 {object} docs.Envelope "41180 版本冲突或存在未关闭 case"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-lifecycle/retirements [post]
+func contractCreateKnowledgeRetirement() {}
+
+// contractRetryKnowledgeRetirementCleanup documents POST /api/v1/knowledge-lifecycle/retirements/{caseId}/cleanup-retry.
+//
+// @Summary 重试退役清理
+// @Description 对退役 case 关联的检索控制重新执行清理，不改变控制状态；返回最新控制行。需要 manage:knowledge-lifecycle。
+// @Tags knowledge-lifecycle
+// @ID retryKnowledgeRetirementCleanup
+// @Produce json
+// @Param caseId path string true "退役 case ID"
+// @Success 200 {object} KnowledgeRetrievalControlEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
+// @Failure 404 {object} docs.Envelope "404 case 或控制行不存在"
+// @Failure 409 {object} docs.Envelope "41180 状态不允许重试"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-lifecycle/retirements/{caseId}/cleanup-retry [post]
+func contractRetryKnowledgeRetirementCleanup() {}
+
+// contractConfirmKnowledgeRetirement documents POST /api/v1/knowledge-lifecycle/retirements/{caseId}/confirm.
+//
+// @Summary 最终确认知识资产退役
+// @Description 仅在清理验证通过后允许确认 retired；租户启用双人审批时强制确认人不同于申请人。需要 confirm:own 权限。请求体可携带 expected_row_version。
+// @Tags knowledge-lifecycle
+// @ID confirmKnowledgeRetirement
+// @Accept json
+// @Produce json
+// @Param caseId path string true "退役 case ID"
+// @Param body body lifecycleCaseWriteRequest false "确认请求（含 expected_row_version）"
+// @Success 200 {object} KnowledgeChangeCaseEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 confirm:own 权限或违反双人约束"
+// @Failure 404 {object} docs.Envelope "404 case 不存在"
+// @Failure 409 {object} docs.Envelope "41180 版本冲突或清理尚未通过"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-lifecycle/retirements/{caseId}/confirm [post]
+func contractConfirmKnowledgeRetirement() {}
+
+// contractCreateKnowledgeRestoration documents POST /api/v1/knowledge-lifecycle/restorations.
+//
+// @Summary 发起知识资产恢复
+// @Description 为已退役资产创建恢复 case 并解除检索阻断，同一资产未终态恢复唯一；不走撤回快捷方式。需要 manage:knowledge-lifecycle 与发布所需权限。
+// @Tags knowledge-lifecycle
+// @ID createKnowledgeRestoration
+// @Accept json
+// @Produce json
+// @Param body body lifecycleCaseWriteRequest true "恢复请求"
+// @Success 200 {object} KnowledgeChangeCaseEnvelope
+// @Failure 400 {object} docs.Envelope "40060 请求体非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
+// @Failure 409 {object} docs.Envelope "41180 版本冲突或存在未关闭恢复"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-lifecycle/restorations [post]
+func contractCreateKnowledgeRestoration() {}
+
 var (
 	_ = docs.Envelope{}
 	_ = model.User{}
@@ -1994,6 +2247,13 @@ var (
 	_ = DatasetGovernanceEnvelope{}
 	_ = GovernanceTodoPageEnvelope{}
 	_ = Asset360Envelope{}
+	_ = KnowledgeChangeCaseEnvelope{}
+	_ = KnowledgeChangeCaseListEnvelope{}
+	_ = KnowledgeChangeCasePage{}
+	_ = KnowledgeLifecycleDependencyEnvelope{}
+	_ = KnowledgeLifecycleDependencyPage{}
+	_ = ReportCitationImpactEnvelope{}
+	_ = KnowledgeRetrievalControlEnvelope{}
 	_ = service.DefaultsView{}
 	_ = service.DefaultsPutView{}
 	_ = service.DatasetGovernanceView{}

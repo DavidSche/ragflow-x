@@ -46,6 +46,10 @@ func reportMatrixRouteSpecs() []reportMatrixRouteSpec {
 		{"POST", "/api/v1/reports/:id/archive", "delete:own"},
 		{"POST", "/api/v1/reports/:id/unarchive", "delete:own"},
 		{"POST", "/api/v1/reports/:id/cancel", "execute"},
+		// E2 report-level citation impact aggregate (doc/430 §3.3). The path sits
+		// under the report prefix but is authorized as a read on the lifecycle
+		// resource in accessRules, so only the action is part of this contract.
+		{"GET", "/api/v1/reports/citation-impact", "read"},
 		// Sharing (doc/296 §2.1): the write is an action on a report you own, so it is
 		// the same `execute` a rerun needs; the read half rides on `GET /reports/:id`.
 		{"PUT", "/api/v1/reports/:id/access", "execute"},

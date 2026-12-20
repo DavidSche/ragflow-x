@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
+	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
 
 func TestKnowledgeImpactAndDuplicateCandidateContracts(t *testing.T) {
@@ -183,9 +185,18 @@ func TestDuplicateCandidateSupersedesRetiresDataset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lifecycle, err := svc.Store.GetDatasetLink(ctx, tenant.ID, dataset.ID)
-	if err != nil || lifecycle.ReviewStatus != model.KnowledgeReviewExpired {
-		t.Fatalf("dataset was not retired: %+v %v", lifecycle, err)
+	if err := svc.EnforceRetrievalControls(ctx, tenant.ID, []string{dataset.ID, dataset.RAGFlowDatasetID}); err == nil {
+		t.Fatal("supersedes must block the source dataset immediately")
+	} else if hErr, ok := err.(*httperr.Error); !ok || hErr.Code != 42263 {
+		t.Fatalf("expected 42263, got %v", err)
+	}
+	controls, err := svc.Store.ListBlockedRetrievalControls(ctx, tenant.ID)
+	if err != nil || len(controls) != 1 || controls[0].TargetID != dataset.ID {
+		t.Fatalf("expected one blocked control for dataset, got %+v err=%v", controls, err)
+	}
+	cases, total, err := svc.ListKnowledgeChangeCases(ctx, tenant.ID, repository.ChangeCaseFilter{AssetID: dataset.ID})
+	if err != nil || total != 1 || cases[0].ChangeType != model.ChangeTypeRetire || cases[0].State != model.CaseStateRetirementPending {
+		t.Fatalf("expected retirement_pending retire case, got %+v total=%d err=%v", cases, total, err)
 	}
 	if decided.Status != model.DuplicateCandidateConfirmed {
 		t.Fatalf("candidate decision changed: %+v", decided)
@@ -211,6 +222,22 @@ func TestDuplicateCandidateSupersedesRetiresDocument(t *testing.T) {
 	if err := svc.Store.CreateDatasetLink(ctx, dataset); err != nil {
 		t.Fatal(err)
 	}
+	logical := &model.LogicalDocument{
+		ID: "logical-doc", TenantID: tenant.ID, DatasetID: dataset.ID, Name: "doc-old",
+		CreatedBy: admin.ID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+	}
+	if err := svc.Store.CreateLogicalDocument(ctx, logical); err != nil {
+		t.Fatal(err)
+	}
+	version := &model.DocumentVersion{
+		ID: "version-doc", TenantID: tenant.ID, LogicalDocumentID: logical.ID,
+		RAGFlowDocumentID: "doc-old", Version: 1, Status: model.DocumentVersionSuperseded,
+		EffectiveFrom: time.Now().UTC(), ContentHash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		CreatedBy: admin.ID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+	}
+	if err := svc.Store.CreateDocumentVersion(ctx, version); err != nil {
+		t.Fatal(err)
+	}
 	candidate, err := svc.CreateDuplicateCandidate(ctx, admin.ID, tenant.ID, "", DuplicateCandidateInput{
 		SourceType: "document", SourceID: "doc-old", CandidateType: "document", CandidateID: "doc-new",
 		SimilarityScore: 0.95, SimilarityReasons: []string{"same title"},
@@ -224,7 +251,49 @@ func TestDuplicateCandidateSupersedesRetiresDocument(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !recorder.disabled["doc-old"] {
-		t.Fatalf("old document was not disabled: %+v", recorder.disabled)
+	if len(recorder.disabled) != 0 {
+		t.Fatalf("supersedes must not disable the engine document directly: %+v", recorder.disabled)
+	}
+	controls, err := svc.Store.ListBlockedRetrievalControls(ctx, tenant.ID)
+	if err != nil || len(controls) != 1 || controls[0].TargetType != model.LifecycleAssetTypeLogicalDocument || controls[0].TargetID != logical.ID {
+		t.Fatalf("expected one blocked control for logical document, got %+v err=%v", controls, err)
+	}
+	if err := svc.EnforceRetrievalControls(ctx, tenant.ID, []string{dataset.ID, dataset.RAGFlowDatasetID}); err == nil {
+		t.Fatal("supersedes must fail closed for the containing dataset while cleanup is pending")
+	}
+}
+
+func TestDuplicateCandidateSupersedesDocumentRequiresLogicalMapping(t *testing.T) {
+	ctx := context.Background()
+	svc := newAuthzSvc(t)
+	tenant, err := svc.CreateTenant(ctx, "Document Supersede Mapping Tenant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := svc.CreateUser(ctx, tenant.ID, "", CreateUserRequest{
+		Username: "mapping-admin", Password: "secret123", Role: "tenant_admin",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataset := &model.DatasetLink{ID: "dataset-map", TenantID: tenant.ID, RAGFlowDatasetID: "rag-dataset-map", Name: "MapDocs"}
+	if err := svc.Store.CreateDatasetLink(ctx, dataset); err != nil {
+		t.Fatal(err)
+	}
+	candidate, err := svc.CreateDuplicateCandidate(ctx, admin.ID, tenant.ID, "", DuplicateCandidateInput{
+		SourceType: "document", SourceID: "unmapped-doc", CandidateType: "document", CandidateID: "doc-new",
+		SimilarityScore: 0.9, SimilarityReasons: []string{"same title"},
+		Evidence: map[string]interface{}{"dataset_id": dataset.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.DecideDuplicateCandidate(ctx, admin.ID, tenant.ID, candidate.ID, DuplicateCandidateDecision{
+		FinalRelation: model.DuplicateRelationSupersedes, DecisionNote: "旧文档退出检索",
+	})
+	if err == nil {
+		t.Fatal("expected unmapped document rejection")
+	} else if hErr, ok := err.(*httperr.Error); !ok || hErr.Code != 40143 {
+		t.Fatalf("expected 40143, got %v", err)
 	}
 }

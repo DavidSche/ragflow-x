@@ -339,6 +339,9 @@ func (s *Service) ProbeKnowledgeStrategy(
 	if probeDataset.ID == strategy.DatasetID {
 		return nil, httperr.BadRequest(40120, "probe dataset must be dedicated and differ from the strategy dataset")
 	}
+	if err := s.EnforceRetrievalControls(ctx, tenantID, []string{probeDataset.ID, probeDataset.RAGFlowDatasetID}); err != nil {
+		return nil, err
+	}
 	if strategy.StrategyType == model.KnowledgeStrategyCompiled && config.CompilationTemplate == "" {
 		return nil, httperr.BadRequest(40120, "compiled strategy probe requires compilation_template")
 	}

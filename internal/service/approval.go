@@ -788,6 +788,28 @@ func (s *Service) resolveApprovalTarget(ctx context.Context, tenantID, actorID s
 	target := &approvalTarget{Snapshot: map[string]any{}}
 	attrs := map[string]any{}
 	switch req.ObjectType {
+	case model.ApprovalObjectKnowledgeChangeCase:
+		if req.Action != model.ApprovalActionUpdate && req.Action != model.ApprovalActionRetire {
+			return nil, nil, nil, httperr.BadRequest(40089, "unsupported knowledge change case action")
+		}
+		if err := s.Authorize(ctx, actorID, "manage", "knowledge-lifecycle"); err != nil {
+			return nil, nil, nil, err
+		}
+		changeCase, err := s.Store.GetChangeCase(ctx, tenantID, req.ObjectID)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if changeCase == nil {
+			return nil, nil, nil, httperr.NotFound("change case not found")
+		}
+		target.Snapshot = map[string]any{
+			"asset_type": changeCase.AssetType, "asset_id": changeCase.AssetID,
+			"change_type": changeCase.ChangeType, "state": changeCase.State,
+			"target_version_label": changeCase.TargetVersionLabel,
+		}
+		attrs["change_type"] = changeCase.ChangeType
+		attrs["asset_type"] = changeCase.AssetType
+		return target, attrs, target.Snapshot, nil
 	case model.ApprovalObjectDataset:
 		if req.Action == model.ApprovalActionCreate {
 			if err := s.Authorize(ctx, actorID, "manage", "dataset"); err != nil {

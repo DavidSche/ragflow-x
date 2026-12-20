@@ -295,6 +295,7 @@ func TestNotificationEventTypesMatchFanoutDescription(t *testing.T) {
 		"report.job_finished",
 		"connector.sync_failed", "connector.sync_partial", "connector.credential_failed",
 		"governance.todo_open", "governance.review_overdue",
+		"knowledge.case_action_required",
 	}
 	got := model.NotificationEventTypes()
 	if strings.Join(got, ",") != strings.Join(want, ",") {

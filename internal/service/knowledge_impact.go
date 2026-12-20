@@ -181,14 +181,19 @@ func (s *Service) DecideDuplicateCandidate(ctx context.Context, actorID, tenantI
 		return nil, err
 	}
 	if input.FinalRelation == model.DuplicateRelationSupersedes {
-		if err := s.retireDuplicateSource(ctx, tenantID, candidate); err != nil {
+		if err := s.retireDuplicateSource(ctx, tenantID, actorID, candidate); err != nil {
 			return nil, err
 		}
 	}
 	return candidate, nil
 }
 
-func (s *Service) retireDuplicateSource(ctx context.Context, tenantID string, candidate *model.DuplicateCandidate) error {
+// retireDuplicateSource enters the E2 retirement flow instead of mutating a
+// dataset lifecycle row or disabling an engine document directly. The flow
+// creates a retire case and a blocked retrieval control in the same unit of
+// intent, then leaves cleanup and final confirmation to an operator.
+func (s *Service) retireDuplicateSource(ctx context.Context, tenantID, actorID string, candidate *model.DuplicateCandidate) error {
+	sourceEventID := "duplicate-candidate:" + candidate.ID
 	switch strings.ToLower(strings.TrimSpace(candidate.SourceType)) {
 	case "dataset":
 		dataset, err := s.Store.GetDatasetLink(ctx, tenantID, candidate.SourceID)
@@ -198,13 +203,9 @@ func (s *Service) retireDuplicateSource(ctx context.Context, tenantID string, ca
 		if dataset == nil {
 			return httperr.NotFound("source dataset not found")
 		}
-		reviewedAt := time.Now().UTC()
-		_, err = s.UpdateKnowledgeLifecycle(ctx, tenantID, candidate.SourceID, DatasetLifecycleInput{
-			OwnerID: dataset.OwnerID, OwnerTeamID: dataset.OwnerTeamID,
-			SourceType: dataset.SourceType, BusinessDomain: dataset.BusinessDomain,
-			Sensitivity: dataset.Sensitivity, EffectiveAt: dataset.EffectiveAt,
-			ExpiresAt: dataset.ExpiresAt, LastReviewedAt: &reviewedAt,
-			ReviewStatus: model.KnowledgeReviewExpired, QualityScore: dataset.QualityScore,
+		_, err = s.StartKnowledgeChangeRetirement(ctx, tenantID, actorID, knowledgeLifecycleCaseInput{
+			AssetType: model.LifecycleAssetTypeDataset, AssetID: dataset.ID,
+			SourceEventID: sourceEventID, IdempotencyKey: sourceEventID,
 		})
 		return err
 	case "document":
@@ -226,7 +227,25 @@ func (s *Service) retireDuplicateSource(ctx context.Context, tenantID string, ca
 		if dataset == nil {
 			return httperr.NotFound("source dataset not found")
 		}
-		return s.SetDocumentsStatus(ctx, tenantID, datasetID, []string{candidate.SourceID}, false)
+		version, err := s.Store.GetDocumentVersionByRAGFlowDocument(ctx, tenantID, candidate.SourceID)
+		if err != nil {
+			return err
+		}
+		if version == nil {
+			return httperr.BadRequest(40143, "document retirement requires a mapped logical document")
+		}
+		logical, err := s.Store.GetLogicalDocument(ctx, tenantID, version.LogicalDocumentID)
+		if err != nil {
+			return err
+		}
+		if logical == nil || logical.DatasetID != dataset.ID {
+			return httperr.BadRequest(40143, "document retirement dataset does not match the logical document")
+		}
+		_, err = s.StartKnowledgeChangeRetirement(ctx, tenantID, actorID, knowledgeLifecycleCaseInput{
+			AssetType: model.LifecycleAssetTypeLogicalDocument, AssetID: logical.ID,
+			SourceEventID: sourceEventID, IdempotencyKey: sourceEventID,
+		})
+		return err
 	default:
 		return httperr.BadRequest(40143, "supersedes retirement supports dataset or document sources")
 	}

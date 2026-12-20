@@ -125,6 +125,7 @@ func (s *Service) OpenKnowledgeChangeCase(ctx context.Context, tenantID, actorID
 		Resource: "knowledge-change-case", ResourceID: item.ID, Result: "SUCCESS",
 		DetailJSON: lifecycleAuditDetail(map[string]interface{}{"asset_type": item.AssetType, "asset_id": item.AssetID, "change_type": item.ChangeType, "state": item.State}),
 	})
+	s.emitKnowledgeLifecycleNotification(ctx, item, "knowledge_change_case.create")
 	return item, nil
 }
 
@@ -171,6 +172,7 @@ func (s *Service) saveCaseCAS(ctx context.Context, item *model.KnowledgeChangeCa
 			Resource: "knowledge-change-case", ResourceID: item.ID, Result: "SUCCESS",
 			DetailJSON: lifecycleAuditDetail(map[string]interface{}{"state": item.State, "row_version": item.RowVersion}),
 		})
+		s.emitKnowledgeLifecycleNotification(ctx, item, action)
 	}
 	return nil
 }
@@ -216,6 +218,15 @@ func (s *Service) AnalyzeKnowledgeChangeCase(ctx context.Context, tenantID, acto
 	if item.State != model.CaseStateDetected && item.State != model.CaseStateImpactPending {
 		return nil, httperr.New(409, 41195, "change case cannot be analyzed in this state")
 	}
+	item.State = model.CaseStateImpactPending
+	return s.attachKnowledgeCaseImpactAnalysis(ctx, tenantID, actorID, item)
+}
+
+// attachKnowledgeCaseImpactAnalysis snapshots the dependency graph into a new
+// impact batch and records its level on the case. It is used by the manual
+// analyze transition and by retirement creation, which must analyze after the
+// blocked control is persisted so a failure cannot leave an unblocked asset.
+func (s *Service) attachKnowledgeCaseImpactAnalysis(ctx context.Context, tenantID, actorID string, item *model.KnowledgeChangeCase) (*model.KnowledgeChangeCase, error) {
 	if _, err := s.IndexAssetDependencies(ctx, tenantID); err != nil {
 		return nil, err
 	}
@@ -232,19 +243,15 @@ func (s *Service) AnalyzeKnowledgeChangeCase(ctx context.Context, tenantID, acto
 	if err := s.Store.CreateImpactItems(ctx, items); err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
+	expectedVersion := item.RowVersion
 	item.AnalysisSeq = nextSeq
 	item.ImpactLevel = resolveImpactLevelForItems(items)
 	item.ImpactIndexStatus = model.ImpactIndexComplete
 	if count == 0 {
 		item.ImpactIndexStatus = model.ImpactIndexNotBuilt
 	}
-	item.State = model.CaseStateImpactPending
 	item.UpdatedBy = actorID
-	item.UpdatedAt = now
-	if item.State == model.CaseStateDetected {
-		item.State = model.CaseStateImpactPending
-	}
+	item.UpdatedAt = time.Now().UTC()
 	if err := s.saveCaseCAS(ctx, item, expectedVersion, "knowledge_change_case.analyze"); err != nil {
 		return nil, err
 	}
@@ -388,6 +395,21 @@ func (s *Service) SubmitKnowledgeChangeApproval(ctx context.Context, tenantID, a
 	}
 	if strings.TrimSpace(approvalID) != "" {
 		item.ApprovalID = approvalID
+	} else if strings.TrimSpace(item.ApprovalID) == "" {
+		action := model.ApprovalActionUpdate
+		if item.ChangeType == model.ChangeTypeRetire {
+			action = model.ApprovalActionRetire
+		}
+		approval, _, err := s.ApprovalGateForTenant(ctx, actorID, tenantID,
+			model.ApprovalObjectKnowledgeChangeCase, action, item.ID,
+			map[string]any{"case_id": item.ID, "asset_type": item.AssetType, "asset_id": item.AssetID,
+				"target_version_label": item.TargetVersionLabel}, item.ID+":submit")
+		if err != nil {
+			return nil, err
+		}
+		if approval != nil {
+			item.ApprovalID = approval.ID
+		}
 	}
 	if strings.TrimSpace(item.ApprovalID) != "" {
 		if approval, err := s.Store.GetApproval(ctx, tenantID, item.ApprovalID); err != nil {
@@ -416,6 +438,22 @@ func (s *Service) DecideKnowledgeChangeApproval(ctx context.Context, tenantID, a
 	}
 	if expectedVersion != item.RowVersion {
 		return nil, httperr.New(409, 41180, "governance version changed; refresh and retry")
+	}
+	if strings.TrimSpace(item.ApprovalID) != "" {
+		approval, err := s.Store.GetApproval(ctx, tenantID, item.ApprovalID)
+		if err != nil {
+			return nil, err
+		}
+		if approval == nil {
+			return nil, httperr.NotFound("approval not found")
+		}
+		if decision == model.CaseStatePublishPending && approval.Status != model.ApprovalStatusApproved &&
+			approval.Status != model.ApprovalStatusCompleted && approval.Status != model.ApprovalStatusExecuting {
+			return nil, httperr.New(409, 40909, "approval is not approved")
+		}
+		if decision == model.CaseStateCancelled && approval.Status == model.ApprovalStatusPendingApproval {
+			return nil, httperr.New(409, 40905, "approval is still pending")
+		}
 	}
 	item.UpdatedBy = actorID
 	item.UpdatedAt = time.Now().UTC()
@@ -447,9 +485,6 @@ func (s *Service) ExecuteKnowledgeChangePublish(ctx context.Context, tenantID, a
 	if item.State != model.CaseStatePublishPending {
 		return nil, httperr.New(409, 41195, "change case is not ready to publish")
 	}
-	if item.ChangeType != model.ChangeTypeUpdate || item.AssetType != model.LifecycleAssetTypeLogicalDocument {
-		return nil, httperr.New(409, 41195, "publish execution only applies to logical-document updates")
-	}
 	if expectedVersion != item.RowVersion {
 		return nil, httperr.New(409, 41180, "governance version changed; refresh and retry")
 	}
@@ -458,6 +493,12 @@ func (s *Service) ExecuteKnowledgeChangePublish(ctx context.Context, tenantID, a
 	}
 	if strings.TrimSpace(reason) == "" {
 		return nil, httperr.BadRequest(40090, "publish reason is required")
+	}
+	if item.ChangeType == model.ChangeTypeRestore {
+		return s.executeKnowledgeRestorePublish(ctx, tenantID, actorID, item, expectedVersion, reason)
+	}
+	if item.ChangeType != model.ChangeTypeUpdate || item.AssetType != model.LifecycleAssetTypeLogicalDocument {
+		return nil, httperr.New(409, 41195, "publish execution only applies to logical-document updates or restores")
 	}
 	outcome, err := s.RequestDocumentVersionPublish(ctx, tenantID, actorID, item.AssetID, SupersedeDocumentVersionInput{Reason: reason})
 	if err != nil {
@@ -486,6 +527,209 @@ func (s *Service) ExecuteKnowledgeChangePublish(ctx context.Context, tenantID, a
 		return nil, err
 	}
 	return item, nil
+}
+
+// executeKnowledgeRestorePublish applies the restore sequence from doc/develop/430
+// §6.4: activate the target revision, release the blocked control, run an
+// availability probe, then close the case. A failed probe re-establishes a
+// blocked control and moves the case to validation_failed so retrieval can
+// never stay open on an unavailable asset.
+func (s *Service) executeKnowledgeRestorePublish(ctx context.Context, tenantID, actorID string, item *model.KnowledgeChangeCase, expectedVersion int64, reason string) (*model.KnowledgeChangeCase, error) {
+	if item.AssetType != model.LifecycleAssetTypeLogicalDocument && item.AssetType != model.LifecycleAssetTypeDataset {
+		return nil, httperr.New(409, 41195, "restore publish only applies to datasets or logical documents")
+	}
+	controls, err := s.blockedControlsForAsset(ctx, tenantID, item.AssetType, item.AssetID)
+	if err != nil {
+		return nil, err
+	}
+	if len(controls) == 0 {
+		return nil, httperr.New(409, 41195, "retrieval control is not blocked")
+	}
+	var targetVersion *model.DocumentVersion
+	if item.AssetType == model.LifecycleAssetTypeLogicalDocument {
+		targetVersion, err = s.resolveRestoreTargetVersion(ctx, tenantID, item)
+		if err != nil {
+			return nil, err
+		}
+		if targetVersion.Status == model.DocumentVersionActive {
+			if err := s.reEnableEngineDocument(ctx, tenantID, s.mustLogicalDatasetID(ctx, tenantID, item.AssetID), targetVersion.RAGFlowDocumentID); err != nil {
+				return nil, err
+			}
+		} else {
+			if _, err := s.RestoreDocumentVersion(ctx, tenantID, actorID, item.AssetID, SupersedeDocumentVersionInput{
+				VersionID: targetVersion.ID, Reason: reason,
+			}); err != nil {
+				return nil, err
+			}
+		}
+	}
+	now := time.Now().UTC()
+	for _, control := range controls {
+		if err := s.releaseControlDirect(ctx, tenantID, control.ID, control.ControlSeq, actorID); err != nil {
+			return nil, err
+		}
+	}
+	probeErr := s.probeRestoredAsset(ctx, tenantID, item.AssetType, item.AssetID, targetVersion)
+	if probeErr != nil {
+		blockErr := s.reblockRestoredAsset(ctx, tenantID, actorID, item, probeErr)
+		item.State = model.CaseStateValidationFailed
+		item.LastError = truncateForAudit(probeErr.Error(), 500)
+		item.UpdatedBy = actorID
+		item.UpdatedAt = now
+		_ = s.saveCaseCAS(ctx, item, expectedVersion, "knowledge_change_case.restore_probe_failed")
+		if blockErr != nil {
+			return nil, blockErr
+		}
+		return nil, httperr.New(409, 42263, "restored asset availability probe failed")
+	}
+	if targetVersion != nil {
+		item.TargetVersionID = targetVersion.ID
+		item.TargetVersionLabel = fmt.Sprintf("v%d", targetVersion.Version)
+		item.PublishAttemptID = targetVersion.ID
+	}
+	item.State = model.CaseStatePublished
+	closeReason := model.CaseCloseReasonCompleted
+	item.CloseReason = &closeReason
+	item.LastError = ""
+	item.UpdatedBy = actorID
+	item.UpdatedAt = now
+	if err := s.saveCaseCAS(ctx, item, expectedVersion, "knowledge_change_case.restore_publish"); err != nil {
+		return nil, err
+	}
+	_ = s.RecordAudit(ctx, &model.AuditLog{
+		TenantID: tenantID, UserID: actorID, Action: "knowledge_change_case.restore_publish",
+		Resource: "knowledge-change-case", ResourceID: item.ID, Result: "SUCCESS",
+		DetailJSON: lifecycleAuditDetail(map[string]interface{}{
+			"asset_type": item.AssetType, "asset_id": item.AssetID,
+			"target_version_id": item.TargetVersionID, "released_controls": len(controls),
+		}),
+	})
+	return item, nil
+}
+
+func (s *Service) blockedControlsForAsset(ctx context.Context, tenantID, assetType, assetID string) ([]model.RetrievalControl, error) {
+	controls, err := s.Store.ListBlockedRetrievalControls(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.RetrievalControl, 0, len(controls))
+	for _, control := range controls {
+		if control.TargetType != assetType || control.TargetID != assetID {
+			continue
+		}
+		out = append(out, control)
+	}
+	return out, nil
+}
+
+func (s *Service) resolveRestoreTargetVersion(ctx context.Context, tenantID string, item *model.KnowledgeChangeCase) (*model.DocumentVersion, error) {
+	if strings.TrimSpace(item.TargetVersionID) != "" {
+		version, err := s.Store.GetDocumentVersion(ctx, tenantID, item.TargetVersionID)
+		if err != nil {
+			return nil, err
+		}
+		if version == nil || version.LogicalDocumentID != item.AssetID {
+			return nil, httperr.NotFound("restore target version not found")
+		}
+		return version, nil
+	}
+	versions, err := s.Store.ListDocumentVersionsByTenant(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	var selected *model.DocumentVersion
+	for index := range versions {
+		version := versions[index]
+		if version.LogicalDocumentID != item.AssetID {
+			continue
+		}
+		if selected == nil || version.Version > selected.Version {
+			selected = &version
+		}
+	}
+	if selected == nil {
+		return nil, httperr.NotFound("restore target version not found")
+	}
+	return selected, nil
+}
+
+func (s *Service) mustLogicalDatasetID(ctx context.Context, tenantID, logicalID string) string {
+	if doc, err := s.Store.GetLogicalDocument(ctx, tenantID, logicalID); err == nil && doc != nil {
+		return doc.DatasetID
+	}
+	return ""
+}
+
+func (s *Service) probeRestoredAsset(ctx context.Context, tenantID, assetType, assetID string, targetVersion *model.DocumentVersion) error {
+	switch assetType {
+	case model.LifecycleAssetTypeLogicalDocument:
+		if targetVersion == nil {
+			return httperr.New(409, 41195, "restore target version is unavailable")
+		}
+		doc, err := s.Store.GetLogicalDocument(ctx, tenantID, assetID)
+		if err != nil {
+			return err
+		}
+		if doc == nil {
+			return httperr.NotFound("logical document not found")
+		}
+		link, err := s.Store.GetDatasetLink(ctx, tenantID, doc.DatasetID)
+		if err != nil {
+			return err
+		}
+		if link == nil || link.RAGFlowDatasetID == "" {
+			return httperr.NotFound("dataset not found")
+		}
+		documents, err := s.RAGFlow.ListDocuments(ctx, link.RAGFlowDatasetID)
+		if err != nil {
+			return err
+		}
+		for _, document := range documents {
+			if document.ID == targetVersion.RAGFlowDocumentID && document.Enabled == "1" {
+				return nil
+			}
+		}
+		return fmt.Errorf("restored document version is not available in the engine")
+	case model.LifecycleAssetTypeDataset:
+		link, err := s.Store.GetDatasetLink(ctx, tenantID, assetID)
+		if err != nil {
+			return err
+		}
+		if link == nil || link.RAGFlowDatasetID == "" {
+			return httperr.NotFound("dataset not found")
+		}
+		if _, err := s.RAGFlow.ListDocuments(ctx, link.RAGFlowDatasetID); err != nil {
+			return err
+		}
+		return nil
+	default:
+		return httperr.New(409, 41195, "restore asset type is unsupported")
+	}
+}
+
+func (s *Service) reblockRestoredAsset(ctx context.Context, tenantID, actorID string, item *model.KnowledgeChangeCase, probeErr error) error {
+	now := time.Now().UTC()
+	seq, err := s.Store.NextRetrievalControlSeq(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	datasetID := item.AssetID
+	scope := model.RetrievalScopeDatasetWide
+	if item.AssetType == model.LifecycleAssetTypeLogicalDocument {
+		scope = model.RetrievalScopeDocumentLevel
+		if doc, docErr := s.Store.GetLogicalDocument(ctx, tenantID, item.AssetID); docErr == nil && doc != nil {
+			datasetID = doc.DatasetID
+		}
+	}
+	control := &model.RetrievalControl{
+		ID: id.New(), TenantID: tenantID, TargetType: item.AssetType, TargetID: item.AssetID,
+		Scope: scope, ContainingDatasetID: datasetID, CaseID: item.ID,
+		State: model.RetrievalControlBlocked, CleanupState: model.CleanupPending,
+		Reason: "restore_probe_failed", EffectiveAt: now, ControlSeq: seq,
+		CreatedBy: actorID, CreatedAt: now, UpdatedAt: now,
+	}
+	_ = probeErr
+	return s.Store.CreateRetrievalControl(ctx, control)
 }
 
 // CancelKnowledgeChangeCase cancels a non-terminal case, releasing its open slot.
@@ -571,7 +815,18 @@ func (s *Service) StartKnowledgeChangeRetirement(ctx context.Context, tenantID, 
 		_ = s.releaseControlDirect(ctx, tenantID, control.ID, control.ControlSeq, actorID)
 		return nil, err
 	}
-	return item, nil
+	analyzed, analyzeErr := s.attachKnowledgeCaseImpactAnalysis(ctx, tenantID, actorID, item)
+	if analyzeErr != nil {
+		item.LastError = truncateForAudit(analyzeErr.Error(), 500)
+		item.AttemptCount++
+		item.UpdatedBy = actorID
+		item.UpdatedAt = time.Now().UTC()
+		if saveErr := s.saveCaseCAS(ctx, item, item.RowVersion, "knowledge_change_case.impact_failed"); saveErr != nil {
+			return item, nil
+		}
+		return item, nil
+	}
+	return analyzed, nil
 }
 
 func (s *Service) releaseControlDirect(ctx context.Context, tenantID, controlID string, expectedSeq int64, actorID string) error {
@@ -587,6 +842,28 @@ func (s *Service) releaseControlDirect(ctx context.Context, tenantID, controlID 
 	control.UpdatedAt = now
 	_, err = s.Store.ReleaseRetrievalControl(ctx, control, expectedSeq)
 	return err
+}
+
+// ReconcileAllPendingKnowledgeRetirements sweeps every tenant so a process
+// restart reclaims retirement cleanup tasks left blocked by the previous run.
+func (s *Service) ReconcileAllPendingKnowledgeRetirements(ctx context.Context) (int, error) {
+	total := 0
+	for page := 1; ; page++ {
+		tenants, _, err := s.Store.ListTenants(ctx, page, 100, repository.TenantFilter{})
+		if err != nil {
+			return total, err
+		}
+		for _, tenant := range tenants {
+			count, err := s.ReconcilePendingKnowledgeRetirements(ctx, tenant.ID)
+			total += count
+			if err != nil {
+				return total, err
+			}
+		}
+		if len(tenants) < 100 {
+			return total, nil
+		}
+	}
 }
 
 // ReconcilePendingKnowledgeRetirements is the cleanup worker step.
@@ -815,6 +1092,90 @@ func (s *Service) ensureAssetExists(ctx context.Context, tenantID, assetType, as
 		}
 	}
 	return nil
+}
+
+// parseRestoreVerificationCaseID extracts the server-side restore
+// verification marker from an evaluation run's execution config. Only this
+// marker lets the evaluation executor read an otherwise blocked asset, and
+// only for the target version named by the restore case.
+func parseRestoreVerificationCaseID(executionConfig string) string {
+	var values map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(executionConfig), &values); err != nil {
+		return ""
+	}
+	raw, ok := values["restore_verification_case_id"]
+	if !ok {
+		return ""
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(value)
+}
+
+// AuthorizeRestoreVerificationRead scopes a controlled verification read to
+// the restore case's target version. Every call is audited and the caller must
+// still restrict retrieval to the returned document IDs.
+func (s *Service) AuthorizeRestoreVerificationRead(ctx context.Context, tenantID, caseID, datasetID string, requestedDocumentIDs []string) ([]string, error) {
+	item, err := s.getChangeCase(ctx, tenantID, caseID)
+	if err != nil {
+		return nil, err
+	}
+	if item.ChangeType != model.ChangeTypeRestore {
+		return nil, httperr.New(403, 42263, "restore verification marker does not match a restore case")
+	}
+	if isTerminalCaseState(item.State) || (item.State == model.CaseStateValidationFailed && item.ValidationDecision == "fail") {
+		return nil, httperr.New(409, 41195, "restore case is not open for verification")
+	}
+	var allowed []string
+	switch item.AssetType {
+	case model.LifecycleAssetTypeLogicalDocument:
+		version, err := s.resolveRestoreTargetVersion(ctx, tenantID, item)
+		if err != nil {
+			return nil, err
+		}
+		doc, err := s.Store.GetLogicalDocument(ctx, tenantID, item.AssetID)
+		if err != nil {
+			return nil, err
+		}
+		if doc == nil {
+			return nil, httperr.NotFound("logical document not found")
+		}
+		link, err := s.Store.GetDatasetLink(ctx, tenantID, doc.DatasetID)
+		if err != nil {
+			return nil, err
+		}
+		if link == nil || (datasetID != link.ID && datasetID != link.RAGFlowDatasetID) {
+			return nil, httperr.New(403, 42263, "restore verification dataset is out of scope")
+		}
+		for _, requested := range requestedDocumentIDs {
+			if requested != version.RAGFlowDocumentID {
+				return nil, httperr.New(403, 42263, "restore verification is scoped to the target version")
+			}
+		}
+		allowed = []string{version.RAGFlowDocumentID}
+	case model.LifecycleAssetTypeDataset:
+		link, err := s.Store.GetDatasetLink(ctx, tenantID, item.AssetID)
+		if err != nil {
+			return nil, err
+		}
+		if link == nil || (datasetID != link.ID && datasetID != link.RAGFlowDatasetID) {
+			return nil, httperr.New(403, 42263, "restore verification dataset is out of scope")
+		}
+		allowed = append([]string{}, requestedDocumentIDs...)
+	default:
+		return nil, httperr.New(403, 42263, "restore verification asset type is unsupported")
+	}
+	_ = s.RecordAudit(ctx, &model.AuditLog{
+		TenantID: tenantID, UserID: "system", Action: "knowledge_change_case.restore_verification_read",
+		Resource: "knowledge-change-case", ResourceID: item.ID, Result: "SUCCESS",
+		DetailJSON: lifecycleAuditDetail(map[string]interface{}{
+			"case_id": item.ID, "asset_type": item.AssetType, "asset_id": item.AssetID,
+			"dataset_id": datasetID, "document_ids": allowed,
+		}),
+	})
+	return allowed, nil
 }
 
 func lifecycleAuditDetail(fields map[string]interface{}) string {

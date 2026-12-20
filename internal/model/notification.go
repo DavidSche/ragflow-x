@@ -122,6 +122,7 @@ var notificationEventTypes = []string{
 	"connector.credential_failed",
 	"governance.todo_open",
 	"governance.review_overdue",
+	"knowledge.case_action_required",
 }
 
 var notificationCategoryByEventType = map[string]string{
@@ -133,8 +134,9 @@ var notificationCategoryByEventType = map[string]string{
 	"connector.credential_failed": NotificationCategorySync,
 	// E1-T5 governance todos/reminders ride the existing approval category:
 	// M1 does not add notification categories or channels (429 §7.3).
-	"governance.todo_open":      NotificationCategoryApproval,
-	"governance.review_overdue": NotificationCategoryApproval,
+	"governance.todo_open":           NotificationCategoryApproval,
+	"governance.review_overdue":      NotificationCategoryApproval,
+	"knowledge.case_action_required": NotificationCategoryApproval,
 }
 
 // NotificationEventTypes returns the closed set of user-notification event

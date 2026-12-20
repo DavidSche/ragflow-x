@@ -317,6 +317,10 @@ func (s *Service) executeTrialRun(run *model.TrialRun, evalSetID string, cases [
 
 	// The active revision cannot change mid-run (a republish would be a different
 	// snapshot), so each binding is resolved once instead of once per case.
+	if err := s.EnforceRetrievalControls(ctx, run.TenantID, snapshot.DatasetIDs); err != nil {
+		s.finishTrialRun(ctx, run, model.TrialRunFailed, "asset_blocked", nil, nil)
+		return
+	}
 	scopes, scopeDegraded := s.loadTrialActiveVersionScopes(ctx, run.TenantID, snapshot.DatasetIDs, run.Actor)
 	activeFilter := &KnowledgeActiveFilter{Degraded: scopeDegraded}
 	results := make([]model.TrialCaseResult, 0, len(cases))
