@@ -37,3 +37,8 @@
 # So they are deleted, not renewed: a renames-batch that outlives the baseline it excused
 # is a mute switch. The file is empty again, and the next intentional removal starts over
 # here with its own reason.
+
+# ── v0.7.7 ───────────────────────────────────────────────────────────────────────────────
+# E2 turns a supersedes decision into a lifecycle retirement case instead of synchronously
+# disabling the engine document, so the old synchronous 50208 no longer occurs.
+R5 POST /api/v1/knowledge-duplicate-candidates/{id}/decision  supersedes now enqueues an E2 retirement case and no longer calls RAGFlow synchronously; no v0.7.7 client can receive 50208 here, and the decision endpoint is internal until a future versioned replacement
