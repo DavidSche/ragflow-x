@@ -228,9 +228,9 @@ func TestDocumentGovernanceSensitivityVocabularyAndFailClosed(t *testing.T) {
 	}
 
 	seedProjectionAnnotations(t, svc, tenantID, "", dsID, map[string]*model.DocumentGovernance{
-		"doc-public":    annotationDoc("doc-public", model.SensitivityPublic),
+		"doc-public":     annotationDoc("doc-public", model.SensitivityPublic),
 		"doc-restricted": annotationDoc("doc-restricted", model.SensitivityRestricted),
-		"doc-injected":  annotationDoc("doc-injected", "legacy-garbage"),
+		"doc-injected":   annotationDoc("doc-injected", "legacy-garbage"),
 	})
 	// Default internal clearance (rank 1) clears legacy public (rank 0);
 	// restricted (rank 2) and the invalid stored value (rank 4) are beyond it.

@@ -627,7 +627,7 @@ var builtinScenarioTemplates = []BuiltinScenarioTemplate{
 			RuntimeExtension: builtinScenarioAgent("quality-system"),
 			Requires:         ScenarioPackRequires{PackSchema: "v3"},
 		}),
-	},}
+	}}
 
 // BuiltinScenarioTemplates returns a defensive copy of the shipped catalog.
 func BuiltinScenarioTemplates() []BuiltinScenarioTemplate {

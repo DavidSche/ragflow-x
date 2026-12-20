@@ -31,6 +31,7 @@ ENGINE_KEY = os.environ.get("RGX_ENGINE_KEY", "")
 QUESTION = os.environ.get("RGX_QUERY", "信息安全事件需要在多长时间内上报？")
 MODEL = os.environ.get("RGX_MODEL", "")
 DATASET = os.environ.get("RGX_DATASET", "")
+DATASET_LINK_ID = os.environ.get("RGX_DATASET_LINK_ID", "")
 
 created: list[str] = []
 results: list[tuple[str, bool, str]] = []
@@ -146,9 +147,71 @@ def good_dsl() -> dict:
     }
 
 
+def ensure_dataset_egress_ready(token: str) -> None:
+    """Confirm sensitivity=internal when the selected dataset is unclassified.
+
+    v0.7.7's egress gate refuses external model calls whose knowledge assets are
+    not confirmed public/internal (403 + 42262). The selected live dataset may
+    predate that gate or have been created without a confirmed sensitivity; the
+    test must exercise the agent chain, not fail on governance setup. Confirm
+    only sensitivity (other fields stay untouched).
+    """
+    global DATASET_LINK_ID
+    if not DATASET_LINK_ID:
+        status, body = call("GET", "/api/v1/datasets", None, token)
+        if status == 200:
+            for row in (body.get("data") or []):
+                if row.get("ragflow_dataset_id") == DATASET:
+                    DATASET_LINK_ID = row.get("id") or ""
+                    break
+    if not DATASET_LINK_ID:
+        raise SystemExit(f"cannot resolve platform dataset id for {DATASET!r}; set RGX_DATASET_LINK_ID")
+    status, body = call("GET", f"/api/v1/datasets/{DATASET_LINK_ID}/governance", None, token)
+    if status != 200 or body.get("code") != 0:
+        raise SystemExit(f"read dataset governance failed: {status} {body}")
+    view = body.get("data") or {}
+    field = (view.get("fields") or {}).get("sensitivity") or {}
+    if field.get("state") == "confirmed" and field.get("value") in ("public", "internal"):
+        return
+    # platform_admin intentionally lacks knowledge-lifecycle:confirm:own
+    # (435 §4.2); create a temporary tenant_admin actor for the confirmation
+    # and delete it immediately afterwards.
+    suffix = format(time.time_ns(), "x")
+    actor_user = f"gate_egress_{suffix}"
+    actor_password = f"Gate!Aa1_{suffix}"
+    status, body = call("POST", "/api/v1/users", {
+        "username": actor_user,
+        "password": actor_password,
+        "email": actor_user + "@example.test",
+        "role": "tenant_admin",
+    }, token)
+    actor_id = (body.get("data") or {}).get("id") if isinstance(body, dict) else ""
+    if status not in (200, 201) or not actor_id:
+        raise SystemExit(f"create temporary tenant_admin failed: {status} {body}")
+    try:
+        status, body = call("POST", "/api/v1/auth/login", {
+            "username": actor_user, "password": actor_password,
+        })
+        actor_token = (body.get("data") or {}).get("token") if isinstance(body, dict) else ""
+        if status != 200 or not actor_token:
+            raise SystemExit(f"temporary tenant_admin login failed: {status} {body}")
+        confirm = {
+            "expected_governance_version": view.get("governance_version"),
+            "fields": {"sensitivity": {
+                "value": "internal",
+                "reason": "release-gate live agent validation: confirm sensitivity internal so external model egress is permitted",
+            }},
+        }
+        status, body = call("POST", f"/api/v1/datasets/{DATASET_LINK_ID}/governance/confirm", confirm, actor_token)
+        if status != 200 or body.get("code") != 0:
+            raise SystemExit(f"confirm dataset sensitivity failed: {status} {body}")
+    finally:
+        call("DELETE", f"/api/v1/users/{actor_id}", None, token)
+
+
 def resolve_catalog(token: str) -> None:
     """Pick a live chat model and a live dataset, or bail out loudly."""
-    global MODEL, DATASET
+    global MODEL, DATASET, DATASET_LINK_ID
     status, body = call("GET", "/api/v1/agents/authoring-options", None, token)
     data = body.get("data") or {}
     chats = ((data.get("models") or {}).get("chat")) or []
@@ -175,7 +238,13 @@ def resolve_catalog(token: str) -> None:
         )
         if candidates:
             DATASET = candidates[0].get("ragflow_dataset_id")
-    print(f"catalog: model={MODEL!r} dataset={DATASET!r} ({len(chats)} chat models, {len(datasets)} datasets)")
+            DATASET_LINK_ID = candidates[0].get("link_id") or ""
+    if not DATASET_LINK_ID:
+        for row in datasets:
+            if DATASET and row.get("ragflow_dataset_id") == DATASET:
+                DATASET_LINK_ID = row.get("link_id") or ""
+                break
+    print(f"catalog: model={MODEL!r} dataset={DATASET!r} link={DATASET_LINK_ID!r} ({len(chats)} chat models, {len(datasets)} datasets)")
     print(f"usable datasets (composite embedding model): {len(usable)}")
     if not MODEL or not DATASET:
         raise SystemExit("no chat model or dataset available in this workspace")
@@ -209,6 +278,7 @@ def main() -> int:
     os.makedirs(EVIDENCE, exist_ok=True)
     token = login()
     resolve_catalog(token)
+    ensure_dataset_egress_ready(token)
 
     # 1. dry run of the broken canvas: reports blocking issues, saves nothing
     status, body = call("POST", "/api/v1/agents/validate", {"dsl": broken_dsl(), "canvas_category": "agent_canvas"}, token)

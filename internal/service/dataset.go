@@ -31,16 +31,18 @@ type DatasetSummary struct {
 
 // CreateDataset creates the dataset in RAGFlow and records the mapping link.
 func (s *Service) CreateDataset(ctx context.Context, tenantID, name string) (*DatasetSummary, error) {
-	return s.createDataset(ctx, tenantID, "", name, nil)
+	return s.CreateDatasetWithActor(ctx, tenantID, "", name, nil)
 }
 
-// CreateDatasetWithActor is CreateDataset with the authenticated creator used
-// for the initial owner suggestion (434 F5-04). The HTTP contract is unchanged.
-func (s *Service) CreateDatasetWithActor(ctx context.Context, tenantID, actorID, name string) (*DatasetSummary, error) {
-	return s.createDataset(ctx, tenantID, actorID, name, nil)
-}
-
-func (s *Service) createDataset(ctx context.Context, tenantID, actorID, name string, scenarioDefaults *ScenarioPackGovernance) (*DatasetSummary, error) {
+// CreateDatasetWithActor creates the dataset in RAGFlow with the authenticated
+// creator used for the initial owner suggestion (434 F5-04). It is the HTTP
+// entry point, so the implementation lives here rather than behind a wrapper:
+// the API contract generator walks three calls deep from the handler.
+func (s *Service) CreateDatasetWithActor(ctx context.Context, tenantID, actorID, name string, scenarioDefaults ...*ScenarioPackGovernance) (*DatasetSummary, error) {
+	var defaults *ScenarioPackGovernance
+	if len(scenarioDefaults) > 0 {
+		defaults = scenarioDefaults[0]
+	}
 	name, err := normalizeDisplayName(name, "dataset name is required", 40010)
 	if err != nil {
 		return nil, err
@@ -82,7 +84,7 @@ func (s *Service) createDataset(ctx context.Context, tenantID, actorID, name str
 		UpdatedAt:        now,
 	}
 	if err := s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
-		return s.writeInitialDatasetGovernance(ctx, tx, tenantID, actorID, link, now, scenarioDefaults)
+		return s.writeInitialDatasetGovernance(ctx, tx, tenantID, actorID, link, now, defaults)
 	}); err != nil {
 		if deleteErr := s.RAGFlow.DeleteDataset(ctx, ds.ID); deleteErr != nil {
 			logger.Warn("failed to roll back external dataset after local persistence failure",

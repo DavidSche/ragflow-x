@@ -5760,7 +5760,7 @@ func contractUpdateAgentEnvelope() {}
 // contractAgentChatCompletionEnvelope documents POST /api/v1/agents/{id}/chat/completions.
 //
 // @Summary AgentChatCompletion runs an agent completion (non-streaming + metered)
-// @Description AgentChatCompletion runs an agent completion (non-streaming + metered).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回 *ragflow.CompletionResponse。声明了 18 个业务错误码：40000(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、50000(500)、50278(502)、50289(502)（括号内是 HTTP 状态）
+// @Description AgentChatCompletion runs an agent completion (non-streaming + metered).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回 *ragflow.CompletionResponse。声明了 20 个业务错误码：40000(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42263(403)、50000(500)、50278(502)、50289(502)、50300(503)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID agentChatCompletion
 // @Security BearerAuth
@@ -5770,18 +5770,19 @@ func contractUpdateAgentEnvelope() {}
 // @Success 200 {object} AgentChatCompletionEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40075 / 40076 / 40120 / 40121 / 40122 / 40123 / 40159 / 40162"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40959 / 40960 / 40961 / 40997"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 50278 / 50289"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /api/v1/agents/{id}/chat/completions [post]
 func contractAgentChatCompletionEnvelope() {}
 
 // contractStreamAgentChatCompletionEnvelope documents POST /api/v1/agents/{id}/chat/completions/stream.
 //
 // @Summary StreamAgentChatCompletion proxies an agent completion (SSE)
-// @Description StreamAgentChatCompletion proxies an agent completion (SSE).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回原始字节，媒体类型 text/event-stream。声明了 18 个业务错误码：40000(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、50000(500)、50278(502)、50289(502)（括号内是 HTTP 状态）
+// @Description StreamAgentChatCompletion proxies an agent completion (SSE).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回原始字节，媒体类型 text/event-stream。声明了 20 个业务错误码：40000(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42263(403)、50000(500)、50278(502)、50289(502)、50300(503)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID streamAgentChatCompletion
 // @Security BearerAuth
@@ -5792,11 +5793,12 @@ func contractAgentChatCompletionEnvelope() {}
 // @Success 200 {string} string "原始字节；媒体类型即载荷：text/event-stream"
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40075 / 40076 / 40120 / 40121 / 40122 / 40123 / 40159 / 40162"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40959 / 40960 / 40961 / 40997"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 50278 / 50289"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /api/v1/agents/{id}/chat/completions/stream [post]
 func contractStreamAgentChatCompletionEnvelope() {}
 
@@ -7069,7 +7071,7 @@ func contractPublicBrandingEnvelope() {}
 // contractUserChatCompletionEnvelope documents POST /api/v1/chat/completions.
 //
 // @Summary UserChatCompletion is the JWT-authenticated chat endpoint used by the workbench
-// @Description UserChatCompletion is the JWT-authenticated chat endpoint used by the workbench. Unlike the gateway (/v1/chat/completions), it authenticates with the logged-in user's session and resolves a chat scoped to their tenant, so end users never need to paste an API key.。需要权限 execute:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 26 个业务错误码：40000(400)、40060(400)、40061(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42262(403)、44108(404)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
+// @Description UserChatCompletion is the JWT-authenticated chat endpoint used by the workbench. Unlike the gateway (/v1/chat/completions), it authenticates with the logged-in user's session and resolves a chat scoped to their tenant, so end users never need to paste an API key.。需要权限 execute:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 28 个业务错误码：40000(400)、40060(400)、40061(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42262(403)、42263(403)、44108(404)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50244(502)、50278(502)、50300(503)（括号内是 HTTP 状态）
 // @Tags chat
 // @ID userChatCompletion
 // @Security BearerAuth
@@ -7078,11 +7080,12 @@ func contractPublicBrandingEnvelope() {}
 // @Success 200 {object} UserChatCompletionEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40060 / 40061 / 40120 / 40121 / 40122 / 40123 / 40159"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 42262"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 42262 / 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404 / 44108"
 // @Failure 409 {object} docs.Envelope "错误码 40959 / 40960 / 40961 / 40997"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 50220 / 50221 / 50222 / 50223 / 50230 / 50231 / 50232 / 50244 / 50278"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /api/v1/chat/completions [post]
 func contractUserChatCompletionEnvelope() {}
 
@@ -8136,6 +8139,7 @@ func contractListAllDatasetsEnvelope() {}
 // @Success 200 {object} CreateDatasetEnvelope
 // @Success 202 {object} CreateDatasetEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400 / 40000 / 40087 / 40088 / 41121 / 41140 / 41167"
+// @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40911"
 // @Failure 429 {object} docs.Envelope "错误码 42940"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
@@ -8972,7 +8976,7 @@ func contractBindDatasetProjectEnvelope() {}
 // contractTestDatasetRetrievalEnvelope documents POST /api/v1/datasets/{id}/retrieval-test.
 //
 // @Summary TestDatasetRetrieval runs a one-shot interactive retrieval against one dataset (C2 retrieval-test panel, 221 §5.4)
-// @Description TestDatasetRetrieval runs a one-shot interactive retrieval against one dataset (C2 retrieval-test panel, 221 §5.4). Read-path: read dataset + resolved tenant scope; every execution is recorded as a knowledge-ops event inside the service layer.。需要权限 read:dataset（由 accessRules 强制）。请求体类型 service.DatasetRetrievalTestInput。成功返回 *service.DatasetRetrievalTestResult。声明了 3 个业务错误码：40120(400)、40304(403)、40305(403)（括号内是 HTTP 状态）
+// @Description TestDatasetRetrieval runs a one-shot interactive retrieval against one dataset (C2 retrieval-test panel, 221 §5.4). Read-path: read dataset + resolved tenant scope; every execution is recorded as a knowledge-ops event inside the service layer.。需要权限 read:dataset（由 accessRules 强制）。请求体类型 service.DatasetRetrievalTestInput。成功返回 *service.DatasetRetrievalTestResult。声明了 5 个业务错误码：40120(400)、40304(403)、40305(403)、42263(403)、50300(503)（括号内是 HTTP 状态）
 // @Tags dataset
 // @ID testDatasetRetrieval
 // @Security BearerAuth
@@ -8984,8 +8988,9 @@ func contractBindDatasetProjectEnvelope() {}
 // @Success 200 {object} TestDatasetRetrievalEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400 / 40120"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /api/v1/datasets/{id}/retrieval-test [post]
 func contractTestDatasetRetrievalEnvelope() {}
 
@@ -9719,7 +9724,7 @@ func contractCompleteEvaluationRunEnvelope() {}
 // contractExecuteScopedEvaluationRunEnvelope documents POST /api/v1/evaluation-runs/{id}/execute.
 //
 // @Summary execute Scoped Evaluation Run
-// @Description 需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.EvaluationRun。声明了 13 个业务错误码：40072(400)、40073(400)、40077(400)、40120(400)、40147(400)、40148(400)、40985(409)、40989(409)、50000(500)、50278(502)、50280(502)、50281(502)、50282(502)（括号内是 HTTP 状态）
+// @Description 需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.EvaluationRun。声明了 16 个业务错误码：40072(400)、40073(400)、40077(400)、40120(400)、40147(400)、40148(400)、40985(409)、40989(409)、41195(409)、42263(403)、50000(500)、50278(502)、50280(502)、50281(502)、50282(502)、50300(503)（括号内是 HTTP 状态）
 // @Tags release-governance
 // @ID executeScopedEvaluationRun
 // @Security BearerAuth
@@ -9728,11 +9733,12 @@ func contractCompleteEvaluationRunEnvelope() {}
 // @Param body body object false "本接口不接受请求体"
 // @Success 200 {object} ExecuteScopedEvaluationRunEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40072 / 40073 / 40077 / 40120 / 40147 / 40148"
-// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
-// @Failure 409 {object} docs.Envelope "错误码 40985 / 40989"
+// @Failure 409 {object} docs.Envelope "错误码 40985 / 40989 / 41195"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 50278 / 50280 / 50281 / 50282"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /api/v1/evaluation-runs/{id}/execute [post]
 func contractExecuteScopedEvaluationRunEnvelope() {}
 
@@ -10048,7 +10054,7 @@ func contractFeishuCallbackEnvelope() {}
 // contractWeComCallbackEnvelope documents GET /api/v1/im/wecom/callback.
 //
 // @Summary WeComCallback verifies the encrypted platform callback
-// @Description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。成功返回原始字节，媒体类型 text/plain。声明了 20 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、42262(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是 HTTP 状态）
+// @Description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。成功返回原始字节，媒体类型 text/plain。声明了 22 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、42262(403)、42263(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)、50320(503)（括号内是 HTTP 状态）
 // @Tags im
 // @ID weComCallback
 // @Param msg_signature query string false "查询参数 msg_signature"
@@ -10059,18 +10065,18 @@ func contractFeishuCallbackEnvelope() {}
 // @Success 200 {string} string "原始字节；媒体类型即载荷：text/plain"
 // @Failure 400 {object} docs.Envelope "错误码 40060 / 40090 / 40091 / 40096 / 40159 / 40320"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40305 / 42262"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40305 / 42262 / 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40920 / 40960"
 // @Failure 502 {object} docs.Envelope "错误码 50220 / 50221 / 50222 / 50230 / 50232 / 50240 / 50241 / 50244 / 50278"
-// @Failure 503 {object} docs.Envelope "错误码 50320"
+// @Failure 503 {object} docs.Envelope "错误码 50300 / 50320"
 // @Router /api/v1/im/wecom/callback [get]
 func contractWeComCallbackEnvelope() {}
 
 // contractWeComCallbackPostEnvelope documents POST /api/v1/im/wecom/callback.
 //
 // @Summary WeComCallback verifies the encrypted platform callback
-// @Description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回原始字节，媒体类型 text/plain。声明了 20 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、42262(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50320(503)（括号内是 HTTP 状态）
+// @Description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回原始字节，媒体类型 text/plain。声明了 22 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、42262(403)、42263(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)、50320(503)（括号内是 HTTP 状态）
 // @Tags im
 // @ID weComCallbackPost
 // @Param msg_signature query string false "查询参数 msg_signature"
@@ -10083,11 +10089,11 @@ func contractWeComCallbackEnvelope() {}
 // @Success 200 {string} string "原始字节；媒体类型即载荷：text/plain"
 // @Failure 400 {object} docs.Envelope "错误码 40060 / 40090 / 40091 / 40096 / 40159 / 40320"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40305 / 42262"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40305 / 42262 / 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40920 / 40960"
 // @Failure 502 {object} docs.Envelope "错误码 50220 / 50221 / 50222 / 50230 / 50232 / 50240 / 50241 / 50244 / 50278"
-// @Failure 503 {object} docs.Envelope "错误码 50320"
+// @Failure 503 {object} docs.Envelope "错误码 50300 / 50320"
 // @Router /api/v1/im/wecom/callback [post]
 func contractWeComCallbackPostEnvelope() {}
 
@@ -10196,7 +10202,7 @@ func contractCreateDuplicateCandidateEnvelope() {}
 // contractDecideDuplicateCandidateEnvelope documents POST /api/v1/knowledge-duplicate-candidates/{id}/decision.
 //
 // @Summary Decide Duplicate Candidate
-// @Description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.DuplicateCandidateDecision。成功返回 *model.DuplicateCandidate。声明了 4 个业务错误码：40142(400)、40143(400)、40305(403)、50208(502)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.DuplicateCandidateDecision。成功返回 *model.DuplicateCandidate。声明了 3 个业务错误码：40142(400)、40143(400)、40305(403)（括号内是 HTTP 状态）
 // @Tags knowledge-ops
 // @ID decideDuplicateCandidate
 // @Security BearerAuth
@@ -10208,7 +10214,6 @@ func contractCreateDuplicateCandidateEnvelope() {}
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
-// @Failure 502 {object} docs.Envelope "错误码 50208"
 // @Router /api/v1/knowledge-duplicate-candidates/{id}/decision [post]
 func contractDecideDuplicateCandidateEnvelope() {}
 
@@ -10476,7 +10481,7 @@ func contractReviewKnowledgeOpsEventEnvelope() {}
 // contractConvertBadcaseToEvalCaseEnvelope documents POST /api/v1/knowledge-ops/events/{id}/to-eval-case.
 //
 // @Summary convert Badcase To Eval Case
-// @Description 需要权限 manage:eval-set（由 accessRules 强制）。请求体类型 ConvertBadcaseToEvalCaseRequest。成功返回 *model.EvalCase。声明了 2 个业务错误码：40069(400)、40305(403)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:eval-set（由 accessRules 强制）。请求体类型 ConvertBadcaseToEvalCaseRequest。成功返回 *model.EvalCase。声明了 3 个业务错误码：40069(400)、40134(400)、40305(403)（括号内是 HTTP 状态）
 // @Tags eval-set
 // @ID convertBadcaseToEvalCase
 // @Security BearerAuth
@@ -10484,7 +10489,7 @@ func contractReviewKnowledgeOpsEventEnvelope() {}
 // @Accept json
 // @Param body body ConvertBadcaseToEvalCaseRequest true "请求体（ConvertBadcaseToEvalCaseRequest）"
 // @Success 200 {object} ConvertBadcaseToEvalCaseEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40069"
+// @Failure 400 {object} docs.Envelope "错误码 40069 / 40134"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
@@ -10739,7 +10744,7 @@ func contractUpdateKnowledgeStrategyPutEnvelope() {}
 // contractProbeKnowledgeStrategyEnvelope documents POST /api/v1/knowledge-strategies/{id}/probe.
 //
 // @Summary probe Knowledge Strategy
-// @Description 需要权限 execute:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeCapabilityProbe。声明了 3 个业务错误码：40120(400)、40136(400)、50000(500)（括号内是 HTTP 状态）
+// @Description 需要权限 execute:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeCapabilityProbe。声明了 5 个业务错误码：40120(400)、40136(400)、42263(403)、50000(500)、50300(503)（括号内是 HTTP 状态）
 // @Tags knowledge-strategy
 // @ID probeKnowledgeStrategy
 // @Security BearerAuth
@@ -10748,8 +10753,10 @@ func contractUpdateKnowledgeStrategyPutEnvelope() {}
 // @Param body body object false "本接口不接受请求体"
 // @Success 200 {object} ProbeKnowledgeStrategyEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40120 / 40136"
+// @Failure 403 {object} docs.Envelope "错误码 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /api/v1/knowledge-strategies/{id}/probe [post]
 func contractProbeKnowledgeStrategyEnvelope() {}
 
@@ -10771,7 +10778,7 @@ func contractGetKnowledgeStrategyQualityGateEnvelope() {}
 // contractExecuteKnowledgeStrategyEnvelope documents POST /api/v1/knowledge-strategies/{id}/retrieve.
 //
 // @Summary execute Knowledge Strategy
-// @Description 需要权限 execute:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.KnowledgeStrategyExecution。声明了 2 个业务错误码：40120(400)、50000(500)（括号内是 HTTP 状态）
+// @Description 需要权限 execute:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.KnowledgeStrategyExecution。声明了 4 个业务错误码：40120(400)、42263(403)、50000(500)、50300(503)（括号内是 HTTP 状态）
 // @Tags knowledge-strategy
 // @ID executeKnowledgeStrategy
 // @Security BearerAuth
@@ -10780,8 +10787,10 @@ func contractGetKnowledgeStrategyQualityGateEnvelope() {}
 // @Param body body object false "本接口不接受请求体"
 // @Success 200 {object} ExecuteKnowledgeStrategyEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40120"
+// @Failure 403 {object} docs.Envelope "错误码 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /api/v1/knowledge-strategies/{id}/retrieve [post]
 func contractExecuteKnowledgeStrategyEnvelope() {}
 
@@ -13090,7 +13099,7 @@ func contractListReportsEnvelope() {}
 // contractCreateReportEnvelope documents POST /api/v1/reports.
 //
 // @Summary createReport starts one report run
-// @Description createReport starts one report run. The `Idempotency-Key` header is request identity, not a content fingerprint (doc/288 §7.7): the same key must return the same report and job, a different key must be allowed to ask the same question again. The service owns the validation (44114 for missing/malformed) and the replay, so the handler passes the raw header through and reports whatever the service decided — including `created=false` on a replay, which the UI needs to distinguish from a fresh run. 202, not 200: the aggregate exists but the content does not. Answering 200 would claim a finished report and make the first `GET /reports/:id` look like a regression.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.CreateReportResult。声明了 10 个业务错误码：40105(400)、40305(403)、44101(404)、44102(400)、44104(409)、44105(400)、44108(404)、44109(404)、44114(400)、50000(500)（括号内是 HTTP 状态）
+// @Description createReport starts one report run. The `Idempotency-Key` header is request identity, not a content fingerprint (doc/288 §7.7): the same key must return the same report and job, a different key must be allowed to ask the same question again. The service owns the validation (44114 for missing/malformed) and the replay, so the handler passes the raw header through and reports whatever the service decided — including `created=false` on a replay, which the UI needs to distinguish from a fresh run. 202, not 200: the aggregate exists but the content does not. Answering 200 would claim a finished report and make the first `GET /reports/:id` look like a regression.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.CreateReportResult。声明了 12 个业务错误码：40105(400)、40305(403)、42263(403)、44101(404)、44102(400)、44104(409)、44105(400)、44108(404)、44109(404)、44114(400)、50000(500)、50300(503)（括号内是 HTTP 状态）
 // @Tags report
 // @ID createReport
 // @Security BearerAuth
@@ -13099,10 +13108,11 @@ func contractListReportsEnvelope() {}
 // @Success 202 {object} CreateReportEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40105 / 44102 / 44105 / 44114"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40305 / 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404 / 44101 / 44108 / 44109"
 // @Failure 409 {object} docs.Envelope "错误码 44104"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /api/v1/reports [post]
 func contractCreateReportEnvelope() {}
 
@@ -13752,7 +13762,7 @@ func contractScenarioTemplateHealthEnvelope() {}
 // contractInstantiateScenarioTemplateEnvelope documents POST /api/v1/scenario-template-assets/{id}/instantiate.
 //
 // @Summary instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3)
-// @Description instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3). The idempotency key comes from the header only — never from the body.。需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.UnifiedInstantiateInput。成功返回 *service.UnifiedInstantiateResult。声明了 32 个业务错误码：40000(400)、40011(400)、40044(400)、40088(400)、40092(400)、40093(400)、40095(400)、40099(400)、40105(400)、40116(400)、40305(403)、40400(404)、40911(409)、40916(409)、41101(400)、41102(400)、41103(400)、41104(400)、41105(400)、41106(400)、41107(400)、41111(400)、41114(400)、41120(400)、41141(409)、42200(422)、42231(422)、50200(502)、50248(502)、50263(502)、50281(502)、50283(502)（括号内是 HTTP 状态）
+// @Description instantiateScenarioTemplate is the single orchestration entry point for all three forms (doc/276 §7.5 / C3). The idempotency key comes from the header only — never from the body.。需要权限 manage:scenario-template（由 accessRules 强制）。请求体类型 service.UnifiedInstantiateInput。成功返回 *service.UnifiedInstantiateResult。声明了 33 个业务错误码：40000(400)、40011(400)、40044(400)、40088(400)、40092(400)、40093(400)、40095(400)、40099(400)、40105(400)、40116(400)、40305(403)、40400(404)、40911(409)、40916(409)、41101(400)、41102(400)、41103(400)、41104(400)、41105(400)、41106(400)、41107(400)、41111(400)、41114(400)、41120(400)、41121(400)、41141(409)、42200(422)、42231(422)、50200(502)、50248(502)、50263(502)、50281(502)、50283(502)（括号内是 HTTP 状态）
 // @Tags scenario-template
 // @ID instantiateScenarioTemplate
 // @Security BearerAuth
@@ -13760,7 +13770,7 @@ func contractScenarioTemplateHealthEnvelope() {}
 // @Accept json
 // @Param body body service.UnifiedInstantiateInput true "请求体（service.UnifiedInstantiateInput）"
 // @Success 200 {object} InstantiateScenarioTemplateEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000 / 40011 / 40044 / 40088 / 40092 / 40093 / 40095 / 40099 / 40105 / 40116 / 41101 / 41102 / 41103 / 41104 / 41105 / 41106 / 41107 / 41111 / 41114 / 41120"
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40011 / 40044 / 40088 / 40092 / 40093 / 40095 / 40099 / 40105 / 40116 / 41101 / 41102 / 41103 / 41104 / 41105 / 41106 / 41107 / 41111 / 41114 / 41120 / 41121"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 403 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404 / 40400"
@@ -13773,7 +13783,7 @@ func contractInstantiateScenarioTemplateEnvelope() {}
 // contractInstantiateChatFromScenarioTemplateEnvelope documents POST /api/v1/scenario-template-assets/{id}/instantiate-chat.
 //
 // @Summary instantiate Chat From Scenario Template
-// @Description 需要权限 manage:chat（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInstantiationInput。成功返回 *service.ScenarioTemplateInstantiationResult。声明了 15 个业务错误码：40011(400)、40044(400)、40065(400)、40090(400)、40092(400)、40305(403)、41103(400)、41104(400)、41111(400)、41120(400)、41121(400)、50000(500)、50207(502)、50242(502)、50248(502)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:chat（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInstantiationInput。成功返回 *service.ScenarioTemplateInstantiationResult。声明了 17 个业务错误码：40011(400)、40044(400)、40065(400)、40090(400)、40092(400)、40305(403)、40911(409)、41103(400)、41104(400)、41111(400)、41120(400)、41121(400)、41140(400)、50000(500)、50207(502)、50242(502)、50248(502)（括号内是 HTTP 状态）
 // @Tags chat
 // @ID instantiateChatFromScenarioTemplate
 // @Security BearerAuth
@@ -13781,10 +13791,11 @@ func contractInstantiateScenarioTemplateEnvelope() {}
 // @Accept json
 // @Param body body service.ScenarioTemplateInstantiationInput true "请求体（service.ScenarioTemplateInstantiationInput）"
 // @Success 200 {object} InstantiateChatFromScenarioTemplateEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40011 / 40044 / 40065 / 40090 / 40092 / 41103 / 41104 / 41111 / 41120 / 41121"
+// @Failure 400 {object} docs.Envelope "错误码 40011 / 40044 / 40065 / 40090 / 40092 / 41103 / 41104 / 41111 / 41120 / 41121 / 41140"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 403 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 409 {object} docs.Envelope "错误码 40911"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 50207 / 50242 / 50248"
 // @Router /api/v1/scenario-template-assets/{id}/instantiate-chat [post]
@@ -14018,7 +14029,7 @@ func contractUpdateSearchAppEnvelope() {}
 // contractSearchAppCompletionEnvelope documents POST /api/v1/search-apps/{id}/completion.
 //
 // @Summary SearchAppCompletion runs a retrieval against a Search App for debugging
-// @Description SearchAppCompletion runs a retrieval against a Search App for debugging.。需要权限 execute:search-app（由 accessRules 强制）。请求体类型 searchAppCompletePayload。成功返回 *ragflow.SearchAppCompletionResult。声明了 16 个业务错误码：40000(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、50248(502)、50265(502)（括号内是 HTTP 状态）
+// @Description SearchAppCompletion runs a retrieval against a Search App for debugging.。需要权限 execute:search-app（由 accessRules 强制）。请求体类型 searchAppCompletePayload。成功返回 *ragflow.SearchAppCompletionResult。声明了 18 个业务错误码：40000(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42263(403)、50248(502)、50265(502)、50300(503)（括号内是 HTTP 状态）
 // @Tags search-app
 // @ID searchAppCompletion
 // @Security BearerAuth
@@ -14028,17 +14039,18 @@ func contractUpdateSearchAppEnvelope() {}
 // @Success 200 {object} SearchAppCompletionEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40092 / 40094 / 40120 / 40121 / 40122 / 40123 / 40159"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40959 / 40960 / 40961 / 40997"
 // @Failure 502 {object} docs.Envelope "错误码 50248 / 50265"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /api/v1/search-apps/{id}/completion [post]
 func contractSearchAppCompletionEnvelope() {}
 
 // contractStreamSearchAppCompletionEnvelope documents POST /api/v1/search-apps/{id}/completion/stream.
 //
 // @Summary StreamSearchAppCompletion proxies the Search App SSE completion to the client
-// @Description StreamSearchAppCompletion proxies the Search App SSE completion to the client.。需要权限 execute:search-app（由 accessRules 强制）。请求体类型 searchAppCompletePayload。成功返回原始字节，媒体类型 text/event-stream。声明了 16 个业务错误码：40000(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、50248(502)、50265(502)（括号内是 HTTP 状态）
+// @Description StreamSearchAppCompletion proxies the Search App SSE completion to the client.。需要权限 execute:search-app（由 accessRules 强制）。请求体类型 searchAppCompletePayload。成功返回原始字节，媒体类型 text/event-stream。声明了 18 个业务错误码：40000(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42263(403)、50248(502)、50265(502)、50300(503)（括号内是 HTTP 状态）
 // @Tags search-app
 // @ID streamSearchAppCompletion
 // @Security BearerAuth
@@ -14049,10 +14061,11 @@ func contractSearchAppCompletionEnvelope() {}
 // @Success 200 {string} string "原始字节；媒体类型即载荷：text/event-stream"
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40092 / 40094 / 40120 / 40121 / 40122 / 40123 / 40159"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40959 / 40960 / 40961 / 40997"
 // @Failure 502 {object} docs.Envelope "错误码 50248 / 50265"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /api/v1/search-apps/{id}/completion/stream [post]
 func contractStreamSearchAppCompletionEnvelope() {}
 
@@ -15502,7 +15515,7 @@ func contractListTrialRunsEnvelope() {}
 // contractCreateTrialRunEnvelope documents POST /api/v1/trial-runs.
 //
 // @Summary create Trial Run
-// @Description 需要权限 execute:trial-run（由 accessRules 强制）。请求体类型 service.TrialRunInput。成功返回 *service.TrialRunView。声明了 16 个业务错误码：40044(400)、40049(400)、40058(400)、40070(400)、40072(400)、40121(400)、40122(400)、40123(400)、40940(409)、40941(409)、40942(409)、40943(409)、40944(409)、40945(409)、40984(409)、50090(500)（括号内是 HTTP 状态）
+// @Description 需要权限 execute:trial-run（由 accessRules 强制）。请求体类型 service.TrialRunInput。成功返回 *service.TrialRunView。声明了 18 个业务错误码：40044(400)、40049(400)、40058(400)、40070(400)、40072(400)、40121(400)、40122(400)、40123(400)、40940(409)、40941(409)、40942(409)、40943(409)、40944(409)、40945(409)、40984(409)、42263(403)、50090(500)、50300(503)（括号内是 HTTP 状态）
 // @Tags trial-run
 // @ID createTrialRun
 // @Security BearerAuth
@@ -15510,9 +15523,11 @@ func contractListTrialRunsEnvelope() {}
 // @Param body body service.TrialRunInput true "请求体（service.TrialRunInput）"
 // @Success 200 {object} CreateTrialRunEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40044 / 40049 / 40058 / 40070 / 40072 / 40121 / 40122 / 40123"
+// @Failure 403 {object} docs.Envelope "错误码 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40940 / 40941 / 40942 / 40943 / 40944 / 40945 / 40984"
 // @Failure 500 {object} docs.Envelope "错误码 50090"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /api/v1/trial-runs [post]
 func contractCreateTrialRunEnvelope() {}
 
@@ -15703,7 +15718,7 @@ func contractRecentCrossAppSessionsEnvelope() {}
 // contractGatewayAgentEnvelope documents POST /v1/agents/{id}/completions.
 //
 // @Summary GatewayAgent exposes a controlled Agent completion path for API keys
-// @Description GatewayAgent exposes a controlled Agent completion path for API keys.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 26 个业务错误码：40000(400)、40042(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50278(502)、50289(502)（括号内是 HTTP 状态）
+// @Description GatewayAgent exposes a controlled Agent completion path for API keys.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 28 个业务错误码：40000(400)、40042(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42263(403)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50278(502)、50289(502)、50300(503)（括号内是 HTTP 状态）
 // @Tags agents
 // @ID gatewayAgent
 // @Security BearerAuth
@@ -15713,20 +15728,21 @@ func contractRecentCrossAppSessionsEnvelope() {}
 // @Success 200 {object} GatewayAgentEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40042 / 40075 / 40076 / 40120 / 40121 / 40122 / 40123 / 40159 / 40162"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40305 / 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40959 / 40960 / 40961 / 40980 / 40981 / 40982 / 40997"
 // @Failure 429 {object} docs.Envelope "错误码 42930"
 // @Failure 430 {object} docs.Envelope "错误码 42931"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 50239 / 50240 / 50241 / 50278 / 50289"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /v1/agents/{id}/completions [post]
 func contractGatewayAgentEnvelope() {}
 
 // contractGatewayChatEnvelope documents POST /v1/chat/completions.
 //
 // @Summary GatewayChat is the OpenAI-compatible gateway entry point
-// @Description GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 27 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42262(403)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)（括号内是 HTTP 状态）
+// @Description GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 29 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42262(403)、42263(403)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)（括号内是 HTTP 状态）
 // @Tags chat
 // @ID gatewayChat
 // @Security BearerAuth
@@ -15735,20 +15751,21 @@ func contractGatewayAgentEnvelope() {}
 // @Success 200 {object} GatewayChatEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40042 / 40060 / 40061 / 40159"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 42262"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 42262 / 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40960 / 40980 / 40981 / 40982"
 // @Failure 429 {object} docs.Envelope "错误码 42930"
 // @Failure 430 {object} docs.Envelope "错误码 42931"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 50220 / 50221 / 50222 / 50223 / 50230 / 50231 / 50232 / 50239 / 50240 / 50241 / 50244 / 50278"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /v1/chat/completions [post]
 func contractGatewayChatEnvelope() {}
 
 // contractGatewaySearchAppEnvelope documents POST /v1/search-apps/{id}/completions.
 //
 // @Summary GatewaySearchApp exposes a controlled Search App execution path for API keys
-// @Description GatewaySearchApp exposes a controlled Search App execution path for API keys. It applies the same production controls as /v1/chat/completions.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 25 个业务错误码：40000(400)、40042(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50248(502)、50265(502)（括号内是 HTTP 状态）
+// @Description GatewaySearchApp exposes a controlled Search App execution path for API keys. It applies the same production controls as /v1/chat/completions.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 27 个业务错误码：40000(400)、40042(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42263(403)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50248(502)、50265(502)、50300(503)（括号内是 HTTP 状态）
 // @Tags search-apps
 // @ID gatewaySearchApp
 // @Security BearerAuth
@@ -15758,12 +15775,13 @@ func contractGatewayChatEnvelope() {}
 // @Success 200 {object} GatewaySearchAppEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40042 / 40092 / 40094 / 40120 / 40121 / 40122 / 40123 / 40159"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40305 / 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40959 / 40960 / 40961 / 40980 / 40981 / 40982 / 40997"
 // @Failure 429 {object} docs.Envelope "错误码 42930"
 // @Failure 430 {object} docs.Envelope "错误码 42931"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 50239 / 50240 / 50241 / 50248 / 50265"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /v1/search-apps/{id}/completions [post]
 func contractGatewaySearchAppEnvelope() {}

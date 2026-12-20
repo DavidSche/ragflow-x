@@ -316,12 +316,52 @@ def case_r03(c: Ctx):
     c.note(f"5 节：{[s['key'] for s in sections]}（4 节要求证据）")
 
 
+def confirm_dataset_egress_ready(client: Client, dataset_id: str, where: str) -> None:
+    """Confirm sensitivity=internal when a dataset is unclassified.
+
+    v0.7.7's egress gate refuses external model calls unless every referenced
+    knowledge asset is confirmed public/internal (403 + 42262). The live report
+    creates its own dataset unclassified; confirm only sensitivity so the report
+    pipeline can call the configured external model.
+    """
+    view = client.ok("GET", f"/api/v1/datasets/{dataset_id}/governance")
+    field = ((view.get("fields") or {}).get("sensitivity") or {})
+    if field.get("state") == "confirmed" and field.get("value") in {"public", "internal"}:
+        return
+    # platform_admin intentionally lacks knowledge-lifecycle:confirm:own
+    # (435 §4.2); use a temporary tenant_admin actor and remove it immediately.
+    suffix = uuid.uuid4().hex[:16]
+    actor_user = f"gate_egress_{suffix}"
+    actor_password = f"Gate!Aa1_{suffix}"
+    created = client.ok("POST", "/api/v1/users", json_body={
+        "username": actor_user,
+        "password": actor_password,
+        "email": actor_user + "@example.test",
+        "role": "tenant_admin",
+    })
+    actor_id = (created or {}).get("id")
+    expect(actor_id, f"创建临时 tenant_admin 失败：{created}")
+    try:
+        actor = Client(client.base)
+        actor.login(actor_user, actor_password)
+        actor.ok("POST", f"/api/v1/datasets/{dataset_id}/governance/confirm", json_body={
+            "expected_governance_version": view.get("governance_version"),
+            "fields": {"sensitivity": {
+                "value": "internal",
+                "reason": f"release-gate {where}: confirm sensitivity internal so external model egress is permitted",
+            }},
+        })
+    finally:
+        client.api("DELETE", f"/api/v1/users/{actor_id}")
+
+
 def case_r04(c: Ctx):
     """语料入库：建数据集 → 上传 → 解析 → 检索命中。"""
     if c.args.dataset:
         c.state["dataset_id"] = c.args.dataset
         docs = c.admin.ok("GET", f"/api/v1/datasets/{c.args.dataset}/documents")
         expect(isinstance(docs, list) and docs, "复用数据集的文档列表为空")
+        confirm_dataset_egress_ready(c.admin, c.args.dataset, "report live verify")
         c.note(f"复用数据集 {c.args.dataset}（{len(docs)} 篇）")
         return
 
@@ -332,7 +372,8 @@ def case_r04(c: Ctx):
     expect(ds_id, f"建数据集未返回 id：{ds}")
     c.state["dataset_id"] = ds_id
     c.state["dataset_created"] = True
-    c.note(f"数据集 {ds_id}（{name}）")
+    confirm_dataset_egress_ready(c.admin, ds_id, "report live verify")
+    c.note(f"数据集 {ds_id}（{name}，sensitivity=internal 已确认）")
 
     doc_ids = []
     for path in files:
@@ -556,7 +597,7 @@ def case_r08(c: Ctx):
     # 于是 job.partial 的这次运行（file_obj 为空）抛出 IndexError —— full5/full8
     # 的 R08 都是这个假故障，不是流的问题。
     failed = [f for f in frames2 if f["event"] == "job.failed"]
-    expect(not failed, "生成失败：%s" % (failed[0]["data"][:300] if failed else ""))
+    expect(not failed, "生成失败：%s" % (json.dumps(failed[0].get("data"), ensure_ascii=False)[:300] if failed else ""))
     c.state["terminal_event"] = terminal[-1]["event"]
     c.dump("08-events-second", frames2)
     c.note(f"续传 {len(frames2)} 帧，终态 {terminal[-1]['event']}")

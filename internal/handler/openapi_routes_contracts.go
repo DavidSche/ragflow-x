@@ -1773,7 +1773,6 @@ func contractUnsubscribeNotifications() {}
 // @Success 200 {object} GovernanceDefaultsEnvelope
 // @Failure 401 {object} docs.Envelope "401 未认证"
 // @Failure 403 {object} docs.Envelope "403 无 read:knowledge-lifecycle 权限"
-// @Failure 500 {object} docs.Envelope "50000 内部读取失败"
 // @Security BearerAuth
 // @Router /api/v1/knowledge-lifecycle/governance-defaults [get]
 func contractGetGovernanceDefaults() {}
@@ -1806,7 +1805,6 @@ func contractPutGovernanceDefaults() {}
 // @Produce json
 // @Param id path string true "数据集 ID"
 // @Success 200 {object} DatasetGovernanceEnvelope
-// @Failure 400 {object} docs.Envelope "40000 参数非法"
 // @Failure 401 {object} docs.Envelope "401 未认证"
 // @Failure 403 {object} docs.Envelope "403 无读取权限"
 // @Failure 404 {object} docs.Envelope "404 数据集不存在、跨租户或不可见"
@@ -1923,17 +1921,17 @@ func contractListKnowledgeChangeCases() {}
 // contractCreateKnowledgeChangeCase documents POST /api/v1/knowledge-ops/change-cases.
 //
 // @Summary 创建知识变更 case
-// @Description 为知识资产创建变更流程 case；同资产同开启态互斥，idempotency_key 幂等，expected_row_version 冲突返回 409/41180。需要 manage:knowledge-lifecycle。
+// @Description 为知识资产创建变更流程 case；同资产同开启态互斥，idempotency_key 幂等，重复提交返回 409/41195。需要 manage:knowledge-lifecycle。
 // @Tags knowledge-lifecycle
 // @ID createKnowledgeChangeCase
 // @Accept json
 // @Produce json
 // @Param body body lifecycleCaseWriteRequest true "case 创建请求"
 // @Success 200 {object} KnowledgeChangeCaseEnvelope
-// @Failure 400 {object} docs.Envelope "40060 请求体非法"
+// @Failure 400 {object} docs.Envelope "40060 请求体非法或 40090 资产类型、资产或变更类型非法"
 // @Failure 401 {object} docs.Envelope "401 未认证"
 // @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
-// @Failure 409 {object} docs.Envelope "41180 版本冲突或存在未关闭 case"
+// @Failure 409 {object} docs.Envelope "41195 存在未关闭 case"
 // @Security BearerAuth
 // @Router /api/v1/knowledge-ops/change-cases [post]
 func contractCreateKnowledgeChangeCase() {}
@@ -1985,11 +1983,12 @@ func contractAnalyzeKnowledgeChangeCase() {}
 // @Param body body lifecycleCaseWriteRequest true "验证提交请求"
 // @Success 200 {object} KnowledgeValidationWaitEnvelope
 // @Success 202 {object} KnowledgeValidationWaitEnvelope "评估集未就绪，返回等待原因，不创建空跑通过"
-// @Failure 400 {object} docs.Envelope "40060 请求体非法"
+// @Failure 400 {object} docs.Envelope "40070 / 40072 验证提交参数非法或 40090 未完成影响分析、决策非法"
 // @Failure 401 {object} docs.Envelope "401 未认证"
 // @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
 // @Failure 404 {object} docs.Envelope "404 case 不存在"
-// @Failure 409 {object} docs.Envelope "41180 版本冲突或状态不允许验证"
+// @Failure 409 {object} docs.Envelope "41180 版本冲突或 41195 状态不允许验证"
+// @Failure 500 {object} docs.Envelope "50000 内部写入失败"
 // @Security BearerAuth
 // @Router /api/v1/knowledge-ops/change-cases/{id}/validation [post]
 func contractValidateKnowledgeChangeCase() {}
@@ -2005,10 +2004,12 @@ func contractValidateKnowledgeChangeCase() {}
 // @Param id path string true "case ID"
 // @Param body body lifecycleCaseWriteRequest true "审批提交请求"
 // @Success 200 {object} KnowledgeChangeCaseEnvelope
-// @Failure 400 {object} docs.Envelope "40060 请求体非法"
+// @Failure 400 {object} docs.Envelope "40000 / 40087 / 40088 / 41167 审批策略或审批主体校验失败"
 // @Failure 401 {object} docs.Envelope "401 未认证"
 // @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
 // @Failure 409 {object} docs.Envelope "41180 版本冲突或状态不允许提交审批"
+// @Failure 429 {object} docs.Envelope "42940 审批提交过于频繁"
+// @Failure 500 {object} docs.Envelope "50000 内部写入失败"
 // @Security BearerAuth
 // @Router /api/v1/knowledge-ops/change-cases/{id}/approval [post]
 func contractSubmitKnowledgeChangeApproval() {}
@@ -2024,10 +2025,11 @@ func contractSubmitKnowledgeChangeApproval() {}
 // @Param id path string true "case ID"
 // @Param body body lifecycleCaseWriteRequest true "发布请求"
 // @Success 200 {object} KnowledgeChangeCaseEnvelope
-// @Failure 400 {object} docs.Envelope "40060 请求体非法"
+// @Failure 400 {object} docs.Envelope "40090 发布参数非法"
 // @Failure 401 {object} docs.Envelope "401 未认证"
-// @Failure 403 {object} docs.Envelope "403 无 execute:logical-document 权限"
-// @Failure 409 {object} docs.Envelope "41194 发布门禁阻塞或审批未通过"
+// @Failure 403 {object} docs.Envelope "403 无 execute:logical-document 权限或 42263 资产被检索控制阻断"
+// @Failure 409 {object} docs.Envelope "40995 / 40997 / 41180 / 41194 / 41195 版本或状态冲突、发布门禁阻塞"
+// @Failure 502 {object} docs.Envelope "50330 恢复后重新启用文档失败"
 // @Security BearerAuth
 // @Router /api/v1/knowledge-ops/change-cases/{id}/publish [post]
 func contractPublishKnowledgeChangeCase() {}
@@ -2035,7 +2037,7 @@ func contractPublishKnowledgeChangeCase() {}
 // contractCancelKnowledgeChangeCase documents POST /api/v1/knowledge-ops/change-cases/{id}/cancel.
 //
 // @Summary 取消知识变更 case
-// @Description 取消尚未终态的 case；若关联审批仍待处理则拒绝取消并返回 409/40905。需要 manage:knowledge-lifecycle 与 expected_row_version。
+// @Description 取消尚未终态的 case；终态重复取消返回 409/41195，expected_row_version 冲突返回 409/41180。需要 manage:knowledge-lifecycle 与 expected_row_version。
 // @Tags knowledge-lifecycle
 // @ID cancelKnowledgeChangeCase
 // @Accept json
@@ -2043,10 +2045,9 @@ func contractPublishKnowledgeChangeCase() {}
 // @Param id path string true "case ID"
 // @Param body body lifecycleCaseWriteRequest true "取消请求"
 // @Success 200 {object} KnowledgeChangeCaseEnvelope
-// @Failure 400 {object} docs.Envelope "40060 请求体非法"
 // @Failure 401 {object} docs.Envelope "401 未认证"
 // @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
-// @Failure 409 {object} docs.Envelope "40905 审批仍待处理或 41180 版本冲突"
+// @Failure 409 {object} docs.Envelope "41180 版本冲突或 41195 case 已关闭"
 // @Security BearerAuth
 // @Router /api/v1/knowledge-ops/change-cases/{id}/cancel [post]
 func contractCancelKnowledgeChangeCase() {}
@@ -2116,7 +2117,7 @@ func contractCreateKnowledgeRetirement() {}
 // @Failure 401 {object} docs.Envelope "401 未认证"
 // @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
 // @Failure 404 {object} docs.Envelope "404 case 或控制行不存在"
-// @Failure 409 {object} docs.Envelope "41180 版本冲突或 41195 case 非待退役/控制非 blocked"
+// @Failure 409 {object} docs.Envelope "41195 case 非待退役或控制非 blocked"
 // @Security BearerAuth
 // @Router /api/v1/knowledge-lifecycle/retirements/{caseId}/cleanup-retry [post]
 func contractRetryKnowledgeRetirementCleanup() {}
@@ -2150,10 +2151,10 @@ func contractConfirmKnowledgeRetirement() {}
 // @Produce json
 // @Param body body lifecycleCaseWriteRequest true "恢复请求"
 // @Success 200 {object} KnowledgeChangeCaseEnvelope
-// @Failure 400 {object} docs.Envelope "40060 请求体非法"
+// @Failure 400 {object} docs.Envelope "40060 请求体非法或 40090 资产类型、资产或变更类型非法"
 // @Failure 401 {object} docs.Envelope "401 未认证"
 // @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
-// @Failure 409 {object} docs.Envelope "41180 版本冲突或存在未关闭恢复"
+// @Failure 409 {object} docs.Envelope "41195 存在未关闭恢复"
 // @Security BearerAuth
 // @Router /api/v1/knowledge-lifecycle/restorations [post]
 func contractCreateKnowledgeRestoration() {}

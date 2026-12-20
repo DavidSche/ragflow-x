@@ -46,6 +46,7 @@ CHANGELOG.md	scripts/release-gate/report-reuse.sh	-	the selftest fabricates a do
 .github/release-notes/*	scripts/release-gate/code-digest.sh	-	the digest explains why it excludes nothing
 .github/release-notes/*	scripts/release-gate/report-reuse.sh	-	the selftest fabricates a docs-only change set out of these paths
 doc/user/*	internal/db/permission_matrix_doc_test.go	s07.go-test-all	the permission grid in the manual is compared against the code
+doc/user/*	internal/db/user_doc_capability_sync_test.go	s07.go-test-all	the capability-sync contract pins the version headers and documented API/UI entry points
 doc/user/*	internal/obs/alert_rules_test.go	s07.go-test-all	the runbook SOP must name every alert whose rule points at it
 doc/user/*	internal/testquality/contract_source_shipped_test.go	s07.go-test-all	the manual is a shipped contract source and must stay that way
 doc/user/*	internal/engdocs/engdocs.go	-	policy text: only doc/specification and doc/user are part of the published repository

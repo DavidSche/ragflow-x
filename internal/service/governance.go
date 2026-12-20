@@ -1048,7 +1048,7 @@ func (s *Service) CreateChatFromScenarioTemplate(
 			if payload.Pack != nil {
 				scenarioGovernance = payload.Pack.Governance
 			}
-			dataset, err := s.createDataset(ctx, tenantID, userID, name, scenarioGovernance)
+			dataset, err := s.CreateDatasetWithActor(ctx, tenantID, userID, name, scenarioGovernance)
 			if err != nil {
 				return nil, err
 			}

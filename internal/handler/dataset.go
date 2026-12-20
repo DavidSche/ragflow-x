@@ -381,7 +381,7 @@ func (h *Handler) CreateDataset(c *gin.Context) {
 	if h.approvalHoldForTenant(c, tenantID, crossTenant, model.ApprovalObjectDataset, model.ApprovalActionCreate, "new:"+req.Name, map[string]any{"name": req.Name}) {
 		return
 	}
-	ds, err := h.Service.CreateDatasetWithActor(ctx, tenantID, userID, req.Name)
+	ds, err := h.Service.CreateDatasetWithActor(ctx, tenantID, userID, req.Name, nil)
 	if err != nil {
 		response.Err(c, err)
 		return
