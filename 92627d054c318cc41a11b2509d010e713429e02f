@@ -1,0 +1,605 @@
+{
+ "by_tag": {
+  "v0.7.7": {
+   "report": {
+    "artifacts": {
+     "frontend_asset": "index-BZOJQKJZ.js",
+     "served_asset": "index-BZOJQKJZ.js"
+    },
+    "base": "v0.7.6",
+    "checks": [
+     {
+      "id": "s00.clean-tree",
+      "log": "",
+      "note": "clean tree",
+      "required": true,
+      "seconds": 0,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s01a.secret-scan-selftest",
+      "log": "tmp/release-gate-20261220-193056/checks/s01a.secret-scan-selftest.log",
+      "note": "the secret scanner still blocks a credential behind a non-ASCII filename through both readers, refuses an empty input set, refuses --all outside the repository root, and refuses a baselined warning that grew (9 cases)",
+      "required": true,
+      "seconds": 10,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s01.secret-scan",
+      "log": "tmp/release-gate-20261220-193056/checks/s01.secret-scan.log",
+      "note": "no credential material, and no local-env fingerprint beyond the 58 classified in scripts/release-gate/secret-scan.baseline",
+      "required": true,
+      "seconds": 10,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s02.gofmt-touched",
+      "log": "tmp/release-gate-20261220-193056/checks/s02.gofmt-touched.log",
+      "note": "touched Go files are gofmt-clean (base: v0.7.6)",
+      "required": true,
+      "seconds": 1,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s03.go-vet",
+      "log": "tmp/release-gate-20261220-193056/checks/s03.go-vet.log",
+      "note": "go vet (product packages)",
+      "required": true,
+      "seconds": 33,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s04.go-build",
+      "log": "tmp/release-gate-20261220-193056/checks/s04.go-build.log",
+      "note": "go build (product packages)",
+      "required": true,
+      "seconds": 48,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s20.gorm-builders",
+      "log": "tmp/release-gate-20261220-193056/checks/s20.gorm-builders.log",
+      "note": "no count/read builder shared with Group/Select/Distinct/Having/Unscoped",
+      "required": true,
+      "seconds": 4,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s05.route-contracts",
+      "log": "tmp/release-gate-20261220-193056/checks/s05.route-contracts.log",
+      "note": "route <-> RBAC registry contracts, role lattice, permission matrix",
+      "required": true,
+      "seconds": 8,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s06.migrations-append-only",
+      "log": "tmp/release-gate-20261220-193056/checks/s06.migrations-append-only.log",
+      "note": "no destructive DDL added since v0.7.6",
+      "required": true,
+      "seconds": 0,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s07.go-test-all",
+      "log": "tmp/release-gate-20261220-193056/checks/s07.go-test-all.log",
+      "note": "backend test suite (cmd + internal; 4 packages at a time)",
+      "required": true,
+      "seconds": 312,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s07a.pg-contract-scope",
+      "log": "tmp/release-gate-20261220-193056/checks/s07a.pg-contract-scope.log",
+      "note": "the Postgres half of s07 either ran, or says it was a rehearsal \u2014 rehearsal: 58 test function(s) in 24 file(s) \u2014 the whole Postgres half",
+      "required": true,
+      "seconds": 72,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s12.gate-selftest",
+      "log": "tmp/release-gate-20261220-193056/checks/s12.gate-selftest.log",
+      "note": "the tag-push hook still blocks what it should",
+      "required": true,
+      "seconds": 120,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s16.probes-selfcheck",
+      "log": "tmp/release-gate-20261220-193056/checks/s16.probes-selfcheck.log",
+      "note": "live probes tracked + credential-free (doc/304 \u00a77 item 12)",
+      "required": true,
+      "seconds": 18,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s16a.probes-selftest",
+      "log": "tmp/release-gate-20261220-193056/checks/s16a.probes-selftest.log",
+      "note": "the probe contract still refuses 20 planted violations (mutation selftest)",
+      "required": true,
+      "seconds": 118,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s16b.log-error-delta-selftest",
+      "log": "tmp/release-gate-20261220-193056/checks/s16b.log-error-delta-selftest.log",
+      "note": "the live log-delta row can fail (7 hermetic cases)",
+      "required": true,
+      "seconds": 3,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s25.openapi-freshness",
+      "log": "tmp/release-gate-20261220-193056/checks/s25.openapi-freshness.log",
+      "note": "the indexed OpenAPI artifacts == a fresh generation, three files, worktree untouched (doc/310 \u00a712.2, \u00a720 A25)",
+      "required": true,
+      "seconds": 129,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s26.openapi-breaking",
+      "log": "tmp/release-gate-20261220-193056/checks/s26.openapi-breaking.log",
+      "note": "API compatibility: the indexed spec against the newest released spec, seven rules + written exemptions (doc/310 Phase 3, \u00a720 A21)",
+      "required": true,
+      "seconds": 1,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s27.perf-selftest",
+      "log": "tmp/release-gate-20261220-193056/checks/s27.perf-selftest.log",
+      "note": "perf baseline harness still refuses to pass an unmeasured cell, and names which kind of unmeasured it is (doc/301 GW-2, doc/304 \u00a74 E151)",
+      "required": true,
+      "seconds": 1,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s28.api-doc",
+      "log": "tmp/release-gate-20261220-193056/checks/s28.api-doc.log",
+      "note": "the shipped API reference == a fresh render of the served spec, tracked (not gitignored), with annotation coverage printed (doc/304 \u00a74 E161)",
+      "required": true,
+      "seconds": 2,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s29.openapi-annotations",
+      "log": "tmp/release-gate-20261220-193056/checks/s29.openapi-annotations.log",
+      "note": "no new endpoint ships without a contract: every operation is annotated or in a baseline that may only shrink (doc/310 \u00a722, doc/304 \u00a74 E162)",
+      "required": true,
+      "seconds": 0,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s30.release-spec-artifact",
+      "log": "tmp/release-gate-20261220-193056/checks/s30.release-spec-artifact.log",
+      "note": "the release package carries the contract its binary compiled in: index bytes == packaged bytes == bytes embedded in the binary (doc/310 \u00a718 Phase 3, T310-04; doc/304 \u00a74 E163)",
+      "required": true,
+      "seconds": 18,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s32.release-upgrade-rollback",
+      "log": "tmp/release-gate-20261220-193056/checks/s32.release-upgrade-rollback.log",
+      "note": "the previous release can still write: every column added to an existing table since the last release tag is nullable or defaulted (doc/develop/313 \u00a77 C8; the half s06 cannot see) and every written exemption is used",
+      "required": true,
+      "seconds": 1,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s33.openapi-contract-extensions",
+      "log": "tmp/release-gate-20261220-193056/checks/s33.openapi-contract-extensions.log",
+      "note": "each operation carries the permission accessRules enforces and the business codes its failures name, in all three artifacts, and 7 mutations of that claim are refused (doc/310 \u00a722.5 T310-05/T310-06; doc/304 \u00a74 E173)",
+      "required": true,
+      "seconds": 3,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s36.apicontract-truth",
+      "log": "tmp/release-gate-20261220-193056/checks/s36.apicontract-truth.log",
+      "note": "the committed contract == a fresh derivation from the handlers, and every hand-written block names only codes its handler can reach; a run with fewer than 23 non-vacuous code sets is not clean (doc/310 \u00a722.5 P-310-13; the ritual that was never a gate)",
+      "required": true,
+      "seconds": 108,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s34.docs-surface-recipe",
+      "log": "tmp/release-gate-20261220-193056/checks/s34.docs-surface-recipe.log",
+      "note": "the recipe that enables the /docs surface names only variables the product actually reads, is idempotent, and refuses a stale recipe or a missing env file (doc/304 \u00a74 E174, \u00a77 item 48)",
+      "required": true,
+      "seconds": 0,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s08.fe-typecheck",
+      "log": "tmp/release-gate-20261220-193056/checks/s08.fe-typecheck.log",
+      "note": "frontend typecheck",
+      "required": true,
+      "seconds": 13,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s09.fe-test",
+      "log": "tmp/release-gate-20261220-193056/checks/s09.fe-test.log",
+      "note": "frontend unit tests",
+      "required": true,
+      "seconds": 128,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s35.fe-types-fresh",
+      "log": "tmp/release-gate-20261220-193056/checks/s35.fe-types-fresh.log",
+      "note": "the committed OpenAPI TypeScript baseline still equals a fresh generation from the spec (doc/specification/16 \u00a75 S-6-b; the 474-line stale baseline that 33/33 could not see)",
+      "required": true,
+      "seconds": 2,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s38.ci-signal",
+      "log": "tmp/release-gate-20261220-193056/checks/s38.ci-signal.log",
+      "note": "ci-signal.sh refuses a red / half-finished / absent / unreadable CI signal, reads the branch run rather than the tag push's duplicate, and still passes the green control (doc/403 \u00a77.3: a pipeline that cannot make anything more expensive)",
+      "required": true,
+      "seconds": 7,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s39.tag-provenance",
+      "log": "tmp/release-gate-20261220-193056/checks/s39.tag-provenance.log",
+      "note": "every v* tag after the baseline says which report let it out (doc/403 \u00a76: the --no-verify road stays open, so the trace has to close it)",
+      "required": true,
+      "seconds": 14,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s40.report-verify",
+      "log": "tmp/release-gate-20261220-193056/checks/s40.report-verify.log",
+      "note": "report-verify.sh refuses 34 mutated gate reports with 34 distinct sentences, including the three ways to fake a borrowed row (a reused report is evidence, not a courtesy), two rows sharing one note, the four ways to abuse a deferred row, and a ledger deferral with no fingerprint to point at",
+      "required": true,
+      "seconds": 16,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s42.tag-evidence",
+      "log": "tmp/release-gate-20261220-193056/checks/s42.tag-evidence.log",
+      "note": "a tag is judged by the report pushed with it, not by the block typed into it (tag-evidence.sh: 4 controls + 9 refusals, including two tags on one commit)",
+      "required": true,
+      "seconds": 12,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s41.reuse-table",
+      "log": "tmp/release-gate-20261220-193056/checks/s41.reuse-table.log",
+      "note": "the dependency table behind --reuse-report refuses 21 mutated reuse situations and its audit catches a file that reads a governed document without declaring it",
+      "required": true,
+      "seconds": 11,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s22.clean-clone",
+      "log": "tmp/release-gate-20261220-193056/checks/s22.clean-clone.log",
+      "note": "clean-clone.sh still builds a worktree and runs a row in it (doc/304 \u00a77 item 38)",
+      "required": true,
+      "seconds": 28,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s10.changelog",
+      "log": "tmp/release-gate-20261220-193056/checks/s10.changelog.log",
+      "note": "CHANGELOG.md carries the v0.7.7 section",
+      "required": true,
+      "seconds": 0,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "s11.release-notes",
+      "log": "tmp/release-gate-20261220-193056/checks/s11.release-notes.log",
+      "note": "curated release notes for v0.7.7 (optional)",
+      "required": false,
+      "seconds": 0,
+      "status": "PASS",
+      "tier": "static"
+     },
+     {
+      "id": "b01.fe-build",
+      "log": "tmp/release-gate-20261220-193056/checks/b01.fe-build.log",
+      "note": "frontend production build",
+      "required": true,
+      "seconds": 13,
+      "status": "PASS",
+      "tier": "build"
+     },
+     {
+      "id": "b02.packaging-drill",
+      "log": "tmp/release-gate-20261220-193056/checks/b02.packaging-drill.log",
+      "note": "packaging rehearsal (scripts/release-drill.sh v0.7.7)",
+      "required": true,
+      "seconds": 44,
+      "status": "PASS",
+      "tier": "build"
+     },
+     {
+      "id": "b03.build-fingerprint",
+      "log": "tmp/release-gate-20261220-193056/checks/b03.build-fingerprint.log",
+      "note": "record the bundle the build produced",
+      "required": true,
+      "seconds": 0,
+      "status": "PASS",
+      "tier": "build"
+     },
+     {
+      "id": "b04.webfs-not-committed",
+      "log": "tmp/release-gate-20261220-193056/checks/b04.webfs-not-committed.log",
+      "note": "embedded asset staging stays out of git",
+      "required": true,
+      "seconds": 0,
+      "status": "PASS",
+      "tier": "build"
+     },
+     {
+      "id": "s31.release-image-spec",
+      "log": "tmp/release-gate-20261220-193056/checks/s31.release-image-spec.log",
+      "note": "the image built from this tree serves the contract it carries: /docs/openapi.json == the bytes its binary embedded (doc/310 \u00a722.4 T310-12; doc/304 \u00a74 E164) \u2014 deferred: this machine could not look (5 asked, 1 missing, 0 unconfirmed \u2014 the contract was not examined, so this is not a verdict about it); the same question is asked again in release.yml, on the built image, before anything is pushed",
+      "required": true,
+      "seconds": 5,
+      "status": "N/A",
+      "tier": "build"
+     },
+     {
+      "id": "l01.readyz",
+      "log": "tmp/release-gate-20261220-193056/checks/l01.readyz.log",
+      "note": "GET /api/v1/readyz answers ready",
+      "required": true,
+      "seconds": 0,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "l02.served-fingerprint",
+      "log": "tmp/release-gate-20261220-193056/checks/l02.served-fingerprint.log",
+      "note": "served bundle == the bundle this gate built",
+      "required": true,
+      "seconds": 0,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "l03.errors-baseline",
+      "log": "tmp/release-gate-20261220-193056/checks/l03.errors-baseline.log",
+      "note": "count the deployment's error lines before the suites run",
+      "required": true,
+      "seconds": 2,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "live.api.dataflow-validate",
+      "log": "tmp/release-gate-20261220-193056/checks/live.api.dataflow-validate.log",
+      "note": "\u6570\u636e\u7ba1\u9053\u753b\u5e03\uff1a\u53c2\u6570\u7ea7\u6821\u9a8c + \u53d1\u5e03\u95e8\u7981\uff08A21-A26\uff0c\u63a5\u53e3\u4fa7\uff09",
+      "required": true,
+      "seconds": 4,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "live.ui.dataflow",
+      "log": "tmp/release-gate-20261220-193056/checks/live.ui.dataflow.log",
+      "note": "\u6570\u636e\u7ba1\u9053\u9762\u677f\uff1a\u6a21\u578b/\u6a21\u677f\u9009\u62e9\u5668\u4e0e\u56de\u9000\u624b\u586b\uff08A27\uff0c\u6d4f\u89c8\u5668\u4fa7\uff09",
+      "required": true,
+      "seconds": 16,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "live.api.freshness-contract",
+      "log": "tmp/release-gate-20261220-193056/checks/live.api.freshness-contract.log",
+      "note": "\u65b0\u9c9c\u5ea6 P0a \u5951\u7ea6\uff1a\u56db\u7aef\u70b9\u5b58\u5728/\u4e09\u7ef4\u5206\u5f00/unknown \u4e0d\u5f53\u5065\u5eb7/\u6743\u9650\u4e0e\u9519\u8bef\u8def\u5f84\uff08\u552f\u4e00\u4e0d\u53d8\u91cf\u5951\u7ea6\uff09",
+      "required": true,
+      "seconds": 2,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "live.ui.freshness-panel",
+      "log": "tmp/release-gate-20261220-193056/checks/live.ui.freshness-panel.log",
+      "note": "\u65b0\u9c9c\u5ea6\u9762\u677f\u4e0e\u66f4\u65b0\u4e2d\u5fc3\uff1a\u4e09\u7ef4\u4e0d\u5408\u5e76/unknown \u4e0d\u7740\u6210\u529f\u8272/\u5165\u53e3\u53d6\u81ea\u540e\u7aef/\u6e32\u67d3\u6761\u6570\u5bf9\u5f97\u4e0a/\u90e8\u7f72\u8bfb\u6570\u4e24\u4e8b\u5b9e\u3001\u5fc3\u8df3\u5728\u8df3\u3001\u8bfb\u6570\u7528\u754c\u9762\u8bed\u8a00\u62fc\u800c\u975e\u8d34\u670d\u52a1\u7aef\u82f1\u6587\u53e5\uff08\u6d4f\u89c8\u5668\u4fa7\uff09",
+      "required": true,
+      "seconds": 7,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "live.api.change-events-contract",
+      "log": "tmp/release-gate-20261220-193056/checks/live.api.change-events-contract.log",
+      "note": "\u53d8\u66f4\u4e8b\u4ef6\u961f\u5217\u5951\u7ea6\uff1a\u6570\u636e\u96c6/\u5de5\u4f5c\u533a\u4e24\u4e2a\u8bfb\u3001\u91cd\u6295\u7684\u4e09\u6761\u62d2\u7edd\u3001\u5b64\u513f\u4e24\u7c7b\u4e24\u8ba1\u6570\u4e0e\u5206\u6bcd\u3001\u6743\u9650\u4e0e\u9519\u8bef\u7801\uff08\u552f\u4e00\u4e0d\u53d8\u91cf\u5951\u7ea6\uff09",
+      "required": true,
+      "seconds": 3,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "live.ui.change-events",
+      "log": "tmp/release-gate-20261220-193056/checks/live.ui.change-events.log",
+      "note": "\u961f\u5217\u9762\u677f\u4e0e\u5de5\u4f5c\u533a/\u5b64\u513f\u8bfb\u6570\uff1a\u9ed8\u8ba4\u89c6\u56fe\u542b\u6b7b\u4fe1\u3001\u6309\u94ae\u53ea\u8bfb can_requeue\u3001\u7406\u7531\u6846\u4e0d\u662f\u786e\u8ba4\u6846\u3001\u622a\u65ad\u7167\u5b9e\u5370\u3001\u5b64\u513f\u4e24\u7c7b\u4e24\u8ba1\u6570\u4e14\u65e0\u4fee\u590d\u6309\u94ae\uff08\u6d4f\u89c8\u5668\u4fa7\uff09",
+      "required": true,
+      "seconds": 5,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "live.preflight.model-gateway",
+      "log": "tmp/release-gate-20261220-193056/checks/live.preflight.model-gateway.log",
+      "note": "\u6a21\u578b\u7aef\u70b9\u5148\u7b54\u4e00\u58f0\uff1a\u8fd9\u6b21\u90e8\u7f72\u914d\u7f6e\u7684 active \u6a21\u578b\u7aef\u70b9\u4e0e RAGFlow \u5411\u91cf\u7aef\u70b9\u662f\u5426\u8fd8\u6d3b\u7740\uff08\u4eca\u5929\u4e00\u4e2a\u6b7b\u7aef\u70b9 = \u56db\u884c\u7ea2\uff0c\u539f\u56e0\u53ea\u5728\u5f15\u64ce\u65e5\u5fd7\u91cc\uff09",
+      "required": true,
+      "seconds": 0,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "live.api.agent-validate",
+      "log": "tmp/release-gate-20261220-193056/checks/live.api.agent-validate.log",
+      "note": "\u667a\u80fd\u4f53\u753b\u5e03\uff1a\u6821\u9a8c\u63a5\u53e3/\u5b58\u91cf\u6821\u9a8c/\u53d1\u5e03\u95e8\u7981\uff08A17-A19\uff0c\u63a5\u53e3\u4fa7\uff09",
+      "required": true,
+      "seconds": 4,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "live.ui.agent-validate",
+      "log": "tmp/release-gate-20261220-193056/checks/live.ui.agent-validate.log",
+      "note": "\u667a\u80fd\u4f53\u7f16\u8f91\u5668\uff1afindings \u9762\u677f\u4e0e\u53d1\u5e03\u62e6\u622a\uff08A20\uff0c\u6d4f\u89c8\u5668\u4fa7\uff09",
+      "required": true,
+      "seconds": 204,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "live.api.agent-chain",
+      "log": "tmp/release-gate-20261220-193056/checks/live.api.agent-chain.log",
+      "note": "\u667a\u80fd\u4f53\u4e3b\u94fe\u8def\uff1a\u521b\u5efa/\u4f1a\u8bdd/\u8865\u5168/\u6d41\u5f0f/\u7248\u672c/\u5ba1\u8ba1/\u8ba1\u91cf\uff08A01-A15\uff0c\u63a5\u53e3\u4fa7\uff09",
+      "required": true,
+      "seconds": 3,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "live.api.report",
+      "log": "tmp/release-gate-20261220-193056/checks/live.api.report.log",
+      "note": "\u62a5\u544a\u7c7b\u56de\u7b54\u4e3b\u94fe\u8def\uff1a\u751f\u6210/\u63d0\u7eb2/\u5bfc\u51fa/\u5f52\u6863/\u5206\u4eab/\u9650\u6d41\uff08\u63a5\u53e3\u4fa7\uff09",
+      "required": true,
+      "seconds": 479,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "live.api.report-surface",
+      "log": "tmp/release-gate-20261220-193056/checks/live.api.report-surface.log",
+      "note": "\u62a5\u544a P2 \u4ea4\u4ed8\u9762\uff1a\u9605\u8bfb\u5668/\u7ae0\u8282\u62bd\u5c49/\u5bfc\u51fa\u683c\u5f0f\uff08\u63a5\u53e3\u4fa7\uff09",
+      "required": true,
+      "seconds": 7,
+      "status": "PASS",
+      "tier": "live"
+     },
+     {
+      "id": "l04.no-new-errors",
+      "log": "tmp/release-gate-20261220-193056/checks/l04.no-new-errors.log",
+      "note": "the suites added no error line to the deployment log",
+      "required": true,
+      "seconds": 3,
+      "status": "PASS",
+      "tier": "live"
+     }
+    ],
+    "ci": false,
+    "code_digest": "00f39deea055661676b4406ccd784668c858905e7c18454cc4ec9bca05731e2f",
+    "code_digest_files": 2686,
+    "code_origin": null,
+    "deferred": [
+     {
+      "id": "s31.release-image-spec",
+      "status": "N/A",
+      "why": "this machine could not look (5 asked, 1 missing, 0 unconfirmed \u2014 the contract was not examined, so this is not a verdict about it); the same question is asked again in release.yml, on the built image, before anything is pushed"
+     }
+    ],
+    "exit_code": 0,
+    "finished_at": "2026-12-20T11:56:40Z",
+    "gate_version": "1.0.0",
+    "git": {
+     "branch": "main",
+     "dirty": false,
+     "dirty_files": 0,
+     "rev": "92627d054c318cc41a11b2509d010e713429e02f",
+     "short": "92627d0",
+     "tag": ""
+    },
+    "label": "",
+    "ledger_inputs": {
+     "s13.assurance-gold": {
+      "digest": "sha256:2031be42a15346e5b41e021929aad2e0a1acafad626fb33133e71b749d469874",
+      "items": 2
+     },
+     "s14.assurance-quality": {
+      "digest": "sha256:effbd2eafc6201ee3ee127102fa6f27dffa99d2414367ed43ccade6d4427ee9b",
+      "items": 2
+     },
+     "s15.kc2-prereg": {
+      "digest": "sha256:effbd2eafc6201ee3ee127102fa6f27dffa99d2414367ed43ccade6d4427ee9b",
+      "items": 2
+     },
+     "s17.adjudicate": {
+      "digest": "sha256:b5330441d89a4dfddb9ded69f2a8f8b5c0ef863fefd0df03c0aaa2c6cd391a96",
+      "items": 2
+     },
+     "s18.docs-ledger": {
+      "digest": "sha256:d267c7b7e02e98296c57e1ae5df10b16cfe92a5e0ae372d3fe5a829997480d83",
+      "items": 427
+     },
+     "s19.docs-ledger-snapshot": {
+      "digest": "sha256:a3170c1cb4642f33460c51f4491ac64fb397e4d5a99c673af9397c49a208c4ae",
+      "items": 417
+     },
+     "s21.blind-packet": {
+      "digest": "sha256:e2880124ad957c0d4259d41014369f2398238cb9c4cb26b7a896ae88e7e072df",
+      "items": 3
+     },
+     "s23.candidate-key": {
+      "digest": "sha256:e2880124ad957c0d4259d41014369f2398238cb9c4cb26b7a896ae88e7e072df",
+      "items": 3
+     },
+     "s24.doc-present": {
+      "digest": "sha256:c44116f0de562509d5de3beced5a0b0769eca339378abdd15c42769b6bc03b45",
+      "items": 896
+     },
+     "s37.develop-index": {
+      "digest": "sha256:c29c5c83dace617f0976da8af8b3d00d08dee6745562f6b7d2011a83cd8ae771",
+      "items": 426
+     }
+    },
+    "live_base": "http://192.168.4.151:19193",
+    "parallel": 2,
+    "profile": "release",
+    "releasable": true,
+    "required_passed": 55,
+    "required_total": 56,
+    "reuse": null,
+    "schema": "rgx.release-gate.v1",
+    "tier": "all",
+    "verdict": "PASS",
+    "version": "v0.7.7"
+   }
+  }
+ },
+ "schema": "rgx.release-gate.evidence.v1"
+}
