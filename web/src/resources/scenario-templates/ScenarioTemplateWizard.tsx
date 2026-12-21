@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useTranslate } from "ra-core";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -23,7 +24,8 @@ const STEP_KEYS = ["scenario", "knowledge", "application", "verify"] as const;
  */
 export const ScenarioTemplateWizard = () => {
   const t = useTranslate();
-  const wizard = useScenarioWizard();
+  const [searchParams] = useSearchParams();
+  const wizard = useScenarioWizard(searchParams.get("template_id") ?? "");
   const [step, setStep] = useState(0);
 
   const stepLabels = useMemo(

@@ -889,7 +889,11 @@ func (s *Service) CompleteEvaluationRun(ctx context.Context, tenantID, runID str
 	if run.ReleaseCandidateID != nil && *run.ReleaseCandidateID != "" {
 		_ = s.Store.TransitionReleaseCandidate(ctx, tenantID, *run.ReleaseCandidateID, model.CandidateEvaluating, model.CandidateEvaluated)
 	}
-	return s.Store.GetEvaluationRun(ctx, tenantID, runID)
+	saved, saveErr := s.Store.GetEvaluationRun(ctx, tenantID, runID)
+	if saveErr == nil {
+		s.autoRequestAnswerJudge(ctx, tenantID, saved)
+	}
+	return saved, saveErr
 }
 
 func (s *Service) CreateEvidenceBundle(ctx context.Context, tenantID, userID string, input EvidenceBundleInput) (*model.EvidenceBundle, error) {

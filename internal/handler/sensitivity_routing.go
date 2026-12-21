@@ -170,7 +170,7 @@ func (h *Handler) MarkAllNotificationsRead(c *gin.Context) {
 	response.OK(c, map[string]int64{"updated": count})
 }
 
-// GetNotificationSubscriptions returns the caller's six switches with defaults applied.
+// GetNotificationSubscriptions returns the caller's eight switches with defaults applied.
 func (h *Handler) GetNotificationSubscriptions(c *gin.Context) {
 	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "read", "notification"); err != nil {
 		response.Err(c, err)
@@ -186,7 +186,7 @@ func (h *Handler) GetNotificationSubscriptions(c *gin.Context) {
 	response.OK(c, view)
 }
 
-// SaveNotificationSubscriptions replaces the caller's six switches.
+// SaveNotificationSubscriptions replaces the caller's eight switches.
 func (h *Handler) SaveNotificationSubscriptions(c *gin.Context) {
 	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "manage", "notification"); err != nil {
 		response.Err(c, err)

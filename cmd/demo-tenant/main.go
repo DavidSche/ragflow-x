@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/jwt"
 	"github.com/ragflow-x/ragflow-x/internal/provider"
+	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 	"github.com/ragflow-x/ragflow-x/internal/service"
 )
@@ -189,10 +191,52 @@ func main() {
 		if err != nil || baseline == nil {
 			fatalf("platform template %q missing: %v", seed.key, err)
 		}
+		var templatePayload struct {
+			Governance *service.ScenarioPackGovernance `json:"governance"`
+		}
+		if err := json.Unmarshal([]byte(baseline.PayloadJSON), &templatePayload); err != nil {
+			fatalf("parse template payload %q: %v", seed.key, err)
+		}
+		// Prepare the primary dataset and wait for its sample document to parse
+		// before creating the chat. A real RAGFlow engine refuses to bind any
+		// dataset with no parsed chunk (the mock accepts empty datasets, so the
+		// old create-missing-datasets path only worked locally).
+		existingLink, err := store.GetDatasetLinkByName(ctx, tenant.ID, seed.dataset, "")
+		if err != nil {
+			fatalf("lookup dataset %q for pack %q: %v", seed.dataset, seed.key, err)
+		}
+		primaryID := ""
+		if existingLink == nil {
+			ds, err := svc.CreateDatasetWithActor(ctx, tenant.ID, user.ID, seed.dataset, templatePayload.Governance)
+			if err != nil {
+				fatalf("create dataset %q for pack %q: %v", seed.dataset, seed.key, err)
+			}
+			primaryID = ds.ID
+		} else {
+			primaryID = existingLink.ID
+		}
+		if _, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, primaryID, user.ID,
+			seed.docName, seed.sourceKey, []byte(seed.docContent)); err != nil {
+			// A re-run while the document is already parsing or awaiting review is
+			// already seeded; anything else is a real failure.
+			var httpErr *httperr.Error
+			if !errors.As(err, &httpErr) || httpErr.Code != 40298 {
+				fatalf("seed sample document for %q: %v", seed.key, err)
+			}
+		}
+		if rg.Name() != "mock" {
+			link, err := store.GetDatasetLink(ctx, tenant.ID, primaryID)
+			if err != nil || link == nil {
+				fatalf("lookup dataset link %q for parse wait: %v", primaryID, err)
+			}
+			if err := waitForParsedDocument(ctx, rg, link.RAGFlowDatasetID); err != nil {
+				fatalf("wait for sample document parse for %q: %v", seed.key, err)
+			}
+		}
 		out, err := svc.InstantiateScenarioTemplate(ctx, tenant.ID, user.ID, baseline.ID,
 			"e4-demo-v1-"+seed.key, service.UnifiedInstantiateInput{
 				AppType: "chat", ProjectID: projectRow.ID, Name: baseline.Name,
-				CreateMissingDatasets: true,
+				DatasetIDs: []string{primaryID},
 			})
 		if err != nil {
 			fatalf("instantiate %q: %v", seed.key, err)
@@ -202,33 +246,7 @@ func main() {
 			appID = out.Chat.ID
 		}
 		res := packResult{Key: seed.key, AppID: appID, Replayed: out.Replayed}
-
-		// Locate the primary dataset by its pack suggestion name so re-runs also
-		// verify the sample document rather than skipping it.
-		datasets, err := svc.ListDatasets(ctx, tenant.ID, repository.DatasetFilter{})
-		if err != nil {
-			fatalf("list datasets: %v", err)
-		}
-		primaryID := ""
-		for _, ds := range datasets {
-			if ds.Name == seed.dataset || strings.HasPrefix(ds.Name, seed.dataset+"-") || strings.HasPrefix(ds.Name, seed.dataset+" (") {
-				primaryID = ds.ID
-				break
-			}
-		}
-		if primaryID == "" {
-			fatalf("dataset %q for pack %q was not materialized", seed.dataset, seed.key)
-		}
 		res.Datasets = append(res.Datasets, primaryID)
-		if _, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, primaryID, user.ID,
-			seed.docName, seed.sourceKey, []byte(seed.docContent)); err != nil {
-			// A re-run during an in-flight parse (or immediately after the first
-			// run with a mock engine that has no async worker) is already seeded.
-			var httpErr *httperr.Error
-			if !errors.As(err, &httpErr) || httpErr.Code != 40298 {
-				fatalf("seed sample document for %q: %v", seed.key, err)
-			}
-		}
 		res.Uploaded = 1
 		link, err := store.GetDatasetLink(ctx, tenant.ID, primaryID)
 		if err != nil || link == nil {
@@ -259,6 +277,32 @@ func main() {
 			res.Domain, res.ReviewDays, res.ConfirmedCnt)
 	}
 	fmt.Println("demo_tenant_ready=true")
+}
+
+func waitForParsedDocument(ctx context.Context, rg ragflow.Client, datasetID string) error {
+	deadline := time.Now().Add(2 * time.Minute)
+	for {
+		docs, err := rg.ListDocuments(ctx, datasetID)
+		if err != nil {
+			return fmt.Errorf("list documents: %w", err)
+		}
+		for _, doc := range docs {
+			if doc.ChunkCount > 0 {
+				return nil
+			}
+			if strings.TrimSpace(doc.Status) == "4" {
+				return fmt.Errorf("document %q parse failed: %s", doc.Name, strings.TrimSpace(doc.ProgressMsg))
+			}
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("timed out waiting for a parsed document in dataset %s", datasetID)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
 }
 
 func fatalf(format string, args ...any) {

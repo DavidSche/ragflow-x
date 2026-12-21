@@ -567,6 +567,11 @@ func (s *Service) SetupWorkerChecked(cfg WorkerConfig) (*Runner, error) {
 	// `knowledge_audit.sweep_interval_hours`, so a deployment that never enables the
 	// sample simply never enqueues it again.
 	runner.Register(&chatCitationAuditWorker{svc: s})
+	// Phase-two quality operations (TASK-e3-phase2): human sampling sweep,
+	// weekly quality report sweep, and the semantic answer judge executor.
+	runner.Register(&qualitySamplingWorker{svc: s})
+	runner.Register(&weeklyQualityReportWorker{svc: s})
+	runner.Register(&answerJudgeWorker{svc: s})
 	// GW-3's daily four-ledger billing check (doc/301 T21). Daily rather than
 	// self-timed from a setting: the plan fixes the cadence, and a setting nothing
 	// reads would be a promise the code does not keep.
@@ -591,6 +596,8 @@ func (s *Service) SetupWorkerChecked(cfg WorkerConfig) (*Runner, error) {
 		{"report_schedule_tick", s.ScheduleReportScheduleTick},
 		{"report_assurance_reconcile", s.ScheduleReportAssuranceReconciler},
 		{"chat_citation_audit", s.ScheduleChatCitationAudit},
+		{"quality_sampling", s.ScheduleQualitySampling},
+		{"weekly_quality_report", s.ScheduleWeeklyQualityReports},
 		{"metering_recovery", s.ScheduleMeteringRecovery},
 		{"gateway_billing_reconcile", s.ScheduleGatewayBillingReconcile},
 		{"connector_retention", s.ScheduleConnectorRetention},

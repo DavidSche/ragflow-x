@@ -153,7 +153,8 @@ func TestMigrationV159RoleLatticePostgreSQL(t *testing.T) {
 }
 
 // TestMigrationV161ViewerConvergencePostgreSQL proves doc/245 lands on an
-// existing deployment: viewer keeps exactly the 14 business reads, loses the 19
+// existing deployment: viewer keeps the 14 business reads from doc/245 plus the
+// notification inbox read from doc/develop/419 row 6 (G13), loses the 19
 // tenant-wide operational/governance/config reads, gains nothing writable, and
 // the migration is a no-op when re-run.
 func TestMigrationV161ViewerConvergencePostgreSQL(t *testing.T) {
@@ -175,8 +176,8 @@ func TestMigrationV161ViewerConvergencePostgreSQL(t *testing.T) {
 		if err := gdb.Where("role_id = ?", model.RoleViewer).Find(&rows).Error; err != nil {
 			t.Fatalf("attempt %d: load viewer grants: %v", attempt, err)
 		}
-		if len(rows) != 14 {
-			t.Fatalf("attempt %d: viewer must hold exactly 14 grant rows, got %d", attempt, len(rows))
+		if len(rows) != 15 {
+			t.Fatalf("attempt %d: viewer must hold exactly 15 grant rows, got %d", attempt, len(rows))
 		}
 		for _, row := range rows {
 			if row.Action != "read" {

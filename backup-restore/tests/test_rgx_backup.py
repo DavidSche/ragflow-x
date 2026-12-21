@@ -106,6 +106,14 @@ class BackupRestoreTests(unittest.TestCase):
         self.assertEqual(manifest["schema_version"], 221)
         self.assertTrue(manifest["audit_chain"]["valid"])
         self.assertEqual(len(manifest["critical_table_counts"]), len(rgx_backup.CRITICAL_TABLES))
+        for table in (
+            "rgx_quality_sample_batch",
+            "rgx_quality_sample_item",
+            "rgx_weekly_quality_report",
+            "rgx_answer_judge_run",
+        ):
+            self.assertIn(table, rgx_backup.CRITICAL_TABLES)
+            self.assertIn(table, manifest["critical_table_counts"])
         self.assertEqual({a["component"] for a in manifest["artifacts"]}, set(rgx_backup.REQUIRED_COMPONENTS))
         self.assertTrue(all("sha256" in a for a in manifest["artifacts"]))
         self.assertNotIn("not-a-real-secret", json.dumps(manifest))

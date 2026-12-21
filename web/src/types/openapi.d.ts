@@ -4493,6 +4493,50 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/eval-judge/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出回答判分运行
+         * @description 返回判分运行及其结果摘要，可按 evaluation_run_id 过滤。需要 read:eval-judge。
+         */
+        get: operations["listAnswerJudgeRuns"];
+        put?: never;
+        /**
+         * 请求执行回答语义判分
+         * @description 为已完成的评估运行创建回答判分任务；同一运行、协议与校准组合只执行一次。需要 manage:eval-judge。
+         */
+        post: operations["requestAnswerJudge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/eval-judge/runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取回答判分运行
+         * @description 返回指定判分运行的状态、计数与逐例结果。需要 read:eval-judge。
+         */
+        get: operations["getAnswerJudgeRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/eval-sets": {
         parameters: {
             query?: never;
@@ -4684,7 +4728,7 @@ export type paths = {
         put?: never;
         /**
          * complete Evaluation Run
-         * @description 需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.EvaluationRun。声明了 1 个业务错误码：40073(400)（括号内是 HTTP 状态）
+         * @description 需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.EvaluationRun。声明了 3 个业务错误码：40073(400)、40090(400)、50000(500)（括号内是 HTTP 状态）
          */
         post: operations["completeEvaluationRun"];
         delete?: never;
@@ -5769,6 +5813,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/knowledge-ops/events/{id}/localization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取一条对话事件的反馈定位视图
+         * @description 只读聚合既有证据表：回答快照的引用片段、检索决策、引用抽检结果、trace 与关联评估用例的证据绑定，并给出确定性诊断归因及逐条依据。不写任何业务表；空态与未记录项显式区分。需要 read:knowledge-ops。
+         */
+        get: operations["getKnowledgeOpsFeedbackLocalization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowledge-ops/events/{id}/review": {
         parameters: {
             query?: never;
@@ -5823,6 +5887,126 @@ export type paths = {
         get: operations["metricsContract"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/samples/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出质量抽检批次
+         * @description 按周返回抽检批次及抽样进度。需要 read:knowledge-ops。
+         */
+        get: operations["listQualitySampleBatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/samples/batches/{batchId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出抽检条目
+         * @description 返回批次内抽样条目及复核状态，可按 review_status 过滤。需要 read:knowledge-ops。
+         */
+        get: operations["listQualitySampleItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/samples/items/{itemId}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 指派抽检条目
+         * @description 将条目指派给指定复核人并发送站内通知。需要 manage:knowledge-ops。
+         */
+        post: operations["assignQualitySampleItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/samples/items/{itemId}/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 抽检条目转为评估用例
+         * @description 将复核为 issue 的条目脱敏后生成 draft 评估用例并建立回链；需要 manage:knowledge-ops 与 manage:eval-set。
+         */
+        post: operations["convertQualitySampleToEvalCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/samples/items/{itemId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 人工复核抽检条目
+         * @description 将条目复核为 passed 或 issue；issue 必须给出 knowledge/retrieval/generation 归因。需要 manage:knowledge-ops。
+         */
+        post: operations["reviewQualitySampleItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/samples/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 立即执行质量抽检
+         * @description 对上一个已结束的 UTC ISO 周执行确定性抽样；同一 request_id 永不重复抽样，不足配额不造数据。需要 manage:knowledge-ops。
+         */
+        post: operations["runQualitySamples"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5887,6 +6071,66 @@ export type paths = {
         get: operations["getTraceRun"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/weekly-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出每周质量简报
+         * @description 按周返回已生成的周报及内容。需要 read:knowledge-ops。
+         */
+        get: operations["listWeeklyQualityReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/weekly-reports/{reportId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取每周质量简报
+         * @description 返回指定周报内容，含未测量项及原因。需要 read:knowledge-ops。
+         */
+        get: operations["getWeeklyQualityReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-ops/weekly-reports/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 手动生成或刷新每周质量简报
+         * @description 生成或覆盖刷新上一个已结束 ISO 周的质量周报，不重发通知。需要 manage:knowledge-ops。
+         */
+        post: operations["generateWeeklyQualityReport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7250,7 +7494,7 @@ export type paths = {
         };
         /**
          * 读取当前用户的通知收件箱（分页）
-         * @description doc/develop/419 row 6（G13）：只读当前登录用户的收件箱，没有「读别人的」端点。可按 `category`（approval / report / sync）过滤，`unread=true` 只看未读。每条通知的 `read_at` 为空即未读。
+         * @description doc/develop/419 row 6（G13）：只读当前登录用户的收件箱，没有「读别人的」端点。可按 `category`（approval / report / sync / quality）过滤，`unread=true` 只看未读。每条通知的 `read_at` 为空即未读。
          */
         get: operations["listNotifications"];
         put?: never;
@@ -7309,13 +7553,13 @@ export type paths = {
             cookie?: never;
         };
         /**
-         * 读取当前通知订阅开关（6 个，默认全开）
-         * @description 三类别（approval / report / sync）× 两通道（site / digest）共 6 个开关，键形如 `approval:site`。没有显式写过的开关取默认值（开）。`explicit` 标出哪些是用户真的写过行的。
+         * 读取当前通知订阅开关（8 个，默认全开）
+         * @description 四类别（approval / report / sync / quality）× 两通道（site / digest）共 8 个开关，键形如 `approval:site`。没有显式写过的开关取默认值（开）。`explicit` 标出哪些是用户真的写过行的。
          */
         get: operations["getNotificationSubscriptions"];
         /**
          * 写入当前通知订阅开关
-         * @description 只写请求里点名的开关；键不在 6 个合法键里会被整批拒绝（不会写一半）。`site` 关了该类别就不再写站内行；`digest` 关了就不进每日摘要的候选。返回写入后的完整 6 个开关视图。
+         * @description 只写请求里点名的开关；键不在 8 个合法键里会被整批拒绝（不会写一半）。`site` 关了该类别就不再写站内行；`digest` 关了就不进每日摘要的候选。返回写入后的完整 8 个开关视图。
          */
         put: operations["saveNotificationSubscriptions"];
         post?: never;
@@ -11380,6 +11624,17 @@ export type components = {
             tenant_id?: string;
             updated_at?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_model.AnswerCitation": {
+            chunk_id?: string;
+            citation_content_hash?: string;
+            citation_locator?: string;
+            cited_content_excerpt?: string;
+            dataset_id?: string;
+            document_id?: string;
+            document_version?: string;
+            id?: string;
+            title?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeCalibration": {
             agreement_rate?: number;
             annotators?: string;
@@ -11415,6 +11670,36 @@ export type components = {
             review_due_at?: string;
             status?: string;
             tenant_id?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeRun": {
+            accuracy?: number;
+            calibration_id?: string;
+            calibration_set_version?: string;
+            completed_at?: string;
+            created_at?: string;
+            created_by?: string;
+            degraded?: boolean;
+            eval_set_id?: string;
+            evaluation_run_id?: string;
+            failed?: number;
+            id?: string;
+            judge_method?: string;
+            model_route?: string;
+            model_version?: string;
+            passed?: number;
+            prompt_hash?: string;
+            prompt_version?: string;
+            protocol_id?: string;
+            protocol_version?: string;
+            reason?: string;
+            results?: string;
+            started_at?: string;
+            status?: string;
+            tenant_id?: string;
+            total?: number;
+            uncertain?: number;
+            unverifiable?: number;
+            updated_at?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.AnswerRun": {
             answer_status?: string;
@@ -13606,6 +13891,49 @@ export type components = {
             thresholds?: string;
             updated_at?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_model.QualitySampleBatch": {
+            created_at?: string;
+            created_by?: string;
+            id?: string;
+            period_end?: string;
+            period_start?: string;
+            quota?: number;
+            sampled_count?: number;
+            tenant_id?: string;
+            triggered_by?: string;
+            updated_at?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.QualitySampleItem": {
+            answer_excerpt?: string;
+            app_id?: string;
+            app_type?: string;
+            assigned_at?: string;
+            assigned_by?: string;
+            assigned_to?: string;
+            attribution?: string;
+            batch_id?: string;
+            citations_count?: number;
+            created_at?: string;
+            eval_case_id?: string;
+            eval_set_id?: string;
+            event_id?: string;
+            id?: string;
+            max_sensitivity?: string;
+            period_start?: string;
+            question?: string;
+            request_id?: string;
+            review_note?: string;
+            review_status?: string;
+            reviewed_at?: string;
+            reviewed_by?: string;
+            session_id?: string;
+            snapshot_id?: string;
+            tenant_id?: string;
+            tier?: string;
+            turn_status?: string;
+            updated_at?: string;
+            user_id?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_model.QueryTemplate": {
             active?: boolean;
             authorization_scope?: string;
@@ -14051,6 +14379,14 @@ export type components = {
             target_type?: string;
             tenant_id?: string;
             updated_at?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.RetrievalPushdown": {
+            condition?: {
+                [key: string]: unknown;
+            };
+            policy_version?: string;
+            reason?: string;
+            status?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.RevisionCitationImpact": {
             chats?: number;
@@ -16518,6 +16854,57 @@ export type components = {
                 [key: string]: number;
             };
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationDiagnosis": {
+            attribution?: string;
+            basis?: string;
+            basis_detail?: string;
+            signals?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationSignal"][];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationEvalCase": {
+            binding_status?: string;
+            dependencies?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.EvalCaseDependency"][];
+            eval_case_id?: string;
+            eval_set_id?: string;
+            evidence_recorded?: boolean;
+            evidence_snapshot_id?: string;
+            revalidated_at?: string;
+            snapshot_hash?: string;
+            source?: string;
+            source_request_id?: string;
+            stale_detected_at?: string;
+            stale_status?: string;
+            status?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationRetrieval": {
+            policy?: string;
+            projection_created_at?: string;
+            projection_recorded?: boolean;
+            retrieval_pushdown?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.RetrievalPushdown"];
+            sensitivity_routing?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.SensitivityRoutingEvidence"];
+            /**
+             * @description TopSimilarity is nil when the turn recorded no measurable similarity.
+             *     0 would read as "similarity was zero", which is a different statement.
+             */
+            top_similarity?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationSignal": {
+            code?: string;
+            source?: string;
+            supports?: string;
+            value?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationView": {
+            citation_audit?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ChatCitationAuditFinding"][];
+            citations?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.AnswerCitation"][];
+            citations_note?: string;
+            diagnosis?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationDiagnosis"];
+            eval_case?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationEvalCase"];
+            event?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeOpsEventView"];
+            retrieval?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationRetrieval"];
+            snapshot_found?: boolean;
+            snapshot_id?: string;
+            trace?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.TraceRun"];
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.FieldView": {
             confirm_reason?: string;
             confirmed_at?: string;
@@ -17490,6 +17877,9 @@ export type components = {
         };
         "github_com_ragflow-x_ragflow-x_internal_service.QualityGateView": {
             advisory_accept_required?: boolean;
+            answer_judge_accuracy?: number;
+            answer_judge_run_id?: string;
+            answer_judge_threshold?: number;
             answer_regression?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.QualityGateCheck"];
             dataset_id?: string;
             retrieval_regression?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.QualityGateCheck"];
@@ -17519,6 +17909,12 @@ export type components = {
             legacy_excluded?: string[];
             scoring_note?: string;
             scoring_policy?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.QualitySamplingRunResult": {
+            added?: number;
+            batch_id?: string;
+            period_start?: string;
+            quota?: number;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.RAGFlowCapability": {
             api_profile?: string;
@@ -19194,6 +19590,40 @@ export type components = {
             candidate_id?: string;
             candidate_kind?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.SensitivityRoutingEvidence": {
+            /**
+             * @description Degraded is true when the routing could not be computed as intended (lookup
+             *     failure), false otherwise. It is distinct from a `no_policy` reason: the
+             *     latter is a clean answer, not a failure.
+             */
+            degraded?: boolean;
+            /**
+             * @description EgressClass is the egress class of the provider the alias resolved to, when
+             *     one was resolved. Empty when the model was not changed or could not be.
+             */
+            egress_class?: string;
+            min_similarity_threshold?: number;
+            /**
+             * @description ModelAlias is the model the rule names; empty when the rule left the model
+             *     alone or when no rule applied.
+             */
+            model_alias?: string;
+            policy_version?: string;
+            /**
+             * @description Rank is the numeric position of Sensitivity on the fail-closed scale. It is
+             *     recorded so a reader does not have to re-derive the ordering.
+             */
+            rank?: number;
+            /** @description Reason is the closed-set sentence a caller reads. */
+            reason?: string;
+            sensitivity?: string;
+            /**
+             * @description TopK / TopN / MinSimilarityThreshold are the caps that were actually applied
+             *     to the request (0 when none was).
+             */
+            top_k?: number;
+            top_n?: number;
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.SensitivityRoutingPolicyInput": {
             enabled?: boolean;
             max_top_k?: number;
@@ -19979,6 +20409,24 @@ export type components = {
             protocol_version?: string;
             review_due_at?: string;
         };
+        "internal_handler.AnswerJudgeRunEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeRun"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.AnswerJudgeRunListEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.AnswerJudgeRunPage"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.AnswerJudgeRunPage": {
+            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeRun"][];
+            page?: number;
+            page_size?: number;
+            total?: number;
+        };
         "internal_handler.ApplyAssistantReleaseEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.AssistantRelease"];
@@ -20047,6 +20495,9 @@ export type components = {
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.Asset360View"];
             message?: string;
             trace_id?: string;
+        };
+        "internal_handler.assignQualitySamplePayload": {
+            assignee_id?: string;
         };
         "internal_handler.AssignResourceSyncItemsEnvelope": {
             code?: number;
@@ -20471,6 +20922,9 @@ export type components = {
             trace_id?: string;
         };
         "internal_handler.ConvertBadcaseToEvalCaseRequest": {
+            eval_set_id?: string;
+        };
+        "internal_handler.convertQualitySamplePayload": {
             eval_set_id?: string;
         };
         "internal_handler.CopyScenarioTemplateEnvelope": {
@@ -21417,6 +21871,12 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.FeedbackLocalizationEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationView"];
+            message?: string;
+            trace_id?: string;
+        };
         "internal_handler.FeishuCallbackEnvelope": {
             code?: number;
             data?: components["schemas"]["docs.CallbackAck"];
@@ -21503,6 +21963,17 @@ export type components = {
         };
         "internal_handler.GenerateMissingTemplateEvalSetsResponse": {
             created?: number;
+        };
+        "internal_handler.GenerateWeeklyQualityReportEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.generateWeeklyQualityReportResponse"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.generateWeeklyQualityReportPayload": Record<string, never>;
+        "internal_handler.generateWeeklyQualityReportResponse": {
+            created?: boolean;
+            report?: components["schemas"]["internal_handler.weeklyQualityReportView"];
         };
         "internal_handler.GetAgentDetailEnvelope": {
             code?: number;
@@ -23883,6 +24354,36 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.QualitySampleBatchListEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.QualitySampleBatchPage"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.QualitySampleBatchPage": {
+            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.QualitySampleBatch"][];
+            page?: number;
+            page_size?: number;
+            total?: number;
+        };
+        "internal_handler.QualitySampleItemEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.QualitySampleItem"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.QualitySampleItemListEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.QualitySampleItemPage"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.QualitySampleItemPage": {
+            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.QualitySampleItem"][];
+            page?: number;
+            page_size?: number;
+            total?: number;
+        };
         "internal_handler.ReadyEnvelope": {
             code?: number;
             data?: components["schemas"]["internal_handler.ReadyResponse"];
@@ -24031,6 +24532,9 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.requestAnswerJudgePayload": {
+            evaluation_run_id?: string;
+        };
         "internal_handler.RequestCompilationRecoveryApprovalEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.Approval"];
@@ -24145,6 +24649,11 @@ export type components = {
         };
         "internal_handler.ReviewKnowledgeOpsEventResponse": {
             id?: string;
+            status?: string;
+        };
+        "internal_handler.reviewQualitySamplePayload": {
+            attribution?: string;
+            note?: string;
             status?: string;
         };
         "internal_handler.RevokeAPIKeyEnvelope": {
@@ -24270,6 +24779,17 @@ export type components = {
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.RouteDecisionResponse"];
             message?: string;
             trace_id?: string;
+        };
+        "internal_handler.RunQualitySamplesEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.runQualitySamplesResponse"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.runQualitySamplesPayload": Record<string, never>;
+        "internal_handler.runQualitySamplesResponse": {
+            batch?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.QualitySampleBatch"];
+            result?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.QualitySamplingRunResult"];
         };
         "internal_handler.RunRouteEvaluationEnvelope": {
             code?: number;
@@ -25362,6 +25882,36 @@ export type components = {
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.RAGFlowCapabilityReport"];
             message?: string;
             trace_id?: string;
+        };
+        "internal_handler.WeeklyQualityReportEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.weeklyQualityReportView"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.WeeklyQualityReportListEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.WeeklyQualityReportPage"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.WeeklyQualityReportPage": {
+            items?: components["schemas"]["internal_handler.weeklyQualityReportView"][];
+            page?: number;
+            page_size?: number;
+            total?: number;
+        };
+        "internal_handler.weeklyQualityReportView": {
+            content?: number[];
+            generated_at?: string;
+            generated_by?: string;
+            id?: string;
+            tenant_id?: string;
+            trigger_source?: string;
+            updated_at?: string;
+            version?: number;
+            week_end?: string;
+            week_start?: string;
         };
     };
     responses: never;
@@ -43121,6 +43671,162 @@ export interface operations {
             };
         };
     };
+    listAnswerJudgeRuns: {
+        parameters: {
+            query?: {
+                /** @description 评估运行 ID */
+                evaluation_run_id?: string;
+                /** @description 页码 */
+                page?: number;
+                /** @description 每页条数 */
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.AnswerJudgeRunListEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:eval-judge 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    requestAnswerJudge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 判分请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.requestAnswerJudgePayload"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.AnswerJudgeRunEnvelope"];
+                };
+            };
+            /** @description 40090 请求载荷非法或缺少评估运行 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:eval-judge 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 评估运行不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getAnswerJudgeRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 判分运行 ID */
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.AnswerJudgeRunEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:eval-judge 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 判分运行不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     listEvalSets: {
         parameters: {
             query?: {
@@ -43805,7 +44511,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.CompleteEvaluationRunEnvelope"];
                 };
             };
-            /** @description 错误码 40073 */
+            /** @description 错误码 40073 / 40090 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -43816,6 +44522,15 @@ export interface operations {
             };
             /** @description 错误码 404 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50000 */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -47275,6 +47990,65 @@ export interface operations {
             };
         };
     };
+    getKnowledgeOpsFeedbackLocalization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 事件 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.FeedbackLocalizationEnvelope"];
+                };
+            };
+            /** @description 40000 事件 ID 非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-ops 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 事件不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     reviewKnowledgeOpsEvent: {
         parameters: {
             query?: never;
@@ -47431,6 +48205,341 @@ export interface operations {
                 };
             };
             /** @description 错误码 403 / 40304 / 40305 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    listQualitySampleBatches: {
+        parameters: {
+            query?: {
+                /** @description 页码 */
+                page?: number;
+                /** @description 每页条数 */
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.QualitySampleBatchListEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-ops 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    listQualitySampleItems: {
+        parameters: {
+            query?: {
+                /** @description 页码 */
+                page?: number;
+                /** @description 每页条数 */
+                page_size?: number;
+                /** @description 复核状态 */
+                review_status?: string;
+            };
+            header?: never;
+            path: {
+                /** @description 批次 ID */
+                batchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.QualitySampleItemListEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-ops 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    assignQualitySampleItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 条目 ID */
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        /** @description 指派人 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.assignQualitySamplePayload"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.QualitySampleItemEnvelope"];
+                };
+            };
+            /** @description 40090 指派载荷非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-ops 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 条目不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    convertQualitySampleToEvalCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 条目 ID */
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        /** @description 目标评估集 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.convertQualitySamplePayload"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.EvalCaseEnvelope"];
+                };
+            };
+            /** @description 40090 eval_set_id 缺失 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 缺少 manage:knowledge-ops 或 manage:eval-set 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 条目或评估集不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    reviewQualitySampleItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 条目 ID */
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        /** @description 复核结果 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.reviewQualitySamplePayload"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.QualitySampleItemEnvelope"];
+                };
+            };
+            /** @description 40090 复核状态或归因非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-ops 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 条目不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    runQualitySamples: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 可选空对象 */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.runQualitySamplesPayload"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.RunQualitySamplesEnvelope"];
+                };
+            };
+            /** @description 40000 缺少租户 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-ops 权限 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -47625,6 +48734,142 @@ export interface operations {
             };
             /** @description 错误码 404 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    listWeeklyQualityReports: {
+        parameters: {
+            query?: {
+                /** @description 页码 */
+                page?: number;
+                /** @description 每页条数 */
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.WeeklyQualityReportListEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-ops 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getWeeklyQualityReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 周报 ID */
+                reportId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.WeeklyQualityReportEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-ops 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 周报不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    generateWeeklyQualityReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 可选空对象 */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.generateWeeklyQualityReportPayload"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.GenerateWeeklyQualityReportEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-ops 权限 */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -53083,7 +54328,7 @@ export interface operations {
     listNotifications: {
         parameters: {
             query?: {
-                /** @description 通知类别：approval / report / sync */
+                /** @description 通知类别：approval / report / sync / quality */
                 category?: string;
                 /** @description 查询参数 page（默认 1） */
                 page?: string;

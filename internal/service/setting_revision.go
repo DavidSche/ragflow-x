@@ -350,6 +350,26 @@ var settingKeyPolicies = map[string]SettingSourcePolicy{
 		Source: "yaml_env_db", Editable: true, DatabaseOverride: true,
 		RestartRequired: false, RiskLevel: "low", Impact: "changes how often the sample sweep looks for a new completed week", EffectiveMode: "hot_reload",
 	},
+	// The `knowledge_sampling` group is phase-two human quality sampling
+	// (TASK-e3-phase2). It is separate from `knowledge_audit` (QA-2's citation
+	// sample) and from `answer_judge` (the semantic judge), each with its own
+	// population, quota and enable switch.
+	"knowledge_sampling.enabled": {
+		Source: "yaml_env_db", Editable: true, DatabaseOverride: true,
+		RestartRequired: false, RiskLevel: "medium", Impact: "turns automatic weekly sampling of real turns on or off; manual runs are always allowed", EffectiveMode: "hot_reload",
+	},
+	"knowledge_sampling.sample_per_week": {
+		Source: "yaml_env_db", Editable: true, DatabaseOverride: true,
+		RestartRequired: false, RiskLevel: "low", Impact: "changes how many turns one week's sampling batch targets", EffectiveMode: "hot_reload",
+	},
+	"knowledge_sampling.sweep_interval_hours": {
+		Source: "yaml_env_db", Editable: true, DatabaseOverride: true,
+		RestartRequired: false, RiskLevel: "low", Impact: "changes how often the sampling sweep checks the last completed week", EffectiveMode: "hot_reload",
+	},
+	"answer_judge.auto_run": {
+		Source: "yaml_env_db", Editable: true, DatabaseOverride: true,
+		RestartRequired: false, RiskLevel: "medium", Impact: "runs the calibrated semantic judge automatically when a manual-result evaluation run completes", EffectiveMode: "hot_reload",
+	},
 }
 
 var settingKeyValidators = map[string]SettingKeyMetadata{
@@ -420,12 +440,16 @@ var settingKeyValidators = map[string]SettingKeyMetadata{
 	// doc/301 T19. Ranges are load-bearing: `max_tokens` accepts 0 because 0 is the
 	// honest default ("mechanical layer only"), and `sample_per_week` has a floor of
 	// 1 because a sample of 0 would record a run that judged nothing.
-	"knowledge_audit.enabled":              {Group: "knowledge_audit", Field: "enabled", Type: "bool"},
-	"knowledge_audit.sample_per_week":      {Group: "knowledge_audit", Field: "sample_per_week", Type: "number", Min: 1, Max: 500},
-	"knowledge_audit.max_tokens":           {Group: "knowledge_audit", Field: "max_tokens", Type: "number", Min: 0, Max: 200000},
-	"knowledge_audit.semantic":             {Group: "knowledge_audit", Field: "semantic", Type: "bool"},
-	"knowledge_audit.model":                {Group: "knowledge_audit", Field: "model", Type: "string"},
-	"knowledge_audit.sweep_interval_hours": {Group: "knowledge_audit", Field: "sweep_interval_hours", Type: "number", Min: 1, Max: 168},
+	"knowledge_audit.enabled":                 {Group: "knowledge_audit", Field: "enabled", Type: "bool"},
+	"knowledge_audit.sample_per_week":         {Group: "knowledge_audit", Field: "sample_per_week", Type: "number", Min: 1, Max: 500},
+	"knowledge_audit.max_tokens":              {Group: "knowledge_audit", Field: "max_tokens", Type: "number", Min: 0, Max: 200000},
+	"knowledge_audit.semantic":                {Group: "knowledge_audit", Field: "semantic", Type: "bool"},
+	"knowledge_audit.model":                   {Group: "knowledge_audit", Field: "model", Type: "string"},
+	"knowledge_audit.sweep_interval_hours":    {Group: "knowledge_audit", Field: "sweep_interval_hours", Type: "number", Min: 1, Max: 168},
+	"knowledge_sampling.enabled":              {Group: "knowledge_sampling", Field: "enabled", Type: "bool"},
+	"knowledge_sampling.sample_per_week":      {Group: "knowledge_sampling", Field: "sample_per_week", Type: "number", Min: 1, Max: 500},
+	"knowledge_sampling.sweep_interval_hours": {Group: "knowledge_sampling", Field: "sweep_interval_hours", Type: "number", Min: 1, Max: 168},
+	"answer_judge.auto_run":                   {Group: "answer_judge", Field: "auto_run", Type: "bool"},
 }
 
 func defaultSystemSettingsSnapshot() map[string]interface{} {
@@ -516,6 +540,14 @@ func defaultSystemSettingsSnapshot() map[string]interface{} {
 				"semantic":             false,
 				"model":                "",
 				"sweep_interval_hours": 6,
+			},
+			"knowledge_sampling": map[string]interface{}{
+				"enabled":              false,
+				"sample_per_week":      qualitySamplingDefaultQuota,
+				"sweep_interval_hours": 6,
+			},
+			"answer_judge": map[string]interface{}{
+				"auto_run": false,
 			},
 		},
 	}
@@ -1560,6 +1592,16 @@ func (s *Service) UpdateSystemSettings(ctx context.Context, updatedBy string, re
 	}
 	if err := s.convergeLocalRuntime(ctx, newRevision, snapshot); err != nil {
 		return nil, err
+	}
+	if s.Runner != nil {
+		for key := range request.Changes {
+			if strings.HasPrefix(key, "knowledge_sampling.") {
+				if _, schedErr := s.ScheduleQualitySampling(context.Background(), ""); schedErr != nil {
+					logger.Warn("quality sampling scheduling failed after settings update", "error", schedErr)
+				}
+				break
+			}
+		}
 	}
 	return newRevision, nil
 }

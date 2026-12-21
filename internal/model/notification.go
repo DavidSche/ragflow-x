@@ -10,12 +10,13 @@ import "time"
 // inbox is a different object: one row per (recipient, event), read state is a
 // per-user timestamp, and nothing about it is a claim.
 //
-// Three categories, two channels each, six switches:
+// Four categories, two channels each, eight switches:
 //
 //	approval  — an approval step is waiting on you (or on your role/team)
 //	report    — a report run finished (succeeded / partial / failed)
 //	sync      — a connector sync failed or partially failed, or its credential
 //	            could not be decrypted (a failure before the run starts)
+//	quality   — a weekly quality report is ready
 //
 // A notification is always written per recipient, never broadcast: the fanout
 // resolves who the event's stakeholders are and writes one row each. A recipient
@@ -26,6 +27,7 @@ const (
 	NotificationCategoryApproval = "approval"
 	NotificationCategoryReport   = "report"
 	NotificationCategorySync     = "sync"
+	NotificationCategoryQuality  = "quality"
 )
 
 // Notification channels — the two switches per category.
@@ -36,7 +38,7 @@ const (
 
 // NotificationCategories returns the closed set of categories in display order.
 func NotificationCategories() []string {
-	return []string{NotificationCategoryApproval, NotificationCategoryReport, NotificationCategorySync}
+	return []string{NotificationCategoryApproval, NotificationCategoryReport, NotificationCategorySync, NotificationCategoryQuality}
 }
 
 // NotificationChannels returns the closed set of channels.
@@ -123,6 +125,8 @@ var notificationEventTypes = []string{
 	"governance.todo_open",
 	"governance.review_overdue",
 	"knowledge.case_action_required",
+	"quality.weekly_report_ready",
+	"quality.sample_assigned",
 }
 
 var notificationCategoryByEventType = map[string]string{
@@ -133,10 +137,13 @@ var notificationCategoryByEventType = map[string]string{
 	"connector.sync_partial":      NotificationCategorySync,
 	"connector.credential_failed": NotificationCategorySync,
 	// E1-T5 governance todos/reminders ride the existing approval category:
-	// M1 does not add notification categories or channels (429 §7.3).
+	// M1 does not add notification categories or channels (429 §7.3); a sampled
+	// turn assigned to an operator rides approval for the same reason.
 	"governance.todo_open":           NotificationCategoryApproval,
 	"governance.review_overdue":      NotificationCategoryApproval,
 	"knowledge.case_action_required": NotificationCategoryApproval,
+	"quality.weekly_report_ready":    NotificationCategoryQuality,
+	"quality.sample_assigned":        NotificationCategoryApproval,
 }
 
 // NotificationEventTypes returns the closed set of user-notification event

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ResourceProps } from "ra-core";
-import { useCanAccess, useGetIdentity, useGetList, useNotify, useRefresh, useTranslate } from "ra-core";
+import { useCanAccess, useGetIdentity, useGetList, useNavigate, useNotify, useTranslate } from "ra-core";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -98,7 +98,7 @@ export const AssetGovernanceBoard = () => {
   const [copyTarget, setCopyTarget] = useState("");
   const { canAccess: canCopyAcrossWorkspaces } = useCanAccess({ resource: "tenant", action: "governance.manage" });
   const { canAccess: canInstantiateChat } = useCanAccess({ resource: "chat", action: "manage" });
-  const refresh = useRefresh();
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [policyForm, setPolicyForm] = useState({ scope: "tenant", object_id: "", preset_id: "", profile_id: "", payload: "{}" });
   const [lifecycleForm, setLifecycleForm] = useState<LifecycleDataset | null>(null);
@@ -247,19 +247,8 @@ export const AssetGovernanceBoard = () => {
     await api.post(`/scenario-template-assets/${item.id}/release-candidate`, {});
   }, t("release_governance.candidate_from_template_created"));
 
-  const instantiateChatFromTemplate = async (item: TemplateAsset) => {
-    try {
-      const approval = await unwrap<Record<string, unknown>>(api.post(`/scenario-template-assets/${item.id}/instantiate-chat`, {
-        create_missing_datasets: true,
-      }));
-      if (approval.status === "pending_approval") {
-        notify(t("release_governance.chat_template_approval_submitted"), { type: "info" });
-      } else {
-        notify(t("release_governance.chat_from_template_created"), { type: "success" });
-      }
-      await load();
-      refresh();
-    } catch (error) { fail(error, notify); }
+  const openChatWizard = (item: TemplateAsset) => {
+    navigate(`/scenario-templates?template_id=${encodeURIComponent(item.id)}`);
   };
 
   return (
@@ -326,7 +315,7 @@ export const AssetGovernanceBoard = () => {
                 {canCopyAcrossWorkspaces ? <Button size="sm" variant="outline" onClick={() => void run(() => api.post(`/scenario-template-assets/${item.id}/copy`, { target_tenant_id: copyTarget }), t("assetGovernance.copied"))} disabled={!copyTarget}><Copy className="size-4" /> {t("assetGovernance.copy")}</Button> : null}
                 <Button size="sm" variant="outline" onClick={() => void run(() => api.post(`/scenario-template-assets/${item.id}/eval-set`, { name: t("assetGovernance.eval_set_default_name", { name: item.name }) }), t("assetGovernance.eval_set_generated"))}>{t("assetGovernance.generate_eval")}</Button>
                 {canInstantiateChat && item.status === "published" && item.app_types.split(",").includes("chat") ? (
-                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void instantiateChatFromTemplate(item)}>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => openChatWizard(item)}>
                     <Sparkles className="size-4" /> {t("release_governance.create_chat_from_template")}
                   </Button>
                 ) : null}
@@ -520,12 +509,12 @@ export const AssetGovernanceBoard = () => {
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent className="max-w-2xl"><DialogHeader><DialogTitle>{editingTemplate ? t("assetGovernance.save_template_version") : t("assetGovernance.new_template")}</DialogTitle></DialogHeader>
         <div className="grid gap-3">
-          {!editingTemplate ? <Input placeholder={t("assetGovernance.template_key_placeholder")} value={templateForm.key} onChange={(event) => setTemplateForm({ ...templateForm, key: event.target.value })} /> : null}
-          <Input placeholder={t("assetGovernance.template_name_placeholder")} value={templateForm.name} onChange={(event) => setTemplateForm({ ...templateForm, name: event.target.value })} />
-          <Input placeholder={t("assetGovernance.template_app_types_placeholder")} value={templateForm.app_types} onChange={(event) => setTemplateForm({ ...templateForm, app_types: event.target.value })} />
-          <Input placeholder={t("assetGovernance.template_desc_placeholder")} value={templateForm.description} onChange={(event) => setTemplateForm({ ...templateForm, description: event.target.value })} />
-          <select className="rounded border bg-background px-2 py-1 text-sm" value={templateForm.status} onChange={(event) => setTemplateForm({ ...templateForm, status: event.target.value })}><option value="draft">{t("assetGovernance.status_draft")}</option><option value="published">{t("assetGovernance.status_published")}</option></select>
-          <Textarea rows={8} value={templateForm.payload_json} onChange={(event) => setTemplateForm({ ...templateForm, payload_json: event.target.value })} />
+          {!editingTemplate ? <div className="space-y-1"><Label>{t("assetGovernance.template_key_label")}</Label><Input placeholder={t("assetGovernance.template_key_placeholder")} value={templateForm.key} onChange={(event) => setTemplateForm({ ...templateForm, key: event.target.value })} /></div> : null}
+          <div className="space-y-1"><Label>{t("assetGovernance.template_name_label")}</Label><Input placeholder={t("assetGovernance.template_name_placeholder")} value={templateForm.name} onChange={(event) => setTemplateForm({ ...templateForm, name: event.target.value })} /></div>
+          <div className="space-y-1"><Label>{t("assetGovernance.template_app_types_label")}</Label><Input placeholder={t("assetGovernance.template_app_types_placeholder")} value={templateForm.app_types} onChange={(event) => setTemplateForm({ ...templateForm, app_types: event.target.value })} /></div>
+          <div className="space-y-1"><Label>{t("assetGovernance.template_desc_label")}</Label><Input placeholder={t("assetGovernance.template_desc_placeholder")} value={templateForm.description} onChange={(event) => setTemplateForm({ ...templateForm, description: event.target.value })} /></div>
+          <div className="space-y-1"><Label>{t("assetGovernance.template_status_label")}</Label><select className="w-full rounded border bg-background px-2 py-1 text-sm" value={templateForm.status} onChange={(event) => setTemplateForm({ ...templateForm, status: event.target.value })}><option value="draft">{t("assetGovernance.status_draft")}</option><option value="published">{t("assetGovernance.status_published")}</option></select></div>
+          <div className="space-y-1"><Label>{t("assetGovernance.template_payload_label")}</Label><Textarea rows={8} className="font-mono text-xs" value={templateForm.payload_json} onChange={(event) => setTemplateForm({ ...templateForm, payload_json: event.target.value })} /></div>
           <Button onClick={() => void saveTemplate()} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />} {t("assetGovernance.save")}</Button>
         </div>
       </DialogContent></Dialog>

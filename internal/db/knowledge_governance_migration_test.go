@@ -31,8 +31,8 @@ func TestMigrationV219KnowledgeGovernanceSchema(t *testing.T) {
 	if err := Migrate(gdb); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	if LatestMigrationVersion() != 221 {
-		t.Fatalf("latest migration = %d, want 221", LatestMigrationVersion())
+	if LatestMigrationVersion() != 222 {
+		t.Fatalf("latest migration = %d, want 222", LatestMigrationVersion())
 	}
 	if !gdb.Migrator().HasTable(&model.TenantGovernanceDefault{}) || !gdb.Migrator().HasTable(&model.AssetGovernanceOrigin{}) {
 		t.Fatal("knowledge governance tables missing")
@@ -158,8 +158,8 @@ func TestMigrationV219BackfillIdempotentAndPermissions(t *testing.T) {
 	if err := Migrate(gdb); err != nil {
 		t.Fatalf("migrate to 219: %v", err)
 	}
-	if LatestMigrationVersion() != 221 {
-		t.Fatalf("latest migration = %d, want 221", LatestMigrationVersion())
+	if LatestMigrationVersion() != 222 {
+		t.Fatalf("latest migration = %d, want 222", LatestMigrationVersion())
 	}
 	var origins []model.AssetGovernanceOrigin
 	if err := gdb.Where("tenant_id = ? AND asset_type = ? AND asset_id = ?", "tenant-bf", "dataset", "legacy-1").Find(&origins).Error; err != nil {

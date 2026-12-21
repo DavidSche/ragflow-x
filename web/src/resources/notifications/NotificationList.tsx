@@ -23,7 +23,15 @@ interface NotificationRow {
 export const notificationReadPath = (id: string) => `/notifications/${id}/read`;
 
 const categoryColor = (category: string) =>
-  category === "approval" ? "destructive" : category === "sync" ? "secondary" : "outline";
+  category === "approval"
+    ? "destructive"
+    : category === "sync"
+      ? "secondary"
+      : category === "quality"
+        ? "default"
+        : "outline";
+
+const categoryLabelKey = (category: string) => `system.notification_category_${category}`;
 
 const NotificationActions = () => {
   const record = useRecordContext<NotificationRow>();
@@ -77,6 +85,7 @@ export const NotificationList = () => {
         { id: "approval", name: t("system.notification_category_approval") },
         { id: "report", name: t("system.notification_category_report") },
         { id: "sync", name: t("system.notification_category_sync") },
+        { id: "quality", name: t("system.notification_category_quality") },
       ]}
     />,
     <SelectInput
@@ -100,7 +109,11 @@ export const NotificationList = () => {
         <DataTable.Col
           source="category"
           label={t("system.notification_category")}
-          render={(row) => <Badge variant={categoryColor(row.category)}>{row.category}</Badge>}
+          render={(row) => (
+            <Badge variant={categoryColor(row.category)}>
+              {t(categoryLabelKey(row.category), { defaultValue: row.category })}
+            </Badge>
+          )}
         />
         <DataTable.Col source="title" label={t("system.notification_title_col")} />
         <DataTable.Col source="body" label={t("system.notification_body")} className="hidden md:table-cell" />

@@ -16,6 +16,10 @@ CITATION_ID = "cit-e4-drill-0001"
 CASE_ID = "case-e4-drill-0001"
 PROTOCOL_ID = "proto-e4-drill-0001"
 CALIBRATION_ID = "calib-e4-drill-0001"
+SAMPLE_BATCH_ID = "qsb-e4-drill-0001"
+SAMPLE_ITEM_ID = "qsi-e4-drill-0001"
+WEEKLY_REPORT_ID = "qwr-e4-drill-0001"
+JUDGE_RUN_ID = "ajr-e4-drill-0001"
 MUTATED_TENANT_ID = "ffffffffffffffffffffffffffffffff"
 MUTATED_CITATION_ID = "cit-e4-drill-mutated"
 
@@ -101,6 +105,39 @@ def seed(db_path: str) -> None:
             "VALUES (?, 'advisory', 1, ?, 0, 'e4-drill', ?)",
             (tenant_id, CALIBRATION_ID, ts),
         )
+        cur.execute(
+            "INSERT OR REPLACE INTO rgx_quality_sample_batch "
+            "(id, tenant_id, period_start, period_end, quota, sampled_count, triggered_by, created_by, created_at, updated_at) "
+            "VALUES (?, ?, '2026-12-14', '2026-12-21', 10, 1, 'manual', 'e4-drill', ?, ?)",
+            (SAMPLE_BATCH_ID, tenant_id, ts, ts),
+        )
+        cur.execute(
+            "INSERT OR REPLACE INTO rgx_quality_sample_item "
+            "(id, tenant_id, batch_id, period_start, request_id, event_id, user_id, app_type, app_id, session_id, "
+            "question, answer_excerpt, turn_status, citations_count, tier, max_sensitivity, snapshot_id, assigned_to, "
+            "assigned_by, assigned_at, review_status, attribution, review_note, reviewed_by, reviewed_at, eval_set_id, "
+            "eval_case_id, created_at, updated_at) "
+            "VALUES (?, ?, ?, '2026-12-14', 'req-e4-drill', 'evt-e4-drill', 'u-e4-drill', 'chat', 'app-e4-drill', "
+            "'session-e4-drill', 'E4 drill question', 'E4 drill answer excerpt', 'completed', 1, 'random', '', '', '', "
+            "'', ?, 'pending', '', '', '', ?, '', '', ?, ?)",
+            (SAMPLE_ITEM_ID, tenant_id, SAMPLE_BATCH_ID, ts, ts, ts, ts),
+        )
+        cur.execute(
+            "INSERT OR REPLACE INTO rgx_weekly_quality_report "
+            "(id, tenant_id, week_start, week_end, version, content_json, generated_by, trigger_source, generated_at, updated_at) "
+            "VALUES (?, ?, '2026-12-14', '2026-12-21', 1, '{}', 'e4-drill', 'manual', ?, ?)",
+            (WEEKLY_REPORT_ID, tenant_id, ts, ts),
+        )
+        cur.execute(
+            "INSERT OR REPLACE INTO rgx_answer_judge_run "
+            "(id, tenant_id, evaluation_run_id, protocol_id, calibration_id, protocol_version, calibration_version, "
+            "eval_set_id, judge_method, model_route, model_version, prompt_version, prompt_hash, status, total, "
+            "passed, failed, uncertain, unverifiable, accuracy, degraded, reason, results_json, created_by, created_at, "
+            "started_at, completed_at, updated_at) "
+            "VALUES (?, ?, 'run-e4-drill', ?, ?, 'v1', 'v1', 'set-e4-drill', 'llm_semantic_v1', 'mock/route', 'v1', "
+            "'p1', 'hash-e4-drill', 'completed', 1, 1, 0, 0, 0, 1.0, 0, '', '[]', 'e4-drill', ?, ?, ?, ?)",
+            (JUDGE_RUN_ID, tenant_id, PROTOCOL_ID, CALIBRATION_ID, ts, ts, ts, ts),
+        )
         conn.commit()
     finally:
         conn.close()
@@ -131,6 +168,14 @@ def mutate(db_path: str) -> None:
             "UPDATE rgx_dataset_link SET name = name || '-post-backup-mutated' WHERE id = ?",
             (conn.execute("SELECT id FROM rgx_dataset_link WHERE tenant_id=? ORDER BY created_at, id LIMIT 1", (tenant_id,)).fetchone()[0],),
         )
+        cur.execute(
+            "UPDATE rgx_quality_sample_item SET review_status = 'issue' WHERE id = ?",
+            (SAMPLE_ITEM_ID,),
+        )
+        cur.execute(
+            "UPDATE rgx_weekly_quality_report SET version = 99 WHERE id = ?",
+            (WEEKLY_REPORT_ID,),
+        )
         conn.commit()
     finally:
         conn.close()
@@ -157,6 +202,22 @@ def check(db_path: str, mode: str) -> None:
             "SELECT retrieval_regression_mode FROM rgx_tenant_eval_judge_policy WHERE tenant_id=?",
             (tenant_id,),
         ).fetchone()
+        sample_batch = conn.execute(
+            "SELECT quota FROM rgx_quality_sample_batch WHERE id=?", (SAMPLE_BATCH_ID,)
+        ).fetchone()
+        sample_item = conn.execute(
+            "SELECT review_status FROM rgx_quality_sample_item WHERE id=?", (SAMPLE_ITEM_ID,)
+        ).fetchone()
+        weekly_report = conn.execute(
+            "SELECT version FROM rgx_weekly_quality_report WHERE id=?", (WEEKLY_REPORT_ID,)
+        ).fetchone()
+        judge_run = conn.execute(
+            "SELECT status FROM rgx_answer_judge_run WHERE id=?", (JUDGE_RUN_ID,)
+        ).fetchone()
+        phase2_ok = (
+            sample_batch is not None and int(sample_batch[0]) == 10
+            and judge_run is not None and judge_run[0] == 'completed'
+        )
         mutated_tenant = conn.execute(
             "SELECT COUNT(*) FROM rgx_tenant WHERE id=?", (MUTATED_TENANT_ID,)
         ).fetchone()[0]
@@ -173,9 +234,11 @@ def check(db_path: str, mode: str) -> None:
                 raise SystemExit("fixture check failed: E2 change case missing after restore")
             if protocol is None or calibration is None or policy is None:
                 raise SystemExit("fixture check failed: E3 judge rows missing after restore")
+            if not phase2_ok or sample_item is None or sample_item[0] != 'pending' or weekly_report is None or int(weekly_report[0]) != 1:
+                raise SystemExit("fixture check failed: E3 phase-two rows missing or mutated after restore")
             if mutated_tenant or mutated_citation or mutated_name:
                 raise SystemExit("fixture check failed: post-backup mutation leaked into restored database")
-            print("fixture_check=PASS mode=restored mutation_absent=true")
+            print("fixture_check=PASS mode=restored mutation_absent=true e3_phase2_tables_ok=true")
         elif mode == "mutated":
             if not mutated_tenant or not mutated_citation or not mutated_name:
                 raise SystemExit("fixture check failed: mutation was not written to source database")

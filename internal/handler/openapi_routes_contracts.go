@@ -1655,13 +1655,13 @@ func contractSetModelProviderEgressClass() {}
 // contractListNotifications documents GET /api/v1/notifications.
 //
 // @Summary 读取当前用户的通知收件箱（分页）
-// @Description doc/develop/419 row 6（G13）：只读当前登录用户的收件箱，没有「读别人的」端点。可按 `category`（approval / report / sync）过滤，`unread=true` 只看未读。每条通知的 `read_at` 为空即未读。
+// @Description doc/develop/419 row 6（G13）：只读当前登录用户的收件箱，没有「读别人的」端点。可按 `category`（approval / report / sync / quality）过滤，`unread=true` 只看未读。每条通知的 `read_at` 为空即未读。
 // @Tags notification
 // @ID listNotifications
 // @Produce json
 // @Param page query string false "查询参数 page（默认 1）"
 // @Param page_size query string false "查询参数 page_size（默认 20）"
-// @Param category query string false "通知类别：approval / report / sync"
+// @Param category query string false "通知类别：approval / report / sync / quality"
 // @Param unread query string false "只看未读（true / 1）"
 // @Success 200 {object} NotificationListEnvelope
 // @Failure 400 {object} docs.Envelope "category 不在闭集"
@@ -1721,8 +1721,8 @@ func contractMarkAllNotificationsRead() {}
 
 // contractGetNotificationSubscriptions documents GET /api/v1/notifications/subscriptions.
 //
-// @Summary 读取当前通知订阅开关（6 个，默认全开）
-// @Description 三类别（approval / report / sync）× 两通道（site / digest）共 6 个开关，键形如 `approval:site`。没有显式写过的开关取默认值（开）。`explicit` 标出哪些是用户真的写过行的。
+// @Summary 读取当前通知订阅开关（8 个，默认全开）
+// @Description 四类别（approval / report / sync / quality）× 两通道（site / digest）共 8 个开关，键形如 `approval:site`。没有显式写过的开关取默认值（开）。`explicit` 标出哪些是用户真的写过行的。
 // @Tags notification
 // @ID getNotificationSubscriptions
 // @Produce json
@@ -1736,7 +1736,7 @@ func contractGetNotificationSubscriptions() {}
 // contractSaveNotificationSubscriptions documents PUT /api/v1/notifications/subscriptions.
 //
 // @Summary 写入当前通知订阅开关
-// @Description 只写请求里点名的开关；键不在 6 个合法键里会被整批拒绝（不会写一半）。`site` 关了该类别就不再写站内行；`digest` 关了就不进每日摘要的候选。返回写入后的完整 6 个开关视图。
+// @Description 只写请求里点名的开关；键不在 8 个合法键里会被整批拒绝（不会写一半）。`site` 关了该类别就不再写站内行；`digest` 关了就不进每日摘要的候选。返回写入后的完整 8 个开关视图。
 // @Tags notification
 // @ID saveNotificationSubscriptions
 // @Accept json
@@ -2265,6 +2265,7 @@ var (
 	_ = service.DatasetGovernanceView{}
 	_ = service.GovernanceTodoPage{}
 	_ = service.Asset360View{}
+	_ = FeedbackLocalizationEnvelope{}
 )
 
 // contractQualityLayers documents GET /api/v1/quality/layers.
@@ -2412,3 +2413,227 @@ func contractUpdateEvalJudgePolicy() {}
 // @Security BearerAuth
 // @Router /api/v1/eval-cases/{id}/confirm [post]
 func contractConfirmEvalCase() {}
+
+// contractRunQualitySamples documents POST /api/v1/knowledge-ops/samples/run.
+//
+// @Summary 立即执行质量抽检
+// @Description 对上一个已结束的 UTC ISO 周执行确定性抽样；同一 request_id 永不重复抽样，不足配额不造数据。需要 manage:knowledge-ops。
+// @Tags knowledge-ops
+// @ID runQualitySamples
+// @Accept json
+// @Produce json
+// @Param body body runQualitySamplesPayload false "可选空对象"
+// @Success 200 {object} RunQualitySamplesEnvelope
+// @Failure 400 {object} docs.Envelope "40000 缺少租户"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-ops 权限"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/samples/run [post]
+func contractRunQualitySamples() {}
+
+// contractListQualitySampleBatches documents GET /api/v1/knowledge-ops/samples/batches.
+//
+// @Summary 列出质量抽检批次
+// @Description 按周返回抽检批次及抽样进度。需要 read:knowledge-ops。
+// @Tags knowledge-ops
+// @ID listQualitySampleBatches
+// @Produce json
+// @Param page query int false "页码"
+// @Param page_size query int false "每页条数"
+// @Success 200 {object} QualitySampleBatchListEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-ops 权限"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/samples/batches [get]
+func contractListQualitySampleBatches() {}
+
+// contractListQualitySampleItems documents GET /api/v1/knowledge-ops/samples/batches/{batchId}/items.
+//
+// @Summary 列出抽检条目
+// @Description 返回批次内抽样条目及复核状态，可按 review_status 过滤。需要 read:knowledge-ops。
+// @Tags knowledge-ops
+// @ID listQualitySampleItems
+// @Produce json
+// @Param batchId path string true "批次 ID"
+// @Param review_status query string false "复核状态"
+// @Param page query int false "页码"
+// @Param page_size query int false "每页条数"
+// @Success 200 {object} QualitySampleItemListEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-ops 权限"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/samples/batches/{batchId}/items [get]
+func contractListQualitySampleItems() {}
+
+// contractReviewQualitySampleItem documents POST /api/v1/knowledge-ops/samples/items/{itemId}/review.
+//
+// @Summary 人工复核抽检条目
+// @Description 将条目复核为 passed 或 issue；issue 必须给出 knowledge/retrieval/generation 归因。需要 manage:knowledge-ops。
+// @Tags knowledge-ops
+// @ID reviewQualitySampleItem
+// @Accept json
+// @Produce json
+// @Param itemId path string true "条目 ID"
+// @Param body body reviewQualitySamplePayload true "复核结果"
+// @Success 200 {object} QualitySampleItemEnvelope
+// @Failure 400 {object} docs.Envelope "40090 复核状态或归因非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-ops 权限"
+// @Failure 404 {object} docs.Envelope "404 条目不存在"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/samples/items/{itemId}/review [post]
+func contractReviewQualitySampleItem() {}
+
+// contractAssignQualitySampleItem documents POST /api/v1/knowledge-ops/samples/items/{itemId}/assign.
+//
+// @Summary 指派抽检条目
+// @Description 将条目指派给指定复核人并发送站内通知。需要 manage:knowledge-ops。
+// @Tags knowledge-ops
+// @ID assignQualitySampleItem
+// @Accept json
+// @Produce json
+// @Param itemId path string true "条目 ID"
+// @Param body body assignQualitySamplePayload true "指派人"
+// @Success 200 {object} QualitySampleItemEnvelope
+// @Failure 400 {object} docs.Envelope "40090 指派载荷非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-ops 权限"
+// @Failure 404 {object} docs.Envelope "404 条目不存在"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/samples/items/{itemId}/assign [post]
+func contractAssignQualitySampleItem() {}
+
+// contractConvertQualitySampleToEvalCase documents POST /api/v1/knowledge-ops/samples/items/{itemId}/convert.
+//
+// @Summary 抽检条目转为评估用例
+// @Description 将复核为 issue 的条目脱敏后生成 draft 评估用例并建立回链；需要 manage:knowledge-ops 与 manage:eval-set。
+// @Tags knowledge-ops
+// @ID convertQualitySampleToEvalCase
+// @Accept json
+// @Produce json
+// @Param itemId path string true "条目 ID"
+// @Param body body convertQualitySamplePayload true "目标评估集"
+// @Success 200 {object} EvalCaseEnvelope
+// @Failure 400 {object} docs.Envelope "40090 eval_set_id 缺失"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 缺少 manage:knowledge-ops 或 manage:eval-set 权限"
+// @Failure 404 {object} docs.Envelope "404 条目或评估集不存在"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/samples/items/{itemId}/convert [post]
+func contractConvertQualitySampleToEvalCase() {}
+
+// contractListWeeklyQualityReports documents GET /api/v1/knowledge-ops/weekly-reports.
+//
+// @Summary 列出每周质量简报
+// @Description 按周返回已生成的周报及内容。需要 read:knowledge-ops。
+// @Tags knowledge-ops
+// @ID listWeeklyQualityReports
+// @Produce json
+// @Param page query int false "页码"
+// @Param page_size query int false "每页条数"
+// @Success 200 {object} WeeklyQualityReportListEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-ops 权限"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/weekly-reports [get]
+func contractListWeeklyQualityReports() {}
+
+// contractGenerateWeeklyQualityReport documents POST /api/v1/knowledge-ops/weekly-reports/generate.
+//
+// @Summary 手动生成或刷新每周质量简报
+// @Description 生成或覆盖刷新上一个已结束 ISO 周的质量周报，不重发通知。需要 manage:knowledge-ops。
+// @Tags knowledge-ops
+// @ID generateWeeklyQualityReport
+// @Accept json
+// @Produce json
+// @Param body body generateWeeklyQualityReportPayload false "可选空对象"
+// @Success 200 {object} GenerateWeeklyQualityReportEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-ops 权限"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/weekly-reports/generate [post]
+func contractGenerateWeeklyQualityReport() {}
+
+// contractGetWeeklyQualityReport documents GET /api/v1/knowledge-ops/weekly-reports/{reportId}.
+//
+// @Summary 读取每周质量简报
+// @Description 返回指定周报内容，含未测量项及原因。需要 read:knowledge-ops。
+// @Tags knowledge-ops
+// @ID getWeeklyQualityReport
+// @Produce json
+// @Param reportId path string true "周报 ID"
+// @Success 200 {object} WeeklyQualityReportEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-ops 权限"
+// @Failure 404 {object} docs.Envelope "404 周报不存在"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/weekly-reports/{reportId} [get]
+func contractGetWeeklyQualityReport() {}
+
+// contractRequestAnswerJudge documents POST /api/v1/eval-judge/runs.
+//
+// @Summary 请求执行回答语义判分
+// @Description 为已完成的评估运行创建回答判分任务；同一运行、协议与校准组合只执行一次。需要 manage:eval-judge。
+// @Tags eval-judge
+// @ID requestAnswerJudge
+// @Accept json
+// @Produce json
+// @Param body body requestAnswerJudgePayload true "判分请求"
+// @Success 200 {object} AnswerJudgeRunEnvelope
+// @Failure 400 {object} docs.Envelope "40090 请求载荷非法或缺少评估运行"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:eval-judge 权限"
+// @Failure 404 {object} docs.Envelope "404 评估运行不存在"
+// @Security BearerAuth
+// @Router /api/v1/eval-judge/runs [post]
+func contractRequestAnswerJudge() {}
+
+// contractListAnswerJudgeRuns documents GET /api/v1/eval-judge/runs.
+//
+// @Summary 列出回答判分运行
+// @Description 返回判分运行及其结果摘要，可按 evaluation_run_id 过滤。需要 read:eval-judge。
+// @Tags eval-judge
+// @ID listAnswerJudgeRuns
+// @Produce json
+// @Param evaluation_run_id query string false "评估运行 ID"
+// @Param page query int false "页码"
+// @Param page_size query int false "每页条数"
+// @Success 200 {object} AnswerJudgeRunListEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:eval-judge 权限"
+// @Security BearerAuth
+// @Router /api/v1/eval-judge/runs [get]
+func contractListAnswerJudgeRuns() {}
+
+// contractGetAnswerJudgeRun documents GET /api/v1/eval-judge/runs/{runId}.
+//
+// @Summary 读取回答判分运行
+// @Description 返回指定判分运行的状态、计数与逐例结果。需要 read:eval-judge。
+// @Tags eval-judge
+// @ID getAnswerJudgeRun
+// @Produce json
+// @Param runId path string true "判分运行 ID"
+// @Success 200 {object} AnswerJudgeRunEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:eval-judge 权限"
+// @Failure 404 {object} docs.Envelope "404 判分运行不存在"
+// @Security BearerAuth
+// @Router /api/v1/eval-judge/runs/{runId} [get]
+func contractGetAnswerJudgeRun() {}
+
+// contractKnowledgeOpsFeedbackLocalization documents GET /api/v1/knowledge-ops/events/{id}/localization.
+//
+// @Summary 读取一条对话事件的反馈定位视图
+// @Description 只读聚合既有证据表：回答快照的引用片段、检索决策、引用抽检结果、trace 与关联评估用例的证据绑定，并给出确定性诊断归因及逐条依据。不写任何业务表；空态与未记录项显式区分。需要 read:knowledge-ops。
+// @Tags knowledge-ops
+// @ID getKnowledgeOpsFeedbackLocalization
+// @Produce json
+// @Param id path string true "事件 ID"
+// @Success 200 {object} FeedbackLocalizationEnvelope
+// @Failure 400 {object} docs.Envelope "40000 事件 ID 非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-ops 权限"
+// @Failure 404 {object} docs.Envelope "404 事件不存在"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/events/{id}/localization [get]
+func contractKnowledgeOpsFeedbackLocalization() {}

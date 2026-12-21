@@ -474,6 +474,10 @@ Agents support configurable workflows and versioning. A published agent can be
 selected from the conversation center. Use the execution timeline to inspect
 titles, summaries, durations, and statuses without exposing raw tool arguments.
 
+## Knowledge operations
+
+Open `/knowledge-ops` to review turns, badcases, feedback attribution and quality operations. On any event row click **Locate** (or enter an event ID in the feedback localization card) to open the read-only **feedback localization view**: it shows the deterministic attribution (knowledge / retrieval / generation / unclassified) with each supporting signal, cited chunks with document, chunk, locator and content hash, retrieval decisions (top similarity, retrieval pushdown, sensitivity routing), citation audit findings, the governance trace, and the evidence binding of a linked evaluation case. Missing snapshots, unrecorded retrieval projections and unlinked evaluation cases are labelled explicitly, never shown as 0% or "normal"; the view never reads the full answer body.
+
 ## Asset governance
 
 Open `/asset-governance`:
@@ -526,7 +530,36 @@ Open `/asset-governance`:
   - **Quality gates** check retrieval regression and answer regression per
     dataset, including mode and wait reason; `skipped` (for example when answer
     regression or vector integrity is not enabled) means not executed, not
-    passed.
+    passed. Answer regression uses the latest semantic-judge run: without a valid
+    calibration or when the calibration expired it stays skipped/advisory and
+    never passed; a degraded judge run is at least advisory and becomes blocking
+    only when the tenant enables blocking.
+  - **Periodic sampling** draws real Q&A turns from the previous completed UTC
+    week (negative feedback, abnormal turns and sensitive citations first, then
+    a deterministic random fill). Administrators can click **Sample last week
+    now** to top up the quota at any time. Each item can be marked passed or as an
+    issue (which requires a knowledge / retrieval / generation attribution and
+    optional note), assigned to a tenant reviewer (who receives an in-app
+    notification), or converted on the spot into a draft evaluation case with a
+    backlink. Automatic sampling is off by default and can be enabled with its
+    weekly quota and sweep interval in system settings.
+  - **Weekly quality briefs** are generated per ISO week and keep a history: they
+    summarise answer-quality proxies, dataset gates, sampling progress and issue
+    attribution, the latest citation audit, and answer-judge/calibration state
+    with degraded reasons. Empty tenants still get a report, with unmeasured items
+    labelled **unmeasured / no data** and a reason instead of 0%. Regenerating the
+    same week bumps the version and updates the content without sending a second
+    notification; administrators can generate or refresh manually from the
+    quality page.
+  - **Semantic answer judge:** for existing actual answers in an evaluation run,
+    the judge calls the model declared by the protocol per case and verifies the
+    echoed model name; it requires `pass/fail/uncertain` with a reason and
+    evidence. Unparseable output or an unavailable model records `unverifiable`
+    and marks the run degraded; the system never fabricates an answer or rewrites
+    immutable evaluation result rows. Judge protocols, calibration artifacts and
+    manual judge runs live under the evaluation-judge API
+    (`/api/v1/eval-judge/runs`) and the existing calibration screens; automatic
+    judging is off by default.
 - **Evaluation sets:** create sets manually, generate them in bulk from
   templates, or convert knowledge-operations badcases into evaluation cases. A
   converted badcase lands as a draft with its redaction hits recorded; it only
@@ -682,10 +715,13 @@ be enabled. Only one active run is allowed per source at a time.
 
 - Open **Governance and notifications -> Notifications** (`/notifications`) for
   your personal inbox; the bell shows the unread count. Filter unread only or
-  by category (Approval / Report / Sync), and mark one row read or all read.
-- The **Notification subscriptions** panel exposes six switches - three
+  by category (Approval / Report / Sync / Quality operations), and mark one row
+  read or all read.
+- The **Notification subscriptions** panel exposes eight switches - four
   categories x two channels (In-app, daily email digest) - all on by default;
-  a user only writes the switches they flip.
+  a user only writes the switches they flip. The first-generation notification
+  for a weekly quality brief belongs to **Quality operations**; sampling
+  assignment notifications belong to **Approval** and use the approval channel.
 - Notification emails carry a one-time unsubscribe link
   (`GET /api/v1/notifications/unsubscribe/:token`) that affects only that
   category/channel.

@@ -4501,7 +4501,7 @@ var migrations = []Migration{
 			// different object, so it gets its own three tables:
 			//
 			//   rgx_notification              one row per (recipient, event)
-			//   rgx_notification_subscription  six switches: three categories x
+			//   rgx_notification_subscription  eight switches: four categories x
 			//                                 site / daily digest
 			//   rgx_notification_digest_token  one-click unsubscribe capabilities
 			//                                  embedded in digest mail (no session)
@@ -4542,6 +4542,25 @@ var migrations = []Migration{
 		Name:    "knowledge_quality",
 		Migrate: func(tx *gorm.DB) error {
 			return applyKnowledgeQualityMigration(tx)
+		},
+	},
+	{
+		Version: 222,
+		Name:    "quality_ops_phase2",
+		Migrate: func(tx *gorm.DB) error {
+			if err := applyQualityOpsPhase2Migration(tx); err != nil {
+				return err
+			}
+			// Migration 220 AutoMigrate re-ran the projection model without the
+			// pushdown default, dropping the default installed by migration 113
+			// on PostgreSQL. Repair it here so both fresh databases and upgrades
+			// keep the documented omission contract for retrieval_pushdown_json.
+			if tx.Dialector.Name() == "postgres" {
+				return tx.Exec(`ALTER TABLE rgx_answer_authorization_projection
+					ALTER COLUMN retrieval_pushdown_json
+					SET DEFAULT '{"status":"absent","policy_version":"retrieval-pushdown.v1"}'`).Error
+			}
+			return nil
 		},
 	},
 }

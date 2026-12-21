@@ -71,6 +71,7 @@ type Store interface {
 	KnowledgeGovernanceRepo
 	KnowledgeLifecycleRepo
 	KnowledgeQualityRepo
+	QualityOpsRepo
 	ReleaseGovernanceRepo
 	AssistantReleaseRepo
 	EnterpriseConnectionRepo

@@ -199,6 +199,38 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_model.AnswerCitation": {
+                "properties": {
+                    "chunk_id": {
+                        "type": "string"
+                    },
+                    "citation_content_hash": {
+                        "type": "string"
+                    },
+                    "citation_locator": {
+                        "type": "string"
+                    },
+                    "cited_content_excerpt": {
+                        "type": "string"
+                    },
+                    "dataset_id": {
+                        "type": "string"
+                    },
+                    "document_id": {
+                        "type": "string"
+                    },
+                    "document_version": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeCalibration": {
                 "properties": {
                     "agreement_rate": {
@@ -300,6 +332,95 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "tenant_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeRun": {
+                "properties": {
+                    "accuracy": {
+                        "type": "number"
+                    },
+                    "calibration_id": {
+                        "type": "string"
+                    },
+                    "calibration_set_version": {
+                        "type": "string"
+                    },
+                    "completed_at": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "created_by": {
+                        "type": "string"
+                    },
+                    "degraded": {
+                        "type": "boolean"
+                    },
+                    "eval_set_id": {
+                        "type": "string"
+                    },
+                    "evaluation_run_id": {
+                        "type": "string"
+                    },
+                    "failed": {
+                        "type": "integer"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "judge_method": {
+                        "type": "string"
+                    },
+                    "model_route": {
+                        "type": "string"
+                    },
+                    "model_version": {
+                        "type": "string"
+                    },
+                    "passed": {
+                        "type": "integer"
+                    },
+                    "prompt_hash": {
+                        "type": "string"
+                    },
+                    "prompt_version": {
+                        "type": "string"
+                    },
+                    "protocol_id": {
+                        "type": "string"
+                    },
+                    "protocol_version": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "results": {
+                        "type": "string"
+                    },
+                    "started_at": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "total": {
+                        "type": "integer"
+                    },
+                    "uncertain": {
+                        "type": "integer"
+                    },
+                    "unverifiable": {
+                        "type": "integer"
+                    },
+                    "updated_at": {
                         "type": "string"
                     }
                 },
@@ -5614,6 +5735,133 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_model.QualitySampleBatch": {
+                "properties": {
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "created_by": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "period_end": {
+                        "type": "string"
+                    },
+                    "period_start": {
+                        "type": "string"
+                    },
+                    "quota": {
+                        "type": "integer"
+                    },
+                    "sampled_count": {
+                        "type": "integer"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "triggered_by": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.QualitySampleItem": {
+                "properties": {
+                    "answer_excerpt": {
+                        "type": "string"
+                    },
+                    "app_id": {
+                        "type": "string"
+                    },
+                    "app_type": {
+                        "type": "string"
+                    },
+                    "assigned_at": {
+                        "type": "string"
+                    },
+                    "assigned_by": {
+                        "type": "string"
+                    },
+                    "assigned_to": {
+                        "type": "string"
+                    },
+                    "attribution": {
+                        "type": "string"
+                    },
+                    "batch_id": {
+                        "type": "string"
+                    },
+                    "citations_count": {
+                        "type": "integer"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "eval_case_id": {
+                        "type": "string"
+                    },
+                    "eval_set_id": {
+                        "type": "string"
+                    },
+                    "event_id": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "max_sensitivity": {
+                        "type": "string"
+                    },
+                    "period_start": {
+                        "type": "string"
+                    },
+                    "question": {
+                        "type": "string"
+                    },
+                    "request_id": {
+                        "type": "string"
+                    },
+                    "review_note": {
+                        "type": "string"
+                    },
+                    "review_status": {
+                        "type": "string"
+                    },
+                    "reviewed_at": {
+                        "type": "string"
+                    },
+                    "reviewed_by": {
+                        "type": "string"
+                    },
+                    "session_id": {
+                        "type": "string"
+                    },
+                    "snapshot_id": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "tier": {
+                        "type": "string"
+                    },
+                    "turn_status": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "user_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_model.QueryTemplate": {
                 "properties": {
                     "active": {
@@ -6583,6 +6831,24 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "updated_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.RetrievalPushdown": {
+                "properties": {
+                    "condition": {
+                        "additionalProperties": {},
+                        "type": "object"
+                    },
+                    "policy_version": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "status": {
                         "type": "string"
                     }
                 },
@@ -12752,6 +13018,159 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationDiagnosis": {
+                "properties": {
+                    "attribution": {
+                        "type": "string"
+                    },
+                    "basis": {
+                        "type": "string"
+                    },
+                    "basis_detail": {
+                        "type": "string"
+                    },
+                    "signals": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationSignal"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationEvalCase": {
+                "properties": {
+                    "binding_status": {
+                        "type": "string"
+                    },
+                    "dependencies": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.EvalCaseDependency"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "eval_case_id": {
+                        "type": "string"
+                    },
+                    "eval_set_id": {
+                        "type": "string"
+                    },
+                    "evidence_recorded": {
+                        "type": "boolean"
+                    },
+                    "evidence_snapshot_id": {
+                        "type": "string"
+                    },
+                    "revalidated_at": {
+                        "type": "string"
+                    },
+                    "snapshot_hash": {
+                        "type": "string"
+                    },
+                    "source": {
+                        "type": "string"
+                    },
+                    "source_request_id": {
+                        "type": "string"
+                    },
+                    "stale_detected_at": {
+                        "type": "string"
+                    },
+                    "stale_status": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationRetrieval": {
+                "properties": {
+                    "policy": {
+                        "type": "string"
+                    },
+                    "projection_created_at": {
+                        "type": "string"
+                    },
+                    "projection_recorded": {
+                        "type": "boolean"
+                    },
+                    "retrieval_pushdown": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.RetrievalPushdown"
+                    },
+                    "sensitivity_routing": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.SensitivityRoutingEvidence"
+                    },
+                    "top_similarity": {
+                        "description": "TopSimilarity is nil when the turn recorded no measurable similarity.\n0 would read as \"similarity was zero\", which is a different statement.",
+                        "type": "number"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationSignal": {
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "source": {
+                        "type": "string"
+                    },
+                    "supports": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationView": {
+                "properties": {
+                    "citation_audit": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.ChatCitationAuditFinding"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "citations": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.AnswerCitation"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "citations_note": {
+                        "type": "string"
+                    },
+                    "diagnosis": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationDiagnosis"
+                    },
+                    "eval_case": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationEvalCase"
+                    },
+                    "event": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeOpsEventView"
+                    },
+                    "retrieval": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationRetrieval"
+                    },
+                    "snapshot_found": {
+                        "type": "boolean"
+                    },
+                    "snapshot_id": {
+                        "type": "string"
+                    },
+                    "trace": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.TraceRun"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.FieldView": {
                 "properties": {
                     "confirm_reason": {
@@ -14990,6 +15409,15 @@ const docTemplate = `{
                     "advisory_accept_required": {
                         "type": "boolean"
                     },
+                    "answer_judge_accuracy": {
+                        "type": "number"
+                    },
+                    "answer_judge_run_id": {
+                        "type": "string"
+                    },
+                    "answer_judge_threshold": {
+                        "type": "number"
+                    },
                     "answer_regression": {
                         "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.QualityGateCheck"
                     },
@@ -15085,6 +15513,23 @@ const docTemplate = `{
                     },
                     "scoring_policy": {
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.QualitySamplingRunResult": {
+                "properties": {
+                    "added": {
+                        "type": "integer"
+                    },
+                    "batch_id": {
+                        "type": "string"
+                    },
+                    "period_start": {
+                        "type": "string"
+                    },
+                    "quota": {
+                        "type": "integer"
                     }
                 },
                 "type": "object"
@@ -18723,6 +19168,47 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.SensitivityRoutingEvidence": {
+                "properties": {
+                    "degraded": {
+                        "description": "Degraded is true when the routing could not be computed as intended (lookup\nfailure), false otherwise. It is distinct from a ` + "`" + `no_policy` + "`" + ` reason: the\nlatter is a clean answer, not a failure.",
+                        "type": "boolean"
+                    },
+                    "egress_class": {
+                        "description": "EgressClass is the egress class of the provider the alias resolved to, when\none was resolved. Empty when the model was not changed or could not be.",
+                        "type": "string"
+                    },
+                    "min_similarity_threshold": {
+                        "type": "number"
+                    },
+                    "model_alias": {
+                        "description": "ModelAlias is the model the rule names; empty when the rule left the model\nalone or when no rule applied.",
+                        "type": "string"
+                    },
+                    "policy_version": {
+                        "type": "string"
+                    },
+                    "rank": {
+                        "description": "Rank is the numeric position of Sensitivity on the fail-closed scale. It is\nrecorded so a reader does not have to re-derive the ordering.",
+                        "type": "integer"
+                    },
+                    "reason": {
+                        "description": "Reason is the closed-set sentence a caller reads.",
+                        "type": "string"
+                    },
+                    "sensitivity": {
+                        "type": "string"
+                    },
+                    "top_k": {
+                        "description": "TopK / TopN / MinSimilarityThreshold are the caps that were actually applied\nto the request (0 when none was).",
+                        "type": "integer"
+                    },
+                    "top_n": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.SensitivityRoutingPolicyInput": {
                 "properties": {
                     "enabled": {
@@ -20702,6 +21188,61 @@ const docTemplate = `{
                     },
                     "trace_id": {
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.AnswerJudgeRunEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeRun"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.AnswerJudgeRunListEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.AnswerJudgeRunPage"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.AnswerJudgeRunPage": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.AnswerJudgeRun"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "page_size": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
                     }
                 },
                 "type": "object"
@@ -24476,6 +25017,23 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.FeedbackLocalizationEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.FeedbackLocalizationView"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.FeishuCallbackEnvelope": {
                 "properties": {
                     "code": {
@@ -24729,6 +25287,23 @@ const docTemplate = `{
                 "properties": {
                     "created": {
                         "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.GenerateWeeklyQualityReportEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.generateWeeklyQualityReportResponse"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -31649,6 +32224,99 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.QualitySampleBatchListEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.QualitySampleBatchPage"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.QualitySampleBatchPage": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.QualitySampleBatch"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "page_size": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.QualitySampleItemEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.QualitySampleItem"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.QualitySampleItemListEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.QualitySampleItemPage"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.QualitySampleItemPage": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.QualitySampleItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "page_size": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.ReadyEnvelope": {
                 "properties": {
                     "code": {
@@ -32704,6 +33372,23 @@ const docTemplate = `{
                     },
                     "data": {
                         "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.RouteDecisionResponse"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.RunQualitySamplesEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.runQualitySamplesResponse"
                     },
                     "message": {
                         "type": "string"
@@ -35568,6 +36253,61 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.WeeklyQualityReportEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.weeklyQualityReportView"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.WeeklyQualityReportListEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.WeeklyQualityReportPage"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.WeeklyQualityReportPage": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/internal_handler.weeklyQualityReportView"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "page_size": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.agentChatPayload": {
                 "properties": {
                     "files": {
@@ -35829,6 +36569,14 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "internal_handler.assignQualitySamplePayload": {
+                "properties": {
+                    "assignee_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.batchChatStatusPayload": {
                 "properties": {
                     "ids": {
@@ -35958,6 +36706,14 @@ const docTemplate = `{
                         "type": "object"
                     },
                     "target_dataset_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.convertQualitySamplePayload": {
+                "properties": {
+                    "eval_set_id": {
                         "type": "string"
                     }
                 },
@@ -36138,6 +36894,20 @@ const docTemplate = `{
                         },
                         "type": "array",
                         "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.generateWeeklyQualityReportPayload": {
+                "type": "object"
+            },
+            "internal_handler.generateWeeklyQualityReportResponse": {
+                "properties": {
+                    "created": {
+                        "type": "boolean"
+                    },
+                    "report": {
+                        "$ref": "#/components/schemas/internal_handler.weeklyQualityReportView"
                     }
                 },
                 "type": "object"
@@ -36468,11 +37238,47 @@ const docTemplate = `{
                 ],
                 "type": "object"
             },
+            "internal_handler.requestAnswerJudgePayload": {
+                "properties": {
+                    "evaluation_run_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.reviewQualitySamplePayload": {
+                "properties": {
+                    "attribution": {
+                        "type": "string"
+                    },
+                    "note": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.rotateAPIKeyRequest": {
                 "properties": {
                     "grace_hours": {
                         "description": "GraceHours is how long the retired key keeps working. Omitted = server\ndefault; the service clamps whatever it gets, because an unbounded grace is an\nunbounded lifetime for a credential that was supposed to be replaced.",
                         "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.runQualitySamplesPayload": {
+                "type": "object"
+            },
+            "internal_handler.runQualitySamplesResponse": {
+                "properties": {
+                    "batch": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.QualitySampleBatch"
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.QualitySamplingRunResult"
                     }
                 },
                 "type": "object"
@@ -36673,6 +37479,45 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "target_model": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.weeklyQualityReportView": {
+                "properties": {
+                    "content": {
+                        "items": {
+                            "type": "integer"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "generated_at": {
+                        "type": "string"
+                    },
+                    "generated_by": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "trigger_source": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer"
+                    },
+                    "week_end": {
+                        "type": "string"
+                    },
+                    "week_start": {
                         "type": "string"
                     }
                 },
@@ -62952,6 +63797,231 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/v1/eval-judge/runs": {
+            "get": {
+                "description": "返回判分运行及其结果摘要，可按 evaluation_run_id 过滤。需要 read:eval-judge。",
+                "operationId": "listAnswerJudgeRuns",
+                "x-ragflow-permission": "read:eval-judge",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "评估运行 ID",
+                        "in": "query",
+                        "name": "evaluation_run_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "页码",
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "每页条数",
+                        "in": "query",
+                        "name": "page_size",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.AnswerJudgeRunListEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:eval-judge 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "列出回答判分运行",
+                "tags": [
+                    "eval-judge"
+                ]
+            },
+            "post": {
+                "description": "为已完成的评估运行创建回答判分任务；同一运行、协议与校准组合只执行一次。需要 manage:eval-judge。",
+                "operationId": "requestAnswerJudge",
+                "x-ragflow-permission": "manage:eval-judge",
+                "x-error-codes": ["40090"],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.requestAnswerJudgePayload",
+                                "summary": "body",
+                                "description": "判分请求"
+                            }
+                        }
+                    },
+                    "description": "判分请求",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.AnswerJudgeRunEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40090 请求载荷非法或缺少评估运行"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:eval-judge 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 评估运行不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "请求执行回答语义判分",
+                "tags": [
+                    "eval-judge"
+                ]
+            }
+        },
+        "/api/v1/eval-judge/runs/{runId}": {
+            "get": {
+                "description": "返回指定判分运行的状态、计数与逐例结果。需要 read:eval-judge。",
+                "operationId": "getAnswerJudgeRun",
+                "x-ragflow-permission": "read:eval-judge",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "判分运行 ID",
+                        "in": "path",
+                        "name": "runId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.AnswerJudgeRunEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:eval-judge 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 判分运行不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取回答判分运行",
+                "tags": [
+                    "eval-judge"
+                ]
+            }
+        },
         "/api/v1/eval-sets": {
             "get": {
                 "description": "需要权限 read:eval-set（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.EvalSet。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）",
@@ -63978,10 +65048,10 @@ const docTemplate = `{
         },
         "/api/v1/evaluation-runs/{id}/complete": {
             "post": {
-                "description": "需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.EvaluationRun。声明了 1 个业务错误码：40073(400)（括号内是 HTTP 状态）",
+                "description": "需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.EvaluationRun。声明了 3 个业务错误码：40073(400)、40090(400)、50000(500)（括号内是 HTTP 状态）",
                 "operationId": "completeEvaluationRun",
                 "x-ragflow-permission": "execute:release-governance",
-                "x-error-codes": ["40073"],
+                "x-error-codes": ["40073", "40090", "50000"],
                 "parameters": [
                     {
                         "description": "路径参数 id",
@@ -64028,7 +65098,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "错误码 40073"
+                        "description": "错误码 40073 / 40090"
                     },
                     "404": {
                         "content": {
@@ -64039,6 +65109,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "错误码 404"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50000"
                     }
                 },
                 "security": [
@@ -69205,6 +70285,86 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/v1/knowledge-ops/events/{id}/localization": {
+            "get": {
+                "description": "只读聚合既有证据表：回答快照的引用片段、检索决策、引用抽检结果、trace 与关联评估用例的证据绑定，并给出确定性诊断归因及逐条依据。不写任何业务表；空态与未记录项显式区分。需要 read:knowledge-ops。",
+                "operationId": "getKnowledgeOpsFeedbackLocalization",
+                "x-ragflow-permission": "read:knowledge-ops",
+                "x-error-codes": ["40000"],
+                "parameters": [
+                    {
+                        "description": "事件 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.FeedbackLocalizationEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40000 事件 ID 非法"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:knowledge-ops 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 事件不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取一条对话事件的反馈定位视图",
+                "tags": [
+                    "knowledge-ops"
+                ]
+            }
+        },
         "/api/v1/knowledge-ops/events/{id}/review": {
             "patch": {
                 "description": "ReviewKnowledgeOpsEvent closes a badcase candidate.。需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 knowledgeOpsReviewPayload。成功返回 ReviewKnowledgeOpsEventResponse。声明了 4 个业务错误码：40000(400)、40095(400)、40304(403)、40305(403)（括号内是 HTTP 状态）",
@@ -69435,6 +70595,507 @@ const docTemplate = `{
                     }
                 ],
                 "summary": "MetricsContract returns the frozen metric contract board (doc/107 §3.3.2): the latest route evaluation gate plus the 30-day answer/operations KPIs",
+                "tags": [
+                    "knowledge-ops"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/samples/batches": {
+            "get": {
+                "description": "按周返回抽检批次及抽样进度。需要 read:knowledge-ops。",
+                "operationId": "listQualitySampleBatches",
+                "x-ragflow-permission": "read:knowledge-ops",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "页码",
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "每页条数",
+                        "in": "query",
+                        "name": "page_size",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.QualitySampleBatchListEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:knowledge-ops 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "列出质量抽检批次",
+                "tags": [
+                    "knowledge-ops"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/samples/batches/{batchId}/items": {
+            "get": {
+                "description": "返回批次内抽样条目及复核状态，可按 review_status 过滤。需要 read:knowledge-ops。",
+                "operationId": "listQualitySampleItems",
+                "x-ragflow-permission": "read:knowledge-ops",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "批次 ID",
+                        "in": "path",
+                        "name": "batchId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "复核状态",
+                        "in": "query",
+                        "name": "review_status",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "页码",
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "每页条数",
+                        "in": "query",
+                        "name": "page_size",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.QualitySampleItemListEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:knowledge-ops 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "列出抽检条目",
+                "tags": [
+                    "knowledge-ops"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/samples/items/{itemId}/assign": {
+            "post": {
+                "description": "将条目指派给指定复核人并发送站内通知。需要 manage:knowledge-ops。",
+                "operationId": "assignQualitySampleItem",
+                "x-ragflow-permission": "manage:knowledge-ops",
+                "x-error-codes": ["40090"],
+                "parameters": [
+                    {
+                        "description": "条目 ID",
+                        "in": "path",
+                        "name": "itemId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.assignQualitySamplePayload",
+                                "summary": "body",
+                                "description": "指派人"
+                            }
+                        }
+                    },
+                    "description": "指派人",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.QualitySampleItemEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40090 指派载荷非法"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-ops 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 条目不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "指派抽检条目",
+                "tags": [
+                    "knowledge-ops"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/samples/items/{itemId}/convert": {
+            "post": {
+                "description": "将复核为 issue 的条目脱敏后生成 draft 评估用例并建立回链；需要 manage:knowledge-ops 与 manage:eval-set。",
+                "operationId": "convertQualitySampleToEvalCase",
+                "x-ragflow-permission": "manage:knowledge-ops",
+                "x-error-codes": ["40090"],
+                "parameters": [
+                    {
+                        "description": "条目 ID",
+                        "in": "path",
+                        "name": "itemId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.convertQualitySamplePayload",
+                                "summary": "body",
+                                "description": "目标评估集"
+                            }
+                        }
+                    },
+                    "description": "目标评估集",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.EvalCaseEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40090 eval_set_id 缺失"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 缺少 manage:knowledge-ops 或 manage:eval-set 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 条目或评估集不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "抽检条目转为评估用例",
+                "tags": [
+                    "knowledge-ops"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/samples/items/{itemId}/review": {
+            "post": {
+                "description": "将条目复核为 passed 或 issue；issue 必须给出 knowledge/retrieval/generation 归因。需要 manage:knowledge-ops。",
+                "operationId": "reviewQualitySampleItem",
+                "x-ragflow-permission": "manage:knowledge-ops",
+                "x-error-codes": ["40090"],
+                "parameters": [
+                    {
+                        "description": "条目 ID",
+                        "in": "path",
+                        "name": "itemId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.reviewQualitySamplePayload",
+                                "summary": "body",
+                                "description": "复核结果"
+                            }
+                        }
+                    },
+                    "description": "复核结果",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.QualitySampleItemEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40090 复核状态或归因非法"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-ops 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 条目不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "人工复核抽检条目",
+                "tags": [
+                    "knowledge-ops"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/samples/run": {
+            "post": {
+                "description": "对上一个已结束的 UTC ISO 周执行确定性抽样；同一 request_id 永不重复抽样，不足配额不造数据。需要 manage:knowledge-ops。",
+                "operationId": "runQualitySamples",
+                "x-ragflow-permission": "manage:knowledge-ops",
+                "x-error-codes": ["40000"],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.runQualitySamplesPayload",
+                                "summary": "body",
+                                "description": "可选空对象"
+                            }
+                        }
+                    },
+                    "description": "可选空对象"
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.RunQualitySamplesEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40000 缺少租户"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-ops 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "立即执行质量抽检",
                 "tags": [
                     "knowledge-ops"
                 ]
@@ -69755,6 +71416,204 @@ const docTemplate = `{
                     }
                 ],
                 "summary": "Get Trace Run",
+                "tags": [
+                    "knowledge-ops"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/weekly-reports": {
+            "get": {
+                "description": "按周返回已生成的周报及内容。需要 read:knowledge-ops。",
+                "operationId": "listWeeklyQualityReports",
+                "x-ragflow-permission": "read:knowledge-ops",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "页码",
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "每页条数",
+                        "in": "query",
+                        "name": "page_size",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.WeeklyQualityReportListEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:knowledge-ops 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "列出每周质量简报",
+                "tags": [
+                    "knowledge-ops"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/weekly-reports/generate": {
+            "post": {
+                "description": "生成或覆盖刷新上一个已结束 ISO 周的质量周报，不重发通知。需要 manage:knowledge-ops。",
+                "operationId": "generateWeeklyQualityReport",
+                "x-ragflow-permission": "manage:knowledge-ops",
+                "x-error-codes": [],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.generateWeeklyQualityReportPayload",
+                                "summary": "body",
+                                "description": "可选空对象"
+                            }
+                        }
+                    },
+                    "description": "可选空对象"
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.GenerateWeeklyQualityReportEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-ops 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "手动生成或刷新每周质量简报",
+                "tags": [
+                    "knowledge-ops"
+                ]
+            }
+        },
+        "/api/v1/knowledge-ops/weekly-reports/{reportId}": {
+            "get": {
+                "description": "返回指定周报内容，含未测量项及原因。需要 read:knowledge-ops。",
+                "operationId": "getWeeklyQualityReport",
+                "x-ragflow-permission": "read:knowledge-ops",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "周报 ID",
+                        "in": "path",
+                        "name": "reportId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.WeeklyQualityReportEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:knowledge-ops 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 周报不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取每周质量简报",
                 "tags": [
                     "knowledge-ops"
                 ]
@@ -77896,7 +79755,7 @@ const docTemplate = `{
         },
         "/api/v1/notifications": {
             "get": {
-                "description": "doc/develop/419 row 6（G13）：只读当前登录用户的收件箱，没有「读别人的」端点。可按 ` + "`" + `category` + "`" + `（approval / report / sync）过滤，` + "`" + `unread=true` + "`" + ` 只看未读。每条通知的 ` + "`" + `read_at` + "`" + ` 为空即未读。",
+                "description": "doc/develop/419 row 6（G13）：只读当前登录用户的收件箱，没有「读别人的」端点。可按 ` + "`" + `category` + "`" + `（approval / report / sync / quality）过滤，` + "`" + `unread=true` + "`" + ` 只看未读。每条通知的 ` + "`" + `read_at` + "`" + ` 为空即未读。",
                 "operationId": "listNotifications",
                 "x-ragflow-permission": "read:notification",
                 "x-error-codes": [],
@@ -77918,7 +79777,7 @@ const docTemplate = `{
                         }
                     },
                     {
-                        "description": "通知类别：approval / report / sync",
+                        "description": "通知类别：approval / report / sync / quality",
                         "in": "query",
                         "name": "category",
                         "schema": {
@@ -78054,7 +79913,7 @@ const docTemplate = `{
         },
         "/api/v1/notifications/subscriptions": {
             "get": {
-                "description": "三类别（approval / report / sync）× 两通道（site / digest）共 6 个开关，键形如 ` + "`" + `approval:site` + "`" + `。没有显式写过的开关取默认值（开）。` + "`" + `explicit` + "`" + ` 标出哪些是用户真的写过行的。",
+                "description": "四类别（approval / report / sync / quality）× 两通道（site / digest）共 8 个开关，键形如 ` + "`" + `approval:site` + "`" + `。没有显式写过的开关取默认值（开）。` + "`" + `explicit` + "`" + ` 标出哪些是用户真的写过行的。",
                 "operationId": "getNotificationSubscriptions",
                 "x-ragflow-permission": "read:notification",
                 "x-error-codes": [],
@@ -78095,13 +79954,13 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "summary": "读取当前通知订阅开关（6 个，默认全开）",
+                "summary": "读取当前通知订阅开关（8 个，默认全开）",
                 "tags": [
                     "notification"
                 ]
             },
             "put": {
-                "description": "只写请求里点名的开关；键不在 6 个合法键里会被整批拒绝（不会写一半）。` + "`" + `site` + "`" + ` 关了该类别就不再写站内行；` + "`" + `digest` + "`" + ` 关了就不进每日摘要的候选。返回写入后的完整 6 个开关视图。",
+                "description": "只写请求里点名的开关；键不在 8 个合法键里会被整批拒绝（不会写一半）。` + "`" + `site` + "`" + ` 关了该类别就不再写站内行；` + "`" + `digest` + "`" + ` 关了就不进每日摘要的候选。返回写入后的完整 8 个开关视图。",
                 "operationId": "saveNotificationSubscriptions",
                 "x-ragflow-permission": "manage:notification",
                 "x-error-codes": [],

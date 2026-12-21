@@ -1,6 +1,6 @@
 # 备份恢复与升级回滚 SOP
 
-> 适用版本：RAGFlow-X v0.7.7（迁移 v221 起）｜ 更新日期：2026-12-20
+> 适用版本：RAGFlow-X v0.7.7（迁移 v222 起）｜ 更新日期：2026-12-21
 
 ## 适用范围
 
@@ -92,6 +92,7 @@ python backup-restore/rgx_backup.py restore \
 3. 在恢复后的数据库上运行一次干净演示租户重放：`cmd/demo-tenant` 应报告租户/用户/项目 `replayed=true`（或 `created_*=false`）、两个场景包 `replayed=true`、`confirmed_origins=0`；
 4. 通过应用验证至少一条检索/引用/审计链路（演练环境可用 `scripts/release-gate/e4-backup-restore-drill.sh` 自动完成）；
 5. 检查对象文件内容与恢复前哈希一致、配置密钥可被服务读取且未带入备份后的漂移文件。
+6. 确认部署环境注入的密钥（如 `RGX_MASTER_KEY`、`RGX_JWT_SECRET`、Redis 凭据）仍由部署清单或密钥管理系统单独保存并可用：这些环境变量不在四域归档内，缺少它们时服务无法解密 `runtime.secrets.json`（容器部署须在恢复前核对）。
 
 ### 3. 切换与回退
 
@@ -118,6 +119,7 @@ python backup-restore/rgx_backup.py restore \
 | v219 `knowledge_governance` | 知识治理默认值、资产治理来源等 | 增量加表/列，不可 down | 恢复升级前备份/快照 |
 | v220 `knowledge_lifecycle` | 依赖关系、变更 case、影响项、检索控制 | 增量加表/约束，不可 down | 恢复升级前备份/快照 |
 | v221 `knowledge_quality` | 回答绑定列、判分协议/校准、变更验证列 | 增量加表/列，不可 down | 恢复升级前备份/快照 |
+| v222 `quality_ops_phase2` | 周期抽检批次/样本、回答判分运行、每周质量简报 | 增量加表/索引，不可 down | 恢复升级前备份/快照 |
 
 执行任何升级前必须重新运行兼容性演练；新迁移也必须在上表补充可逆性标注和回滚方式。
 

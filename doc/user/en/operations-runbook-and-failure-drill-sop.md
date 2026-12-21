@@ -1,7 +1,7 @@
 # Operations Runbook and Failure Drill SOP
 
-> Updated: 2026-12-17 | Applies to: RAGFlow-X v0.7.7 (schema migration v221 and later)
-> — v0.7.7 brings the schema through migration 221.
+> Updated: 2026-12-21 | Applies to: RAGFlow-X v0.7.7 (schema migration v222 and later)
+> — v0.7.7 brings the schema through migration 222.
 > Note: `doc/NNN` identifiers are provenance references to the design record behind each procedure.
 
 ## Audience and boundaries
@@ -44,7 +44,7 @@ Do not bypass approvals to modify production data.
 4. Call `POST /api/v1/system/capabilities/verify` and confirm the engine
    version band and capability state before touching storage.
 5. Apply migrations with the migration account. v0.7.7 brings the schema to
-   **221**; every step is forward-only and re-runnable (steps through 166 are in the
+   **222**; every step is forward-only and re-runnable (steps through 166 are in the
    migration map below, 167–218 in the version table in `internal/db/migrate.go`).
 6. Start the new version with the runtime account.
 7. Verify health, audit verification, task workers, gateway, and UI login.
@@ -54,8 +54,8 @@ Do not bypass approvals to modify production data.
    - Dashboards and health endpoints no longer return the legacy average quality score or low-quality count; they report registration completeness and runtime risk as two separate metrics. The asset-360 quality block reports `not_implemented`, not “no quality issues”.
    - Formal acceptance requires an independent clean demo tenant with repeatable scripts/data; shared test environments such as 151 are for existence and upgrade-impact drills only, and their historical unconfirmed readings do not replace acceptance. Scenarios A/B/C/D, the 8 base checks and dual-driver migration 219 verification must be archived as release-gate evidence before acceptance is declared.
    - Rollback impact: older versions ignore the new governance tables/columns, but rolling back removes the external-egress gate and `confirm:own`, which can allow unconfirmed data to egress. If rollback is unavoidable, isolate external traffic and complete approval first. Never drop the new tables/columns manually; follow the database recovery plan.
-9. **Lifecycle, retirement and quality (v0.7.7 / migrations 220–221)**:
-   - Migration 220 adds the knowledge change case / impact / retrieval-control surface; migration 221 adds the quality-layer and feedback tables. Both are additive; the migration drill proves v219 -> 220 -> 221 keeps baseline tables/columns and is idempotent. Rollback is snapshot restore, not down migration.
+9. **Lifecycle, retirement and quality (v0.7.7 / migrations 220–222)**:
+   - Migration 220 adds the knowledge change case / impact / retrieval-control surface; migration 221 adds the quality-layer and feedback tables; migration 222 adds periodic sampling, answer-judge runs and weekly quality reports. All are additive; the migration drill proves v219 -> 220 -> 222 keeps baseline tables/columns and is idempotent. Rollback is snapshot restore, not down migration.
    - Confirm no change case is stuck in `retirement_pending` with unverified cleanup (`403/42263` blocks retrieval for the referenced asset), and that conflicting writes answer `409/41180` rather than silently overwriting.
    - Check `GET /api/v1/quality/layers` for three layers with explicit numerators/denominators: metrics with no denominator read `indeterminate` with a reason, never `0`, and legacy average-quality/low-quality fields stay excluded. `GET /api/v1/datasets/:id/quality-gates` reports `skipped` separately from `passed`.
    - Converted badcases stay `draft` until confirmed via `POST /api/v1/eval-cases/:id/confirm`; the original answer is never copied as ground truth automatically.

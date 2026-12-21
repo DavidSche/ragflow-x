@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # E3 knowledge quality, feedback evaluation and judge-governance acceptance runner
-# (v0.7.7 / migration 221).
+# (v0.7.7 / migrations 221-222).
 #
 # Every Go test builds its own fresh SQLite database and tenant, so a run is a
 # clean-tenant run and is repeatable without touching a shared environment or 151.
@@ -26,9 +26,14 @@ go test ./internal/router \
   -run '^(TestAccessRulesHaveRegistryContracts|TestResourceRegistryActionsMatchRouteContracts|TestRegistryDeclaresEveryGrantedAction)' \
   -count=1 -v -timeout 10m
 
-echo "== db: migration 221 sqlite + configured dialect contracts =="
+echo "== service: weekly sampling, semantic answer judge and weekly quality briefs =="
+go test ./internal/service \
+  -run '^(TestParseAnswerJudgeOutputContract|TestQualitySampling|TestWeeklyQualityReport|TestAnswerJudge)' \
+  -count=1 -v -timeout 20m
+
+echo "== db: migrations 221-222 sqlite + configured dialect contracts =="
 go test ./internal/db \
-  -run '^TestMigrationV221' \
+  -run '^TestMigrationV22(1|2)' \
   -count=1 -v -timeout 10m
 
 if [[ -z "${RGX_TEST_POSTGRES_DSN:-}" || -z "${RGX_TEST_MYSQL_DSN:-}" ]]; then

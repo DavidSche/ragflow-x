@@ -15,8 +15,8 @@ func TestMigrationV220KnowledgeLifecycleSchema(t *testing.T) {
 	if err := Migrate(gdb); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	if LatestMigrationVersion() != 221 {
-		t.Fatalf("latest migration = %d, want 221", LatestMigrationVersion())
+	if LatestMigrationVersion() != 222 {
+		t.Fatalf("latest migration = %d, want 222", LatestMigrationVersion())
 	}
 	for _, table := range []any{
 		&model.AssetDependency{}, &model.KnowledgeChangeCase{},

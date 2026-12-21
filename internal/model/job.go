@@ -92,6 +92,14 @@ const (
 	// questions, then schedules the next sweep. It is self-rescheduling rather than
 	// cron-driven so a crashed process resumes the cadence instead of stopping it.
 	JobKindChatCitationAudit = "chat_citation_audit"
+	// JobKindQualitySampling is phase-two's periodic human quality sampling sweep
+	// (TASK-e3-phase2): tops up the last completed UTC ISO week's sample batch.
+	JobKindQualitySampling = "quality_sampling"
+	// JobKindWeeklyQualityReport is phase-two's weekly quality digest sweep: one
+	// report per tenant per completed UTC ISO week, delivered via notifications.
+	JobKindWeeklyQualityReport = "weekly_quality_report"
+	// JobKindAnswerJudge executes one queued semantic answer judge run.
+	JobKindAnswerJudge = "answer_judge"
 	// JobKindGatewayBillingReconcile is GW-3's daily four-ledger check (doc/301
 	// §5.10 / T21): it reconciles the previous completed UTC day for every tenant
 	// with gateway activity, then schedules the next run. Self-rescheduling for the

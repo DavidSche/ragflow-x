@@ -130,7 +130,8 @@ fi
 grep -Fq "DRILL_ONLY_TOKEN=local-drill-not-a-real-secret" "$RESTORED/config/secret.env"
 
 # DB fixture: citation/E2/E3 rows restored, post-backup mutations absent.
-"$PY" backup-restore/drill_fixture.py check "$RESTORED/ragflow-x.sqlite3" restored
+"$PY" backup-restore/drill_fixture.py check "$RESTORED/ragflow-x.sqlite3" restored | tee "$WORK/fixture-restored.out"
+grep -Fq "e3_phase2_tables_ok=true" "$WORK/fixture-restored.out"
 
 # 7. App-level replay on a copy of the restored DB (keeps restored evidence intact).
 cp "$RESTORED/ragflow-x.sqlite3" "$WORK/restored-replay.db"

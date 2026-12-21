@@ -227,6 +227,9 @@ func RegisterKnowledgeQualityRoutes(group *gin.RouterGroup) {
 	group.POST("/eval-judge/calibrations", createAnswerJudgeCalibration)
 	group.GET("/eval-judge/policy", getEvalJudgePolicy)
 	group.PUT("/eval-judge/policy", updateEvalJudgePolicy)
+	group.POST("/eval-judge/runs", requestAnswerJudge)
+	group.GET("/eval-judge/runs", listAnswerJudgeRuns)
+	group.GET("/eval-judge/runs/:runId", getAnswerJudgeRun)
 	group.POST("/eval-cases/:id/confirm", confirmEvalCase)
 }
 

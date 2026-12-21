@@ -66,6 +66,11 @@ CRITICAL_TABLES = [
     "rgx_answer_judge_protocol",
     "rgx_answer_judge_calibration",
     "rgx_tenant_eval_judge_policy",
+    # E3 quality operations phase two (migration 222)
+    "rgx_quality_sample_batch",
+    "rgx_quality_sample_item",
+    "rgx_weekly_quality_report",
+    "rgx_answer_judge_run",
 ]
 
 REQUIRED_COMPONENTS = ["ragflow_x_db", "engine_metadata", "objects", "config_secrets"]
@@ -352,15 +357,74 @@ def psql_query(url: str, sql: str) -> List[List[str]]:
     return rows
 
 
+def postgres_audit_chain(url: str) -> Dict[str, Any]:
+    audit_rows = psql_query(
+        url,
+        'SELECT tenant_id, seq, COALESCE(prev_hash,\'\'), COALESCE(hash,\'\') FROM "rgx_audit_log" ORDER BY tenant_id, seq, id',
+    )
+    by_tenant: Dict[str, List[Tuple[int, str, str]]] = {}
+    for row in audit_rows:
+        if len(row) != 4:
+            raise backup_error("unexpected audit_log row shape")
+        by_tenant.setdefault(row[0], []).append((int(row[1]), row[2], row[3]))
+    for tenant_id in sorted(by_tenant):
+        last_hash = ""
+        last_seq: Optional[int] = None
+        for seq, prev_hash, digest in by_tenant[tenant_id]:
+            if last_seq is not None and seq <= last_seq:
+                return {"valid": False, "rows": len(audit_rows), "tenants": len(by_tenant), "error": f"non-monotonic seq in tenant {tenant_id}"}
+            if prev_hash != last_hash or not digest:
+                return {"valid": False, "rows": len(audit_rows), "tenants": len(by_tenant), "error": f"prev_hash mismatch at tenant {tenant_id} seq {seq}"}
+            last_seq, last_hash = seq, digest
+    return {"valid": True, "rows": len(audit_rows), "tenants": len(by_tenant), "error": ""}
+
+
+def postgres_digests(url: str) -> Dict[str, Any]:
+    def digest(table: str, cols: Sequence[str]) -> str:
+        sql = f'SELECT {", ".join(cols)} FROM "{table}" ORDER BY 1'
+        rows = psql_query(url, sql)
+        payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        return hashlib.sha256(payload).hexdigest()
+
+    return {
+        "citation_sha256": digest(
+            "rgx_citation_reference",
+            ["id", "tenant_id", "dataset_id", "document_id", "chunk_id", "revision", "content", "retrieved_at"],
+        ),
+        "retrieval_sha256": {
+            "dataset_link": digest(
+                "rgx_dataset_link", ["id", "tenant_id", "ragflow_dataset_id", "name", "review_status"]
+            ),
+            "logical_document": digest("rgx_logical_document", ["id", "tenant_id"]),
+            "document_version": digest("rgx_document_version", ["id"]),
+        },
+    }
+
+
+def postgres_latest_commit_at(url: str) -> Optional[str]:
+    latest_rows = psql_query(url, 'SELECT MAX(at)::text FROM "rgx_audit_log"')
+    latest = parse_db_time(latest_rows[0][0] if latest_rows and latest_rows[0] and latest_rows[0][0] != "" else None)
+    return iso(latest) if latest else None
+
+
+def postgres_role_can_bypass_rls(url: str) -> bool:
+    rows = psql_query(url, "SELECT (rolsuper OR rolbypassrls)::text FROM pg_roles WHERE rolname = current_user")
+    return bool(rows and rows[0] and rows[0][0] == "true")
+
+
 def inspect_postgres(url: str, dump_path: Path) -> Dict[str, Any]:
     if shutil.which("pg_dump") is None or shutil.which("psql") is None:
         raise backup_error("pg_dump and psql are required for PostgreSQL backup")
+    if not postgres_role_can_bypass_rls(url):
+        raise backup_error(
+            "PostgreSQL backup requires a role with BYPASSRLS or superuser (ragflow-x tables force row-level security)"
+        )
+    # Preserve ownership and grants in the dump: restoring into a fresh database as a
+    # superuser must leave the application role able to read/write its own tables.
     run_command(
         [
             "pg_dump",
             "--format=custom",
-            "--no-owner",
-            "--no-privileges",
             "--file",
             str(dump_path),
             url,
@@ -379,58 +443,15 @@ def inspect_postgres(url: str, dump_path: Path) -> Dict[str, Any]:
     versions = [int(row[0]) for row in version_rows]
     if not versions:
         raise backup_error("rgx_schema_version is empty")
-    audit_rows = psql_query(url, 'SELECT tenant_id, seq, COALESCE(prev_hash,\'\'), COALESCE(hash,\'\') FROM "rgx_audit_log" ORDER BY tenant_id, seq, id')
-    by_tenant: Dict[str, List[Tuple[int, str, str]]] = {}
-    for row in audit_rows:
-        if len(row) != 4:
-            raise backup_error("unexpected audit_log row shape")
-        by_tenant.setdefault(row[0], []).append((int(row[1]), row[2], row[3]))
-    audit_valid = True
-    audit_error = ""
-    for tenant_id in sorted(by_tenant):
-        last_hash = ""
-        last_seq: Optional[int] = None
-        for seq, prev_hash, digest in by_tenant[tenant_id]:
-            if last_seq is not None and seq <= last_seq:
-                audit_valid, audit_error = False, f"non-monotonic seq in tenant {tenant_id}"
-                break
-            if prev_hash != last_hash or not digest:
-                audit_valid, audit_error = False, f"prev_hash mismatch at tenant {tenant_id} seq {seq}"
-                break
-            last_seq, last_hash = seq, digest
-        if not audit_valid:
-            break
-
-    def digest(table: str, cols: Sequence[str]) -> str:
-        sql = f'SELECT {", ".join(cols)} FROM "{table}" ORDER BY 1'
-        rows = psql_query(url, sql)
-        payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        return hashlib.sha256(payload).hexdigest()
-
-    latest_rows = psql_query(url, 'SELECT MAX(at)::text FROM "rgx_audit_log"')
-    latest = parse_db_time(latest_rows[0][0] if latest_rows and latest_rows[0] and latest_rows[0][0] != "" else None)
+    audit_chain = postgres_audit_chain(url)
+    digests = postgres_digests(url)
     return {
         "schema_version": versions[-1],
         "schema_versions": versions,
         "critical_table_counts": counts,
-        "audit_chain": {
-            "valid": audit_valid,
-            "rows": len(audit_rows),
-            "tenants": len(by_tenant),
-            "error": audit_error,
-        },
-        "citation_sha256": digest(
-            "rgx_citation_reference",
-            ["id", "tenant_id", "dataset_id", "document_id", "chunk_id", "revision", "content", "retrieved_at"],
-        ),
-        "retrieval_sha256": {
-            "dataset_link": digest(
-                "rgx_dataset_link", ["id", "tenant_id", "ragflow_dataset_id", "name", "review_status"]
-            ),
-            "logical_document": digest("rgx_logical_document", ["id", "tenant_id"]),
-            "document_version": digest("rgx_document_version", ["id"]),
-        },
-        "latest_commit_at": iso(latest) if latest else None,
+        "audit_chain": audit_chain,
+        **digests,
+        "latest_commit_at": postgres_latest_commit_at(url),
     }
 
 
@@ -465,7 +486,7 @@ def backup_engine_db(url: str, work_dir: Path) -> Tuple[Dict[str, Any], Dict[str
     if scheme in ("postgres", "postgresql"):
         dest = dest_dir / "engine-metadata.pgdump"
         run_command(
-            ["pg_dump", "--format=custom", "--no-owner", "--no-privileges", "--file", str(dest), url],
+            ["pg_dump", "--format=custom", "--file", str(dest), url],
             env={"PGCONNECT_TIMEOUT": "15"},
         )
         artifact = {"component": "engine_metadata", "kind": "engine_db_postgres", "path": dest.relative_to(work_dir).as_posix()}
@@ -852,7 +873,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
         if args.restore_engine_db_url:
             scheme = urlparse(args.restore_engine_db_url).scheme.lower()
             if engine_dump_art["kind"] == "engine_db_postgres":
-                run_command(["pg_restore", "--clean", "--if-exists", "--no-owner", "--exit-on-error", "--dbname", args.restore_engine_db_url, str(dump_dest)])
+                run_command(["pg_restore", "--clean", "--if-exists", "--exit-on-error", "--dbname", args.restore_engine_db_url, str(dump_dest)])
             elif scheme in ("mysql", "mariadb"):
                 cargs, cenv, _ = parse_mysql_url(args.restore_engine_db_url)
                 run_command(["mysql", *cargs], env=cenv, input_bytes=dump_dest.read_bytes())
@@ -864,7 +885,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
     if db_art["kind"] == "pg_dump" and args.restore_db_url:
         if urlparse(args.restore_db_url).scheme.lower() not in ("postgres", "postgresql"):
             raise backup_error("--restore-db-url must be a PostgreSQL URL for a pg_dump restore")
-        run_command(["pg_restore", "--clean", "--if-exists", "--no-owner", "--exit-on-error", "--dbname", args.restore_db_url, str(db_dest)])
+        run_command(["pg_restore", "--clean", "--if-exists", "--exit-on-error", "--dbname", args.restore_db_url, str(db_dest)])
         observed = inspect_postgres_live_counts(args.restore_db_url, manifest)
         db_restored_live = True
     elif db_art["kind"] == "sqlite":
@@ -905,13 +926,46 @@ def cmd_restore(args: argparse.Namespace) -> int:
 
 
 def inspect_postgres_live_counts(url: str, manifest: Dict[str, Any]) -> Dict[str, Any]:
+    expected_counts = manifest["critical_table_counts"]
     counts: Dict[str, int] = {}
-    for table in CRITICAL_TABLES:
+    for table in expected_counts:
         rows = psql_query(url, f'SELECT COUNT(*) FROM "{table}"')
+        if not rows or len(rows[0]) != 1:
+            raise backup_error(f"restored PostgreSQL count query failed for table {table}")
         counts[table] = int(rows[0][0])
-    if counts != manifest["critical_table_counts"]:
+    if counts != expected_counts:
         raise backup_error("restored PostgreSQL critical table counts do not match manifest")
-    return {"critical_table_counts": counts}
+    version_rows = psql_query(url, 'SELECT version FROM "rgx_schema_version" ORDER BY version')
+    versions = [int(row[0]) for row in version_rows]
+    if versions != manifest.get("schema_versions"):
+        raise backup_error(
+            "restored PostgreSQL schema versions do not match manifest; restore the snapshot into an empty recreated database"
+        )
+    for table in CRITICAL_TABLES:
+        if table in expected_counts:
+            continue
+        rows = psql_query(url, f"SELECT to_regclass('public.{table}') IS NOT NULL")
+        if rows and rows[0] and rows[0][0] == "true":
+            raise backup_error(
+                f"target PostgreSQL database contains table {table} not present in the backup; restore the snapshot into an empty recreated database"
+            )
+    audit_chain = postgres_audit_chain(url)
+    if audit_chain != manifest["audit_chain"]:
+        raise backup_error("restored PostgreSQL audit chain does not match manifest")
+    digests = postgres_digests(url)
+    for key in ("citation_sha256", "retrieval_sha256"):
+        if digests[key] != manifest.get(key):
+            raise backup_error(f"restored PostgreSQL {key} does not match manifest")
+    latest_commit_at = postgres_latest_commit_at(url)
+    if latest_commit_at != manifest.get("latest_commit_at"):
+        raise backup_error("restored PostgreSQL latest_commit_at does not match manifest")
+    return {
+        "critical_table_counts": counts,
+        "schema_versions": versions,
+        "audit_chain": audit_chain,
+        **digests,
+        "latest_commit_at": latest_commit_at,
+    }
 
 
 def cmd_prune(args: argparse.Namespace) -> int:

@@ -27,7 +27,7 @@ import (
 // panel still receives the notifications the product promises. Only an explicit
 // `enabled = false` row turns a channel off.
 
-// NotificationSubscriptionInput is the write shape of the six switches. The
+// NotificationSubscriptionInput is the write shape of the eight switches. The
 // map is keyed "<category>:<channel>" (e.g. "approval:site"); a key that is not
 // in that shape is refused rather than silently ignored, because a typo would
 // otherwise read as "leave this switch alone".
@@ -35,7 +35,7 @@ type NotificationSubscriptionInput struct {
 	Switches map[string]bool `json:"switches"`
 }
 
-// NotificationSubscriptionView is the read shape: the six switches with the
+// NotificationSubscriptionView is the read shape: the eight switches with the
 // default already applied, plus which of them were explicitly written.
 type NotificationSubscriptionView struct {
 	Categories []string        `json:"categories"`
@@ -74,7 +74,7 @@ func (s *Service) NotificationSwitchEnabled(ctx context.Context, tenantID, userI
 	return defaultNotificationSwitch(category, channel)
 }
 
-// NotificationSubscriptions returns the caller's six switches with defaults.
+// NotificationSubscriptions returns the caller's eight switches with defaults.
 func (s *Service) NotificationSubscriptions(ctx context.Context, tenantID, userID string) (*NotificationSubscriptionView, error) {
 	rows, err := s.Store.ListNotificationSubscriptions(ctx, tenantID, userID)
 	if err != nil {
@@ -143,7 +143,7 @@ func (s *Service) ListNotifications(ctx context.Context, tenantID, userID string
 		if model.NotificationCategoryForEventType(filter.Category) != "" {
 			// The caller passed an event type where a category belongs; refuse
 			// rather than return an empty page that looks like "no notifications".
-			return nil, 0, httperr.BadRequest(40000, "category must be approval, report or sync")
+			return nil, 0, httperr.BadRequest(40000, "category must be approval, report, sync or quality")
 		}
 		valid := false
 		for _, category := range model.NotificationCategories() {
@@ -153,7 +153,7 @@ func (s *Service) ListNotifications(ctx context.Context, tenantID, userID string
 			}
 		}
 		if !valid {
-			return nil, 0, httperr.BadRequest(40000, "category must be approval, report or sync")
+			return nil, 0, httperr.BadRequest(40000, "category must be approval, report, sync or quality")
 		}
 	}
 	return s.Store.ListNotifications(ctx, tenantID, userID, filter)
@@ -342,8 +342,48 @@ func (s *Service) notificationRecipients(ctx context.Context, event notification
 		return s.reportNotificationRecipients(ctx, event), nil
 	case model.NotificationCategorySync:
 		return s.syncNotificationRecipients(ctx, event), nil
+	case model.NotificationCategoryQuality:
+		return s.weeklyQualityRecipients(ctx, event.TenantID), nil
 	}
 	return nil, nil
+}
+
+// weeklyQualityRecipients resolves who receives a weekly quality report: the
+// tenant's admins and platform admins plus every active tenant user who can read
+// knowledge-ops. Each is filtered later by their own site/digest switches.
+func (s *Service) weeklyQualityRecipients(ctx context.Context, tenantID string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, 4)
+	add := func(userID string) {
+		if userID == "" || seen[userID] {
+			return
+		}
+		seen[userID] = true
+		out = append(out, userID)
+	}
+	for _, userID := range s.tenantAdminUserIDs(ctx, tenantID) {
+		add(userID)
+	}
+	page := 1
+	for {
+		users, total, err := s.Store.ListUsersByTenant(ctx, tenantID, page, 200, repository.UserFilter{Status: "active"})
+		if err != nil || len(users) == 0 {
+			break
+		}
+		for _, user := range users {
+			if seen[user.ID] {
+				continue
+			}
+			if s.CanAny(ctx, user.ID, PermissionRef{Action: "read", Resource: "knowledge-ops"}) {
+				add(user.ID)
+			}
+		}
+		if page*200 >= int(total) {
+			break
+		}
+		page++
+	}
+	return out
 }
 
 // expandApprovalRecipients reads the event's `recipients` field and expands

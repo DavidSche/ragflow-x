@@ -32,6 +32,11 @@ type ChatCitationAuditRepo interface {
 	FinishChatCitationAuditRun(ctx context.Context, run *model.ChatCitationAuditRun) error
 	InsertChatCitationAuditFindings(ctx context.Context, findings []model.ChatCitationAuditFinding) error
 	ListChatCitationAuditFindings(ctx context.Context, tenantID, runID string, page, pageSize int) ([]model.ChatCitationAuditFinding, int64, error)
+	// ListChatCitationAuditFindingsByEvent returns the per-citation findings for one
+	// ledger event across runs, oldest first. The feedback localization view reads it
+	// by event so a reader can inspect the evidence behind a failed turn without
+	// knowing which weekly run sampled it.
+	ListChatCitationAuditFindingsByEvent(ctx context.Context, tenantID, eventID string) ([]model.ChatCitationAuditFinding, error)
 	// ListChatCitationAuditTurns joins the ledger with the delivered answer so the
 	// judged text is the delivered text. Turns already carrying a disposition are
 	// excluded, which makes a manual re-run after a failure resume instead of
@@ -175,6 +180,18 @@ func (s *store) ListChatCitationAuditFindings(ctx context.Context, tenantID, run
 		Offset((page - 1) * pageSize).Limit(pageSize).
 		Find(&rows).Error
 	return rows, total, err
+}
+
+func (s *store) ListChatCitationAuditFindingsByEvent(ctx context.Context, tenantID, eventID string) ([]model.ChatCitationAuditFinding, error) {
+	rows := make([]model.ChatCitationAuditFinding, 0)
+	if eventID == "" {
+		return rows, nil
+	}
+	err := s.WithContext(ctx).
+		Where("tenant_id = ? AND event_id = ?", tenantID, eventID).
+		Order("created_at ASC, id ASC").
+		Find(&rows).Error
+	return rows, err
 }
 
 // ListChatCitationAuditTurns is the sample query.

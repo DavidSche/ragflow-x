@@ -71,7 +71,7 @@ export interface ScenarioWizardApi {
  * failure goes through `ApiError.displayMessage` — no bare catch renders a raw
  * axios message.
  */
-export function useScenarioWizard(): ScenarioWizardApi {
+export function useScenarioWizard(requestedTemplateId = ""): ScenarioWizardApi {
   const t = useTranslate();
   const notify = useNotify();
   const navigate = useNavigate();
@@ -122,6 +122,12 @@ export function useScenarioWizard(): ScenarioWizardApi {
         if (!mounted) return;
         setTemplates(rows);
         setCatalogState("ready");
+        const preselected = requestedTemplateId
+          ? rows.find((row) => row.id === requestedTemplateId)
+          : undefined;
+        if (preselected) {
+          setSelection((prev) => (prev.template ? prev : selectionWithTemplate(prev, preselected)));
+        }
       })
       .catch(() => {
         if (!mounted) return;
@@ -131,7 +137,7 @@ export function useScenarioWizard(): ScenarioWizardApi {
     return () => {
       mounted = false;
     };
-  }, [locale, reloadKey]);
+  }, [locale, reloadKey, requestedTemplateId]);
 
   // Project is mandatory on the server (doc/276 §7.5), so preselect the single
   // plausible project instead of letting the user hit a 400 on submit.
@@ -171,15 +177,7 @@ export function useScenarioWizard(): ScenarioWizardApi {
   const { checkStale, clearStale, repairDataset, repairDatasetPushdown } = useRepairActions(runCapabilityCheck);
 
   const selectTemplate = useCallback((item: ScenarioTemplateView) => {
-    setSelection((prev) => ({
-      ...prev,
-      template: item,
-      // Preselect a form the server can build; falling back to a declared-but-
-      // unrenderable form would fail at submit time (doc/276 §8.3).
-      appType: item.renderableAppTypes[0] ?? item.appTypes[0] ?? "chat",
-      name: item.label,
-      modelId: "",
-    }));
+    setSelection((prev) => selectionWithTemplate(prev, item));
     setCapabilityCheck(null);
     setCapabilityError("");
   }, []);
@@ -344,6 +342,18 @@ export function useScenarioWizard(): ScenarioWizardApi {
     loadSkeletons,
     importSkeleton,
     createApplication,
+  };
+}
+
+function selectionWithTemplate(prev: WizardSelection, item: ScenarioTemplateView): WizardSelection {
+  return {
+    ...prev,
+    template: item,
+    // Preselect a form the server can build; falling back to a declared-but-
+    // unrenderable form would fail at submit time (doc/276 §8.3).
+    appType: item.renderableAppTypes[0] ?? item.appTypes[0] ?? "chat",
+    name: item.label,
+    modelId: "",
   };
 }
 

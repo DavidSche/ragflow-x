@@ -1,6 +1,6 @@
 # RAGFlow-X User Documentation
 
-> Applies to RAGFlow-X v0.7.7 (schema migration v221 and later) | Updated: 2026-12-20
+> Applies to RAGFlow-X v0.7.7 (schema migration v222 and later) | Updated: 2026-12-21
 
 This directory holds administrator and business-user documentation. Chinese is
 the primary language ([`zh-CN`](./zh-CN)); English equivalents are under
@@ -51,7 +51,7 @@ See the user guide's install section and the repository README.
 
 # RAGFlow-X 用户文档
 
-> 适用版本：RAGFlow-X v0.7.7（迁移 v221 起）｜ 更新日期：2026-12-20
+> 适用版本：RAGFlow-X v0.7.7（迁移 v222 起）｜ 更新日期：2026-12-21
 
 本目录面向管理员和业务用户。中文是主要文档语言，位于 [`zh-CN`](./zh-CN)；英文文档位于
 [`en`](./en)；共用截图位于 [`images`](./images)。

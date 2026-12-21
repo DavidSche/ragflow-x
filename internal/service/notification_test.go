@@ -125,8 +125,8 @@ func TestNotificationSubscriptionsDefaultAllOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(view.Switches) != 6 {
-		t.Fatalf("there are six switches (3 categories × 2 channels), got %d: %v", len(view.Switches), view.Switches)
+	if len(view.Switches) != 8 {
+		t.Fatalf("there are eight switches (4 categories × 2 channels), got %d: %v", len(view.Switches), view.Switches)
 	}
 	for key, on := range view.Switches {
 		if !on {
@@ -296,6 +296,7 @@ func TestNotificationEventTypesMatchFanoutDescription(t *testing.T) {
 		"connector.sync_failed", "connector.sync_partial", "connector.credential_failed",
 		"governance.todo_open", "governance.review_overdue",
 		"knowledge.case_action_required",
+		"quality.weekly_report_ready", "quality.sample_assigned",
 	}
 	got := model.NotificationEventTypes()
 	if strings.Join(got, ",") != strings.Join(want, ",") {
@@ -424,9 +425,9 @@ func TestNotificationReportFinishedFanout(t *testing.T) {
 func TestNotificationAllRolesHoldInbox(t *testing.T) {
 	// The exhaustive matrix check lives in internal/db (TestPermissionMatrixDocSync
 	// and TestBusinessUserReadIntentCoversMatrix). This is a local sanity guard:
-	// the six switches are the contract, three categories by two channels.
-	if len(model.NotificationCategories()) != 3 {
-		t.Fatalf("notification categories = %v, want 3", model.NotificationCategories())
+	// the eight switches are the contract, four categories by two channels.
+	if len(model.NotificationCategories()) != 4 {
+		t.Fatalf("notification categories = %v, want 4", model.NotificationCategories())
 	}
 	if len(model.NotificationChannels()) != 2 {
 		t.Fatalf("notification channels = %v, want 2", model.NotificationChannels())

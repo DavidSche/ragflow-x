@@ -18,6 +18,13 @@
     缺口令的套件自己会用 exit 2 说「setup problem, not a verdict」。
   - 连接被拒/超时/DNS 失败 ＝ 死。此时印出 `host:port` 与原始错误，**不再往下猜是哪四行会红**。
 
+端点都可达之后还要问第二声：**租户默认 chat 模型真的答得出来吗**。doc 438 的事故形态是
+`POST /api/v1/chat/completions` 返回 HTTP 200 + `code:0`，但 `data.answer` 是
+`**ERROR**: ... Model not found or no running instances available`——端点活着不等于默认模型
+有可用实例。这一声走 `RGX_ENGINE` + `RGX_ENGINE_KEY`：先 `GET /api/v1/models/default` 找启用的
+默认 chat，再用短提示 `ping` 调一次非流式 chat；缺这两个变量报 SETUP（exit 2），不是通过。
+`--selftest` 用合成载荷证明成功与 438 形态等失败都会判对，不需要网络或真实模型。
+
 端点从哪来（不写死任何内网地址，内网拓扑不进仓库——见 AGENTS.local.md）：
   1. `RGX_APP_POSTGRES_DSN`（被测部署自己的库）里 `rgx_model_provider_instance` 中
      `status='active'` 的 `base_url` —— 这是**那次部署真正在用的**端点，不是文档里写的那个。
@@ -26,17 +33,22 @@
   3. `RGX_RAGFLOW_EMBED_URL`（可选）：RAGFlow 自己的向量端点。它不在本应用的库里，
      但抽文档/建索引全走它，所以 report 两行缺了它就是红的。
 
-退出码：0 = 每个端点都答了；1 = 至少一个端点不答（红）；2 = 拿不到端点清单（setup problem）。
+退出码：0 = 每个端点都答了且默认 chat 真答了一次；1 = 至少一个端点不答或默认 chat 不能作答（红）；
+2 = 拿不到端点清单 / 缺 RGX_ENGINE 或 RGX_ENGINE_KEY（setup problem）。
 """
 import json
 import os
 import socket
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 TIMEOUT = 5.0
+CHAT_TIMEOUT = 90.0
+DEFAULT_CHAT_PROMPT = "ping"
+ERROR_ENVELOPE_PREFIX = "**ERROR**:"
 
 
 def say(line=""):
@@ -56,6 +68,167 @@ def reachable(base_url):
     except Exception as exc:  # noqa: BLE001 — 连接类错误全在这里，原样印出来
         host = urllib.parse.urlsplit(base_url).netloc
         return False, "%s — %s: %s" % (host, type(exc).__name__, exc)
+
+
+def excerpt(text, limit=260):
+    clean = " ".join(str(text or "").split())
+    if len(clean) > limit:
+        return clean[:limit] + "…"
+    return clean
+
+
+def http_json(method, url, body=None, key="", timeout=TIMEOUT):
+    """发一次请求，返回 (status, payload, raw)。status=0 表示传输层没答（连接/超时等）。"""
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method)
+    req.add_header("Accept", "application/json")
+    if body is not None:
+        req.add_header("Content-Type", "application/json")
+    if key:
+        req.add_header("Authorization", "Bearer " + key)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+            status = resp.status
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", "replace")
+        status = exc.code
+    except Exception as exc:  # noqa: BLE001 — 传输层错误原样带回去
+        return 0, None, "%s: %s" % (type(exc).__name__, exc)
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        payload = None
+    return status, payload, raw
+
+
+def parse_default_chat(payload):
+    """从 /models/default 信封里取出启用的默认 chat 模型。返回 (model_dict, problem)。"""
+    if not isinstance(payload, dict):
+        return None, "response is not a JSON object"
+    if payload.get("code") != 0:
+        return None, "envelope code=%r message=%r" % (payload.get("code"), payload.get("message"))
+    data = payload.get("data")
+    if isinstance(data, dict):
+        models = data.get("models")
+    elif isinstance(data, list):
+        models = data
+    else:
+        models = None
+    if not isinstance(models, list):
+        return None, "response carries no models list"
+    disabled_chat = False
+    for item in models:
+        if not isinstance(item, dict) or item.get("model_type") != "chat":
+            continue
+        if item.get("enable", True) is False:
+            disabled_chat = True
+            continue
+        model_name = str(item.get("model_name") or "").strip()
+        if not model_name:
+            return None, "default chat entry carries no model_name"
+        return {
+            "provider": str(item.get("model_provider") or ""),
+            "instance": str(item.get("model_instance") or ""),
+            "model_name": model_name,
+            "model_id": str(item.get("model_id") or ""),
+        }, ""
+    if disabled_chat:
+        return None, "the default chat model is disabled"
+    return None, "no default chat model is configured"
+
+
+def extract_answer(payload):
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if isinstance(data, dict):
+        for field in ("answer", "content", "message", "response"):
+            value = data.get(field)
+            if isinstance(value, str) and value.strip():
+                return value
+        choices = data.get("choices")
+        if isinstance(choices, list):
+            for choice in choices:
+                if not isinstance(choice, dict):
+                    continue
+                message = choice.get("message")
+                if isinstance(message, dict) and isinstance(message.get("content"), str) and message["content"].strip():
+                    return message["content"]
+                if isinstance(choice.get("text"), str) and choice["text"].strip():
+                    return choice["text"]
+    choices = payload.get("choices") if isinstance(payload, dict) else None
+    if isinstance(choices, list):
+        for choice in choices:
+            if not isinstance(choice, dict):
+                continue
+            message = choice.get("message")
+            if isinstance(message, dict) and isinstance(message.get("content"), str) and message["content"].strip():
+                return message["content"]
+            if isinstance(choice.get("text"), str) and choice["text"].strip():
+                return choice["text"]
+    return ""
+
+
+def answer_problem(payload):
+    """返回 (answer, problem)。问题包括非 0 信封、空答案、以及 438 的 **ERROR**: 信封。"""
+    if not isinstance(payload, dict):
+        return "", "chat response is not a JSON object"
+    if payload.get("code") != 0:
+        return "", "chat envelope code=%r message=%r" % (payload.get("code"), payload.get("message"))
+    answer = extract_answer(payload)
+    if not answer.strip():
+        return "", "chat envelope carried no answer"
+    if answer.lstrip().startswith(ERROR_ENVELOPE_PREFIX):
+        return "", "default model returned an engine error envelope: " + excerpt(answer)
+    return answer, ""
+
+
+def model_label(model):
+    if not model:
+        return "?"
+    provider = model.get("provider") or "?"
+    instance = model.get("instance") or "?"
+    return "%s (%s/%s)" % (model.get("model_name") or "?", provider, instance)
+
+
+def engine_credential_problem(engine, engine_key):
+    missing = [name for name, value in (("RGX_ENGINE", engine), ("RGX_ENGINE_KEY", engine_key)) if not value]
+    if missing:
+        return " / ".join(missing) + " is not set"
+    return ""
+
+
+def probe_default_chat(engine, engine_key, http=http_json):
+    """返回 (ok, model_label, detail)。调用顺序：读默认 chat -> 非流式短问一次。"""
+    base = engine.rstrip("/")
+    status, payload, raw = http(
+        "GET", base + "/api/v1/models/default", key=engine_key, timeout=TIMEOUT
+    )
+    if status != 200:
+        return False, "?", "GET /api/v1/models/default answered HTTP %s: %s" % (status, excerpt(raw))
+    model, problem = parse_default_chat(payload)
+    if problem:
+        return False, "?", "default chat model unusable: " + problem
+    label = model_label(model)
+    body = {
+        "model": model["model_name"],
+        "messages": [{"role": "user", "content": DEFAULT_CHAT_PROMPT}],
+        "stream": False,
+        # 引擎声明 thinking 是 string；传 bool 会得到 HTTP 200 + 参数错误信封（doc 44 §6）。
+        "thinking": "false",
+    }
+    started = time.monotonic()
+    status, payload, raw = http(
+        "POST", base + "/api/v1/chat/completions", body=body, key=engine_key, timeout=CHAT_TIMEOUT
+    )
+    elapsed = time.monotonic() - started
+    if status == 0:
+        return False, label, "chat completion did not reach the engine: " + excerpt(raw)
+    if status != 200:
+        return False, label, "chat completion answered HTTP %s: %s" % (status, excerpt(raw))
+    answer, problem = answer_problem(payload)
+    if problem:
+        return False, label, problem
+    return True, label, "answered in %.2fs: %s" % (elapsed, excerpt(answer))
 
 
 def instances_from_db():
@@ -138,12 +311,142 @@ def main():
         return 1
 
     say("")
-    say("RESULT: PASS (%d endpoint(s) answered)" % len(targets))
-    return 0
+    say("== 租户默认 chat 模型能不能真的作答 ==")
+    engine = os.environ.get("RGX_ENGINE", "").strip()
+    engine_key = os.environ.get("RGX_ENGINE_KEY", "").strip()
+    credential_problem = engine_credential_problem(engine, engine_key)
+    if credential_problem:
+        say("SETUP PROBLEM — cannot probe the default chat model: %s." % credential_problem)
+        say("  没有测过默认 chat 应答的 live 读数不能算 PASS；gate-live.sh 会从部署容器注入")
+        say("  RGX_ENGINE 与 RGX_ENGINE_KEY，请直接使用它或显式导出这两个变量。")
+        say("RESULT: SETUP (endpoints answered, but the default chat model was not probed; not a pass)")
+        return 2
+
+    ok, label, detail = probe_default_chat(engine, engine_key)
+    if ok:
+        say("ok   default chat %-46s %s" % (label, detail))
+        say("")
+        say("RESULT: PASS (%d endpoint(s) answered; default chat model answered)" % len(targets))
+        return 0
+
+    say("FAIL default chat %-46s %s" % (label, detail))
+    say("")
+    say("默认 chat 模型不能作答（438 常见形态是端点可达、但租户默认模型指向 404/无实例；")
+    say("也可能是引擎凭据无效或默认 chat 未配置，先看上面的失败详情）。")
+    say("依赖模型回答的行会因此变红（live.api.report / live.api.agent-validate 等）；")
+    say("修好引擎凭据或租户默认 chat 指向（PATCH /api/v1/models/default），不要改套件。")
+    say("RESULT: FAIL (endpoints answered, but the default chat model did not answer)")
+    return 1
+
+
+def selftest():
+    """不联网证明成功与 438 形态等失败都判对（控制实验）。"""
+    failures = []
+    cases = 0
+
+    default_payload = {
+        "code": 0,
+        "message": "success",
+        "data": {"models": [
+            {"model_provider": "OpenAI-API-Compatible", "model_instance": "default",
+             "model_name": "Qwen/Qwen3.8-27B-FP8", "model_id": "m-chat", "model_type": "chat",
+             "enable": True},
+            {"model_provider": "GPUStack", "model_instance": "gpustack-local",
+             "model_name": "qwen3-embedding-0.6b", "model_id": "m-embed", "model_type": "embedding",
+             "enable": True},
+        ]},
+    }
+    chat_ok = {"code": 0, "message": "success", "data": {"answer": "Pong!"}}
+    error_envelope = {
+        "code": 0,
+        "message": "success",
+        "data": {"answer": "**ERROR**: API request failed with status 404: "
+                             "Model not found or no running instances available"},
+    }
+
+    class FakeHTTP:
+        def __init__(self, responses):
+            self.responses = list(responses)
+            self.calls = []
+
+        def __call__(self, method, url, body=None, key="", timeout=TIMEOUT):
+            self.calls.append({"method": method, "url": url, "body": body, "key": key, "timeout": timeout})
+            if not self.responses:
+                raise AssertionError("unexpected HTTP call: %s %s" % (method, url))
+            return self.responses.pop(0)
+
+    def expect(label, http, want_ok, want_note="", want_calls=None):
+        nonlocal cases
+        cases += 1
+        ok, _model_label, detail = probe_default_chat("http://engine.test", "test-key", http=http)
+        if ok != want_ok:
+            failures.append("%s: ok=%s want %s (%s)" % (label, ok, want_ok, detail))
+        elif want_note and want_note not in detail:
+            failures.append("%s: detail %r lacks %r" % (label, detail, want_note))
+        if want_calls is not None and len(http.calls) != want_calls:
+            failures.append("%s: made %d HTTP call(s), want %d" % (label, len(http.calls), want_calls))
+        return http
+
+    http = expect("success", FakeHTTP([(200, default_payload, ""), (200, chat_ok, "")]), True)
+    if http.calls:
+        post = http.calls[-1]
+        body = post.get("body") or {}
+        if post["method"] != "POST" or not post["url"].endswith("/api/v1/chat/completions"):
+            failures.append("success: chat went to the wrong seam: %r" % (post,))
+        elif body.get("model") != "Qwen/Qwen3.8-27B-FP8" or body.get("thinking") != "false" or body.get("stream") is not False:
+            failures.append("success: request body does not match the engine contract: %r" % (body,))
+        if any(call["key"] != "test-key" for call in http.calls):
+            failures.append("success: engine key was not sent on every call")
+    else:
+        cases += 1
+        failures.append("success: no HTTP calls recorded")
+
+    only_embedding = {"code": 0, "data": {"models": [default_payload["data"]["models"][1]]}}
+    expect("no chat model", FakeHTTP([(200, only_embedding, "")]), False,
+           "no default chat model", want_calls=1)
+
+    disabled = json.loads(json.dumps(default_payload))
+    disabled["data"]["models"][0]["enable"] = False
+    expect("disabled chat model", FakeHTTP([(200, disabled, "")]), False,
+           "disabled", want_calls=1)
+
+    expect("default-model GET 401", FakeHTTP([(401, {"code": 401, "message": "unauthorized"}, "")]), False,
+           "HTTP 401", want_calls=1)
+    expect("default-model malformed", FakeHTTP([(200, None, "not json")]), False,
+           "not a JSON object", want_calls=1)
+    expect("chat HTTP 404", FakeHTTP([(200, default_payload, ""), (404, {"code": 404}, "")]), False,
+           "HTTP 404", want_calls=2)
+    expect("chat transport dead", FakeHTTP([(200, default_payload, ""), (0, None, "URLError: refused")]), False,
+           "did not reach", want_calls=2)
+    expect("chat envelope code != 0", FakeHTTP([(200, default_payload, ""),
+                                               (200, {"code": 400, "message": "bad"}, "")]), False,
+           "code=400", want_calls=2)
+    expect("empty answer", FakeHTTP([(200, default_payload, ""),
+                                     (200, {"code": 0, "data": {"answer": "  "}}, "")]), False,
+           "no answer", want_calls=2)
+    expect("438 error envelope", FakeHTTP([(200, default_payload, ""), (200, error_envelope, "")]), False,
+           "error envelope", want_calls=2)
+
+    cases += 1
+    if engine_credential_problem("", "k") != "RGX_ENGINE is not set":
+        failures.append("missing engine URL did not name RGX_ENGINE")
+    cases += 1
+    if engine_credential_problem("http://engine", "") != "RGX_ENGINE_KEY is not set":
+        failures.append("missing engine key did not name RGX_ENGINE_KEY")
+    cases += 1
+    if engine_credential_problem("http://engine", "k") != "":
+        failures.append("complete engine credential was reported missing")
+
+    for line in failures:
+        print("FAIL " + line)
+    print("model_gateway_precheck selftest: %d/%d cases" % (cases - len(failures), cases))
+    return 0 if not failures else 1
 
 
 if __name__ == "__main__":
     try:
+        if "--selftest" in sys.argv[1:]:
+            sys.exit(selftest())
         sys.exit(main())
     except KeyboardInterrupt:
         sys.exit(130)

@@ -16,6 +16,7 @@ const CATEGORY_KEY: Record<string, string> = {
   approval: "system.notification_category_approval",
   report: "system.notification_category_report",
   sync: "system.notification_category_sync",
+  quality: "system.notification_category_quality",
 };
 
 const CHANNEL_KEY: Record<string, string> = {
@@ -24,10 +25,10 @@ const CHANNEL_KEY: Record<string, string> = {
 };
 
 /**
- * The six switches of the user-level notification centre (doc/develop/419 row
- * 6): three categories × two channels (site / daily digest). The backend
- * defaults every switch to on; this panel only ever writes the ones the user
- * flips.
+ * The eight switches of the user-level notification centre: four categories
+ * (approval / report / sync / quality) × two channels (site / daily digest).
+ * The backend defaults every switch to on; this panel only ever writes the
+ * ones the user flips.
  */
 export function NotificationSubscriptionPanel() {
   const t = useTranslate();
@@ -80,7 +81,7 @@ export function NotificationSubscriptionPanel() {
   return (
     <section aria-label={t("system.notification_subscription_title")} className="rounded border p-4">
       <h3 className="mb-3 text-sm font-medium">{t("system.notification_subscription_title")}</h3>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-4">
         {view.categories.map((category) => (
           <div key={category} className="space-y-2">
             <div className="text-sm font-medium">{t(CATEGORY_KEY[category] ?? category)}</div>

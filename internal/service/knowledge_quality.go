@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -176,6 +177,9 @@ type QualityGateView struct {
 	AnswerRegression       QualityGateCheck `json:"answer_regression"`
 	RetrievalMode          string           `json:"retrieval_regression_mode"`
 	AdvisoryAcceptRequired bool             `json:"advisory_accept_required"`
+	AnswerJudgeRunID       string           `json:"answer_judge_run_id,omitempty"`
+	AnswerJudgeAccuracy    *float64         `json:"answer_judge_accuracy,omitempty"`
+	AnswerJudgeThreshold   *float64         `json:"answer_judge_threshold,omitempty"`
 }
 
 // GetTenantEvalJudgePolicy returns the stored policy or safe defaults.
@@ -228,22 +232,119 @@ func (s *Service) EvaluateQualityGates(ctx context.Context, tenantID, datasetID 
 	// passed. A configured but stale/expired calibration degrades to advisory.
 	answer := QualityGateCheck{Status: model.QualityCheckSkipped, Source: "document_gate",
 		Detail: "未执行经过校准的回答判分器；本项保持 skipped，不计为通过。"}
+	now := time.Now().UTC()
 	if strings.TrimSpace(policy.AnswerJudgeCalibrationID) != "" {
 		calibration, calErr := s.Store.GetAnswerJudgeCalibration(ctx, tenantID, policy.AnswerJudgeCalibrationID)
 		if calErr != nil {
 			return nil, calErr
 		}
-		if calibration == nil || calibration.Status != model.JudgeCalibrationValid || calibrationExpired(calibration, time.Now().UTC()) {
+		if calibration == nil || calibration.Status != model.JudgeCalibrationValid || calibrationExpired(calibration, now) {
 			answer = QualityGateCheck{Status: model.QualityCheckAdvisory, Source: "answer_judge",
 				Detail: "回答判分校准缺失或已过期，自动降级为 advisory，不阻断也不视为通过。"}
 		} else {
-			answer = QualityGateCheck{Status: model.QualityCheckSkipped, Source: "answer_judge",
-				Detail: "已配置有效校准协议，但本次门禁没有判分运行证据；保持 skipped，不视为通过。"}
+			protocol, protoErr := s.Store.GetAnswerJudgeProtocol(ctx, tenantID, calibration.ProtocolID)
+			if protoErr != nil {
+				return nil, protoErr
+			}
+			if protocol == nil || protocol.Status != model.JudgeProtocolActive || protocolExpired(protocol, now) {
+				answer = QualityGateCheck{Status: model.QualityCheckAdvisory, Source: "answer_judge",
+					Detail: "回答判分协议已失效或过期，自动降级为 advisory，不阻断也不视为通过。"}
+			} else {
+				run, runErr := s.latestAnswerJudgeRunForDataset(ctx, tenantID, datasetID, calibration.ID)
+				if runErr != nil {
+					return nil, runErr
+				}
+				if run == nil {
+					answer = QualityGateCheck{Status: model.QualityCheckSkipped, Source: "answer_judge",
+						Detail: "已配置有效校准协议，但本次门禁没有判分运行证据；保持 skipped，不视为通过。"}
+				} else {
+					view.AnswerJudgeRunID = run.ID
+					view.AnswerJudgeAccuracy = run.Accuracy
+					view.AnswerJudgeThreshold = policy.AnswerJudgeThreshold
+					blockingStatus := model.QualityCheckAdvisory
+					prefix := ""
+					if policy.AnswerJudgeBlocking {
+						blockingStatus = model.QualityCheckBlocking
+						prefix = "租户显式启用阻断："
+					}
+					if run.Degraded {
+						detail := fmt.Sprintf("%s回答判分运行降级（unverifiable=%d/%d），不视为通过。", prefix, run.Unverifiable, run.Total)
+						if strings.TrimSpace(run.Reason) != "" {
+							detail += "原因：" + run.Reason
+						}
+						answer = QualityGateCheck{Status: blockingStatus, Source: "answer_judge", Detail: detail}
+					} else if policy.AnswerJudgeThreshold == nil {
+						answer = QualityGateCheck{Status: model.QualityCheckAdvisory, Source: "answer_judge",
+							Detail: "回答判分已完成，但租户未配置回答正确率阈值；保持 advisory，不视为通过。"}
+					} else {
+						accuracy := 0.0
+						if run.Accuracy != nil {
+							accuracy = *run.Accuracy
+						}
+						if accuracy >= *policy.AnswerJudgeThreshold {
+							answer = QualityGateCheck{Status: model.QualityCheckPassed, Source: "answer_judge",
+								Detail: fmt.Sprintf("回答正确率 %.4f 达到阈值 %.4f（运行 %s）。", accuracy, *policy.AnswerJudgeThreshold, run.ID)}
+						} else {
+							answer = QualityGateCheck{Status: blockingStatus, Source: "answer_judge",
+								Detail: fmt.Sprintf("%s回答正确率 %.4f 低于阈值 %.4f（运行 %s）。", prefix, accuracy, *policy.AnswerJudgeThreshold, run.ID)}
+						}
+					}
+				}
+			}
 		}
 	}
 	view.AnswerRegression = answer
 	_ = impactLevel
 	return view, nil
+}
+
+// latestAnswerJudgeRunForDataset returns the newest completed/degraded judge run
+// produced under the enabled calibration whose evaluation set covers datasetID.
+func (s *Service) latestAnswerJudgeRunForDataset(ctx context.Context, tenantID, datasetID, calibrationID string) (*model.AnswerJudgeRun, error) {
+	runs, _, err := s.Store.ListAnswerJudgeRuns(ctx, tenantID, "", 1, 200)
+	if err != nil {
+		return nil, err
+	}
+	for index := range runs {
+		run := runs[index]
+		if run.CalibrationID != calibrationID || run.Total <= 0 {
+			continue
+		}
+		if run.Status != model.JudgeRunCompleted && run.Status != model.JudgeRunDegraded {
+			continue
+		}
+		evalRun, err := s.Store.GetEvaluationRun(ctx, tenantID, run.EvaluationRunID)
+		if err != nil {
+			return nil, err
+		}
+		if evalRun == nil {
+			continue
+		}
+		covered, err := s.evalSetIncludesDataset(ctx, tenantID, evalRun.EvalSetID, datasetID)
+		if err != nil {
+			return nil, err
+		}
+		if covered {
+			return &run, nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *Service) evalSetIncludesDataset(ctx context.Context, tenantID, evalSetID, datasetID string) (bool, error) {
+	set, err := s.Store.GetEvalSet(ctx, tenantID, evalSetID)
+	if err != nil {
+		return false, err
+	}
+	if set == nil {
+		return false, nil
+	}
+	for _, raw := range strings.Split(set.DatasetIDs, ",") {
+		if strings.TrimSpace(raw) == datasetID {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func calibrationExpired(cal *model.AnswerJudgeCalibration, now time.Time) bool {

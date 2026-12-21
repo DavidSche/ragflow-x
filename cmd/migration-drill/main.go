@@ -126,6 +126,16 @@ func main() {
 	}); err != nil {
 		fatalf("E3 indexes missing at %d: %v", *to, err)
 	}
+	if err := checkTables(sqlDB, []string{
+		"rgx_quality_sample_batch", "rgx_quality_sample_item", "rgx_weekly_quality_report", "rgx_answer_judge_run",
+	}); err != nil {
+		fatalf("E3 phase-two tables missing at %d: %v", *to, err)
+	}
+	if err := checkIndexes(sqlDB, []string{
+		"uk_rgx_qsb_tenant_period", "uk_rgx_qsi_tenant_request", "uk_rgx_qwr_tenant_week", "uk_rgx_ajr_run_protocol_cal",
+	}); err != nil {
+		fatalf("E3 phase-two unique indexes missing at %d: %v", *to, err)
+	}
 	assertLegacyRows(sqlDB)
 	assertE2Case(sqlDB)
 
@@ -161,6 +171,7 @@ func main() {
 	fmt.Println("e2_tables_present=true")
 	fmt.Println("e3_tables_present=true")
 	fmt.Println("e3_columns_present=true")
+	fmt.Println("e3_phase2_tables_present=true")
 	fmt.Println("e2_row_preserved=true")
 	fmt.Println("idempotent_rerun=true")
 	fmt.Println("migrate_to_lower_noop=true")

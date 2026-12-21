@@ -149,8 +149,8 @@ func TestMigrationV219KnowledgeGovernanceSchemaMySQL(t *testing.T) {
 
 func assertMigrationV219Schema(t *testing.T, gdb *gorm.DB, dialect string) {
 	t.Helper()
-	if LatestMigrationVersion() != 220 {
-		t.Fatalf("%s latest migration = %d, want 220", dialect, LatestMigrationVersion())
+	if LatestMigrationVersion() != 222 {
+		t.Fatalf("%s latest migration = %d, want 222", dialect, LatestMigrationVersion())
 	}
 	if !gdb.Migrator().HasTable(&model.TenantGovernanceDefault{}) || !gdb.Migrator().HasTable(&model.AssetGovernanceOrigin{}) {
 		t.Fatalf("%s knowledge governance tables missing", dialect)

@@ -37,7 +37,7 @@ const (
 	// reports the same green as a manifest whose scripts are all tracked". 12 is the
 	// current row count after the five tmp/localenv rows moved into the repository
 	// (2026-12-02); a new suite must raise it, not leave it behind.
-	liveSuiteScriptFloor = 12
+	liveSuiteScriptFloor = 13
 )
 
 type liveSuiteRow struct {

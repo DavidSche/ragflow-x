@@ -20,6 +20,8 @@ import { MetricContractBoard } from "./MetricContractBoard";
 import { KnowledgeStrategyQualityGatePanel } from "./KnowledgeStrategyQualityGatePanel";
 import { AnswerQualityProxyCard } from "./AnswerQualityProxyCard";
 import { CitationAuditCard } from "./CitationAuditCard";
+import { QualitySamplingCard } from "./QualitySamplingCard";
+import { FeedbackLocalizationCard } from "./FeedbackLocalizationCard";
 
 interface Envelope<T> {
   code: number;
@@ -227,6 +229,7 @@ export const KnowledgeOpsBoard = () => {
   const [tasks, setTasks] = useState<KnowledgeTask[]>([]);
   const [recoveries, setRecoveries] = useState<CompilationRecoveryItem[]>([]);
   const [recoveryTotal, setRecoveryTotal] = useState(0);
+  const [localizationEventId, setLocalizationEventId] = useState("");
   const { canAccess: canManage } = useCanAccess({ resource: "knowledge-ops", action: "manage" });
   const { canAccess: canOperateCompilation } = useCanAccess({ resource: "compilation", action: "execute" });
 
@@ -619,44 +622,55 @@ export const KnowledgeOpsBoard = () => {
                       <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{event.answer_excerpt}</p>
                     ) : null}
                   </div>
-                  {canManage ? (
-                    <div className="flex shrink-0 flex-wrap gap-2">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={reviewing === event.id}
-                        onClick={() => void convertToEval(event)}
-                      >
-                        {t("knowledgeOps.convert_to_eval")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={reviewing === event.id}
-                        onClick={() => void review(event, "resolved")}
-                      >
-                        <CheckCircle2 className="size-4" /> {t("knowledgeOps.mark_resolved")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={reviewing === event.id}
-                        onClick={() => void review(event, "ignored")}
-                      >
-                        {t("knowledgeOps.ignore")}
-                      </Button>
-                    </div>
-                  ) : (
-                    <span className="shrink-0 rounded bg-muted px-2 py-0.5 text-xs">
-                      {t(`knowledgeOps.${reviewLabelKey[event.review_status] ?? "review_open"}`)}
-                    </span>
-                  )}
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant={localizationEventId === event.id ? "default" : "outline"}
+                      onClick={() => setLocalizationEventId(event.id)}
+                    >
+                      {t("knowledgeOps.localization_locate")}
+                    </Button>
+                    {canManage ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={reviewing === event.id}
+                          onClick={() => void convertToEval(event)}
+                        >
+                          {t("knowledgeOps.convert_to_eval")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={reviewing === event.id}
+                          onClick={() => void review(event, "resolved")}
+                        >
+                          <CheckCircle2 className="size-4" /> {t("knowledgeOps.mark_resolved")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={reviewing === event.id}
+                          onClick={() => void review(event, "ignored")}
+                        >
+                          {t("knowledgeOps.ignore")}
+                        </Button>
+                      </>
+                    ) : (
+                      <span className="shrink-0 rounded bg-muted px-2 py-0.5 text-xs">
+                        {t(`knowledgeOps.${reviewLabelKey[event.review_status] ?? "review_open"}`)}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             ))
           )}
         </CardContent>
       </Card>
+
+      <FeedbackLocalizationCard eventId={localizationEventId} />
 
       <KnowledgeTasksCard
         tasks={tasks}
@@ -678,6 +692,7 @@ export const KnowledgeOpsBoard = () => {
           rate above — same question, different population (sampled turns, not all
           turns), so it is a separate card rather than another column. */}
       <CitationAuditCard />
+      <QualitySamplingCard />
       <KnowledgeStrategyQualityGatePanel />
       <Card>
         <CardHeader>

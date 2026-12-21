@@ -2,7 +2,7 @@
 # E4-T5 cross-version migration compatibility drill (SQLite, fresh database).
 #
 # Proves:
-#   - a v219 database with legacy rows migrates through v220 to LatestMigrationVersion()
+#   - a v219 database with legacy rows migrates via the v220 checkpoint to LatestMigrationVersion()
 #   - schema evolution 219 -> head is additive-only (no baseline table/column removed
 #     or retyped) and legacy/E2 rows survive every step
 #   - re-running db.Migrate is idempotent
@@ -46,6 +46,7 @@ assert_contains "additive_only=true"
 assert_contains "e2_tables_present=true"
 assert_contains "e3_tables_present=true"
 assert_contains "e3_columns_present=true"
+assert_contains "e3_phase2_tables_present=true"
 assert_contains "e2_row_preserved=true"
 assert_contains "idempotent_rerun=true"
 assert_contains "migrate_to_lower_noop=true"

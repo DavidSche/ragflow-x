@@ -152,7 +152,7 @@ type AuthorizationProjection struct {
 	// RetrievalPushdownJSON records the retrieval-layer metadata_condition
 	// pushdown evidence (doc/123 §7): {"status":"applied|bypassed|absent",
 	// "condition":{...}}. absent = scenario has no pushdown channel.
-	RetrievalPushdownJSON string `gorm:"column:retrieval_pushdown_json;type:text;not null" json:"retrieval_pushdown"`
+	RetrievalPushdownJSON string `gorm:"column:retrieval_pushdown_json;type:text;not null;default:'{\"status\":\"absent\",\"policy_version\":\"retrieval-pushdown.v1\"}'" json:"retrieval_pushdown"`
 	// SensitivityRoutingJSON records the grading-driven routing evidence
 	// (doc/develop/419 row 11): which sensitivity level the request's datasets
 	// had, which model alias and depth caps the rule applied, and the closed-set

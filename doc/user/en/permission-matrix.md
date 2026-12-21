@@ -334,7 +334,7 @@ had already reached the latest schema version. Startup reconciliation replaces
 the built-in matrix with current explicit grants and prevents stale wildcard
 permissions from remaining active.
 
-As of schema 221 the matrix holds **486 rows across 67 resources with
+As of schema 222 the matrix holds **486 rows across 67 resources with
 zero read-privilege inversions**. `viewer` keeps read-only access to 14 business
 resources, `trial-run` has been its own resource (`read`/`execute`) since
 migration 160, and the superset edges `business_user ⊇ viewer` and
@@ -344,5 +344,8 @@ tests. The knowledge change workbench reuses `knowledge-lifecycle`
 for publish execution; the three quality layers read `knowledge-ops:read`,
 dataset quality gates read `knowledge-lifecycle:read`, and eval-case
 confirmation plus judge protocols/calibrations use `eval-set:manage` and
-`eval-judge:read/manage`. `doc/NNN` identifiers in this document are provenance
+`eval-judge:read/manage`. Periodic sampling and weekly reports reuse
+`knowledge-ops:read/manage` (converting a sampled issue to an evaluation case
+additionally checks `eval-set:manage`), and judge execution/read reuse
+`eval-judge:read/manage`; no new permission resource is added. `doc/NNN` identifiers in this document are provenance
 references to the design record behind each decision.

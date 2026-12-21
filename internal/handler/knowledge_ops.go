@@ -109,6 +109,23 @@ func (h *Handler) KnowledgeOpsEvents(c *gin.Context) {
 	response.OKPage(c, service.KnowledgeOpsEventViews(out), total, page, pageSize)
 }
 
+// KnowledgeOpsFeedbackLocalization returns the read-only evidence drill-down for
+// one ledger event (doc/develop/427 §3): the diagnosis, cited chunks, retrieval
+// decisions, citation-audit findings and the linked trace/eval evidence.
+func (h *Handler) KnowledgeOpsFeedbackLocalization(c *gin.Context) {
+	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "read", "knowledge-ops"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	tenantID, scopeAll := knowledgeOpsScope(h, c)
+	out, err := h.Service.FeedbackLocalization(c.Request.Context(), tenantID, c.Param("id"), scopeAll)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, out)
+}
+
 type knowledgeOpsReviewPayload struct {
 	Status string `json:"status"`
 	Note   string `json:"note"`

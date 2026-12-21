@@ -1,6 +1,6 @@
 # Backup, Restore, Upgrade and Rollback SOP
 
-> Applies to: RAGFlow-X v0.7.7 (schema migration v221 and later) | Updated: 2026-12-20
+> Applies to: RAGFlow-X v0.7.7 (schema migration v222 and later) | Updated: 2026-12-21
 
 ## Scope
 
@@ -116,6 +116,10 @@ A restore is not complete until these checks pass and are recorded:
    script `scripts/release-gate/e4-backup-restore-drill.sh` automates this locally);
 5. verify object files match pre-backup hashes and that secrets are readable by the service
    without any post-backup drift files.
+6. confirm the deployment-injected secrets (such as `RGX_MASTER_KEY`, `RGX_JWT_SECRET`, and
+   Redis credentials) remain available from the deployment manifest or secret manager: these
+   environment variables are not part of the four-domain archive, and without them the service
+   cannot decrypt `runtime.secrets.json` (verify before restoring a container deployment).
 
 ### Cutover and fallback
 
@@ -149,6 +153,7 @@ below an applied version is a no-op. **Rollback is snapshot restore, not downgra
 | v219 `knowledge_governance` | governance defaults, asset governance origin, etc. | additive tables/columns, no down | restore pre-upgrade backup/snapshot |
 | v220 `knowledge_lifecycle` | dependencies, change cases, impact items, retrieval controls | additive tables/constraints, no down | restore pre-upgrade backup/snapshot |
 | v221 `knowledge_quality` | answer binding columns, judge protocols/calibrations, change validation columns | additive tables/columns, no down | restore pre-upgrade backup/snapshot |
+| v222 `quality_ops_phase2` | periodic sampling batches/items, answer-judge runs, weekly quality reports | additive tables/indexes, no down | restore pre-upgrade backup/snapshot |
 
 Re-run the compatibility drill before every upgrade; every new migration must be annotated in
 this table with its reversibility and rollback method.

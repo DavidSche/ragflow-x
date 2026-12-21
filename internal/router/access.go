@@ -444,7 +444,17 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "POST", Path: "/api/v1/knowledge-ops/citation-audit", Action: "manage", Resource: "knowledge-ops"},
 		{Method: "GET", Path: "/api/v1/knowledge-ops/citation-audit/runs", Action: "read", Resource: "knowledge-ops"},
 		{Method: "GET", Path: "/api/v1/knowledge-ops/citation-audit/runs/:runId/findings", Action: "read", Resource: "knowledge-ops"},
+		{Method: "POST", Path: "/api/v1/knowledge-ops/samples/run", Action: "manage", Resource: "knowledge-ops"},
+		{Method: "GET", Path: "/api/v1/knowledge-ops/samples/batches", Action: "read", Resource: "knowledge-ops"},
+		{Method: "GET", Path: "/api/v1/knowledge-ops/samples/batches/:batchId/items", Action: "read", Resource: "knowledge-ops"},
+		{Method: "POST", Path: "/api/v1/knowledge-ops/samples/items/:itemId/review", Action: "manage", Resource: "knowledge-ops"},
+		{Method: "POST", Path: "/api/v1/knowledge-ops/samples/items/:itemId/assign", Action: "manage", Resource: "knowledge-ops"},
+		{Method: "POST", Path: "/api/v1/knowledge-ops/samples/items/:itemId/convert", Action: "manage", Resource: "knowledge-ops"},
+		{Method: "GET", Path: "/api/v1/knowledge-ops/weekly-reports", Action: "read", Resource: "knowledge-ops"},
+		{Method: "POST", Path: "/api/v1/knowledge-ops/weekly-reports/generate", Action: "manage", Resource: "knowledge-ops"},
+		{Method: "GET", Path: "/api/v1/knowledge-ops/weekly-reports/:reportId", Action: "read", Resource: "knowledge-ops"},
 		{Method: "GET", Path: "/api/v1/knowledge-ops/events", Action: "read", Resource: "knowledge-ops"},
+		{Method: "GET", Path: "/api/v1/knowledge-ops/events/:id/localization", Action: "read", Resource: "knowledge-ops"},
 		{Method: "PATCH", Path: "/api/v1/knowledge-ops/events/:id/review", Action: "manage", Resource: "knowledge-ops"},
 		{Method: "POST", Path: "/api/v1/knowledge-ops/trace-runs", Action: "manage", Resource: "knowledge-ops"},
 		{Method: "GET", Path: "/api/v1/knowledge-ops/trace-runs", Action: "read", Resource: "knowledge-ops"},
@@ -775,6 +785,9 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "POST", Path: "/api/v1/eval-judge/calibrations", Action: "manage", Resource: "eval-judge"},
 		{Method: "GET", Path: "/api/v1/eval-judge/policy", Action: "read", Resource: "eval-judge"},
 		{Method: "PUT", Path: "/api/v1/eval-judge/policy", Action: "manage", Resource: "eval-judge"},
+		{Method: "POST", Path: "/api/v1/eval-judge/runs", Action: "manage", Resource: "eval-judge"},
+		{Method: "GET", Path: "/api/v1/eval-judge/runs", Action: "read", Resource: "eval-judge"},
+		{Method: "GET", Path: "/api/v1/eval-judge/runs/:runId", Action: "read", Resource: "eval-judge"},
 
 		// ---- report answers (doc/288 §11.4) ----------------------------------
 		// Every report route takes the tenant from the session, never from the

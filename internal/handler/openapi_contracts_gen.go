@@ -9708,7 +9708,7 @@ func contractAddEvaluationCaseResultEnvelope() {}
 // contractCompleteEvaluationRunEnvelope documents POST /api/v1/evaluation-runs/{id}/complete.
 //
 // @Summary complete Evaluation Run
-// @Description 需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.EvaluationRun。声明了 1 个业务错误码：40073(400)（括号内是 HTTP 状态）
+// @Description 需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.EvaluationRun。声明了 3 个业务错误码：40073(400)、40090(400)、50000(500)（括号内是 HTTP 状态）
 // @Tags release-governance
 // @ID completeEvaluationRun
 // @Security BearerAuth
@@ -9716,8 +9716,9 @@ func contractAddEvaluationCaseResultEnvelope() {}
 // @Accept json
 // @Param body body object false "本接口不接受请求体"
 // @Success 200 {object} CompleteEvaluationRunEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40073"
+// @Failure 400 {object} docs.Envelope "错误码 40073 / 40090"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Router /api/v1/evaluation-runs/{id}/complete [post]
 func contractCompleteEvaluationRunEnvelope() {}
 

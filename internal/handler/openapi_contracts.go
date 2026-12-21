@@ -820,7 +820,7 @@ type NotificationListEnvelope struct {
 }
 
 // NotificationSubscriptionEnvelope is the success envelope of
-// GET/PUT /api/v1/notifications/subscriptions: the six switches with defaults
+// GET/PUT /api/v1/notifications/subscriptions: the eight switches with defaults
 // applied.
 type NotificationSubscriptionEnvelope struct {
 	EnvelopeMeta
@@ -1042,4 +1042,98 @@ type KnowledgeValidationWaitEnvelope struct {
 type EvalCaseEnvelope struct {
 	EnvelopeMeta
 	Data *model.EvalCase `json:"data"`
+}
+
+// QualitySampleBatchPage is the paginated batch list payload.
+type QualitySampleBatchPage struct {
+	Items    []model.QualitySampleBatch `json:"items"`
+	Total    int64                      `json:"total"`
+	Page     int                        `json:"page"`
+	PageSize int                        `json:"page_size"`
+}
+
+// QualitySampleItemPage is the paginated sample item payload.
+type QualitySampleItemPage struct {
+	Items    []model.QualitySampleItem `json:"items"`
+	Total    int64                     `json:"total"`
+	Page     int                       `json:"page"`
+	PageSize int                       `json:"page_size"`
+}
+
+// WeeklyQualityReportPage is the paginated weekly report list payload.
+type WeeklyQualityReportPage struct {
+	Items    []weeklyQualityReportView `json:"items"`
+	Total    int64                     `json:"total"`
+	Page     int                       `json:"page"`
+	PageSize int                       `json:"page_size"`
+}
+
+// AnswerJudgeRunPage is the paginated judge run list payload.
+type AnswerJudgeRunPage struct {
+	Items    []model.AnswerJudgeRun `json:"items"`
+	Total    int64                  `json:"total"`
+	Page     int                    `json:"page"`
+	PageSize int                    `json:"page_size"`
+}
+
+// RunQualitySamplesEnvelope is the success envelope of POST /api/v1/knowledge-ops/samples/run.
+type RunQualitySamplesEnvelope struct {
+	EnvelopeMeta
+	Data runQualitySamplesResponse `json:"data"`
+}
+
+// QualitySampleBatchListEnvelope is the success envelope of GET /api/v1/knowledge-ops/samples/batches.
+type QualitySampleBatchListEnvelope struct {
+	EnvelopeMeta
+	Data QualitySampleBatchPage `json:"data"`
+}
+
+// QualitySampleItemListEnvelope is the success envelope of GET /api/v1/knowledge-ops/samples/batches/{batchId}/items.
+type QualitySampleItemListEnvelope struct {
+	EnvelopeMeta
+	Data QualitySampleItemPage `json:"data"`
+}
+
+// QualitySampleItemEnvelope is the success envelope of sample review and assignment.
+type QualitySampleItemEnvelope struct {
+	EnvelopeMeta
+	Data *model.QualitySampleItem `json:"data"`
+}
+
+// WeeklyQualityReportEnvelope is the success envelope of weekly report reads.
+type WeeklyQualityReportEnvelope struct {
+	EnvelopeMeta
+	Data weeklyQualityReportView `json:"data"`
+}
+
+// WeeklyQualityReportListEnvelope is the success envelope of GET /api/v1/knowledge-ops/weekly-reports.
+type WeeklyQualityReportListEnvelope struct {
+	EnvelopeMeta
+	Data WeeklyQualityReportPage `json:"data"`
+}
+
+// GenerateWeeklyQualityReportEnvelope is the success envelope of POST /api/v1/knowledge-ops/weekly-reports/generate.
+type GenerateWeeklyQualityReportEnvelope struct {
+	EnvelopeMeta
+	Data generateWeeklyQualityReportResponse `json:"data"`
+}
+
+// AnswerJudgeRunEnvelope is the success envelope of judge run request and read.
+type AnswerJudgeRunEnvelope struct {
+	EnvelopeMeta
+	Data *model.AnswerJudgeRun `json:"data"`
+}
+
+// AnswerJudgeRunListEnvelope is the success envelope of GET /api/v1/eval-judge/runs.
+type AnswerJudgeRunListEnvelope struct {
+	EnvelopeMeta
+	Data AnswerJudgeRunPage `json:"data"`
+}
+
+// FeedbackLocalizationEnvelope is the success envelope of
+// GET /api/v1/knowledge-ops/events/{id}/localization. It embeds the read-only
+// localization view assembled from existing evidence tables.
+type FeedbackLocalizationEnvelope struct {
+	EnvelopeMeta
+	Data *service.FeedbackLocalizationView `json:"data"`
 }
