@@ -355,17 +355,20 @@ export const TenantList = () => {
         <DataTable.Col source="name" label={t("tenants.name")} />
         <DataTable.Col
           source="status"
+          label={t("tenants.status")}
           render={(r) =>
             r.status === "active" ? t("tenants.status_active") : t("tenants.status_disabled")
           }
         />
         <DataTable.Col
           source="brand_name"
+          label={t("tenants.brand_name")}
           className="hidden md:table-cell"
           render={(r) => r.brand_name ?? "-"}
         />
         <DataTable.Col
           source="created_at"
+          label={t("tenants.created_at")}
           render={(record) => new Date(record.created_at).toLocaleString()}
         />
         <DataTable.Col label="">

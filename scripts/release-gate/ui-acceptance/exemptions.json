@@ -1,0 +1,257 @@
+{
+  "version": 1,
+  "owner": "ragflow-x frontend QA",
+  "reviewBy": "2027-06-30",
+  "rules": [
+    {
+      "id": "approvals-feature-off",
+      "case": "resource.approvals.list",
+      "reason": "4.151 工作区未开启审批特性（/auth/me approval_enabled=false），App.tsx 条件不注册该资源；开启审批的部署需运行审批专用用例",
+      "owner": "ragflow-x frontend QA"
+    },
+    {
+      "id": "approval-policies-feature-off",
+      "case": "resource.approval-policies.list",
+      "reason": "与 approvals 同一特性开关，4.151 默认关闭；资源注册与路由由路由契约测试覆盖",
+      "owner": "ragflow-x frontend QA"
+    },
+    {
+      "id": "approvals-show-feature-off",
+      "case": "resource.approvals.show",
+      "reason": "审批特性关闭时不注册 approvals 资源",
+      "owner": "ragflow-x frontend QA"
+    },
+    {
+      "id": "approvals-create-feature-off",
+      "case": "resource.approvals.create",
+      "reason": "审批特性关闭时不注册 approvals 资源",
+      "owner": "ragflow-x frontend QA"
+    }
+  ],
+  "controlRules": [
+    {
+      "id": "sonner-toast-dismiss",
+      "role": "^button$",
+      "name": "^Close toast$",
+      "effect": "DOM_CHANGE",
+      "reason": "sonner toast 自带的关闭按钮，仅在导出成功提示出现时短暂渲染；toast 的关闭行为由组件库保证，页面的导出效果由 dashboard.export 断言",
+      "owner": "ragflow-x frontend QA"
+    },
+    {
+      "id": "control-scenario-template-cards",
+      "role": "^button$",
+      "name": "^(合同与合规|客服 FAQ|企业知识问答|财务与报表|IT 与运维助手|制度与员工助手|制度合规问答|产品与设备手册|质量体系与作业指导文件|销售支持|培训与 Onboarding)",
+      "effect": "DOM_CHANGE",
+      "reason": "场景模板卡片渲染与模板预选由 resource.scenario-templates.list / regression.asset-governance.chat-wizard 断言；切换卡片与“下一步”的向导交互列入 doc 440 阶段 2 操作覆盖，本轮未点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "(^resource\\.scenario-templates\\.list$)|(^regression\\.asset-governance\\.chat-wizard$)"
+    },
+    {
+      "id": "control-chat-wizard-next",
+      "role": "^button$",
+      "name": "^下一步$",
+      "effect": "DOM_CHANGE",
+      "reason": "向导已由 regression.asset-governance.chat-wizard 断言进入并预选模板；“下一步”提交流程属于阶段 2 写操作覆盖，本轮未点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "^regression\\.asset-governance\\.chat-wizard$"
+    },
+    {
+      "id": "control-create-dialog-triggers",
+      "role": "^button$",
+      "name": "^(新建.*|创建 Release|创建自助策略|接入供应商)$",
+      "effect": "OPEN_DIALOG",
+      "reason": "对应 list 用例已断言页面渲染、数据与入口存在；这些创建入口打开的是写表单，提交/取消回读属于 doc 440 阶段 2 CRUD 覆盖，本轮未点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.(tenants|users|roles|projects|datasets|agents|connectors|search-apps|assistant-releases|memories|api-keys|chats|release-governance|model-providers)\\.list$"
+    },
+    {
+      "id": "control-edit-dialog-triggers",
+      "role": "^button$",
+      "name": "^(编辑.*|管理供应商)$",
+      "effect": "OPEN_DIALOG",
+      "reason": "对应 list 用例已断言表格行与操作入口；编辑弹窗的取消不写入/保存回读属于阶段 2 CRUD 覆盖，本轮未点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.(tenants|users|datasets|model-providers)\\.list$"
+    },
+    {
+      "id": "control-destructive-row-actions",
+      "role": "^button$",
+      "name": "^(删除.*|强制删除.*)$",
+      "effect": "API_MUTATE",
+      "reason": "破坏性/跨租户写操作，按 doc 440 §4.3 不在共享 151 环境自动点击；列入 manual/backup-window 清单",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.(tenants|users|datasets|model-providers)\\.list$"
+    },
+    {
+      "id": "control-dataset-view-docs",
+      "role": "^button$",
+      "name": "^查看数据集文档$",
+      "effect": "NAVIGATE",
+      "reason": "数据集列表行内文档入口属于阶段 2 行内操作覆盖，本轮仅断言列表数据与入口存在",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.datasets\\.list$"
+    },
+    {
+      "id": "control-role-permissions",
+      "role": "^button$",
+      "name": "^查看权限$",
+      "effect": "OPEN_DIALOG",
+      "reason": "角色列表用例断言了角色数据与操作入口；查看权限弹窗展开属于阶段 2 行内操作覆盖",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.roles\\.list$"
+    },
+    {
+      "id": "control-alert-row-actions",
+      "role": "^button$",
+      "name": "^(标记已读|认领)$",
+      "effect": "API_MUTATE",
+      "reason": "告警列表用例断言了告警数据与入口；认领/已读写回属于阶段 2 写操作覆盖，本轮未点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.alerts\\.list$"
+    },
+    {
+      "id": "control-notification-read",
+      "role": "^button$",
+      "name": "^标记已读$",
+      "effect": "API_MUTATE",
+      "reason": "通知列表用例断言了通知数据与入口；标记已读写回属于阶段 2 写操作覆盖，本轮未点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.notifications\\.list$"
+    },
+    {
+      "id": "control-audit-verify",
+      "role": "^button$",
+      "name": "^校验审计哈希链完整性$",
+      "effect": "API_READ",
+      "reason": "审计列表用例断言了审计记录与分页；哈希链完整性校验按钮的重请求与结果提示属于阶段 2 操作覆盖",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.audit\\.list$"
+    },
+    {
+      "id": "control-audit-detail",
+      "role": "^button$",
+      "name": "^审计详情$",
+      "effect": "OPEN_DIALOG",
+      "reason": "审计列表用例断言了审计记录与分页；详情弹窗展开属于阶段 2 行内操作覆盖",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.audit\\.list$"
+    },
+    {
+      "id": "control-asset-governance-view-switch",
+      "role": "^button$",
+      "name": "^(统一助手|企业搜索)$",
+      "effect": "DOM_CHANGE",
+      "reason": "会话中心列表用例断言了页面与列表渲染；统一助手/企业搜索视图切换属于阶段 2 Tab 操作覆盖",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.conversation-center\\.list$"
+    },
+    {
+      "id": "control-conversation-items",
+      "role": "^button$",
+      "name": "· (Chat|Agent) ·",
+      "effect": "API_READ",
+      "reason": "会话中心列表用例断言了真实会话条目；点开单条会话的读取副作用属于阶段 2 行内操作覆盖",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.conversation-center\\.list$"
+    },
+    {
+      "id": "control-conversation-compose",
+      "role": "^button$",
+      "name": "^(帮助|附件|语音输入)$",
+      "effect": "DOM_CHANGE",
+      "reason": "会话中心列表用例断言了输入区控件存在；帮助/附件/语音输入的交互属于阶段 2 操作覆盖",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.conversation-center\\.list$"
+    },
+    {
+      "id": "control-asset-governance-writes",
+      "role": "^button$",
+      "name": "^(自动补齐评测集|导入|新版本|生成评测|生成发布候选|归档)$",
+      "effect": "API_MUTATE",
+      "reason": "资产治理列表用例断言了模板与页签渲染；版本/评测/发布候选等写流程属于 doc 440 阶段 2 重点回归，本轮未写共享环境",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.asset-governance\\.list$"
+    },
+    {
+      "id": "control-branding-global",
+      "role": "^button$",
+      "name": "^(上传 Logo|保存品牌设置)$",
+      "effect": "API_MUTATE",
+      "reason": "全局品牌设置写操作按 doc 440 §4.3 需先 API 快照/恢复；本轮仅断言页面渲染与入口，列入 manual/backup-window 清单",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.branding\\.list$"
+    },
+    {
+      "id": "control-system-global",
+      "role": "^button$",
+      "name": "^回滚$",
+      "effect": "API_MUTATE",
+      "reason": "全局系统配置回滚按 doc 440 §4.3 不在共享环境自动触发；列入 manual/backup-window 清单",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.system\\.list$"
+    },
+    {
+      "id": "control-system-test",
+      "role": "^button$",
+      "name": "^测试连接$",
+      "effect": "API_READ",
+      "reason": "系统配置用例断言了配置页渲染；连接测试请求与结果提示属于阶段 2 操作覆盖",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.system\\.list$"
+    },
+    {
+      "id": "control-system-save",
+      "role": "^button$",
+      "name": "^保存配置$",
+      "effect": "API_MUTATE",
+      "reason": "全局系统配置保存按 doc 440 §4.3 不在共享环境自动触发；列入 manual/backup-window 清单",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.system\\.list$"
+    },
+    {
+      "id": "control-freshness-save",
+      "role": "^button$",
+      "name": "^保存$",
+      "effect": "API_MUTATE",
+      "reason": "知识新鲜度列表用例断言了三维读数与策略入口；策略保存属于阶段 2 写操作覆盖，本轮未写共享环境",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.knowledge-freshness\\.list$"
+    },
+    {
+      "id": "control-knowledge-ops-writes",
+      "role": "^button$",
+      "name": "^(立即抽样|立即抽检上一周)$",
+      "effect": "API_MUTATE",
+      "reason": "知识运营列表用例断言了任务与抽样入口；抽样/抽检写操作属于阶段 2 写操作覆盖，本轮未触发",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.knowledge-ops\\.list$"
+    },
+    {
+      "id": "control-tasks-sync",
+      "role": "^button$",
+      "name": "^立即同步$",
+      "effect": "API_MUTATE",
+      "reason": "任务列表用例断言了任务数据、分页与筛选；立即同步写操作属于阶段 2 写操作覆盖，本轮未触发",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.tasks\\.list$"
+    },
+    {
+      "id": "control-report-retention",
+      "role": "^button$",
+      "name": "^调整保留期$",
+      "effect": "API_MUTATE",
+      "reason": "报告中心列表用例断言了报告数据与筛选入口；保留期调整涉及全局设置，按 doc 440 §4.3 列入 manual/backup-window 清单",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.report-center\\.list$"
+    },
+    {
+      "id": "control-enterprise-filter",
+      "role": "^button$",
+      "name": "^添加筛选$",
+      "effect": "DOM_CHANGE",
+      "reason": "企业连接列表用例断言了列表数据与筛选控件存在；展开筛选表单属于阶段 2 操作覆盖",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.enterprise-connections\\.list$"
+    }
+  ]
+}

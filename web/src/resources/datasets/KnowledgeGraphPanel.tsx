@@ -7,12 +7,13 @@
  * editing, no mutations — the graph is compilation output.
  */
 import { useCallback, useEffect, useState } from "react";
-import { useGetIdentity, useNotify, useRecordContext, useTranslate } from "ra-core";
+import { useNotify, useRecordContext, useTranslate } from "ra-core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Network, RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
+import { useDatasetScope } from "./useDatasetScope";
 
 interface GraphNode {
   id: string;
@@ -42,25 +43,18 @@ export const KnowledgeGraphPanel = () => {
   const datasetId = record?.id;
   const t = useTranslate();
   const notify = useNotify();
-  const { data: identity } = useGetIdentity();
-  const identityTenantID = (identity as { tenant_id?: string } | undefined)?.tenant_id;
-  const recordTenantID = record?.tenant_id;
-  const scopeQuery =
-    identityTenantID && recordTenantID && identityTenantID !== recordTenantID
-      ? `?scope=specific&tenant_id=${encodeURIComponent(recordTenantID)}`
-      : "";
+  const { scopePath, ready } = useDatasetScope(record);
 
   const [graph, setGraph] = useState<DatasetGraph | null>(null);
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
-    if (!datasetId) return;
+    if (!datasetId || !ready) return;
     setLoading(true);
     try {
-      const suffix = scopeQuery ? scopeQuery.replace("?", "&") : "";
       const data = await unwrap(
         api.get<ApiEnvelope<DatasetGraph>>(
-          `/datasets/${encodeURIComponent(datasetId)}/graph${suffix}`,
+          scopePath(`/datasets/${encodeURIComponent(datasetId)}/graph`),
         ),
       );
       setGraph({ nodes: data.nodes ?? [], edges: data.edges ?? [] });
@@ -71,7 +65,7 @@ export const KnowledgeGraphPanel = () => {
     } finally {
       setLoading(false);
     }
-  }, [datasetId, scopeQuery, notify, t]);
+  }, [datasetId, ready, scopePath, notify, t]);
 
   useEffect(() => {
     void load();

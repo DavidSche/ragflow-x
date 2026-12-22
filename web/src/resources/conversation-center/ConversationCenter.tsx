@@ -2209,7 +2209,12 @@ export function ConversationCenter({
     }
   };
 
-  const onRate = async (turnId: string, rating: "positive" | "negative") => {
+  const onRate = async (
+    turnId: string,
+    rating: "positive" | "negative",
+    comment?: string,
+    attribution?: string,
+  ) => {
     if (!target || kind !== "chat" || !context || context.type !== "session")
       return;
     try {
@@ -2219,6 +2224,8 @@ export function ConversationCenter({
         message_id: turnId,
         request_id: feedbackRequestId(turnId),
         rating,
+        ...(comment ? { comment } : {}),
+        ...(rating === "negative" && attribution ? { attribution } : {}),
       });
       patchMessage(turnId, (message) => ({ ...message, feedback: rating }));
       trackEvent("feedback_submitted", {

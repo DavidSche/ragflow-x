@@ -58,7 +58,13 @@ export const TrialRunShow = () => {
       setError("");
     } catch (err) {
       setState("error");
-      setError(err instanceof ApiError ? err.displayMessage : t("scenarioTemplates.trial.loadFailed"));
+      setError(
+        err instanceof ApiError
+          ? err.status === 404
+            ? t("scenarioTemplates.trial.notFound")
+            : err.displayMessage
+          : t("scenarioTemplates.trial.loadFailed"),
+      );
     }
   }, [id, t]);
 

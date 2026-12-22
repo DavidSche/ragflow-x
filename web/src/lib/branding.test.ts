@@ -25,34 +25,23 @@ describe("branding store", () => {
     expect(getBranding()).toEqual({ name: DEFAULT_BRAND_NAME, logo: "" });
   });
 
-  it("applies the caller tenant branding from /branding", async () => {
+  it("applies the caller tenant branding from /branding/public", async () => {
     getMock.mockImplementation(() => ok("山东数据集团", "/api/v1/static/logos/a.png"));
     await loadBranding();
     expect(getBranding()).toEqual({ name: "山东数据集团", logo: "/api/v1/static/logos/a.png" });
     expect(getMock).toHaveBeenCalledTimes(1);
-    expect(getMock.mock.calls[0][0]).toBe("/branding");
+    expect(getMock.mock.calls[0][0]).toBe("/branding/public");
   });
 
-  it("falls back to /branding/public when the caller lacks branding:read", async () => {
-    getMock.mockImplementation((url: string) =>
-      url === "/branding" ? Promise.reject(new Error("403")) : ok("平台品牌", "/logo.png"),
+  it("keeps the default when the public branding endpoint answers non-zero", async () => {
+    getMock.mockImplementation(() =>
+      Promise.resolve({ data: { code: 40003, data: undefined } }),
     );
     await loadBranding();
-    expect(getBranding()).toEqual({ name: "平台品牌", logo: "/logo.png" });
-    expect(getMock.mock.calls.map((c) => c[0])).toEqual(["/branding", "/branding/public"]);
+    expect(getBranding()).toEqual({ name: DEFAULT_BRAND_NAME, logo: "" });
   });
 
-  it("falls back to /branding/public when the tenant endpoint answers non-zero", async () => {
-    getMock.mockImplementation((url: string) =>
-      url === "/branding"
-        ? Promise.resolve({ data: { code: 40003, data: undefined } })
-        : ok("平台品牌", ""),
-    );
-    await loadBranding();
-    expect(getBranding().name).toBe("平台品牌");
-  });
-
-  it("keeps the default when both endpoints fail", async () => {
+  it("keeps the default when the endpoint fails", async () => {
     getMock.mockImplementation(() => Promise.reject(new Error("boom")));
     await loadBranding();
     expect(getBranding()).toEqual({ name: DEFAULT_BRAND_NAME, logo: "" });

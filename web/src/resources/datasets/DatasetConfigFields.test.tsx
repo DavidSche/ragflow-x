@@ -10,6 +10,7 @@ vi.mock("../../lib/api", () => ({
   },
 }));
 vi.mock("ra-core", () => ({
+  useGetIdentity: () => ({ data: { tenant_id: "tenant-1" }, isLoading: false }),
   useTranslate: () => (key: string) => key,
 }));
 

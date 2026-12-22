@@ -3,7 +3,6 @@ package handler
 import (
 	"github.com/gin-gonic/gin"
 
-	"github.com/ragflow-x/ragflow-x/internal/middleware"
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/response"
 	"github.com/ragflow-x/ragflow-x/internal/service"
@@ -24,7 +23,11 @@ import (
 // separate "create intent" endpoint would be a second name for the same write.
 
 func listDocumentPublishQueue(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "dataset")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
 	page, pageSize := pageParams(c)
 	query, ok := publishQueueQuery(c)
 	if !ok {

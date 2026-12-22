@@ -51,6 +51,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { CircleAlert, ListChecks, RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
+import { useDatasetScope } from "./useDatasetScope";
 import {
   CHANGE_EVENT_OPEN_FILTER,
   CHANGE_EVENT_STATUSES,
@@ -131,6 +132,7 @@ type Verdict = keyof typeof VERDICT_SPEC;
 const VerdictForm = ({
   verdict,
   datasetId,
+  scopePath,
   item,
   onDone,
   onRefused,
@@ -138,6 +140,7 @@ const VerdictForm = ({
 }: {
   verdict: Verdict;
   datasetId: string;
+  scopePath: (path: string) => string;
   item: ChangeEventSummary;
   onDone: (updated: ChangeEventSummary) => void;
   onRefused: () => void;
@@ -164,7 +167,7 @@ const VerdictForm = ({
     try {
       const updated = await unwrap(
         api.post<ApiEnvelope<ChangeEventSummary>>(
-          `/datasets/${encodeURIComponent(datasetId)}/change-events/${encodeURIComponent(item.id)}/${spec.path}`,
+          scopePath(`/datasets/${encodeURIComponent(datasetId)}/change-events/${encodeURIComponent(item.id)}/${spec.path}`),
           { reason: trimmed },
         ),
       );
@@ -230,12 +233,14 @@ const VerdictForm = ({
  */
 const EventRow = ({
   datasetId,
+  scopePath,
   item,
   canAct,
   onUpdated,
   onRefused,
 }: {
   datasetId: string;
+  scopePath: (path: string) => string;
   item: ChangeEventSummary;
   canAct: boolean;
   onUpdated: (updated: ChangeEventSummary) => void;
@@ -324,6 +329,7 @@ const EventRow = ({
         <VerdictForm
           verdict={open}
           datasetId={datasetId}
+          scopePath={scopePath}
           item={item}
           onDone={(updated) => {
             setOpen(null);
@@ -341,8 +347,9 @@ const EventRow = ({
 };
 
 export const DatasetChangeEventsPanel = () => {
-  const record = useRecordContext<{ id?: string }>();
+  const record = useRecordContext<{ id?: string; tenant_id?: string }>();
   const datasetId = record?.id;
+  const { scopePath, ready } = useDatasetScope(record);
   const t = useTranslate();
   const notify = useNotify();
   // The route behind the requeue is `execute` on `document` (internal/router/access.go). Asking
@@ -356,13 +363,13 @@ export const DatasetChangeEventsPanel = () => {
   const [reloadTick, setReloadTick] = useState(0);
 
   const load = useCallback(async () => {
-    if (!datasetId) return;
+    if (!datasetId || !ready) return;
     setLoading(true);
     setFailed(false);
     try {
       const next = await unwrap(
         api.get<ApiEnvelope<ChangeEventListing>>(
-          `/datasets/${encodeURIComponent(datasetId)}/change-events`,
+          scopePath(`/datasets/${encodeURIComponent(datasetId)}/change-events`),
           { params: { status, limit: PAGE_LIMIT } },
         ),
       );
@@ -376,7 +383,7 @@ export const DatasetChangeEventsPanel = () => {
     } finally {
       setLoading(false);
     }
-  }, [datasetId, notify, status, t]);
+  }, [datasetId, notify, ready, scopePath, status, t]);
 
   useEffect(() => {
     void load();
@@ -479,6 +486,7 @@ export const DatasetChangeEventsPanel = () => {
               <EventRow
                 key={item.id}
                 datasetId={datasetId ?? ""}
+                scopePath={scopePath}
                 item={item}
                 canAct={mayDecide}
                 onUpdated={replaceRow}

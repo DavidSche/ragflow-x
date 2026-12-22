@@ -63,6 +63,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { CircleAlert, ListChecks, RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import { useDatasetFacts } from "@/lib/dataset-refresh";
+import { useDatasetScope } from "./useDatasetScope";
 import { POLL_INTERVAL_MS, usePollWhileMoving } from "@/lib/page-freshness";
 import { DocumentDiffSummaryView } from "./DocumentDiffSummaryView";
 import {
@@ -557,8 +558,9 @@ const PollLine = ({
 };
 
 export const PublishQueuePanel = () => {
-  const record = useRecordContext<{ id?: string }>();
+  const record = useRecordContext<{ id?: string; tenant_id?: string }>();
   const datasetId = record?.id;
+  const { scopePath, ready } = useDatasetScope(record);
   const t = useTranslate();
   const notify = useNotify();
   // The decision route is `execute` on `logical-document` (internal/router/access.go); asking the
@@ -605,13 +607,13 @@ export const PublishQueuePanel = () => {
   const queryKey = `${page}/${pageSize}/${order}/${filter}/${reason}/${waitOn}`;
 
   const load = useCallback(async () => {
-    if (!datasetId) return;
+    if (!datasetId || !ready) return;
     setLoading(true);
     setFailed(false);
     try {
       const blocked = filter === "blocked" ? true : filter === "ready" ? false : undefined;
       const next = await unwrap(
-        api.get<ApiEnvelope<PublishQueue>>(`/datasets/${encodeURIComponent(datasetId)}/publish-queue`, {
+        api.get<ApiEnvelope<PublishQueue>>(scopePath(`/datasets/${encodeURIComponent(datasetId)}/publish-queue`), {
           params: {
             page,
             page_size: pageSize,
@@ -642,7 +644,7 @@ export const PublishQueuePanel = () => {
     }
     // `queryKey` is the expanded form of the five fields above; it is in the dependency list because
     // `load` reads it, and a stale copy would compare the new read against an old window.
-  }, [datasetId, filter, notify, order, page, pageSize, queryKey, reason, t, waitOn]);
+  }, [datasetId, filter, notify, order, page, pageSize, queryKey, ready, reason, scopePath, t, waitOn]);
 
   /** A manual reload, or a read after settling: both start a clean list, so nothing is "departed". */
   const reload = useCallback(() => {

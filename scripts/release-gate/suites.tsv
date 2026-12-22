@@ -12,3 +12,4 @@ live.api.agent-chain	release	scripts/release-gate/live/agent_live_verify.py	智�
 live.api.report	release	scripts/release-gate/live/report_live_verify.py	报告类回答主链路：生成/提纲/导出/归档/分享/限流（接口侧）	python "$GATE_SUITE/report_live_verify.py"
 live.api.report-surface	release	scripts/release-gate/live/report_p2_surface_verify.py	报告 P2 交付面：阅读器/章节抽屉/导出格式（接口侧）	python "$GATE_SUITE/report_p2_surface_verify.py"
 live.api.quality-ops-contract	release	scripts/release-gate/live/quality_ops_contract.py	质量运营二期契约：抽检生命周期/周报不折叠/反馈定位/回答判分与权限错误契约（v222，自建一次性租户）	python "$GATE_SUITE/quality_ops_contract.py"
+live.ui.acceptance	release	scripts/release-gate/live/ui_acceptance.mjs	全界面验收（doc 440）：34 个资源入口的 L0 清单/渲染控件归类 + L1 真实浏览器数据核对 + L2 无效果检测；缺 RGX_BASE/RGX_USER/RGX_PASSWORD 报 SETUP（exit 2），--selftest 证明检测器会红	node "$GATE_SUITE/ui_acceptance.mjs" "$EVIDENCE_DIR"

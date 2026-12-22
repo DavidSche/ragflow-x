@@ -55,6 +55,7 @@ export const PublishAttemptReleaseForm = ({
   onReleased,
   onStaleList,
   onCancel,
+  scopePath,
 }: {
   item: PublishAttemptItem;
   /** The payload as it arrived: the panel prints it, this form never rewrites it. */
@@ -62,6 +63,8 @@ export const PublishAttemptReleaseForm = ({
   /** `41196` — the row moved on, so the list on screen is now a claim nobody supports. */
   onStaleList: () => void;
   onCancel: () => void;
+  /** Cross-workspace write scope for the document route; identity when omitted. */
+  scopePath?: (path: string) => string;
 }) => {
   const t = useTranslate();
   const notify = useNotify();
@@ -85,11 +88,14 @@ export const PublishAttemptReleaseForm = ({
     setSubmitting(true);
     setRefusal(null);
     try {
+      const path = scopePath ?? ((value: string) => value);
       const result = await unwrap(
         api.post<ApiEnvelope<PublishAttemptResolutionEcho>>(
-          `/logical-documents/${encodeURIComponent(item.logical_document_id as string)}/publish-attempts/${encodeURIComponent(
-            item.id as string,
-          )}/resolution`,
+          path(
+            `/logical-documents/${encodeURIComponent(item.logical_document_id as string)}/publish-attempts/${encodeURIComponent(
+              item.id as string,
+            )}/resolution`,
+          ),
           { resolution, reason: trimmed },
         ),
       );

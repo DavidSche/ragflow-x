@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("ra-core", () => ({
+  useGetIdentity: () => ({ data: { tenant_id: "tenant-1" }, isLoading: false }),
   useRecordContext: () => ({ id: "dataset-1" }),
   useTranslate: () => mocks.t,
 }));

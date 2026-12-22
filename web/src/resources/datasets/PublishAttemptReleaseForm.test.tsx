@@ -40,6 +40,7 @@ const translate = (key: string, options?: Record<string, unknown>) => {
 };
 
 vi.mock("ra-core", () => ({
+  useGetIdentity: () => ({ data: { tenant_id: "tenant-1" }, isLoading: false }),
   useNotify: () => mocks.notify,
   useTranslate: () => translate,
 }));
@@ -165,6 +166,26 @@ describe("PublishAttemptReleaseForm", () => {
     expect(body).toEqual({ resolution: "applied", reason: "metadata is the new snapshot" });
     // The panel prints the payload, so it must arrive exactly as the server wrote it.
     expect(onReleased).toHaveBeenCalledWith(echo());
+  });
+
+  it("applies the cross-workspace write scope to the release route", async () => {
+    mocks.apiPost.mockResolvedValue({ data: { data: echo() } });
+    render(
+      <PublishAttemptReleaseForm
+        item={attempt()}
+        onReleased={vi.fn()}
+        onStaleList={vi.fn()}
+        onCancel={vi.fn()}
+        scopePath={(path) => `${path}?scope=specific&tenant_id=tenant-2`}
+      />,
+    );
+    await userEvent.click(screen.getByTestId("publish-attempt-release-choice-applied"));
+    await userEvent.type(screen.getByTestId("publish-attempt-release-reason"), "external workspace");
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledTimes(1));
+    expect(mocks.apiPost.mock.calls[0]?.[0]).toBe(
+      "/logical-documents/doc-1/publish-attempts/att-1/resolution?scope=specific&tenant_id=tenant-2",
+    );
   });
 
   it("keeps the typed reason when the engine disagrees (41197)", async () => {

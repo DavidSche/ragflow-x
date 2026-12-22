@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 const translate = (key: string) => key;
 
 vi.mock("ra-core", () => ({
+  useGetIdentity: () => ({ data: { tenant_id: "tenant-1" }, isLoading: false }),
   useNotify: () => mocks.notify,
   useRecordContext: () => ({ id: "dataset-1" }),
   useTranslate: () => translate,

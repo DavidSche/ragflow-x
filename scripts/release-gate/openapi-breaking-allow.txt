@@ -40,5 +40,6 @@
 
 # ── v0.7.7 ───────────────────────────────────────────────────────────────────────────────
 # E2 turns a supersedes decision into a lifecycle retirement case instead of synchronously
-# disabling the engine document, so the old synchronous 50208 no longer occurs.
-R5 POST /api/v1/knowledge-duplicate-candidates/{id}/decision  supersedes now enqueues an E2 retirement case and no longer calls RAGFlow synchronously; no v0.7.7 client can receive 50208 here, and the decision endpoint is internal until a future versioned replacement
+# disabling the engine document, so the old synchronous 50208 no longer occurs. The
+# exemption was needed while v0.7.6 was the baseline; v0.7.7 now carries the change, so
+# the comparative finding is gone and s26 requires the exemption line removed (2026-12-22).

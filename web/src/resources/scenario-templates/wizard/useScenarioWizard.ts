@@ -123,7 +123,9 @@ export function useScenarioWizard(requestedTemplateId = ""): ScenarioWizardApi {
         setTemplates(rows);
         setCatalogState("ready");
         const preselected = requestedTemplateId
-          ? rows.find((row) => row.id === requestedTemplateId)
+          ? rows.find(
+              (row) => row.id === requestedTemplateId && row.renderableAppTypes.length > 0,
+            )
           : undefined;
         if (preselected) {
           setSelection((prev) => (prev.template ? prev : selectionWithTemplate(prev, preselected)));

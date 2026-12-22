@@ -53,34 +53,22 @@ function apply(r: { data: Envelope<Branding> }): boolean {
 }
 
 /**
- * Loads the effective branding: the caller tenant's own name/logo, else the
- * platform branding (server-side fallback), else the default.
- *
- * `/branding` needs the `branding:read` permission, which ordinary users may
- * not have; in that case we fall back to the public endpoint so every role sees
- * the same configured name and logo instead of the hard-coded default.
- * Concurrent callers (sidebar + brand config page) share one request.
+ * Loads the effective branding for the signed-in shell. `/branding/public`
+ * answers the caller tenant's own brand when the request carries a session
+ * token and the platform brand otherwise (doc/414 §5.4), so the shell does not
+ * need `branding:read` and must not probe the permission-gated `/branding`
+ * endpoint just to be refused for every non-admin role. Concurrent callers
+ * (sidebar + brand config page) share one request.
  */
 export function loadBranding(): Promise<void> {
   if (inflight) return inflight;
   inflight = api
-    .get<Envelope<Branding>>("/branding")
+    .get<Envelope<Branding>>("/branding/public")
     .then((r) => {
-      if (apply(r)) return;
-      return api.get<Envelope<Branding>>("/branding/public").then((p) => {
-        apply(p);
-      });
+      apply(r);
     })
     .catch((error) => {
       optionalWarning(error, "品牌信息加载失败");
-      return api
-        .get<Envelope<Branding>>("/branding/public")
-        .then((p) => {
-          apply(p);
-        })
-        .catch((publicError) => {
-          optionalWarning(publicError, "登录页品牌信息加载失败");
-        });
     })
     .finally(() => {
       inflight = null;

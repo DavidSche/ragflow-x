@@ -20,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StackedTable } from "@/components/ui/stacked-table";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import { announceDatasetMutation, useDatasetFacts } from "@/lib/dataset-refresh";
+import { useDatasetScope } from "./useDatasetScope";
 
 type GovernanceEnvelope<T> = ApiEnvelope<T>;
 
@@ -88,10 +89,11 @@ function identityTone(status: string): "default" | "secondary" | "destructive" |
 }
 
 export function SourceGovernancePanel() {
-  const record = useRecordContext<{ id?: string }>();
+  const record = useRecordContext<{ id?: string; tenant_id?: string }>();
   const t = useTranslate();
   const notify = useNotify();
   const datasetID = record?.id ?? "";
+  const { scopePath, ready } = useDatasetScope(record);
 
   const { canAccess: canManageDataset, isPending: datasetAccessPending } = useCanAccess({
     resource: "dataset",
@@ -128,7 +130,7 @@ export function SourceGovernancePanel() {
   const [policyReason, setPolicyReason] = useState("");
 
   const load = useCallback(async () => {
-    if (!datasetID || accessPending) return;
+    if (!datasetID || accessPending || !ready) return;
     setFailed(false);
     try {
       // The connector selector is a connector:read surface. Waiting on the
@@ -138,12 +140,12 @@ export function SourceGovernancePanel() {
       const [identityData, projectionData, connectorData] = await Promise.all([
         unwrap(
           api.get<GovernanceEnvelope<unknown>>(
-            `/datasets/${encodeURIComponent(datasetID)}/source-identities`,
+            scopePath(`/datasets/${encodeURIComponent(datasetID)}/source-identities`),
             { params: { page: 1, page_size: 50 } },
           ),
         ),
         unwrap<unknown>(
-          api.get(`/datasets/${encodeURIComponent(datasetID)}/acl-projections`),
+          api.get(scopePath(`/datasets/${encodeURIComponent(datasetID)}/acl-projections`)),
         ),
         canReadConnector
           ? unwrap<unknown>(
@@ -162,7 +164,7 @@ export function SourceGovernancePanel() {
         notify(error.displayMessage, { type: "error" });
       }
     }
-  }, [datasetID, notify, accessPending, canReadConnector]);
+  }, [datasetID, notify, accessPending, canReadConnector, ready, scopePath]);
 
   useEffect(() => {
     void load();
@@ -189,7 +191,7 @@ export function SourceGovernancePanel() {
   const lookup = () =>
     run(async () => {
       const data = await unwrap<unknown>(
-        api.get(`/datasets/${encodeURIComponent(datasetID)}/source-identities/lookup`, {
+        api.get(scopePath(`/datasets/${encodeURIComponent(datasetID)}/source-identities/lookup`), {
           params: { source_key: lookupKey },
         }),
       );
@@ -201,7 +203,7 @@ export function SourceGovernancePanel() {
     run(async () => {
       await unwrap<unknown>(
         api.post(
-          `/datasets/${encodeURIComponent(datasetID)}/source-identities/${encodeURIComponent(identityID)}/confirm`,
+          scopePath(`/datasets/${encodeURIComponent(datasetID)}/source-identities/${encodeURIComponent(identityID)}/confirm`),
           { logical_document_id: confirmTarget, reason: confirmReason },
         ),
       );
@@ -214,7 +216,7 @@ export function SourceGovernancePanel() {
     run(async () => {
       await unwrap<unknown>(
         api.post(
-          `/datasets/${encodeURIComponent(datasetID)}/source-identities/${encodeURIComponent(identityID)}/disable`,
+          scopePath(`/datasets/${encodeURIComponent(datasetID)}/source-identities/${encodeURIComponent(identityID)}/disable`),
           { reason: disableReason },
         ),
       );
@@ -255,7 +257,7 @@ export function SourceGovernancePanel() {
     run(async () => {
       await unwrap<ACLProjection>(
         api.post(
-          `/datasets/${encodeURIComponent(datasetID)}/acl-projections/${encodeURIComponent(documentID)}/refresh`,
+          scopePath(`/datasets/${encodeURIComponent(datasetID)}/acl-projections/${encodeURIComponent(documentID)}/refresh`),
           {},
         ),
       );

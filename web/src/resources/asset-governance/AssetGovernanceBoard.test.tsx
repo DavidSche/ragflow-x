@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { tZh } from "../../test/translate";
@@ -6,6 +6,7 @@ import { AssetGovernanceBoard } from "./index";
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
+  notify: vi.fn(),
   get: vi.fn(),
   post: vi.fn(),
   put: vi.fn(),
@@ -14,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("ra-core", () => ({
   useTranslate: () => tZh,
-  useNotify: () => vi.fn(),
+  useNotify: () => mocks.notify,
   useNavigate: () => mocks.navigate,
   useGetIdentity: () => ({ data: { role: "admin" } }),
   useGetList: () => ({ data: [] }),
@@ -60,6 +61,17 @@ vi.mock("@/components/ui/input", () => ({
 }));
 vi.mock("@/components/ui/label", () => ({
   Label: ({ children }: any) => <label>{children}</label>,
+}));
+vi.mock("@/components/ui/checkbox", () => ({
+  Checkbox: ({ checked, onCheckedChange, ...props }: any) => (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked ? "true" : "false"}
+      onClick={() => onCheckedChange?.(!checked)}
+      {...props}
+    />
+  ),
 }));
 vi.mock("@/components/ui/skeleton", () => ({
   Skeleton: () => <div />,
@@ -110,6 +122,7 @@ function apiResponses() {
 describe("AssetGovernanceBoard", () => {
   beforeEach(() => {
     mocks.navigate.mockReset();
+    mocks.notify.mockReset();
     mocks.post.mockReset();
     mocks.put.mockReset();
     mocks.del.mockReset();
@@ -141,11 +154,78 @@ describe("AssetGovernanceBoard", () => {
       await screen.findByRole("button", { name: tZh("assetGovernance.new_version") }),
     );
 
-    expect(await screen.findByText(tZh("assetGovernance.save_template_version"))).toBeInTheDocument();
-    expect(screen.getByText(tZh("assetGovernance.template_name_label"))).toBeInTheDocument();
-    expect(screen.getByText(tZh("assetGovernance.template_payload_label"))).toBeInTheDocument();
+    const dialog = screen.getByTestId("dialog");
+    expect(within(dialog).getByText(tZh("assetGovernance.save_template_version"))).toBeInTheDocument();
+    expect(within(dialog).getByText(tZh("assetGovernance.template_name_label"))).toBeInTheDocument();
+    expect(within(dialog).getByText(tZh("assetGovernance.template_payload_label"))).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: tZh("assetGovernance.app_type_chat") })).toHaveAttribute("aria-checked", "true");
+    expect(within(dialog).getByRole("checkbox", { name: tZh("assetGovernance.app_type_search") })).toHaveAttribute("aria-checked", "true");
+    expect(within(dialog).getByRole("checkbox", { name: tZh("assetGovernance.app_type_agent") })).toHaveAttribute("aria-checked", "false");
     await waitFor(() => {
       expect(mocks.get).toHaveBeenCalled();
     });
+  });
+
+  it("uses friendly defaults, multi-select app types and validates template JSON before save", async () => {
+    const user = userEvent.setup();
+    render(<AssetGovernanceBoard />);
+    await screen.findByText("企业知识问答");
+
+    await user.click(await screen.findByRole("button", { name: tZh("assetGovernance.create_template") }));
+    const dialog = screen.getByTestId("dialog");
+    const save = within(dialog).getByRole("button", { name: tZh("assetGovernance.save") });
+
+    expect(within(dialog).getByRole("checkbox", { name: tZh("assetGovernance.app_type_chat") })).toHaveAttribute("aria-checked", "true");
+    expect(within(dialog).getByRole("combobox", { name: tZh("assetGovernance.template_status_label") })).toHaveValue("draft");
+    expect(within(dialog).getByText(tZh("assetGovernance.json_valid"))).toBeInTheDocument();
+    expect(save).toBeDisabled();
+
+    fireEvent.change(document.getElementById("template-key")!, { target: { value: "qa-template" } });
+    fireEvent.change(document.getElementById("template-name")!, { target: { value: "问答模板" } });
+    await user.click(within(dialog).getByRole("checkbox", { name: tZh("assetGovernance.app_type_search") }));
+
+    fireEvent.change(document.getElementById("template-payload")!, { target: { value: '{"description": "broken"' } });
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(tZh("assetGovernance.json_invalid_line", { line: 1 }));
+    expect(save).toBeDisabled();
+
+    fireEvent.change(document.getElementById("template-payload")!, { target: { value: '{"description":"ok"}' } });
+    expect(within(dialog).getByText(tZh("assetGovernance.json_valid"))).toBeInTheDocument();
+    expect(save).not.toBeDisabled();
+
+    mocks.post.mockResolvedValue({ data: { code: 0, data: {} } });
+    await user.click(save);
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(
+      "/scenario-template-assets",
+      expect.objectContaining({
+        key: "qa-template",
+        name: "问答模板",
+        app_types: ["chat", "search"],
+        status: "draft",
+        payload: { description: "ok" },
+      }),
+    ));
+  });
+
+  it("defaults prompt policy and eval set fields and blocks invalid JSON", async () => {
+    const user = userEvent.setup();
+    render(<AssetGovernanceBoard />);
+    await screen.findByText("企业知识问答");
+
+    expect(screen.getByRole("combobox", { name: tZh("assetGovernance.scope") })).toHaveValue("tenant");
+    expect(screen.getByRole("combobox", { name: tZh("assetGovernance.parameter_profile") })).toHaveValue("balanced");
+    const policyPayload = document.getElementById("policy-payload") as HTMLTextAreaElement;
+    expect(JSON.parse(policyPayload.value)).toEqual({ system: "", prologue: "", empty_response: "" });
+    const policySave = screen.getByRole("button", { name: tZh("assetGovernance.save_new_version") });
+    expect(policySave).not.toBeDisabled();
+
+    fireEvent.change(policyPayload, { target: { value: "[1,2]" } });
+    expect(await screen.findByText(tZh("assetGovernance.json_object_required"))).toBeInTheDocument();
+    expect(policySave).toBeDisabled();
+
+    expect(screen.getByRole("combobox", { name: tZh("assetGovernance.eval_app_type_label") })).toHaveValue("chat");
+    const evalCases = document.getElementById("eval-cases") as HTMLTextAreaElement;
+    expect(evalCases.value).toContain("报销流程是什么");
+    fireEvent.change(document.getElementById("eval-name")!, { target: { value: "冒烟评测集" } });
+    expect(screen.getByRole("button", { name: tZh("assetGovernance.create") })).not.toBeDisabled();
   });
 });

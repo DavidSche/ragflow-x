@@ -3,6 +3,7 @@ import { useCanAccess, useNotify, useRecordContext, useTranslate } from "ra-core
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
+import { useDatasetScope } from "./useDatasetScope";
 
 interface KnowledgeProfile {
   id: string;
@@ -83,8 +84,9 @@ const artifactBindingEvidence = (value?: string): ArtifactBindingEvidence => {
 };
 
 export const KnowledgeCompilationPanel = () => {
-  const record = useRecordContext<{ id?: string }>();
+  const record = useRecordContext<{ id?: string; tenant_id?: string }>();
   const datasetId = record?.id;
+  const { scopePath, ready } = useDatasetScope(record);
   const t = useTranslate();
   const notify = useNotify();
   const { canAccess: canRead } = useCanAccess({ resource: "compilation", action: "read" });
@@ -104,17 +106,17 @@ export const KnowledgeCompilationPanel = () => {
   const [cancellingRunID, setCancellingRunID] = useState("");
 
   const load = useCallback(async () => {
-    if (!datasetId || !canRead) return;
+    if (!datasetId || !canRead || !ready) return;
     setLoading(true);
     try {
       const profileData = canReadProfiles
-        ? unwrap(api.get<ApiEnvelope<PageEnvelope<KnowledgeProfile>>>(`/knowledge-profiles?dataset_id=${encodeURIComponent(datasetId)}`))
+        ? unwrap(api.get<ApiEnvelope<PageEnvelope<KnowledgeProfile>>>(scopePath(`/knowledge-profiles?dataset_id=${encodeURIComponent(datasetId)}`)))
         : Promise.resolve<PageEnvelope<KnowledgeProfile>>({ items: [], total: 0 });
       const [profilesData, runsData, artifactsData, documentsData] = await Promise.all([
         profileData,
-        unwrap(api.get<ApiEnvelope<PageEnvelope<CompilationRun>>>(`/datasets/${encodeURIComponent(datasetId)}/compilation/runs`)),
-        unwrap(api.get<ApiEnvelope<PageEnvelope<ArtifactProjection>>>(`/datasets/${encodeURIComponent(datasetId)}/artifacts`)),
-        unwrap(api.get<ApiEnvelope<DatasetDocument[]>>(`/datasets/${encodeURIComponent(datasetId)}/documents`)),
+        unwrap(api.get<ApiEnvelope<PageEnvelope<CompilationRun>>>(scopePath(`/datasets/${encodeURIComponent(datasetId)}/compilation/runs`))),
+        unwrap(api.get<ApiEnvelope<PageEnvelope<ArtifactProjection>>>(scopePath(`/datasets/${encodeURIComponent(datasetId)}/artifacts`))),
+        unwrap(api.get<ApiEnvelope<DatasetDocument[]>>(scopePath(`/datasets/${encodeURIComponent(datasetId)}/documents`))),
       ]);
       setProfiles(profilesData.items ?? []);
       setRuns(runsData.items ?? []);
@@ -125,7 +127,7 @@ export const KnowledgeCompilationPanel = () => {
     } finally {
       setLoading(false);
     }
-  }, [datasetId, canRead, canReadProfiles, notify, t]);
+  }, [datasetId, canRead, canReadProfiles, notify, ready, scopePath, t]);
 
   useEffect(() => {
     void load();
@@ -139,7 +141,7 @@ export const KnowledgeCompilationPanel = () => {
     }
     setTriggering(true);
     try {
-      await api.post(`/datasets/${encodeURIComponent(datasetId)}/compilation/runs`, {
+      await api.post(scopePath(`/datasets/${encodeURIComponent(datasetId)}/compilation/runs`), {
         idempotency_key: `ui-${datasetId}-${Date.now()}`,
         profile_id: profileID || undefined,
         kind: kind || undefined,
@@ -161,7 +163,7 @@ export const KnowledgeCompilationPanel = () => {
     if (!datasetId || !canReconcile) return;
     setReconciling(true);
     try {
-      await api.post(`/datasets/${encodeURIComponent(datasetId)}/compilation/reconcile`, {});
+      await api.post(scopePath(`/datasets/${encodeURIComponent(datasetId)}/compilation/reconcile`), {});
       notify(t("knowledgeCompilation.reconcile_started"), { type: "success" });
       await load();
     } catch (error) {
@@ -176,7 +178,7 @@ export const KnowledgeCompilationPanel = () => {
     setCancellingRunID(runID);
     try {
       await api.post(
-        `/datasets/${encodeURIComponent(datasetId)}/compilation/runs/${encodeURIComponent(runID)}/cancel`,
+        scopePath(`/datasets/${encodeURIComponent(datasetId)}/compilation/runs/${encodeURIComponent(runID)}/cancel`),
         {},
       );
       notify(t("knowledgeCompilation.cancel_success"), { type: "success" });

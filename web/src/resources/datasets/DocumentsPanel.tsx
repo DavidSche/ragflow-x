@@ -5,7 +5,6 @@ import { useCallback, useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
 import {
   useCanAccess,
-  useGetIdentity,
   useNotify,
   useRecordContext,
   useTranslate,
@@ -57,6 +56,7 @@ import {
   loadDocuments,
 } from "./dataset-types";
 import { ParseQualityDialog } from "./ParseQualityDialog";
+import { useDatasetScope } from "./useDatasetScope";
 
 /**
  * The server accepts documents up to `security.max_upload_bytes` (100 MiB by
@@ -81,18 +81,7 @@ type TombstonePurgeResult = {
 export const DocumentsPanel = () => {
   const record = useRecordContext<{ id?: string; tenant_id?: string }>();
   const datasetId = record?.id;
-  const { data: identity } = useGetIdentity();
-  const identityTenantID = (identity as { tenant_id?: string } | undefined)?.tenant_id;
-  const recordTenantID = record?.tenant_id;
-  const scopeQuery =
-    identityTenantID && recordTenantID && identityTenantID !== recordTenantID
-      ? `?scope=specific&tenant_id=${encodeURIComponent(recordTenantID)}`
-      : "";
-  const scopePath = useCallback((path: string) => {
-    return scopeQuery
-      ? `${path}${path.includes("?") ? `&${scopeQuery.slice(1)}` : scopeQuery}`
-      : path;
-  }, [scopeQuery]);
+  const { scopeQuery, scopePath, ready } = useDatasetScope(record);
   const notify = useNotify();
   const [docs, setDocs] = useState<DocumentRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -153,7 +142,7 @@ export const DocumentsPanel = () => {
   });
 
   const load = async () => {
-    if (!datasetId) return;
+    if (!datasetId || !ready) return;
     setLoading(true);
     try {
       setDocs(await loadDocuments(datasetId, scopeQuery));
@@ -165,7 +154,7 @@ export const DocumentsPanel = () => {
   };
 
   const loadQualityReports = useCallback(async () => {
-    if (!datasetId || !canReadDocument) return;
+    if (!datasetId || !canReadDocument || !ready) return;
     const reports: Record<string, ParseQualityReportRecord> = {};
     try {
       const first = await api.get<Envelope<{ items: ParseQualityReportRecord[]; total: number }>>(
@@ -187,12 +176,12 @@ export const DocumentsPanel = () => {
     } catch {
       setQualityReports({});
     }
-  }, [canReadDocument, datasetId, scopePath]);
+  }, [canReadDocument, datasetId, ready, scopePath]);
 
   useEffect(() => {
-    load();
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datasetId]);
+  }, [datasetId, ready, scopeQuery]);
 
   useEffect(() => {
     void loadQualityReports();

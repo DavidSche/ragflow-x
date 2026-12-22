@@ -17,6 +17,7 @@ vi.mock("../../lib/api", () => ({
 }));
 
 vi.mock("ra-core", () => ({
+  useGetIdentity: () => ({ data: { tenant_id: "tenant-1" }, isLoading: false }),
   useCanAccess: ({ action }: { action: string }) => ({ canAccess: mocks.access[action] === true }),
   useNotify: () => mocks.notify,
   useRecordContext: () => ({ id: "dataset-1" }),

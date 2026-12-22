@@ -30,12 +30,12 @@ export const EnterpriseConnectionList = () => {
     <SelectInput
       source="lifecycle_status"
       key="lifecycle_status"
-      label="Lifecycle"
+      label={t("enterprise_connections.lifecycle_status")}
       choices={[
-        { id: "ACTIVE", name: "Active" },
-        { id: "DEPRECATED", name: "Deprecated" },
-        { id: "DISABLED", name: "Disabled" },
-        { id: "RETIRED", name: "Retired" },
+        { id: "ACTIVE", name: t("enterprise_connections.lifecycle_active") },
+        { id: "DEPRECATED", name: t("enterprise_connections.lifecycle_deprecated") },
+        { id: "DISABLED", name: t("enterprise_connections.lifecycle_disabled") },
+        { id: "RETIRED", name: t("enterprise_connections.lifecycle_retired") },
       ]}
     />,
   ];
@@ -65,7 +65,7 @@ export const EnterpriseConnectionList = () => {
           source="tenant_name"
           label={t("enterprise_connections.workspace")}
           className="hidden lg:table-cell"
-          render={(row: EnterpriseConnectionRow) => row.tenant_name || "Platform"}
+          render={(row: EnterpriseConnectionRow) => row.tenant_name || t("common.platform_tenant")}
         />
         <DataTable.Col source="managed_by" label={t("enterprise_connections.managed_by")} className="hidden md:table-cell" />
         <DataTable.Col source="visibility" label={t("enterprise_connections.visibility")} className="hidden md:table-cell" />

@@ -29,9 +29,10 @@ import {
   useTranslateLabel,
   useNavigate,
 } from "ra-core";
-import { ArrowDownAZ, ArrowUpZA, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, ArrowDownAZ, ArrowUpZA, RefreshCw, X } from "lucide-react";
 import get from "lodash/get";
 import { cn } from "@/lib/utils";
+import { ApiError } from "@/lib/api";
 
 import {
   Table,
@@ -108,6 +109,13 @@ export function DataTable<RecordType extends RaRecord = RaRecord>(
     ? reorderChildren(children, columnRanks)
     : children;
   const columnCount = Children.toArray(columns).length;
+  // A failed list read is an error state, never an empty one: the page must
+  // say the data could not be loaded and offer a retry instead of telling the
+  // operator there are no records (doc/440 §3, states.error-injection).
+  const { error, refetch, data } = useListContext<RecordType>();
+  if (error && !data?.length) {
+    return <DataTableError error={error} onRetry={() => void refetch()} />;
+  }
 
   return (
     <DataTableBase<RecordType>
@@ -306,6 +314,38 @@ const DataTableRow = ({
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const isPromise = (value: any): value is Promise<any> =>
   value && typeof value.then === "function";
+
+const DataTableError = ({
+  error,
+  onRetry,
+}: {
+  error: unknown;
+  onRetry: () => void;
+}) => {
+  const t = useTranslate();
+  const detail =
+    error instanceof ApiError
+      ? error.displayMessage
+      : error instanceof Error
+        ? error.message
+        : "";
+  return (
+    <div
+      role="alert"
+      className="my-2 flex flex-col items-center justify-center rounded-md border border-destructive/40 py-12 text-center"
+    >
+      <AlertTriangle className="mb-2 size-6 text-destructive" aria-hidden="true" />
+      <p className="text-lg font-medium">{t("common.list_load_failed")}</p>
+      {detail ? (
+        <p className="mt-1 max-w-xl text-sm text-muted-foreground">{detail}</p>
+      ) : null}
+      <Button variant="outline" size="sm" className="mt-4" onClick={onRetry}>
+        <RefreshCw className="mr-1.5 h-4 w-4" />
+        {t("common.retry")}
+      </Button>
+    </div>
+  );
+};
 
 const DataTableEmpty = () => {
   const { filterValues, refetch, setFilters, setPage, isLoading } = useListContext();

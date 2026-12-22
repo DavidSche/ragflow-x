@@ -3,6 +3,7 @@ import { useNotify, useTranslate } from "ra-core";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { api, unwrap, ApiError, type ApiEnvelope } from "../../lib/api";
 
 interface ImpactItem {
@@ -210,9 +211,19 @@ export const KnowledgeChangeWorkbench = () => {
               <div>{t("assetGovernance.change_publish_attempt")}: {selected.case.publish_attempt_id || "-"}</div>
               <div>{t("assetGovernance.change_row_version")}: {selected.case.row_version}</div>
             </div>
-            <div className="grid gap-2 md:grid-cols-2">
-              <Input placeholder={t("assetGovernance.change_expected_version")} value={expectedVersion} onChange={(event) => setExpectedVersion(event.target.value)} />
-              <Input placeholder={t("assetGovernance.change_reason")} value={reason} onChange={(event) => setReason(event.target.value)} />
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="change-expected-version" className="text-xs">{t("assetGovernance.change_expected_version")}</Label>
+                <Input id="change-expected-version" type="number" min={1} value={expectedVersion} onChange={(event) => setExpectedVersion(event.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="change-validation-run" className="text-xs">{t("assetGovernance.change_validation_run")}</Label>
+                <Input id="change-validation-run" placeholder={t("assetGovernance.change_validation_run_placeholder")} value={runID} onChange={(event) => setRunID(event.target.value)} />
+              </div>
+              <div className="space-y-1 md:col-span-2">
+                <Label htmlFor="change-reason" className="text-xs">{t("assetGovernance.change_reason")}</Label>
+                <Input id="change-reason" placeholder={t("assetGovernance.change_reason")} value={reason} onChange={(event) => setReason(event.target.value)} />
+              </div>
             </div>
             <div className="space-y-1">
               <div className="font-medium">{t("assetGovernance.change_impact_items")}</div>

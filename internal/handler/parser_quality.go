@@ -3,13 +3,16 @@ package handler
 import (
 	"github.com/gin-gonic/gin"
 
-	"github.com/ragflow-x/ragflow-x/internal/middleware"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/response"
 )
 
 func listDocumentParseAttempts(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "document")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
 	page, pageSize := pageParams(c)
 	items, total, err := handlerFrom(c).Service.ListDocumentParseAttempts(
 		c.Request.Context(), tenantID, c.Param("id"), c.Param("docId"), page, pageSize,
@@ -22,7 +25,11 @@ func listDocumentParseAttempts(c *gin.Context) {
 }
 
 func getLatestDocumentParseQualityReport(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "document")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
 	report, err := handlerFrom(c).Service.GetLatestDocumentParseQualityReport(
 		c.Request.Context(), tenantID, c.Param("id"), c.Param("docId"),
 	)
@@ -38,7 +45,11 @@ func getLatestDocumentParseQualityReport(c *gin.Context) {
 }
 
 func listDocumentParseQualityReports(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "document")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
 	page, pageSize := pageParams(c)
 	items, total, err := handlerFrom(c).Service.ListDocumentParseQualityReports(
 		c.Request.Context(), tenantID, c.Param("id"), c.Param("docId"), page, pageSize,
@@ -51,7 +62,11 @@ func listDocumentParseQualityReports(c *gin.Context) {
 }
 
 func listDatasetParseQualityReports(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "document")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
 	page, pageSize := pageParams(c)
 	items, total, err := handlerFrom(c).Service.ListDatasetLatestParseQualityReports(
 		c.Request.Context(), tenantID, c.Param("id"), page, pageSize,

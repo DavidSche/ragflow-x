@@ -26,7 +26,11 @@ import (
 // the closed set of statuses lives next to the model (model.ChangeEventStatuses), and a
 // handler that re-listed them would be the second copy that drifts.
 func listDatasetChangeEvents(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "dataset")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
 	// `limit`, not page/page_size: this is a newest-first window over a churning table, and
 	// a page number would promise a stable ordering the queue does not have. The response
 	// says `truncated` instead, so "there is more" is visible without a total count that

@@ -19,7 +19,11 @@ import (
 // an incident asks first.
 
 func listSourceIdentities(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "dataset")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
 	page, pageSize := pageParams(c)
 	filter := repository.SourceIdentityFilter{
 		Status:            c.Query("status"),
@@ -41,7 +45,11 @@ func listSourceIdentities(c *gin.Context) {
 // "this source needs a human" is a result, and a 404 would read as "no such key",
 // which is a different fact and would send the operator looking in the wrong place.
 func lookupSourceIdentity(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "dataset")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
 	row, err := handlerFrom(c).Service.ResolveSourceIdentity(
 		c.Request.Context(), tenantID, c.Param("id"), c.Query("source_key"),
 	)
@@ -129,7 +137,11 @@ func putConnectorACLPolicy(c *gin.Context) {
 }
 
 func listSourceACLProjections(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "dataset")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
 	items, err := handlerFrom(c).Service.ListSourceACLProjections(c.Request.Context(), tenantID, c.Param("id"))
 	if err != nil {
 		response.Err(c, err)

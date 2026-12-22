@@ -2,6 +2,7 @@ package handler
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -10,6 +11,38 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/pkg/response"
 	"github.com/ragflow-x/ragflow-x/internal/service"
 )
+
+// resolveGovernedReadOrCurrent keeps the zero-query read on the current tenant
+// without a scope-resolution round trip. Requests that actually ask for
+// cross-workspace scope still go through resolveGovernanceScope and its audit.
+func (h *Handler) resolveGovernedReadOrCurrent(c *gin.Context, resource string) (service.TenantScope, bool) {
+	if strings.TrimSpace(c.Query("scope")) == "" && strings.TrimSpace(c.Query("tenant_id")) == "" {
+		tenantID := c.GetString(middleware.ContextTenantID)
+		return service.TenantScope{
+			Kind:             service.TenantScopeCurrent,
+			ActorTenantID:    tenantID,
+			TargetTenantID:   tenantID,
+			AllowedTenantIDs: []string{tenantID},
+		}, true
+	}
+	return h.resolveGovernanceScope(c, resource)
+}
+
+// resolveGovernedWriteOrCurrent keeps a current-tenant write on its existing path
+// without a scope-resolution round trip. Requests that select another workspace
+// for a write still go through resolveGovernanceWriteScope and its audit.
+func (h *Handler) resolveGovernedWriteOrCurrent(c *gin.Context, resource string) (service.TenantScope, bool) {
+	if strings.TrimSpace(c.Query("scope")) == "" && strings.TrimSpace(c.Query("tenant_id")) == "" {
+		tenantID := c.GetString(middleware.ContextTenantID)
+		return service.TenantScope{
+			Kind:             service.TenantScopeCurrent,
+			ActorTenantID:    tenantID,
+			TargetTenantID:   tenantID,
+			AllowedTenantIDs: []string{tenantID},
+		}, true
+	}
+	return h.resolveGovernanceWriteScope(c, resource)
+}
 
 // resolveGovernanceScope turns raw query parameters into a server-authorized
 // scope for governed resource reads.

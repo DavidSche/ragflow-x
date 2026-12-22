@@ -248,6 +248,12 @@ func (s *Service) teamAdminOwnedProjectIDs(
 	}
 	if user != nil {
 		if user.TenantID != tenantID {
+			// A platform admin acts across workspaces through the governed
+			// scope path; the tenant-bound team-admin filter below must not
+			// turn an already-authorized cross-tenant read into a 403.
+			if user.Role == model.RolePlatformAdmin {
+				return nil, false, nil
+			}
 			return nil, false, ErrForbidden
 		}
 		// Admins see the tenant, not a list of owned teams: decide that BEFORE the

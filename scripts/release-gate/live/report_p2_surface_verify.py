@@ -296,7 +296,9 @@ def main():
             pass
     if created_tenant["id"]:
         try:
-            api("DELETE", f"/api/v1/tenants/{created_tenant['id']}")
+            # The tenant owns its smoke tenant_admin (and audit/job rows); the product
+            # only removes a non-empty tenant through the explicit force path.
+            api("DELETE", f"/api/v1/tenants/{created_tenant['id']}?force=true")
         except Exception:  # noqa: BLE001
             pass
     if created_report["id"]:

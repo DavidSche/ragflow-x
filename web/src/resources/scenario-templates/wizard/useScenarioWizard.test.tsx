@@ -95,4 +95,17 @@ describe("useScenarioWizard template preselection", () => {
     });
     expect(result.current.selection.template).toBeNull();
   });
+
+  it("ignores template_id whose template has no renderable app form", async () => {
+    mocks.fetchCatalog.mockResolvedValue([
+      template("asset-unrenderable", { renderableAppTypes: [] }),
+    ]);
+
+    const { result } = renderHook(() => useScenarioWizard("asset-unrenderable"));
+
+    await waitFor(() => {
+      expect(result.current.catalogState).toBe("ready");
+    });
+    expect(result.current.selection.template).toBeNull();
+  });
 });

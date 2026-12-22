@@ -74,7 +74,13 @@ export function ModelTreeSelect({ options, value, onSelect, disabled }: Props) {
         disabled={disabled || noOptions}
         data-testid="tree-provider"
       >
-        <SelectTrigger className="w-40" aria-label={t("providers.default_provider")}>
+        <SelectTrigger
+          className="w-40"
+          aria-label={t("providers.default_provider")}
+          data-disabled-reason={
+            noOptions ? t("providers.default_provider_disabled_no_options") : undefined
+          }
+        >
           <SelectValue placeholder={t("providers.default_select_provider")} />
         </SelectTrigger>
         <SelectContent>
@@ -98,7 +104,13 @@ export function ModelTreeSelect({ options, value, onSelect, disabled }: Props) {
         disabled={disabled || !provider || instances.length === 0}
         data-testid="tree-instance"
       >
-        <SelectTrigger className="w-44" aria-label={t("providers.default_instance")}>
+        <SelectTrigger
+          className="w-44"
+          aria-label={t("providers.default_instance")}
+          data-disabled-reason={
+            !provider ? t("providers.default_instance_disabled_no_provider") : undefined
+          }
+        >
           <SelectValue placeholder={t("providers.default_select_instance")} />
         </SelectTrigger>
         <SelectContent>
@@ -119,7 +131,17 @@ export function ModelTreeSelect({ options, value, onSelect, disabled }: Props) {
         disabled={disabled || !provider || !instance || models.length === 0}
         data-testid="tree-model"
       >
-        <SelectTrigger className="w-56" aria-label={t("providers.default_model")}>
+        <SelectTrigger
+          className="w-56"
+          aria-label={t("providers.default_model")}
+          data-disabled-reason={
+            !provider
+              ? t("providers.default_instance_disabled_no_provider")
+              : !instance
+                ? t("providers.default_model_disabled_no_instance")
+                : undefined
+          }
+        >
           <SelectValue placeholder={t("providers.default_select_model")} />
         </SelectTrigger>
         <SelectContent>

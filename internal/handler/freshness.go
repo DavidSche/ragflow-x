@@ -16,7 +16,11 @@ import (
 // write a promise, never a state — no request can move a source's dimension.
 
 func getDatasetFreshness(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "dataset")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
 	item, err := handlerFrom(c).Service.GetDatasetFreshness(c.Request.Context(), tenantID, c.Param("id"))
 	if err != nil {
 		response.Err(c, err)
@@ -26,7 +30,11 @@ func getDatasetFreshness(c *gin.Context) {
 }
 
 func listDatasetFreshnessSources(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "dataset")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
 	page, pageSize := pageParams(c)
 	filter := service.FreshnessSourceFilter{
 		SyncHealth:  c.Query("sync_health"),
@@ -107,7 +115,11 @@ func clearKnowledgeFreshnessPolicy(c *gin.Context) {
 }
 
 func getDatasetFreshnessPolicy(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "dataset")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
 	view, err := handlerFrom(c).Service.GetDatasetFreshnessPolicy(c.Request.Context(), tenantID, c.Param("id"))
 	if err != nil {
 		response.Err(c, err)

@@ -126,12 +126,20 @@ vi.mock("./use-assistant-directory", () => ({
 }));
 
 vi.mock("../workbench/ConversationShell", () => ({
-  ConversationShell: ({ messages, input, sidebar, toolbar, afterMessages, onRegenerate }: { messages: Array<{ id: string; content: string; error?: string }>; input: ReactElement; sidebar: ReactElement; toolbar?: ReactElement; afterMessages?: ReactElement; onRegenerate?: (turnId: string) => void }) => (
+  ConversationShell: ({ messages, input, sidebar, toolbar, afterMessages, onRegenerate, onRate }: { messages: Array<{ id: string; content: string; error?: string }>; input: ReactElement; sidebar: ReactElement; toolbar?: ReactElement; afterMessages?: ReactElement; onRegenerate?: (turnId: string) => void; onRate?: (turnId: string, rating: "positive" | "negative", comment?: string, attribution?: string) => void }) => (
     <div>
       {sidebar}
       {messages.map((message) => <p key={message.id}>{message.content}</p>)}
           {onRegenerate && [...messages].reverse().find((message) => message.error) ? (
             <button type="button" onClick={() => onRegenerate([...messages].reverse().find((message) => message.error)!.id!)}>conversationCenter.retry</button>
+      ) : null}
+      {onRate ? (
+        <button
+          type="button"
+          onClick={() => onRate("assistant-req-1", "negative", "wrong answer", "knowledge")}
+        >
+          test-rate-negative
+        </button>
       ) : null}
       {input}
       {toolbar}
@@ -178,6 +186,29 @@ describe("ConversationCenter URL restore", () => {
     fireEvent.click(screen.getByRole("button", { name: "conversationCenter.new_context" }));
 
     expect(input).toHaveFocus();
+  });
+
+  it("forwards negative feedback attribution and comment to the backend contract", async () => {
+    api.post.mockClear();
+    render(
+      <MemoryRouter initialEntries={["/conversation-center?kind=chat&targetId=chat-1&contextId=session-1"]}>
+        <Routes>
+          <Route path="/conversation-center" element={<ConversationCenter />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText("restored answer")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "test-rate-negative" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/chat/feedback", {
+      chat_id: "chat-1",
+      session_id: "session-1",
+      message_id: "assistant-req-1",
+      request_id: "req-1",
+      rating: "negative",
+      comment: "wrong answer",
+      attribution: "knowledge",
+    }));
   });
 });
 

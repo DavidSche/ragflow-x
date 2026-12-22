@@ -48,6 +48,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Clock3, Info, RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import { useDatasetFacts } from "@/lib/dataset-refresh";
+import { useDatasetScope } from "./useDatasetScope";
 import { groupFreshnessSources } from "./freshness-groups";
 import {
   coverageText,
@@ -414,8 +415,9 @@ const SourceList = ({
 };
 
 export const DatasetFreshnessPanel = () => {
-  const record = useRecordContext<{ id?: string }>();
+  const record = useRecordContext<{ id?: string; tenant_id?: string }>();
   const datasetId = record?.id;
+  const { scopePath, ready } = useDatasetScope(record);
   const t = useTranslate();
   const notify = useNotify();
 
@@ -425,15 +427,19 @@ export const DatasetFreshnessPanel = () => {
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
-    if (!datasetId) return;
+    if (!datasetId || !ready) return;
     setLoading(true);
     setFailed(false);
     try {
       const [head, rows] = await Promise.all([
-        unwrap(api.get<ApiEnvelope<DatasetFreshness>>(`/datasets/${encodeURIComponent(datasetId)}/freshness`)),
+        unwrap(
+          api.get<ApiEnvelope<DatasetFreshness>>(
+            scopePath(`/datasets/${encodeURIComponent(datasetId)}/freshness`),
+          ),
+        ),
         unwrap(
           api.get<ApiEnvelope<DatasetFreshnessPage>>(
-            `/datasets/${encodeURIComponent(datasetId)}/freshness/sources?page=1&page_size=50`,
+            scopePath(`/datasets/${encodeURIComponent(datasetId)}/freshness/sources?page=1&page_size=50`),
           ),
         ),
       ]);
@@ -449,7 +455,7 @@ export const DatasetFreshnessPanel = () => {
     } finally {
       setLoading(false);
     }
-  }, [datasetId, notify, t]);
+  }, [datasetId, notify, ready, scopePath, t]);
 
   useEffect(() => {
     void load();

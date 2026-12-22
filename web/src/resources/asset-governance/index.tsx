@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ResourceProps } from "ra-core";
 import { useCanAccess, useGetIdentity, useGetList, useNavigate, useNotify, useTranslate } from "ra-core";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { Archive, Boxes, Copy, Download, Loader2, Plus, RefreshCw, RotateCcw, ShieldCheck, Sparkles, Upload } from "lucide-react";
+import { Archive, Boxes, CheckCircle2, CircleAlert, Copy, Download, Loader2, Plus, RefreshCw, RotateCcw, ShieldCheck, Sparkles, Upload } from "lucide-react";
 import { api, unwrap, ApiError, type ApiEnvelope } from "../../lib/api";
+import { cn } from "@/lib/utils";
 import { normalizeAssetMapItems } from "../../lib/assetMap";
 import { PARAMETER_PROFILES, PROMPT_PRESETS } from "../workbench/prompt-presets";
 import { KnowledgeHealthCards, type KnowledgeHealthSummary } from "./KnowledgeHealthCards";
@@ -60,10 +62,200 @@ interface KnowledgeAssetMapItem extends LifecycleDataset {
   knowledge_tasks: KnowledgeAssetTask[];
 }
 
-const appTypes = (value: string) => value.split(",").filter(Boolean).join(" / ");
+const appTypes = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean).join(" / ");
 const dateValue = (value?: string) => value ? value.slice(0, 10) : "";
 
-const emptyTemplate = { key: "", name: "", description: "", app_types: "chat", status: "draft", payload_json: "{}" };
+const APP_TYPE_OPTIONS = [
+  { value: "chat", labelKey: "assetGovernance.app_type_chat" },
+  { value: "search", labelKey: "assetGovernance.app_type_search" },
+  { value: "agent", labelKey: "assetGovernance.app_type_agent" },
+] as const;
+
+const SENSITIVITY_OPTIONS = [
+  { value: "public", labelKey: "assetGovernance.sensitivity_public" },
+  { value: "internal", labelKey: "assetGovernance.sensitivity_internal" },
+  { value: "restricted", labelKey: "assetGovernance.sensitivity_restricted" },
+  { value: "confidential", labelKey: "assetGovernance.sensitivity_confidential" },
+  { value: "top_secret", labelKey: "assetGovernance.sensitivity_top_secret" },
+] as const;
+
+const TEMPLATE_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{1,94}$/;
+const TEMPLATE_PAYLOAD_SKELETON = JSON.stringify({
+  description: "",
+  promptPresetId: "enterprise-qa",
+  parameterProfileId: "balanced",
+  datasetSuggestions: [],
+  evaluationQuestions: [],
+}, null, 2);
+const POLICY_PAYLOAD_SKELETON = JSON.stringify({
+  system: "",
+  prologue: "",
+  empty_response: "",
+}, null, 2);
+const DEFAULT_EVAL_CASES = "报销流程是什么？|按制度审批\n年假如何申请？|提交申请";
+
+const emptyTemplate = {
+  key: "",
+  name: "",
+  description: "",
+  app_types: "chat",
+  status: "draft",
+  payload_json: TEMPLATE_PAYLOAD_SKELETON,
+};
+const defaultPolicyForm = {
+  scope: "tenant",
+  object_id: "",
+  preset_id: "",
+  profile_id: "balanced",
+  payload: POLICY_PAYLOAD_SKELETON,
+};
+const defaultEvalForm = { name: "", app_type: "chat", cases: DEFAULT_EVAL_CASES };
+
+const parseAppTypes = (value: string) =>
+  value.split(",").map((item) => item.trim()).filter(Boolean).filter((item, index, list) => list.indexOf(item) === index);
+
+type JsonError = { kind: "syntax" | "object"; line?: number };
+type JsonCheck = { parsed?: Record<string, unknown>; error?: JsonError };
+
+const checkJsonObject = (text: string): JsonCheck => {
+  const trimmed = text.trim();
+  if (!trimmed) return { parsed: {} };
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { error: { kind: "object" } };
+    }
+    return { parsed: parsed as Record<string, unknown> };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const lineMatch = message.match(/line (\d+)/i);
+    const positionMatch = message.match(/position (\d+)/i);
+    let line = lineMatch ? Number(lineMatch[1]) : undefined;
+    if (!line && positionMatch) {
+      line = trimmed.slice(0, Number(positionMatch[1])).split("\n").length;
+    }
+    return { error: { kind: "syntax", line } };
+  }
+};
+
+const formatPayload = (raw: string) => {
+  const trimmed = raw?.trim();
+  if (!trimmed) return JSON.stringify({}, null, 2);
+  try {
+    return JSON.stringify(JSON.parse(trimmed), null, 2);
+  } catch {
+    return raw;
+  }
+};
+
+const selectClassName = "h-9 w-full rounded border bg-background px-2 text-sm";
+
+const ScrollableDialog = ({
+  open,
+  onOpenChange,
+  title,
+  description,
+  className,
+  footer,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description?: string;
+  className?: string;
+  footer: ReactNode;
+  children: ReactNode;
+}) => (
+  <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent className={cn("flex max-h-[calc(100dvh-2rem)] max-w-2xl flex-col gap-0 overflow-hidden p-0", className)}>
+      <DialogHeader className="border-b px-6 py-4 pr-12">
+        <DialogTitle>{title}</DialogTitle>
+        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+      </DialogHeader>
+      <div data-slot="dialog-body" className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-4">
+        {children}
+      </div>
+      <div data-slot="dialog-footer" className="flex flex-col-reverse gap-2 border-t px-6 py-4 sm:flex-row sm:justify-end">
+        {footer}
+      </div>
+    </DialogContent>
+  </Dialog>
+);
+
+const FormField = ({
+  label,
+  htmlFor,
+  required,
+  hint,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  required?: boolean;
+  hint?: string;
+  children: ReactNode;
+}) => (
+  <div className="space-y-1">
+    <Label htmlFor={htmlFor}>
+      <span>{label}</span>
+      {required ? <span className="text-destructive" aria-hidden="true">*</span> : null}
+    </Label>
+    {children}
+    {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+  </div>
+);
+
+const JsonEditor = ({
+  id,
+  label,
+  value,
+  onChange,
+  hint,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  hint?: string;
+}) => {
+  const t = useTranslate();
+  const check = checkJsonObject(value);
+  const statusId = `${id}-status`;
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id}><span>{label}</span></Label>
+      <Textarea
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        spellCheck={false}
+        aria-label={label}
+        aria-invalid={check.error ? true : undefined}
+        aria-describedby={statusId}
+        className="h-[220px] min-h-32 resize-y overflow-y-auto font-mono text-xs leading-5"
+      />
+      <div id={statusId} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        {check.error ? (
+          <span role="alert" className="flex items-center gap-1 text-destructive">
+            <CircleAlert className="size-3.5 shrink-0" />
+            {check.error.kind === "object"
+              ? t("assetGovernance.json_object_required")
+              : check.error.line
+                ? t("assetGovernance.json_invalid_line", { line: check.error.line })
+                : t("assetGovernance.json_invalid")}
+          </span>
+        ) : (
+          <span className="flex items-center gap-1 text-emerald-600">
+            <CheckCircle2 className="size-3.5 shrink-0" />
+            {t("assetGovernance.json_valid")}
+          </span>
+        )}
+        {hint ? <span className="text-muted-foreground">{hint}</span> : null}
+      </div>
+    </div>
+  );
+};
 
 export const AssetGovernanceBoard = () => {
   const t = useTranslate();
@@ -100,11 +292,25 @@ export const AssetGovernanceBoard = () => {
   const { canAccess: canInstantiateChat } = useCanAccess({ resource: "chat", action: "manage" });
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
-  const [policyForm, setPolicyForm] = useState({ scope: "tenant", object_id: "", preset_id: "", profile_id: "", payload: "{}" });
+  const [policyForm, setPolicyForm] = useState(defaultPolicyForm);
   const [lifecycleForm, setLifecycleForm] = useState<LifecycleDataset | null>(null);
-  const [evalForm, setEvalForm] = useState({ name: "", app_type: "chat", cases: "报销流程是什么？|按制度审批\n年假如何申请？|提交申请" });
+  const [evalForm, setEvalForm] = useState(defaultEvalForm);
   const [assetSearch, setAssetSearch] = useState("");
   const [assetLifecycle, setAssetLifecycle] = useState("");
+  const selectedAppTypes = parseAppTypes(templateForm.app_types);
+  const templatePayloadCheck = checkJsonObject(templateForm.payload_json);
+  const policyPayloadCheck = checkJsonObject(policyForm.payload);
+  const templateKeyValid = editingTemplate || TEMPLATE_KEY_PATTERN.test(templateForm.key.trim().toLowerCase());
+  const templateFormValid = templateForm.name.trim().length > 0
+    && templateKeyValid
+    && selectedAppTypes.length > 0
+    && !templatePayloadCheck.error;
+  const policyFormValid = (!policyForm.scope || policyForm.scope === "tenant" || policyForm.object_id.trim().length > 0)
+    && !policyPayloadCheck.error;
+  const evalCaseLines = evalForm.cases.split("\n").map((line) => line.trim()).filter(Boolean);
+  const evalFormValid = evalForm.name.trim().length > 0
+    && evalCaseLines.length > 0
+    && evalCaseLines.every((line) => line.split("|")[0].trim().length > 0);
   const policyObjects: PolicyObject[] = policyForm.scope === "chat"
     ? (chatRecords as unknown as PolicyObject[])
     : policyForm.scope === "search"
@@ -166,15 +372,19 @@ export const AssetGovernanceBoard = () => {
   }, [notify]);
 
   const saveTemplate = async () => {
+    if (!templateFormValid || templatePayloadCheck.error) {
+      notify(t("assetGovernance.template_form_incomplete"), { type: "warning" });
+      return;
+    }
     setBusy(true);
     try {
       const payload = {
-        key: templateForm.key,
-        name: templateForm.name,
+        key: templateForm.key.trim(),
+        name: templateForm.name.trim(),
         description: templateForm.description,
-        app_types: templateForm.app_types.split(",").map((item) => item.trim()).filter(Boolean),
+        app_types: parseAppTypes(templateForm.app_types),
         status: templateForm.status,
-        payload: JSON.parse(templateForm.payload_json || "{}"),
+        payload: templatePayloadCheck.parsed ?? {},
         change_note: t("assetGovernance.change_note_ui"),
       };
       if (editingTemplate) {
@@ -182,7 +392,7 @@ export const AssetGovernanceBoard = () => {
       } else {
         await api.post("/scenario-template-assets", payload);
       }
-      setDialogOpen(false); setEditingTemplate(null); setTemplateForm(emptyTemplate);
+      setDialogOpen(false); setEditingTemplate(null); setTemplateForm({ ...emptyTemplate });
       notify(t("assetGovernance.template_save_success"), { type: "success" }); await load();
     } catch (error) { fail(error, notify); } finally { setBusy(false); }
   };
@@ -204,17 +414,35 @@ export const AssetGovernanceBoard = () => {
     } catch (error) { fail(error, notify); }
   };
 
-  const savePolicy = () => run(async () => {
-    await api.post("/prompt-policies", { ...policyForm, payload: JSON.parse(policyForm.payload || "{}") });
-  }, t("assetGovernance.policy_created"));
+  const savePolicy = async () => {
+    if (!policyFormValid || policyPayloadCheck.error) {
+      notify(t("assetGovernance.policy_form_incomplete"), { type: "warning" });
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.post("/prompt-policies", {
+        ...policyForm,
+        preset_id: policyForm.preset_id.trim(),
+        profile_id: policyForm.profile_id.trim(),
+        payload: policyPayloadCheck.parsed ?? {},
+      });
+      setPolicyForm({ ...defaultPolicyForm });
+      notify(t("assetGovernance.policy_created"), { type: "success" });
+      await load();
+    } catch (error) { fail(error, notify); } finally { setBusy(false); }
+  };
 
   const saveLifecycle = () => run(async () => {
     if (!lifecycleForm) return;
     await api.put(`/datasets/${lifecycleForm.id}/lifecycle`, {
       owner_id: lifecycleForm.owner_id, owner_team_id: lifecycleForm.owner_team_id,
-      source_type: lifecycleForm.source_type, business_domain: lifecycleForm.business_domain,
-      sensitivity: lifecycleForm.sensitivity, expires_at: lifecycleForm.expires_at || null,
-      review_status: lifecycleForm.review_status, quality_score: lifecycleForm.quality_score,
+      source_type: lifecycleForm.source_type || "manual",
+      business_domain: lifecycleForm.business_domain,
+      sensitivity: lifecycleForm.sensitivity || "internal",
+      expires_at: lifecycleForm.expires_at || null,
+      review_status: lifecycleForm.review_status || "none",
+      quality_score: lifecycleForm.quality_score,
     });
     setLifecycleForm(null);
   }, t("assetGovernance.lifecycle_updated"));
@@ -235,13 +463,32 @@ export const AssetGovernanceBoard = () => {
     } catch (error) { fail(error, notify); } finally { setBusy(false); }
   };
 
-  const createEvalSet = () => run(async () => {
-    const cases = evalForm.cases.split("\n").filter(Boolean).map((line) => {
+  const createEvalSet = async () => {
+    if (!evalFormValid) {
+      notify(t("assetGovernance.eval_form_invalid"), { type: "warning" });
+      return;
+    }
+    const cases = evalCaseLines.map((line) => {
       const [question, expected = "", keywords = ""] = line.split("|");
       return { question: question.trim(), expected_answer: expected.trim(), expected_keywords: keywords.trim() };
     });
-    await api.post("/eval-sets", { name: evalForm.name, app_type: evalForm.app_type, cases });
-  }, t("assetGovernance.eval_set_created"));
+    setBusy(true);
+    try {
+      await api.post("/eval-sets", { name: evalForm.name.trim(), app_type: evalForm.app_type, cases });
+      setEvalForm({ ...defaultEvalForm });
+      notify(t("assetGovernance.eval_set_created"), { type: "success" });
+      await load();
+    } catch (error) { fail(error, notify); } finally { setBusy(false); }
+  };
+
+  const openLifecycle = (item: LifecycleDataset) => {
+    setLifecycleForm({
+      ...item,
+      source_type: item.source_type || "manual",
+      sensitivity: item.sensitivity || "internal",
+      review_status: item.review_status || "none",
+    });
+  };
 
   const createTemplateReleaseCandidate = (item: TemplateAsset) => run(async () => {
     await api.post(`/scenario-template-assets/${item.id}/release-candidate`, {});
@@ -275,7 +522,7 @@ export const AssetGovernanceBoard = () => {
 
         <TabsContent value="templates" className="space-y-4">
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => { setEditingTemplate(null); setTemplateForm(emptyTemplate); setDialogOpen(true); }}><Plus className="size-4" /> {t("assetGovernance.create_template")}</Button>
+            <Button onClick={() => { setEditingTemplate(null); setTemplateForm({ ...emptyTemplate }); setDialogOpen(true); }}><Plus className="size-4" /> {t("assetGovernance.create_template")}</Button>
             <Button variant="outline" onClick={() => void run(async () => {
               const result = await unwrap(api.post<ApiEnvelope<{ created: number }>>("/eval-sets/generate-from-templates"));
               if (!result.created) throw new Error(t("assetGovernance.eval_sets_all_generated"));
@@ -304,17 +551,17 @@ export const AssetGovernanceBoard = () => {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{item.name}</span><span className="rounded bg-muted px-1.5 text-xs">{item.key}</span>
                   <span className="rounded bg-muted px-1.5 text-xs">v{item.latest_version}</span>
-                  <span className="rounded bg-muted px-1.5 text-xs">{item.status}</span>
+                  <span className="rounded bg-muted px-1.5 text-xs">{item.status === "draft" || item.status === "published" ? t(`assetGovernance.status_${item.status}`) : item.status}</span>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">{item.description || t("assetGovernance.no_description")}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{appTypes(item.app_types)}</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" onClick={() => void exportTemplate(item)}><Download className="size-4" /> {t("assetGovernance.export")}</Button>
-                <Button size="sm" variant="outline" onClick={() => { setEditingTemplate(item); setTemplateForm({ ...emptyTemplate, name: item.name, description: item.description, app_types: item.app_types, status: item.status, payload_json: JSON.stringify(JSON.parse(item.payload_json || "{}"), null, 2) }); setDialogOpen(true); }}>{t("assetGovernance.new_version")}</Button>
+                <Button size="sm" variant="outline" onClick={() => { setEditingTemplate(item); setTemplateForm({ ...emptyTemplate, key: item.key || "", name: item.name, description: item.description, app_types: item.app_types || "chat", status: item.status, payload_json: formatPayload(item.payload_json) }); setDialogOpen(true); }}>{t("assetGovernance.new_version")}</Button>
                 {canCopyAcrossWorkspaces ? <Button size="sm" variant="outline" onClick={() => void run(() => api.post(`/scenario-template-assets/${item.id}/copy`, { target_tenant_id: copyTarget }), t("assetGovernance.copied"))} disabled={!copyTarget}><Copy className="size-4" /> {t("assetGovernance.copy")}</Button> : null}
                 <Button size="sm" variant="outline" onClick={() => void run(() => api.post(`/scenario-template-assets/${item.id}/eval-set`, { name: t("assetGovernance.eval_set_default_name", { name: item.name }) }), t("assetGovernance.eval_set_generated"))}>{t("assetGovernance.generate_eval")}</Button>
-                {canInstantiateChat && item.status === "published" && item.app_types.split(",").includes("chat") ? (
+                {canInstantiateChat && item.status === "published" && parseAppTypes(item.app_types).includes("chat") ? (
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => openChatWizard(item)}>
                     <Sparkles className="size-4" /> {t("release_governance.create_chat_from_template")}
                   </Button>
@@ -336,34 +583,52 @@ export const AssetGovernanceBoard = () => {
 
         <TabsContent value="prompts" className="grid gap-4 lg:grid-cols-[360px_1fr]">
           <Card><CardHeader><CardTitle className="text-sm">{t("assetGovernance.new_default_policy")}</CardTitle></CardHeader><CardContent className="space-y-3">
-            <div className="space-y-1"><Label>{t("assetGovernance.scope")}</Label><select className="w-full rounded border bg-background px-2 py-1 text-sm" value={policyForm.scope} onChange={(event) => setPolicyForm({ ...policyForm, scope: event.target.value, object_id: "" })}><option value="tenant">{t("assetGovernance.scope_tenant_default")}</option><option value="chat">Chat</option><option value="search">Search</option><option value="agent">Agent</option></select></div>
+            <FormField label={t("assetGovernance.scope")} htmlFor="policy-scope" required>
+              <select id="policy-scope" aria-label={t("assetGovernance.scope")} className={selectClassName} value={policyForm.scope} onChange={(event) => setPolicyForm({ ...policyForm, scope: event.target.value, object_id: "" })}>
+                <option value="tenant">{t("assetGovernance.scope_tenant_default")}</option>
+                <option value="chat">{t("assetGovernance.app_type_chat")}</option>
+                <option value="search">{t("assetGovernance.app_type_search")}</option>
+                <option value="agent">{t("assetGovernance.app_type_agent")}</option>
+              </select>
+            </FormField>
             {policyForm.scope === "tenant" ? (
-              <div className="space-y-1"><Label>{t("assetGovernance.target_object")}</Label><p className="text-xs text-muted-foreground">{t("assetGovernance.scope_tenant_hint")}</p></div>
+              <div className="space-y-1"><p className="text-sm font-medium">{t("assetGovernance.target_object")}</p><p className="text-xs text-muted-foreground">{t("assetGovernance.scope_tenant_hint")}</p></div>
             ) : (
-              <div className="space-y-1"><Label>{t("assetGovernance.target_object")}</Label>
-                <select className="w-full rounded border bg-background px-2 py-1 text-sm" value={policyForm.object_id} onChange={(event) => setPolicyForm({ ...policyForm, object_id: event.target.value })}>
+              <FormField
+                label={t("assetGovernance.target_object")}
+                htmlFor="policy-object"
+                required
+                hint={policyObjects.length === 0 ? t("assetGovernance.no_objects_hint") : undefined}
+              >
+                <select id="policy-object" aria-label={t("assetGovernance.target_object")} className={selectClassName} value={policyForm.object_id} onChange={(event) => setPolicyForm({ ...policyForm, object_id: event.target.value })}>
                   <option value="">{t("assetGovernance.select_object", { type: policyForm.scope === "chat" ? t("assetGovernance.object_chat") : policyForm.scope === "search" ? t("assetGovernance.object_search") : t("assetGovernance.object_agent") })}</option>
                   {policyObjects.map((object) => (
                     <option key={object.id} value={object.id}>{object.name}</option>
                   ))}
                 </select>
-                {policyObjects.length === 0 ? <p className="text-xs text-muted-foreground">{t("assetGovernance.no_objects_hint")}</p> : null}
-              </div>
+              </FormField>
             )}
-            <div className="space-y-1"><Label>{t("assetGovernance.prompt_preset")}</Label>
-              <select className="w-full rounded border bg-background px-2 py-1 text-sm" value={policyForm.preset_id} onChange={(event) => setPolicyForm({ ...policyForm, preset_id: event.target.value })}>
+            <FormField label={t("assetGovernance.prompt_preset")} htmlFor="policy-preset" hint={t("assetGovernance.prompt_preset_hint")}>
+              <select id="policy-preset" aria-label={t("assetGovernance.prompt_preset")} className={selectClassName} value={policyForm.preset_id} onChange={(event) => setPolicyForm({ ...policyForm, preset_id: event.target.value })}>
                 <option value="">{t("assetGovernance.no_preset")}</option>
                 {PROMPT_PRESETS.map((preset) => (<option key={preset.id} value={preset.id}>{preset.label}</option>))}
               </select>
-            </div>
-            <div className="space-y-1"><Label>{t("assetGovernance.parameter_profile")}</Label>
-              <select className="w-full rounded border bg-background px-2 py-1 text-sm" value={policyForm.profile_id} onChange={(event) => setPolicyForm({ ...policyForm, profile_id: event.target.value })}>
+            </FormField>
+            <FormField label={t("assetGovernance.parameter_profile")} htmlFor="policy-profile">
+              <select id="policy-profile" aria-label={t("assetGovernance.parameter_profile")} className={selectClassName} value={policyForm.profile_id} onChange={(event) => setPolicyForm({ ...policyForm, profile_id: event.target.value })}>
                 <option value="">{t("assetGovernance.no_profile")}</option>
                 {PARAMETER_PROFILES.map((profile) => (<option key={profile.id} value={profile.id}>{profile.label}</option>))}
               </select>
-            </div>
-            <Textarea rows={5} value={policyForm.payload} onChange={(event) => setPolicyForm({ ...policyForm, payload: event.target.value })} />
-            <Button className="w-full" onClick={() => void savePolicy()} disabled={busy}>{t("assetGovernance.save_new_version")}</Button>
+            </FormField>
+            <JsonEditor
+              id="policy-payload"
+              label={t("assetGovernance.policy_payload_label")}
+              hint={t("assetGovernance.policy_payload_hint")}
+              value={policyForm.payload}
+              onChange={(value) => setPolicyForm({ ...policyForm, payload: value })}
+            />
+            {!policyFormValid ? <p className="text-xs text-muted-foreground">{t("assetGovernance.policy_form_incomplete")}</p> : null}
+            <Button className="w-full" onClick={() => void savePolicy()} disabled={busy || !policyFormValid}>{t("assetGovernance.save_new_version")}</Button>
           </CardContent></Card>
           <div className="space-y-3">
             {policies.map((item) => (
@@ -379,7 +644,7 @@ export const AssetGovernanceBoard = () => {
           {datasets.map((item) => (
             <Card key={item.id}><CardContent className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div><div className="font-medium">{item.name}</div><div className="text-xs text-muted-foreground">{item.owner_id ? governanceUserName(item.owner_id) : t("assetGovernance.no_owner")} · {item.source_type || t("assetGovernance.no_source")} · {item.sensitivity || t("assetGovernance.no_sensitivity")}</div></div>
-              <div className="flex items-center gap-2"><span className={`rounded px-2 py-1 text-xs ${item.lifecycle_status === "expired" ? "bg-destructive/10 text-destructive" : item.lifecycle_status === "due" ? "bg-amber-500/10 text-amber-600" : "bg-muted"}`}>{item.lifecycle_status}</span><Button size="sm" variant="outline" onClick={() => setLifecycleForm(item)}>{t("assetGovernance.edit")}</Button></div>
+              <div className="flex items-center gap-2"><span className={`rounded px-2 py-1 text-xs ${item.lifecycle_status === "expired" ? "bg-destructive/10 text-destructive" : item.lifecycle_status === "due" ? "bg-amber-500/10 text-amber-600" : "bg-muted"}`}>{item.lifecycle_status}</span><Button size="sm" variant="outline" onClick={() => openLifecycle(item)}>{t("assetGovernance.edit")}</Button></div>
             </CardContent></Card>
           ))}
         </TabsContent>
@@ -464,10 +729,21 @@ export const AssetGovernanceBoard = () => {
 
         <TabsContent value="evals" className="grid gap-4 lg:grid-cols-[360px_1fr]">
           <Card><CardHeader><CardTitle className="text-sm">{t("assetGovernance.create_eval_set")}</CardTitle></CardHeader><CardContent className="space-y-3">
-            <Input placeholder={t("assetGovernance.eval_name_placeholder")} value={evalForm.name} onChange={(event) => setEvalForm({ ...evalForm, name: event.target.value })} />
-            <Input placeholder={t("assetGovernance.eval_app_type_placeholder")} value={evalForm.app_type} onChange={(event) => setEvalForm({ ...evalForm, app_type: event.target.value })} />
-            <Textarea rows={6} value={evalForm.cases} onChange={(event) => setEvalForm({ ...evalForm, cases: event.target.value })} />
-            <Button className="w-full" onClick={() => void createEvalSet()} disabled={busy}>{t("assetGovernance.create")}</Button>
+            <FormField label={t("assetGovernance.eval_name_label")} htmlFor="eval-name" required>
+              <Input id="eval-name" placeholder={t("assetGovernance.eval_name_placeholder")} value={evalForm.name} onChange={(event) => setEvalForm({ ...evalForm, name: event.target.value })} />
+            </FormField>
+            <FormField label={t("assetGovernance.eval_app_type_label")} htmlFor="eval-app-type" required>
+              <select id="eval-app-type" aria-label={t("assetGovernance.eval_app_type_label")} className={selectClassName} value={evalForm.app_type} onChange={(event) => setEvalForm({ ...evalForm, app_type: event.target.value })}>
+                {APP_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{t(option.labelKey)}</option>
+                ))}
+              </select>
+            </FormField>
+            <FormField label={t("assetGovernance.eval_cases_label")} htmlFor="eval-cases" required hint={t("assetGovernance.eval_cases_hint")}>
+              <Textarea id="eval-cases" rows={6} className="font-mono text-xs" value={evalForm.cases} onChange={(event) => setEvalForm({ ...evalForm, cases: event.target.value })} />
+            </FormField>
+            {!evalFormValid ? <p className="text-xs text-muted-foreground">{t("assetGovernance.eval_form_invalid")}</p> : null}
+            <Button className="w-full" onClick={() => void createEvalSet()} disabled={busy || !evalFormValid}>{t("assetGovernance.create")}</Button>
           </CardContent></Card>
           <div className="space-y-3">
             {evalSets.map((item) => (<Card key={item.id}><CardContent className="flex items-center justify-between"><div><div className="font-medium">{item.name}</div><div className="text-xs text-muted-foreground">{item.app_type} · {item.item_count} {t("assetGovernance.eval_items_suffix")} · {item.status}</div></div><Button size="sm" variant="outline" onClick={() => void loadCases(item.id)}>{t("assetGovernance.view")}</Button></CardContent></Card>))}
@@ -494,37 +770,127 @@ export const AssetGovernanceBoard = () => {
         </TabsContent>
       </Tabs>
 
-      <Dialog open={!!confirmingCase} onOpenChange={(open) => !open && setConfirmingCase(null)}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>{t("assetGovernance.eval_confirm_title")}</DialogTitle></DialogHeader>
-          <p className="text-xs text-muted-foreground">{t("assetGovernance.eval_confirm_hint")}</p>
-          <div className="grid gap-3">
-            <div className="space-y-1"><Label>{t("assetGovernance.eval_expected_answer")}</Label><Textarea rows={3} value={confirmForm.expected_answer} onChange={(event) => setConfirmForm({ ...confirmForm, expected_answer: event.target.value })} /></div>
-            <div className="space-y-1"><Label>{t("assetGovernance.eval_expected_keywords")}</Label><Input value={confirmForm.expected_keywords} onChange={(event) => setConfirmForm({ ...confirmForm, expected_keywords: event.target.value })} /></div>
-            <div className="space-y-1"><Label>{t("assetGovernance.eval_expected_citations")}</Label><Input value={confirmForm.expected_citation_doc_ids} onChange={(event) => setConfirmForm({ ...confirmForm, expected_citation_doc_ids: event.target.value })} /></div>
+      <ScrollableDialog
+        open={!!confirmingCase}
+        onOpenChange={(open) => !open && setConfirmingCase(null)}
+        title={t("assetGovernance.eval_confirm_title")}
+        description={confirmingCase?.question}
+        footer={(
+          <>
+            <Button variant="outline" onClick={() => setConfirmingCase(null)}>{t("ra.action.cancel")}</Button>
             <Button onClick={() => void confirmEvalCase()} disabled={busy}>{t("assetGovernance.eval_confirm_submit")}</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent className="max-w-2xl"><DialogHeader><DialogTitle>{editingTemplate ? t("assetGovernance.save_template_version") : t("assetGovernance.new_template")}</DialogTitle></DialogHeader>
+          </>
+        )}
+      >
+        <p className="text-xs text-muted-foreground">{t("assetGovernance.eval_confirm_hint")}</p>
         <div className="grid gap-3">
-          {!editingTemplate ? <div className="space-y-1"><Label>{t("assetGovernance.template_key_label")}</Label><Input placeholder={t("assetGovernance.template_key_placeholder")} value={templateForm.key} onChange={(event) => setTemplateForm({ ...templateForm, key: event.target.value })} /></div> : null}
-          <div className="space-y-1"><Label>{t("assetGovernance.template_name_label")}</Label><Input placeholder={t("assetGovernance.template_name_placeholder")} value={templateForm.name} onChange={(event) => setTemplateForm({ ...templateForm, name: event.target.value })} /></div>
-          <div className="space-y-1"><Label>{t("assetGovernance.template_app_types_label")}</Label><Input placeholder={t("assetGovernance.template_app_types_placeholder")} value={templateForm.app_types} onChange={(event) => setTemplateForm({ ...templateForm, app_types: event.target.value })} /></div>
-          <div className="space-y-1"><Label>{t("assetGovernance.template_desc_label")}</Label><Input placeholder={t("assetGovernance.template_desc_placeholder")} value={templateForm.description} onChange={(event) => setTemplateForm({ ...templateForm, description: event.target.value })} /></div>
-          <div className="space-y-1"><Label>{t("assetGovernance.template_status_label")}</Label><select className="w-full rounded border bg-background px-2 py-1 text-sm" value={templateForm.status} onChange={(event) => setTemplateForm({ ...templateForm, status: event.target.value })}><option value="draft">{t("assetGovernance.status_draft")}</option><option value="published">{t("assetGovernance.status_published")}</option></select></div>
-          <div className="space-y-1"><Label>{t("assetGovernance.template_payload_label")}</Label><Textarea rows={8} className="font-mono text-xs" value={templateForm.payload_json} onChange={(event) => setTemplateForm({ ...templateForm, payload_json: event.target.value })} /></div>
-          <Button onClick={() => void saveTemplate()} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />} {t("assetGovernance.save")}</Button>
+          <FormField label={t("assetGovernance.eval_expected_answer")} htmlFor="eval-confirm-answer">
+            <Textarea id="eval-confirm-answer" rows={3} value={confirmForm.expected_answer} onChange={(event) => setConfirmForm({ ...confirmForm, expected_answer: event.target.value })} />
+          </FormField>
+          <FormField label={t("assetGovernance.eval_expected_keywords")} htmlFor="eval-confirm-keywords">
+            <Input id="eval-confirm-keywords" value={confirmForm.expected_keywords} onChange={(event) => setConfirmForm({ ...confirmForm, expected_keywords: event.target.value })} />
+          </FormField>
+          <FormField label={t("assetGovernance.eval_expected_citations")} htmlFor="eval-confirm-citations">
+            <Input id="eval-confirm-citations" value={confirmForm.expected_citation_doc_ids} onChange={(event) => setConfirmForm({ ...confirmForm, expected_citation_doc_ids: event.target.value })} />
+          </FormField>
         </div>
-      </DialogContent></Dialog>
+      </ScrollableDialog>
 
-      <Dialog open={!!lifecycleForm} onOpenChange={(open) => !open && setLifecycleForm(null)}><DialogContent><DialogHeader><DialogTitle>{t("assetGovernance.knowledge_lifecycle")}</DialogTitle></DialogHeader>
-        {lifecycleForm ? <div className="grid gap-3">
-          <label className="space-y-1 text-sm">
-            <span>{t("assetGovernance.owner")}</span>
+      <ScrollableDialog
+        open={dialogOpen}
+        onOpenChange={(open) => { setDialogOpen(open); if (!open) setEditingTemplate(null); }}
+        title={editingTemplate ? t("assetGovernance.save_template_version") : t("assetGovernance.new_template")}
+        description={editingTemplate ? editingTemplate.name : t("assetGovernance.template_dialog_hint")}
+        footer={(
+          <>
+            <Button variant="outline" onClick={() => { setDialogOpen(false); setEditingTemplate(null); }}>{t("ra.action.cancel")}</Button>
+            <Button onClick={() => void saveTemplate()} disabled={busy || !templateFormValid}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />} {t("assetGovernance.save")}
+            </Button>
+          </>
+        )}
+      >
+        <div className="grid gap-3">
+          {!editingTemplate ? (
+            <FormField
+              label={t("assetGovernance.template_key_label")}
+              htmlFor="template-key"
+              required
+              hint={templateForm.key.trim() && templateKeyValid ? t("assetGovernance.template_key_hint") : undefined}
+            >
+              <Input id="template-key" placeholder={t("assetGovernance.template_key_placeholder")} value={templateForm.key} onChange={(event) => setTemplateForm({ ...templateForm, key: event.target.value })} aria-invalid={templateForm.key.trim() && !templateKeyValid ? true : undefined} />
+              {templateForm.key.trim() && !templateKeyValid ? <p role="alert" className="text-xs text-destructive">{t("assetGovernance.template_key_invalid")}</p> : null}
+            </FormField>
+          ) : null}
+          <FormField label={t("assetGovernance.template_name_label")} htmlFor="template-name" required>
+            <Input id="template-name" placeholder={t("assetGovernance.template_name_placeholder")} value={templateForm.name} onChange={(event) => setTemplateForm({ ...templateForm, name: event.target.value })} />
+          </FormField>
+          <div className="space-y-1">
+            <Label id="template-app-types-label">
+              <span>{t("assetGovernance.template_app_types_label")}</span>
+              <span className="text-destructive" aria-hidden="true">*</span>
+            </Label>
+            <div role="group" aria-labelledby="template-app-types-label" className="grid gap-2 sm:grid-cols-3">
+              {APP_TYPE_OPTIONS.map((option) => {
+                const id = `template-app-type-${option.value}`;
+                const checked = selectedAppTypes.includes(option.value);
+                return (
+                  <Label key={option.value} htmlFor={id} className={cn("flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-normal transition-colors", checked ? "border-primary bg-primary/5" : "hover:bg-muted/50")}>
+                    <Checkbox
+                      id={id}
+                      aria-label={t(option.labelKey)}
+                      checked={checked}
+                      onCheckedChange={() => {
+                        const next = checked ? selectedAppTypes.filter((value) => value !== option.value) : [...selectedAppTypes, option.value];
+                        const ordered = APP_TYPE_OPTIONS.map((item) => item.value).filter((value) => next.includes(value));
+                        setTemplateForm({ ...templateForm, app_types: ordered.join(",") });
+                      }}
+                    />
+                    <span>{t(option.labelKey)}</span>
+                  </Label>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground">{t("assetGovernance.template_app_types_hint")}</p>
+            {selectedAppTypes.length === 0 ? <p role="alert" className="text-xs text-destructive">{t("assetGovernance.template_app_types_required")}</p> : null}
+          </div>
+          <FormField label={t("assetGovernance.template_desc_label")} htmlFor="template-description">
+            <Input id="template-description" placeholder={t("assetGovernance.template_desc_placeholder")} value={templateForm.description} onChange={(event) => setTemplateForm({ ...templateForm, description: event.target.value })} />
+          </FormField>
+          <FormField label={t("assetGovernance.template_status_label")} htmlFor="template-status" hint={t("assetGovernance.template_status_hint")}>
+            <select id="template-status" aria-label={t("assetGovernance.template_status_label")} className={selectClassName} value={templateForm.status} onChange={(event) => setTemplateForm({ ...templateForm, status: event.target.value })}>
+              <option value="draft">{t("assetGovernance.status_draft")}</option>
+              <option value="published">{t("assetGovernance.status_published")}</option>
+            </select>
+          </FormField>
+          <JsonEditor
+            id="template-payload"
+            label={t("assetGovernance.template_payload_label")}
+            hint={t("assetGovernance.template_payload_hint")}
+            value={templateForm.payload_json}
+            onChange={(value) => setTemplateForm({ ...templateForm, payload_json: value })}
+          />
+          {!templateFormValid ? <p className="text-xs text-muted-foreground">{t("assetGovernance.template_form_incomplete")}</p> : null}
+        </div>
+      </ScrollableDialog>
+
+      <ScrollableDialog
+        open={!!lifecycleForm}
+        onOpenChange={(open) => !open && setLifecycleForm(null)}
+        title={t("assetGovernance.knowledge_lifecycle")}
+        description={lifecycleForm?.name}
+        footer={(
+          <>
+            <Button variant="outline" onClick={() => setLifecycleForm(null)}>{t("ra.action.cancel")}</Button>
+            <Button onClick={() => void saveLifecycle()} disabled={busy}>{t("assetGovernance.save")}</Button>
+          </>
+        )}
+      >
+        {lifecycleForm ? <div className="grid gap-3 sm:grid-cols-2">
+          <FormField label={t("assetGovernance.owner")} htmlFor="lifecycle-owner">
             <select
-              className="w-full rounded border bg-background px-2 py-1 text-sm"
+              id="lifecycle-owner"
+              className={selectClassName}
               aria-label={t("assetGovernance.owner")}
               value={lifecycleForm.owner_id}
               onChange={(event) => setLifecycleForm({ ...lifecycleForm, owner_id: event.target.value })}
@@ -537,11 +903,11 @@ export const AssetGovernanceBoard = () => {
                 <option value={lifecycleForm.owner_id}>{lifecycleForm.owner_id}{t("assetGovernance.current_value_suffix")}</option>
               ) : null}
             </select>
-          </label>
-          <label className="space-y-1 text-sm">
-            <span>{t("assetGovernance.owner_team")}</span>
+          </FormField>
+          <FormField label={t("assetGovernance.owner_team")} htmlFor="lifecycle-owner-team">
             <select
-              className="w-full rounded border bg-background px-2 py-1 text-sm"
+              id="lifecycle-owner-team"
+              className={selectClassName}
               aria-label={t("assetGovernance.owner_team")}
               value={lifecycleForm.owner_team_id}
               onChange={(event) => setLifecycleForm({ ...lifecycleForm, owner_team_id: event.target.value })}
@@ -554,15 +920,54 @@ export const AssetGovernanceBoard = () => {
                 <option value={lifecycleForm.owner_team_id}>{lifecycleForm.owner_team_id}{t("assetGovernance.current_value_suffix")}</option>
               ) : null}
             </select>
-          </label>
-          <Input placeholder={t("assetGovernance.source_type_placeholder")} value={lifecycleForm.source_type} onChange={(event) => setLifecycleForm({ ...lifecycleForm, source_type: event.target.value })} />
-          <Input placeholder={t("assetGovernance.business_domain_placeholder")} value={lifecycleForm.business_domain} onChange={(event) => setLifecycleForm({ ...lifecycleForm, business_domain: event.target.value })} />
-          <Input placeholder={t("assetGovernance.sensitivity_placeholder")} value={lifecycleForm.sensitivity} onChange={(event) => setLifecycleForm({ ...lifecycleForm, sensitivity: event.target.value })} />
-          <Input type="date" value={dateValue(lifecycleForm.expires_at)} onChange={(event) => setLifecycleForm({ ...lifecycleForm, expires_at: event.target.value ? new Date(event.target.value).toISOString() : undefined })} />
-          <select className="rounded border bg-background px-2 py-1 text-sm" value={lifecycleForm.review_status} onChange={(event) => setLifecycleForm({ ...lifecycleForm, review_status: event.target.value })}><option value="none">{t("assetGovernance.lifecycle_none")}</option><option value="current">{t("assetGovernance.lifecycle_current")}</option><option value="due">{t("assetGovernance.lifecycle_due")}</option><option value="expired">{t("assetGovernance.lifecycle_expired")}</option></select>
-          <Button onClick={() => void saveLifecycle()} disabled={busy}>{t("assetGovernance.save")}</Button>
+          </FormField>
+          <FormField label={t("assetGovernance.source_type_label")} htmlFor="lifecycle-source-type" hint={t("assetGovernance.source_type_hint")}>
+            <Input id="lifecycle-source-type" list="lifecycle-source-type-options" placeholder={t("assetGovernance.source_type_placeholder")} value={lifecycleForm.source_type} onChange={(event) => setLifecycleForm({ ...lifecycleForm, source_type: event.target.value })} />
+            <datalist id="lifecycle-source-type-options">
+              <option value="manual" />
+              <option value="import" />
+              <option value="connector" />
+              <option value="sync" />
+            </datalist>
+          </FormField>
+          <FormField label={t("assetGovernance.business_domain_label")} htmlFor="lifecycle-business-domain">
+            <Input id="lifecycle-business-domain" placeholder={t("assetGovernance.business_domain_placeholder")} value={lifecycleForm.business_domain} onChange={(event) => setLifecycleForm({ ...lifecycleForm, business_domain: event.target.value })} />
+          </FormField>
+          <FormField label={t("assetGovernance.sensitivity_label")} htmlFor="lifecycle-sensitivity">
+            <select
+              id="lifecycle-sensitivity"
+              className={selectClassName}
+              aria-label={t("assetGovernance.sensitivity_label")}
+              value={lifecycleForm.sensitivity}
+              onChange={(event) => setLifecycleForm({ ...lifecycleForm, sensitivity: event.target.value })}
+            >
+              {SENSITIVITY_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{t(option.labelKey)}</option>
+              ))}
+              {lifecycleForm.sensitivity && !SENSITIVITY_OPTIONS.some((option) => option.value === lifecycleForm.sensitivity) ? (
+                <option value={lifecycleForm.sensitivity}>{lifecycleForm.sensitivity}{t("assetGovernance.current_value_suffix")}</option>
+              ) : null}
+            </select>
+          </FormField>
+          <FormField label={t("assetGovernance.expires_at_label")} htmlFor="lifecycle-expires-at">
+            <Input id="lifecycle-expires-at" type="date" value={dateValue(lifecycleForm.expires_at)} onChange={(event) => setLifecycleForm({ ...lifecycleForm, expires_at: event.target.value ? new Date(event.target.value).toISOString() : undefined })} />
+          </FormField>
+          <FormField label={t("assetGovernance.review_status_label")} htmlFor="lifecycle-review-status" hint={t("assetGovernance.review_status_hint")}>
+            <select
+              id="lifecycle-review-status"
+              className={selectClassName}
+              aria-label={t("assetGovernance.review_status_label")}
+              value={lifecycleForm.review_status}
+              onChange={(event) => setLifecycleForm({ ...lifecycleForm, review_status: event.target.value })}
+            >
+              <option value="none">{t("assetGovernance.lifecycle_none")}</option>
+              <option value="current">{t("assetGovernance.lifecycle_current")}</option>
+              <option value="due">{t("assetGovernance.lifecycle_due")}</option>
+              <option value="expired">{t("assetGovernance.lifecycle_expired")}</option>
+            </select>
+          </FormField>
         </div> : null}
-      </DialogContent></Dialog>
+      </ScrollableDialog>
     </div>
   );
 };

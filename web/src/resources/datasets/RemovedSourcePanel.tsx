@@ -40,6 +40,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { CircleAlert, RefreshCw, RotateCcw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import { announceDatasetMutation } from "@/lib/dataset-refresh";
+import { useDatasetScope } from "./useDatasetScope";
 import {
   RESTORE_REASON_MAX,
   removedSourceActionLabelKey,
@@ -70,12 +71,14 @@ const formatTime = (value: string | null | undefined): string => {
  */
 const RemovedSourceRestoreForm = ({
   datasetId,
+  scopePath,
   item,
   onRestored,
   onCancel,
 }: {
   /** The panel's dataset: threaded as a prop so the form cannot post to someone else's list. */
   datasetId: string;
+  scopePath: (path: string) => string;
   item: RemovedSourceItem;
   onRestored: (result: RemovedSourceRestoreEcho) => void;
   onCancel: () => void;
@@ -100,7 +103,7 @@ const RemovedSourceRestoreForm = ({
     try {
       const result = await unwrap(
         api.post<ApiEnvelope<RemovedSourceRestoreEcho>>(
-          `/datasets/${encodeURIComponent(datasetId)}/incremental/restore`,
+          scopePath(`/datasets/${encodeURIComponent(datasetId)}/incremental/restore`),
           { source_key: item.source_key, reason: reason.trim() },
         ),
       );
@@ -238,11 +241,13 @@ export const RemovedSourceRestoreReceipt = ({
 
 const RemovedSourceRow = ({
   datasetId,
+  scopePath,
   item,
   mayRestore,
   onRestored,
 }: {
   datasetId: string;
+  scopePath: (path: string) => string;
   item: RemovedSourceItem;
   /** `execute` on `document` — the restore route's own gate. */
   mayRestore: boolean;
@@ -320,6 +325,7 @@ const RemovedSourceRow = ({
       {canRestoreHere && formOpen && (
         <RemovedSourceRestoreForm
           datasetId={datasetId}
+          scopePath={scopePath}
           item={item}
           onRestored={onRestored}
           onCancel={() => setFormOpen(false)}
@@ -335,8 +341,9 @@ const RemovedSourceRow = ({
  * rendered last.
  */
 export const RemovedSourcePanel = () => {
-  const record = useRecordContext<{ id?: string }>();
+  const record = useRecordContext<{ id?: string; tenant_id?: string }>();
   const datasetId = record?.id;
+  const { scopePath, ready } = useDatasetScope(record);
   const t = useTranslate();
   const notify = useNotify();
   // The restore route is `execute` on `document` (internal/router/access.go); asking the same
@@ -359,12 +366,14 @@ export const RemovedSourcePanel = () => {
   const [receipt, setReceipt] = useState<RemovedSourceRestoreEcho | null>(null);
 
   const load = useCallback(async () => {
-    if (!datasetId) return;
+    if (!datasetId || !ready) return;
     setLoading(true);
     setFailed(false);
     try {
       const next = await unwrap(
-        api.get<ApiEnvelope<RemovedSourceList>>(`/datasets/${encodeURIComponent(datasetId)}/incremental/removed`),
+        api.get<ApiEnvelope<RemovedSourceList>>(
+          scopePath(`/datasets/${encodeURIComponent(datasetId)}/incremental/removed`),
+        ),
       );
       setList(next);
     } catch (error) {
@@ -376,7 +385,7 @@ export const RemovedSourcePanel = () => {
     } finally {
       setLoading(false);
     }
-  }, [datasetId, notify, t]);
+  }, [datasetId, notify, ready, scopePath, t]);
 
   useEffect(() => {
     void load();
@@ -469,6 +478,7 @@ export const RemovedSourcePanel = () => {
           <RemovedSourceRow
             key={item.source_key || `${item.name}-${item.tombstoned_at}`}
             datasetId={datasetId ?? ""}
+            scopePath={scopePath}
             item={item}
             mayRestore={mayRestore}
             onRestored={(result) => {

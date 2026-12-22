@@ -3,13 +3,18 @@ package handler
 import (
 	"github.com/gin-gonic/gin"
 
+	"github.com/ragflow-x/ragflow-x/internal/middleware"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/response"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 	"github.com/ragflow-x/ragflow-x/internal/service"
 )
 
 func listKnowledgeProfiles(c *gin.Context) {
-	tenantID, userID := knowledgeStrategyContext(c)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "knowledge-profile")
+	if !ok {
+		return
+	}
+	tenantID, userID := scope.CurrentTenantID(), c.GetString(middleware.ContextUserID)
 	page, pageSize := pageParams(c)
 	filter := repository.KnowledgeProfileFilter{
 		DatasetID: c.Query("dataset_id"),
@@ -106,7 +111,11 @@ func cancelCompilationRun(c *gin.Context) {
 }
 
 func listCompilationRuns(c *gin.Context) {
-	tenantID, userID := knowledgeStrategyContext(c)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "compilation")
+	if !ok {
+		return
+	}
+	tenantID, userID := scope.CurrentTenantID(), c.GetString(middleware.ContextUserID)
 	page, pageSize := pageParams(c)
 	filter := repository.CompilationRunFilter{
 		ProfileID: c.Query("profile_id"),
@@ -123,7 +132,11 @@ func listCompilationRuns(c *gin.Context) {
 }
 
 func listArtifactProjections(c *gin.Context) {
-	tenantID, userID := knowledgeStrategyContext(c)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "compilation")
+	if !ok {
+		return
+	}
+	tenantID, userID := scope.CurrentTenantID(), c.GetString(middleware.ContextUserID)
 	page, pageSize := pageParams(c)
 	items, total, err := handlerFrom(c).Service.ListArtifactProjections(
 		c.Request.Context(), tenantID, userID, c.Param("id"), c.Query("run_id"), page, pageSize,

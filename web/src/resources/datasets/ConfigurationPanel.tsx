@@ -3,7 +3,7 @@
  */
 import { useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
-import { useCanAccess, useGetIdentity, useNotify, useRecordContext, useTranslate } from "ra-core";
+import { useCanAccess, useNotify, useRecordContext, useTranslate } from "ra-core";
 import { Button } from "@/components/ui/button";
 import { api } from "../../lib/api";
 import { ApprovalHoldDialog } from "../approvals/ApprovalHoldDialog";
@@ -12,16 +12,12 @@ import { optionalWarning } from "../../lib/optional-error";
 import { NumericRangeField } from "@/components/NumericRangeField";
 import { type DatasetConfig, errText } from "./dataset-types";
 import { DEFAULT_CHUNK_TOKEN_NUM, resolveEmbeddingModelId } from "./embeddingModel";
+import { useDatasetScope } from "./useDatasetScope";
 
 export const ConfigurationPanel = () => {
   const record = useRecordContext<{ id?: string; tenant_id?: string }>();
   const datasetId = record?.id;
-  const { data: identity } = useGetIdentity();
-  const identityTenantID = (identity as { tenant_id?: string } | undefined)?.tenant_id;
-  const scopeQuery =
-    identityTenantID && record?.tenant_id && identityTenantID !== record.tenant_id
-      ? `?scope=specific&tenant_id=${encodeURIComponent(record.tenant_id)}`
-      : "";
+  const { scopePath, ready } = useDatasetScope(record);
   const { canAccess: isAdmin } = useCanAccess({ resource: "dataset", action: "manage" });
   const notify = useNotify();
   const [cfg, setCfg] = useState<DatasetConfig | null>(null);
@@ -34,13 +30,13 @@ export const ConfigurationPanel = () => {
   const t = useTranslate();
 
   const load = async () => {
-    if (!datasetId) return;
+    if (!datasetId || !ready) return;
     try {
       const res = await api.get<{
         code: number;
         message: string;
         data: DatasetConfig;
-      }>(`/datasets/${datasetId}/config${scopeQuery}`);
+      }>(scopePath(`/datasets/${datasetId}/config`));
       const d = res.data.data;
       setCfg(d);
       const savedToken = d.parser_config?.chunk_token_num as number | undefined;
@@ -52,9 +48,9 @@ export const ConfigurationPanel = () => {
   };
 
   useEffect(() => {
-    load();
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datasetId]);
+  }, [datasetId, ready, scopePath]);
 
   useEffect(() => {
     api
@@ -91,7 +87,7 @@ export const ConfigurationPanel = () => {
       if (embeddingChoice) {
         payload.embedding_model = embeddingChoice;
       }
-      const res = await api.put(`/datasets/${datasetId}/config${scopeQuery}`, payload);
+      const res = await api.put(scopePath(`/datasets/${datasetId}/config`), payload);
       const responseHold = approvalHoldFromResponse(res);
       if (responseHold) {
         setHold(responseHold);

@@ -6,9 +6,10 @@ import {
   type CoreAdminProps,
   localStorageStore,
 } from "ra-core";
-import { i18nProvider as defaultI18nProvider } from "@/lib/i18nProvider";
+import { i18nProvider as defaultI18nProvider } from "@/i18nProvider";
 import { Layout } from "@/components/admin/layout";
 import { LoginPage } from "@/components/admin/login-page";
+import { AccessDenied } from "@/components/admin/access-denied";
 import { NotFound } from "@/components/admin/not-found";
 import { Ready } from "@/components/admin/ready";
 import { ThemeProvider } from "@/components/admin/theme-provider";
@@ -85,7 +86,7 @@ const AdminUI = (props: CoreAdminUIProps) => (
  */
 export const Admin = (props: CoreAdminProps) => {
   const {
-    accessDenied,
+    accessDenied = AccessDenied,
     authCallbackPage = AuthCallback,
     authenticationError,
     authProvider,

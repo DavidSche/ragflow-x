@@ -8,7 +8,7 @@
  * governance loop.
  */
 import { useCallback, useState } from "react";
-import { useGetIdentity, useNotify, useRecordContext, useTranslate } from "ra-core";
+import { useNotify, useRecordContext, useTranslate } from "ra-core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2, Play, Search } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
+import { useDatasetScope } from "./useDatasetScope";
 
 interface RetrievalTestChunk {
   id?: string;
@@ -60,9 +61,7 @@ export const RetrievalTestPanel = () => {
   const datasetId = record?.id;
   const t = useTranslate();
   const notify = useNotify();
-  const { data: identity } = useGetIdentity();
-  const identityTenantID = (identity as { tenant_id?: string } | undefined)?.tenant_id;
-  const recordTenantID = record?.tenant_id;
+  const { scopePath, ready } = useDatasetScope(record);
 
   const [question, setQuestion] = useState("");
   const [pageSize, setPageSize] = useState("5");
@@ -73,12 +72,8 @@ export const RetrievalTestPanel = () => {
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<RetrievalTestResponse | null>(null);
 
-  const scopeQuery =
-    identityTenantID && recordTenantID && identityTenantID !== recordTenantID
-      ? `?scope=specific&tenant_id=${encodeURIComponent(recordTenantID)}`
-      : "";
   const run = useCallback(async () => {
-    if (!datasetId) return;
+    if (!datasetId || !ready) return;
     const trimmed = question.trim();
     if (!trimmed) {
       notify(t("datasets.retrieval_test_question_required"), { type: "warning" });
@@ -100,10 +95,9 @@ export const RetrievalTestPanel = () => {
     }
     setRunning(true);
     try {
-      const suffix = scopeQuery ? scopeQuery.replace("?", "&") : "";
       const data = await unwrap(
         api.post<ApiEnvelope<RetrievalTestResponse>>(
-          `/datasets/${encodeURIComponent(datasetId)}/retrieval-test${suffix}`,
+          scopePath(`/datasets/${encodeURIComponent(datasetId)}/retrieval-test`),
           {
             question: trimmed,
             page_size: size,
@@ -122,7 +116,7 @@ export const RetrievalTestPanel = () => {
     } finally {
       setRunning(false);
     }
-  }, [datasetId, question, pageSize, threshold, weight, keyword, rerankID, scopeQuery, notify, t]);
+  }, [datasetId, ready, scopePath, question, pageSize, threshold, weight, keyword, rerankID, notify, t]);
 
   return (
     <Card aria-label={t("datasets.retrieval_test_title")}>

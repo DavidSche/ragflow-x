@@ -23,7 +23,11 @@ import (
 // same proof the worker uses.
 
 func listDatasetPublishAttempts(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "dataset")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
 	page, pageSize := pageParams(c)
 	filter, ok := publishAttemptFilter(c)
 	if !ok {
@@ -61,13 +65,17 @@ func publishAttemptFilter(c *gin.Context) (service.PublishAttemptFilter, bool) {
 }
 
 func resolveVersionPublishAttempt(c *gin.Context) {
-	tenantID, userID := releaseGovernanceContext(c)
+	scope, ok := handlerFrom(c).resolveGovernedWriteOrCurrent(c, "logical-document")
+	if !ok {
+		return
+	}
+	userID := c.GetString(middleware.ContextUserID)
 	input, ok := bind[service.PublishAttemptResolutionInput](c)
 	if !ok {
 		return
 	}
 	resolution, err := handlerFrom(c).Service.ResolveVersionPublishAttempt(
-		c.Request.Context(), tenantID, userID, c.Param("id"), c.Param("attemptId"), input,
+		c.Request.Context(), scope.CurrentTenantID(), userID, c.Param("id"), c.Param("attemptId"), input,
 	)
 	if err != nil {
 		response.Err(c, err)

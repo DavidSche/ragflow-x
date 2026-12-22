@@ -59,6 +59,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import { api, ApiError, unwrap, type ApiEnvelope } from "@/lib/api";
 import { announceDatasetMutation } from "@/lib/dataset-refresh";
+import { useDatasetScope } from "./useDatasetScope";
 import {
   PUBLISH_ATTEMPT_RESOLVABLE_FILTERS,
   PUBLISH_ATTEMPT_STATES,
@@ -118,12 +119,14 @@ const AttemptRow = ({
   mayRelease,
   onReleased,
   onStaleList,
+  scopePath,
 }: {
   item: PublishAttemptItem;
   /** `execute` on `logical-document` — the release route's own gate. */
   mayRelease: boolean;
   onReleased: (result: PublishAttemptResolutionEcho) => void;
   onStaleList: () => void;
+  scopePath: (path: string) => string;
 }) => {
   const t = useTranslate();
   const revision = attemptRevisionText(item);
@@ -241,6 +244,7 @@ const AttemptRow = ({
           onReleased={onReleased}
           onStaleList={onStaleList}
           onCancel={() => setReleaseOpen(false)}
+          scopePath={scopePath}
         />
       )}
     </div>
@@ -253,8 +257,9 @@ const AttemptRow = ({
  * whichever rendered last.
  */
 export const PublishAttemptPanel = () => {
-  const record = useRecordContext<{ id?: string }>();
+  const record = useRecordContext<{ id?: string; tenant_id?: string }>();
   const datasetId = record?.id;
+  const { scopePath, ready } = useDatasetScope(record);
   const t = useTranslate();
   const notify = useNotify();
   // f: the release route is `execute` on `logical-document` (internal/router/access.go); asking
@@ -284,13 +289,13 @@ export const PublishAttemptPanel = () => {
   const [releaseReceipt, setReleaseReceipt] = useState<PublishAttemptResolutionEcho | null>(null);
 
   const load = useCallback(async () => {
-    if (!datasetId) return;
+    if (!datasetId || !ready) return;
     setLoading(true);
     setFailed(false);
     try {
       const next = await unwrap(
         api.get<ApiEnvelope<PublishAttemptList>>(
-          `/datasets/${encodeURIComponent(datasetId)}/publish-attempts`,
+          scopePath(`/datasets/${encodeURIComponent(datasetId)}/publish-attempts`),
           {
             params: {
               page,
@@ -313,7 +318,7 @@ export const PublishAttemptPanel = () => {
     } finally {
       setLoading(false);
     }
-  }, [datasetId, notify, page, pageSize, resolvableFilter, state, t]);
+  }, [datasetId, notify, page, pageSize, ready, resolvableFilter, scopePath, state, t]);
 
   useEffect(() => {
     void load();
@@ -496,6 +501,7 @@ export const PublishAttemptPanel = () => {
                 key={item.id ?? `${item.logical_document_id ?? "attempt"}-${index}`}
                 item={item}
                 mayRelease={mayRelease}
+                scopePath={scopePath}
                 onReleased={(result) => {
                   // The word the person just declared, in their language; `_` keeps an unknown
                   // word visible as itself instead of printing a raw translation key.
