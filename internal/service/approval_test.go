@@ -76,6 +76,33 @@ func TestApprovalPolicyCacheInvalidation(t *testing.T) {
 	}
 }
 
+func TestSelectApprovalPolicyRequiresMatchingObjectTypeAndAction(t *testing.T) {
+	policies := []model.ApprovalPolicy{
+		{
+			ID: "provider-create", ObjectType: model.ApprovalObjectModelProvider, Action: model.ApprovalActionCreate,
+			Enabled: true, Priority: 50, ConditionsJSON: "{}",
+		},
+		{
+			ID: "dataset-delete", ObjectType: model.ApprovalObjectDataset, Action: model.ApprovalActionDelete,
+			Enabled: true, Priority: 100, ConditionsJSON: "{}",
+		},
+	}
+
+	got := selectApprovalPolicy(policies, model.ApprovalObjectDataset, model.ApprovalActionDelete, nil)
+	if got == nil || got.ID != "dataset-delete" {
+		t.Fatalf("dataset/delete must select dataset policy, got %+v", got)
+	}
+
+	got = selectApprovalPolicy(policies, model.ApprovalObjectModelProvider, model.ApprovalActionCreate, nil)
+	if got == nil || got.ID != "provider-create" {
+		t.Fatalf("model-provider/create must select provider policy, got %+v", got)
+	}
+
+	if got := selectApprovalPolicy(policies, model.ApprovalObjectDataset, model.ApprovalActionCreate, nil); got != nil {
+		t.Fatalf("object/action mismatch must not select a policy, got %+v", got)
+	}
+}
+
 type fakeApprovalSharedCache struct {
 	entries  map[string][]model.ApprovalPolicy
 	loadHits int

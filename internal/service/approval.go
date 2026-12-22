@@ -253,14 +253,14 @@ func (s *Service) matchApprovalPolicy(ctx context.Context, tenantID, objectType,
 				s.approvalMu.Lock()
 				s.approvalPolicyCache[key] = approvalPolicyCacheEntry{policies: policies, expireAt: now.Add(ttl)}
 				s.approvalMu.Unlock()
-				return selectApprovalPolicy(policies, attrs), nil
+				return selectApprovalPolicy(policies, objectType, action, attrs), nil
 			}
 		}
 		s.approvalMu.RLock()
 		if entry, ok := s.approvalPolicyCache[key]; ok && now.Before(entry.expireAt) {
 			policies := entry.policies
 			s.approvalMu.RUnlock()
-			return selectApprovalPolicy(policies, attrs), nil
+			return selectApprovalPolicy(policies, objectType, action, attrs), nil
 		}
 		s.approvalMu.RUnlock()
 	}
@@ -278,15 +278,15 @@ func (s *Service) matchApprovalPolicy(ctx context.Context, tenantID, objectType,
 		s.approvalPolicyCache[key] = approvalPolicyCacheEntry{policies: policies, expireAt: now.Add(ttl)}
 		s.approvalMu.Unlock()
 	}
-	return selectApprovalPolicy(policies, attrs), nil
+	return selectApprovalPolicy(policies, objectType, action, attrs), nil
 }
 
-func selectApprovalPolicy(policies []model.ApprovalPolicy, attrs map[string]any) *model.ApprovalPolicy {
+func selectApprovalPolicy(policies []model.ApprovalPolicy, objectType, action string, attrs map[string]any) *model.ApprovalPolicy {
 	var selected *model.ApprovalPolicy
 	var tenantMatched bool
 	for i := range policies {
 		p := &policies[i]
-		if !p.Enabled {
+		if !p.Enabled || p.ObjectType != objectType || p.Action != action {
 			continue
 		}
 		var conditions model.ApprovalConditions

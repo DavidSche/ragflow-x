@@ -91,9 +91,10 @@ vi.mock("@/components/admin", () => ({
 
 // Mock UI components
 vi.mock("@/components/ui/tabs", () => ({
-  Tabs: ({ children, value }: any) => (
+  Tabs: ({ children, value, onValueChange }: any) => (
     <div data-testid="tabs" data-value={value}>
       {children}
+      <button data-testid="switch-all" onClick={() => onValueChange?.("all")}>switch-all</button>
     </div>
   ),
   TabsList: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -143,7 +144,7 @@ describe("ApprovalList", () => {
     mocks.useNotify.mockReturnValue(mocks.notify);
     mocks.useCanAccess.mockReturnValue({ canAccess: true });
     mocks.useListContext.mockReturnValue({
-      filterValues: { scope: "pending_for_me", status: "pending_approval" },
+      filterValues: { tab: "pending_for_me", status: "pending_approval" },
       displayedFilters: {},
       setFilters: mocks.setFilters,
       selectedIds: ["approval-1"],
@@ -163,6 +164,35 @@ describe("ApprovalList", () => {
     expect(screen.getByTestId("tab-pending_for_me")).toBeTruthy();
     expect(screen.getByTestId("tab-created_by_me")).toBeTruthy();
     expect(screen.getByTestId("tab-all")).toBeTruthy();
+  });
+
+  it("switches tabs with tab filter key instead of reserved scope", async () => {
+    const user = userEvent.setup();
+    render(<ApprovalList />);
+    await user.click(screen.getByTestId("switch-all"));
+    const lastFilters = mocks.setFilters.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastFilters).toMatchObject({ tab: "all" });
+    expect(lastFilters).not.toHaveProperty("scope");
+    expect(lastFilters).not.toHaveProperty("approver_id");
+    expect(lastFilters).not.toHaveProperty("requester_id");
+  });
+
+  it("migrates legacy scope filter links to the tab filter key", async () => {
+    mocks.useListContext.mockReturnValue({
+      filterValues: { scope: "all", status: "pending_approval" },
+      displayedFilters: {},
+      setFilters: mocks.setFilters,
+      selectedIds: [],
+      onUnselectItems: mocks.onUnselectItems,
+      refetch: mocks.refetch,
+    });
+    render(<ApprovalList />);
+    await waitFor(() => expect(mocks.setFilters).toHaveBeenCalledWith(
+      expect.objectContaining({ tab: "all", status: "pending_approval" }),
+      {},
+    ));
+    const migrated = mocks.setFilters.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(migrated).not.toHaveProperty("scope");
   });
 
   it("renders table columns", () => {
@@ -198,7 +228,7 @@ describe("ApprovalList", () => {
     URL.revokeObjectURL = revokeObjectURL;
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     mocks.useListContext.mockReturnValue({
-      filterValues: { scope: "pending_for_me", status: "pending_approval", approver_id: "user-1" },
+      filterValues: { tab: "pending_for_me", status: "pending_approval", approver_id: "user-1" },
       displayedFilters: {},
       setFilters: mocks.setFilters,
       selectedIds: ["approval-1"],
@@ -247,7 +277,7 @@ describe("ApprovalList", () => {
   it("submits batch approval, reports partial results and refreshes the list", async () => {
     const user = userEvent.setup();
     mocks.useListContext.mockReturnValue({
-      filterValues: { scope: "pending_for_me", status: "pending_approval" },
+      filterValues: { tab: "pending_for_me", status: "pending_approval" },
       displayedFilters: {},
       setFilters: mocks.setFilters,
       selectedIds: ["approval-1", "approval-2"],
@@ -300,7 +330,7 @@ describe("ApprovalList", () => {
 
   it("disables bulk decisions above the backend batch limit", () => {
     mocks.useListContext.mockReturnValue({
-      filterValues: { scope: "all" },
+      filterValues: { tab: "all" },
       displayedFilters: {},
       setFilters: mocks.setFilters,
       selectedIds: Array.from({ length: 101 }, (_, index) => `approval-${index}`),

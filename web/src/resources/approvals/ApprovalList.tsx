@@ -41,7 +41,7 @@ import {
   type ApprovalRecord,
 } from "./approval-types";
 
-type ApprovalScope = "pending_for_me" | "created_by_me" | "all";
+type ApprovalTab = "pending_for_me" | "created_by_me" | "all";
 type ApprovalBulkDecision = "approve" | "reject";
 
 const formatDateTime = (value?: string) =>
@@ -50,7 +50,7 @@ const formatDateTime = (value?: string) =>
 const buildExportQuery = (filterValues: Record<string, unknown>) => {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filterValues)) {
-    if (key !== "scope" && value != null && value !== "") {
+    if (key !== "tab" && key !== "scope" && value != null && value !== "") {
       params.append(key, String(value));
     }
   }
@@ -204,16 +204,24 @@ const ApprovalScopeTabs = () => {
     action: "manage",
   });
   const t = useTranslate();
-  const scope = (filterValues?.scope as ApprovalScope) ?? "pending_for_me";
+  const rawTab = filterValues?.tab ?? filterValues?.scope;
+  const scope = (rawTab as ApprovalTab) ?? "pending_for_me";
 
   useEffect(() => {
-    if (scope === "pending_for_me" && identity?.id && filterValues?.approver_id !== identity.id) {
-      setFilters({ ...filterValues, approver_id: identity.id }, displayedFilters);
-    }
+    if (!identity?.id) return;
+    const missingApprover = scope === "pending_for_me" && filterValues?.approver_id !== identity.id;
+    const legacyScope = filterValues?.scope != null;
+    const missingTab = filterValues?.tab !== scope;
+    if (!missingApprover && !legacyScope && !missingTab) return;
+    const nextFilters: Record<string, unknown> = { ...filterValues, tab: scope };
+    delete nextFilters.scope;
+    if (missingApprover) nextFilters.approver_id = identity.id;
+    setFilters(nextFilters, displayedFilters);
   }, [displayedFilters, filterValues, identity?.id, scope, setFilters]);
 
   const changeScope = (nextScope: string) => {
-    const nextFilters: Record<string, unknown> = { ...filterValues, scope: nextScope };
+    const nextFilters: Record<string, unknown> = { ...filterValues, tab: nextScope };
+    delete nextFilters.scope;
     delete nextFilters.approver_id;
     delete nextFilters.requester_id;
     if (identity?.id) {
@@ -353,7 +361,7 @@ export const ApprovalList = () => {
     <List
       perPage={20}
       actions={<ApprovalActions />}
-      filterDefaultValues={{ scope: "pending_for_me", status: "pending_approval" }}
+      filterDefaultValues={{ tab: "pending_for_me", status: "pending_approval" }}
       filters={[
         <SearchInput key="q" source="q" placeholder={t("approvals.search_placeholder")} />,
         <SelectInput key="status" source="status" choices={statusChoices(t)} />,
