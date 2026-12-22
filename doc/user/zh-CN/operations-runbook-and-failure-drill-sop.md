@@ -1,6 +1,6 @@
 # 运维 Runbook 与故障演练 SOP
 
-> 日期：2026-12-17\
+> 日期：2026-12-22\
 > 适用版本：RAGFlow-X v0.7.7（迁移 v222 起；v0.2.0 起的升级路径见第 16 节，167 起的每次迁移见 `internal/db/migrate.go` 的版本表）
 > 状态：SOP 已发布；真实环境演练记录仍为空，必须按第 13 节证据模板归档后才可宣布运维验收完成。
 > 说明：文中 `doc/NNN` 为对应设计记录的编号，用作出处。
@@ -35,7 +35,7 @@
 1. 检查 RAGFlow-X 进程、容器和数据库连接。
 2. 调用 `GET /api/v1/system/health`，确认数据库、RAGFlow 连接和关键服务状态。
 3. 调用 `GET /api/v1/system/capabilities`，确认 RAGFlow 版本、API Profile 和降级能力。
-4. 打开 **系统与用量 → 告警** 或 `GET /api/v1/alerts`，处理 OPEN 告警。
+4. 打开 **治理与通知 → 告警事件** 或 `GET /api/v1/alerts`，处理 OPEN 告警。
 5. 打开 `GET /api/v1/tasks/jobs`，确认同步、文档与保留任务无长期 RUNNING。
 6. 抽查最近 Gateway 审计：请求 2xx/4xx/5xx 分布、配额结果、trace_id 是否完整。
 7. 检查 `GET /api/v1/alerts/deliveries`，确认通知终态不是长期 PENDING/RETRY；抽查通知中心未读与订阅开关（`/api/v1/notifications/subscriptions`）。
@@ -51,7 +51,7 @@
 2. 启动初始化向导，创建平台管理员，完成租户、用户、角色和权限基线。
 3. 在 **系统配置 Preflight** 或 `POST /api/v1/system/config/preflight` 检查数据库、RAGFlow、模型和通知配置。
 4. 在 **系统配置 Apply** 或 `POST /api/v1/system/config/apply` 应用配置。
-5. 创建企业连接并做健康探测；生产实例与灰度实例分别命名。
+5. 创建企业连接并做健康探测（企业连接无固定侧边栏入口，通过 `/enterprise-connections` 或 API 访问）；生产实例与灰度实例分别命名。
 6. 配置 `alerting.email` 或 Webhook。SMTP 必须显式启用且通过 STARTTLS。
 7. 触发一次审批、配额超限和资源同步事件，确认通知与审计产生。
 8. 导出审计锚点 `GET /api/v1/audit/anchors`，保存初始化基线。

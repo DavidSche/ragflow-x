@@ -172,7 +172,7 @@ shape decides what gets created, and therefore how you can use it afterwards.
   support creating this shape directly" — so pick another shape instead of asking an administrator. An agent
   needs a canvas of its own in the template as well: a template without one will not offer that shape.
 - **Default model**: **only the agent shape has no such field.** A model node on the agent canvas uses the
-  chat model from Settings → Default models, so before building an agent make sure that one is configured and
+  chat model from Model providers → Default models, so before building an agent make sure that one is configured and
   verified; without it creation is refused with "the model capability this template requires has no default
   model in this workspace". For the AI assistant and the retrieval app, leaving it empty means the tenant
   default; fill it in only to pick a model for this app alone.
@@ -240,7 +240,7 @@ A successful create only proves resources exist. Three checks:
 | "… creation is blocked" | a bound dataset has a "blocked" gap | pick another template, or unbind that dataset |
 | you want to change the template's prompt/parameters | built-in templates belong to the platform | ask a platform admin; the hands-on path here never needs it |
 | a shape card is grey | no permission, or the template does not have that shape | read the line under the card: amber "does not support creating this shape directly" → pick another shape; nothing there → ask an admin for `chat:manage` / `agent:manage` |
-| "the model capability this template requires has no default model in this workspace" | building an agent where the tenant has no usable default chat model | configure and verify a chat model in Settings → Default models, then create again |
+| "the model capability this template requires has no default model in this workspace" | building an agent where the tenant has no usable default chat model | configure and verify a chat model in Model providers → Default models, then create again |
 | you want a report without creating an app first | the report entry on step 3 carries the bases you picked | use "take these bases to write a report"; a report is not a fourth app shape |
 
 ---

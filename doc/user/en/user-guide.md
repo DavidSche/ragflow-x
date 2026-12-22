@@ -1,6 +1,6 @@
 # RAGFlow-X User Guide
 
-> Applies to: RAGFlow-X v0.7.7 (schema migration v221 and later) | Updated: 2026-12-20
+> Applies to: RAGFlow-X v0.7.7 (schema migration v222 and later) | Updated: 2026-12-22
 
 This guide covers administrator and business-user workflows in RAGFlow-X. The
 product closes the gap between enterprise production requirements and RAGFlow's
@@ -391,7 +391,7 @@ in the dataset's **version timeline**, every `superseded` revision carries
   the intent a **rollback** rather than an ordinary publish, so an approver knows
   what they are approving.
 
-## Workbench and conversation center
+## Conversation center
 
 Four assistants share one surface at `/conversation-center`; `?kind=` selects
 which one opens (`chat`, `search`, `agent`, `report`). The left rail indexes
@@ -636,8 +636,9 @@ unavailable with a reason rather than as zero.
 
 ### Default models (platform-scoped)
 
-Default LLM and default embedding models are managed in **Models → Model
-providers → Default models**; you never need the engine's own admin UI.
+Default LLM and default embedding models are managed in **Gateway & Models → Model
+providers → Default models** (the group is named **Access & Usage** for workspace
+administrators and operators); you never need the engine's own admin UI.
 
 1. Pick a type (chat, embedding, rerank, ASR, vision, …). The panel shows the
    current default, its status, and any failure reason.
@@ -700,7 +701,9 @@ be enabled. Only one active run is allowed per source at a time.
 ## Alerts and quotas
 
 - **Alerts:** overdue approvals, failed release gates, compilation failures, and
-  delivery errors surface in **System → Alerts** (`GET /api/v1/alerts`).
+  delivery errors surface in **Governance & Notifications → Alerts** (`GET /api/v1/alerts`;
+  operators and auditors see alerts under **Audit & Observability**, read-only views under
+  **Access & Usage**).
   Operators can mark an alert read, claim it, and retry a failed delivery
   (`GET /api/v1/alerts/deliveries`,
   `POST /api/v1/alerts/:id/deliveries/:channel/retry`).
@@ -713,7 +716,7 @@ be enabled. Only one active run is allowed per source at a time.
 
 ## Notification centre and subscriptions
 
-- Open **Governance and notifications -> Notifications** (`/notifications`) for
+- Open **Conversation & Experience → Notifications** (`/notifications`) for
   your personal inbox; the bell shows the unread count. Filter unread only or
   by category (Approval / Report / Sync / Quality operations), and mark one row
   read or all read.

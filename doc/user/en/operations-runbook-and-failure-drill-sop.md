@@ -1,6 +1,6 @@
 # Operations Runbook and Failure Drill SOP
 
-> Updated: 2026-12-21 | Applies to: RAGFlow-X v0.7.7 (schema migration v222 and later)
+> Updated: 2026-12-22 | Applies to: RAGFlow-X v0.7.7 (schema migration v222 and later)
 > — v0.7.7 brings the schema through migration 222.
 > Note: `doc/NNN` identifiers are provenance references to the design record behind each procedure.
 

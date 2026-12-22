@@ -221,7 +221,7 @@ RAGFlow-X 是企业私有环境的 AI/RAG 控制面。产品语义使用 **工�
 - 系统设置与 RAGFlow 资源同步使用独立资源 `ragflow-sync`，不从 `system` 权限隐式继承；仅 `platform_admin` 持有，工作区管理员无该权限。
 - Answer Delivery 不新增资源：`/answer-snapshots/*`（Snapshot 读取、ExportJob、下载）按导出语义归入 `chat:read`；知识任务、Impact Report、Duplicate Candidate 及其决策按治理语义归入 `knowledge-ops:read/manage`；知识资产地图沿用 `knowledge-lifecycle:read`。因此 `business_user` 与 `viewer` 都能导出各自可见回答；但只有持有 `knowledge-ops:manage` 的角色能创建影响面报告或处置重复候选。
 - `/template-instances` API 族与 `/assistants/:id/rollout-policies` 不新增资源：按导出语义复用 `release-governance:read/manage` 与 `scenario-template:manage`，故本表不新增行。审计级导出新增独立资源 `audit-export`（动作仅 `read`，仅 `platform_admin`/`tenant_admin` 持有，对应 `GET /answer-snapshots/:snapshotId/audit-export`），与业务导出（`chat:read`）分离；幂等键前缀 `audit:` 保证与业务导出通道不冲突。
-- 侧边栏按使用流程组织，不按后端表名简单罗列：知识准备、助手与应用、对话与体验分别成组；生命周期、审批、网关、审计和系统配置也保持独立入口。`system` 不再混入网关与模型分组。
+- 侧边栏按使用流程组织，不按后端表名简单罗列：工作区与访问、知识与数据、助手与应用、对话与体验、生命周期与质量、网关与模型（工作区管理员/运营视图为「接入与用量」）、治理与通知、审计与观测、系统配置分别成组。`system` 不再混入网关与模型分组；企业连接仅有 API/列表路由，不作为侧边栏入口。
 - `enterprise-connection`、`asset-governance`、`scenario-templates`、`release-governance`、`alerts` 等组合页必须分别映射其子资源权限，不能默认沿用前端资源名。
 - `conversation-center` 是前端导航与权限矩阵 UI 的聚合别名，不是后端 RBAC 资源。其聚合规则为“任一 `chat:execute`、`search-app:execute` 或 `agent:execute` 允许”；对话运行、会话创建、附件、路由和导出仍由底层资源按各自动作授权。因此 `platform_admin`、`tenant_admin`、`operator`、`business_user` 可见并完整使用对话中心；`viewer` 只有三类资源的 `read`；`team_admin` 自 `doc/243` 起持有三类资源的 `read`+`execute`，对话中心可见。
 - `workbench` 是旧问答工作台的兼容权限别名，仅在权限矩阵 UI 中把 `workbench:execute` 映射为 `chat:execute`；它同样不是后端 RBAC 资源，也不再作为侧边栏导航项或 `/workbench` 页面资源。`/workbench` 仅保留 URL 兼容重定向。

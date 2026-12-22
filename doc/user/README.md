@@ -1,6 +1,6 @@
 # RAGFlow-X User Documentation
 
-> Applies to RAGFlow-X v0.7.7 (schema migration v222 and later) | Updated: 2026-12-21
+> Applies to RAGFlow-X v0.7.7 (schema migration v222 and later) | Updated: 2026-12-22
 
 This directory holds administrator and business-user documentation. Chinese is
 the primary language ([`zh-CN`](./zh-CN)); English equivalents are under
@@ -21,22 +21,14 @@ private data centers.
 | Audit-chain backup and repair SOP | [zh-CN/audit-chain-backup-and-repair-sop.md](./zh-CN/audit-chain-backup-and-repair-sop.md) | [en/audit-chain-backup-and-repair-sop.md](./en/audit-chain-backup-and-repair-sop.md) |
 | Backup, restore and upgrade/rollback SOP | [zh-CN/backup-restore-and-upgrade-rollback-sop.md](./zh-CN/backup-restore-and-upgrade-rollback-sop.md) | [en/backup-restore-and-upgrade-rollback-sop.md](./en/backup-restore-and-upgrade-rollback-sop.md) |
 | Scenario template best practices | [zh-CN/scenario-template-best-practices.md](./zh-CN/scenario-template-best-practices.md) | [en/scenario-template-best-practices.md](./en/scenario-template-best-practices.md) |
-| Agent practice kit (corpus, canvas DSL, question list, worksheet, mock work-order API) | [zh-CN/agent-lab/](./zh-CN/agent-lab/) · [zip](./zh-CN/ragflow-x-agent-lab.zip) | — |
 
 ## Word and PDF manuals
 
-The Word/PDF manuals render the same content as the guides above, with the same
-screenshots, and are refreshed with each release:
-
-| Manual | Files |
-|---|---|
-| Getting started | `ragflow-x-getting-started-guide.docx` / `ragflow-x-上手指南.pdf` |
-| Report-answer guide | `ragflow-x-report-answer-guide.docx` |
-| Integration guide | `ragflow-x-integration-guide.docx` / `.pdf` |
-| Agent guide | `ragflow-x-agent-guide.docx` / `.pdf` |
-| Role and permission manual | `ragflow-x-role-permission-manual.docx` / `.pdf` |
-| Knowledge update with database and REST sources | `使用手册-数据库与REST两类源的知识更新.docx` / `.pdf` |
-| Knowledge update with local folder, MinIO and WebDAV sources | `使用手册-本地目录MinIO与WebDAV三类文件源的知识更新.docx` / `.pdf` |
+The Word/PDF manuals (SM-01 to SM-07, with the three practice lab packages)
+are separate internal deliverables generated from Markdown and are **not**
+versioned in this repository. They are maintained in the private
+`doc/special-manuals/` directory and distributed out of band; the public
+guides above remain the repository source of truth.
 
 ## Install path
 
@@ -51,7 +43,7 @@ See the user guide's install section and the repository README.
 
 # RAGFlow-X 用户文档
 
-> 适用版本：RAGFlow-X v0.7.7（迁移 v222 起）｜ 更新日期：2026-12-21
+> 适用版本：RAGFlow-X v0.7.7（迁移 v222 起）｜ 更新日期：2026-12-22
 
 本目录面向管理员和业务用户。中文是主要文档语言，位于 [`zh-CN`](./zh-CN)；英文文档位于
 [`en`](./en)；共用截图位于 [`images`](./images)。
@@ -69,21 +61,12 @@ RAGFlow-X 的定位是消除企业生产需求与 RAGFlow 核心 RAG 引擎之�
 | 审计链备份与修复 SOP | [zh-CN/audit-chain-backup-and-repair-sop.md](./zh-CN/audit-chain-backup-and-repair-sop.md) | [en/audit-chain-backup-and-repair-sop.md](./en/audit-chain-backup-and-repair-sop.md) |
 | 备份恢复与升级回滚 SOP | [zh-CN/backup-restore-and-upgrade-rollback-sop.md](./zh-CN/backup-restore-and-upgrade-rollback-sop.md) | [en/backup-restore-and-upgrade-rollback-sop.md](./en/backup-restore-and-upgrade-rollback-sop.md) |
 | 场景模板最佳实践 | [zh-CN/scenario-template-best-practices.md](./zh-CN/scenario-template-best-practices.md) | [en/scenario-template-best-practices.md](./en/scenario-template-best-practices.md) |
-| 智能体演练包（语料、画布 DSL、问题清单、练习册、模拟工单接口） | [zh-CN/agent-lab/](./zh-CN/agent-lab/) · [zip](./zh-CN/ragflow-x-agent-lab.zip) | — |
 
 ## Word / PDF 手册
 
-Word/PDF 手册与上面的 Markdown 文档同源，截图也一致，随版本更新：
-
-| 手册 | 文件 |
-|---|---|
-| 上手指南 | `ragflow-x-getting-started-guide.docx` / `ragflow-x-上手指南.pdf` |
-| 报告作答指南 | `ragflow-x-report-answer-guide.docx` |
-| 集成手册 | `ragflow-x-integration-guide.docx` / `.pdf` |
-| 智能体指南 | `ragflow-x-agent-guide.docx` / `.pdf` |
-| 角色与权限手册 | `ragflow-x-role-permission-manual.docx` / `.pdf` |
-| 数据库与 REST 两类源的知识更新 | `使用手册-数据库与REST两类源的知识更新.docx` / `.pdf` |
-| 本地目录、MinIO 与 WebDAV 三类文件源的知识更新 | `使用手册-本地目录MinIO与WebDAV三类文件源的知识更新.docx` / `.pdf` |
+Word/PDF 手册（SM-01 至 SM-07，连同三个实验包）是独立生成的内部交付资料，
+**不入本仓库版本控制**，统一维护在私有目录 `doc/special-manuals/` 并另行分发；
+上面的公开 Markdown 文档仍是仓库内的唯一事实源。
 
 ## 安装方式
 
