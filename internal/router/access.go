@@ -449,6 +449,7 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "GET", Path: "/api/v1/data-scope/decisions/:requestId/explanation", Action: "read", Resource: "data-scope"},
 		{Method: "PUT", Path: "/api/v1/data-scope/mode", Action: "manage", Resource: "data-scope"},
 		{Method: "GET", Path: "/api/v1/data-scope/diagnostics", Action: "read", Resource: "data-scope"},
+		{Method: "GET", Path: "/api/v1/data-scope/unresolved-assistants", Action: "read", Resource: "data-scope"},
 		{Method: "GET", Path: "/api/v1/knowledge-ops", Action: "read", Resource: "knowledge-ops"},
 		{Method: "GET", Path: "/api/v1/knowledge-ops/top-queries", Action: "read", Resource: "knowledge-ops"},
 		{Method: "GET", Path: "/api/v1/knowledge-ops/answer-quality", Action: "read", Resource: "knowledge-ops"},

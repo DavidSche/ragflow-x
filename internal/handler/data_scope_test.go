@@ -95,6 +95,42 @@ func TestDataScopePolicyOpsHandlers(t *testing.T) {
 	}
 }
 
+func TestDataScopeUnresolvedAssistantsHandler(t *testing.T) {
+	env := setupTestEnv(t)
+	ctx := context.Background()
+	business, err := env.svc.CreateUser(ctx, env.tenantID, "", service.CreateUserRequest{
+		Username: "ds-unresolved-business", Password: "password123", Role: "business_user",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := dataScopeCall(t, env.h, http.MethodGet, "/api/v1/data-scope/unresolved-assistants",
+		``, business.ID, env.tenantID, env.h.ListDataScopeUnresolvedAssistants)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("business unresolved status = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+	rec = dataScopeCall(t, env.h, http.MethodGet, "/api/v1/data-scope/unresolved-assistants",
+		``, env.adminID, env.tenantID, env.h.ListDataScopeUnresolvedAssistants)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("admin unresolved status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Code int `json:"code"`
+		Data struct {
+			TenantID          string `json:"tenant_id"`
+			Count             int    `json:"count"`
+			NoBusinessContent bool   `json:"no_business_content"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Code != 0 || body.Data.TenantID != env.tenantID || body.Data.Count != 0 || !body.Data.NoBusinessContent {
+		t.Fatalf("unresolved handler body = %+v", body)
+	}
+}
+
 func TestDataScopeModeAndDiagnosticsHandlers(t *testing.T) {
 	env := setupTestEnv(t)
 	ctx := context.Background()

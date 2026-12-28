@@ -36,6 +36,7 @@ func protectedRoutes() []string {
 		"GET /api/v1/data-scope/decisions/:requestId/explanation",
 		"PUT /api/v1/data-scope/mode",
 		"GET /api/v1/data-scope/diagnostics",
+		"GET /api/v1/data-scope/unresolved-assistants",
 		"GET /api/v1/branding",
 		"PUT /api/v1/branding",
 		"POST /api/v1/branding/logo",

@@ -218,6 +218,23 @@ func (h *Handler) GetDataScopeDiagnostics(c *gin.Context) {
 	response.OK(c, diag)
 }
 
+// ListDataScopeUnresolvedAssistants exposes the metadata-only governance view
+// of assistants whose dataset references or stored relation cannot be resolved
+// (DS-23). It carries identifiers and fixed reason codes, never business text.
+func (h *Handler) ListDataScopeUnresolvedAssistants(c *gin.Context) {
+	actorID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(c.Request.Context(), actorID, "read", "data-scope"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	list, err := h.Service.ListDataScopeUnresolvedAssistants(c.Request.Context(), c.GetString(middleware.ContextTenantID))
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, list)
+}
+
 func (h *Handler) ExplainDataScopeDecision(c *gin.Context) {
 	actorID := c.GetString(middleware.ContextUserID)
 	if err := h.Service.Authorize(c.Request.Context(), actorID, "read", "data-scope"); err != nil {

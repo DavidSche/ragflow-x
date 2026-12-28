@@ -868,6 +868,13 @@ type DataScopeDiagnosticsEnvelope struct {
 	Data service.DataScopeDiagnostics `json:"data"`
 }
 
+// DataScopeUnresolvedAssistantsEnvelope is the success envelope of
+// GET /api/v1/data-scope/unresolved-assistants.
+type DataScopeUnresolvedAssistantsEnvelope struct {
+	EnvelopeMeta
+	Data service.DataScopeUnresolvedAssistantList `json:"data"`
+}
+
 // NotificationListEnvelope is the success envelope of GET /api/v1/notifications:
 // one page of the caller's own inbox (doc/develop/419 row 6).
 type NotificationListEnvelope struct {

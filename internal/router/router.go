@@ -274,6 +274,7 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		protected.GET("/data-scope/decisions/:requestId/explanation", h.ExplainDataScopeDecision)
 		protected.PUT("/data-scope/mode", h.ChangeDataScopeMode)
 		protected.GET("/data-scope/diagnostics", h.GetDataScopeDiagnostics)
+		protected.GET("/data-scope/unresolved-assistants", h.ListDataScopeUnresolvedAssistants)
 		protected.GET("/knowledge-ops", h.KnowledgeOpsSummary)
 		protected.GET("/knowledge-ops/top-queries", h.KnowledgeOpsTopQueries)
 		protected.GET("/knowledge-ops/answer-quality", h.KnowledgeOpsAnswerQuality)

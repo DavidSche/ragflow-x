@@ -3076,6 +3076,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data-scope/unresolved-assistants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出 DataScope 未解析助手与数据集引用
+         * @description 需要 read:data-scope。只返回助手标识、类型、固定原因码与未登记的数据集引用标识，不返回授权/例外原因、文档/片段文本或查询文本。用于 DS-23 治理视图；实时读取失败不会把关系伪造为已核实。
+         */
+        get: operations["listDataScopeUnresolvedAssistants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/datasets": {
         parameters: {
             query?: never;
@@ -16741,6 +16761,21 @@ export type components = {
             status?: string;
             ticket_digest?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.DataScopeUnresolvedAssistant": {
+            assistant_id?: string;
+            assistant_kind?: string;
+            reason_code?: string;
+            relation_status?: string;
+            unresolved_dataset_refs?: string[];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DataScopeUnresolvedAssistantList": {
+            activated?: boolean;
+            count?: number;
+            no_business_content?: boolean;
+            policy_version?: number;
+            tenant_id?: string;
+            unresolved?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DataScopeUnresolvedAssistant"][];
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.DatasetCapabilityVerdict": {
             aggregate?: string;
             capabilities?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.CapabilityEvidence"][];
@@ -21851,6 +21886,12 @@ export type components = {
         };
         "internal_handler.DataScopePurgeResponse": {
             purged?: number;
+        };
+        "internal_handler.DataScopeUnresolvedAssistantsEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DataScopeUnresolvedAssistantList"];
+            message?: string;
+            trace_id?: string;
         };
         "internal_handler.DatasetFreshnessEnvelope": {
             code?: number;
@@ -38153,6 +38194,44 @@ export interface operations {
                 };
             };
             /** @description 403 无 manage:data-scope 权限或错误码 41301 / 41302 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    listDataScopeUnresolvedAssistants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DataScopeUnresolvedAssistantsEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:data-scope 权限 */
             403: {
                 headers: {
                     [name: string]: unknown;

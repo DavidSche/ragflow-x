@@ -12198,6 +12198,57 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.DataScopeUnresolvedAssistant": {
+                "properties": {
+                    "assistant_id": {
+                        "type": "string"
+                    },
+                    "assistant_kind": {
+                        "type": "string"
+                    },
+                    "reason_code": {
+                        "type": "string"
+                    },
+                    "relation_status": {
+                        "type": "string"
+                    },
+                    "unresolved_dataset_refs": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.DataScopeUnresolvedAssistantList": {
+                "properties": {
+                    "activated": {
+                        "type": "boolean"
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "no_business_content": {
+                        "type": "boolean"
+                    },
+                    "policy_version": {
+                        "type": "integer"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "unresolved": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DataScopeUnresolvedAssistant"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.DatasetCapabilityVerdict": {
                 "properties": {
                     "aggregate": {
@@ -24330,6 +24381,23 @@ const docTemplate = `{
                 "properties": {
                     "purged": {
                         "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.DataScopeUnresolvedAssistantsEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DataScopeUnresolvedAssistantList"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -55318,6 +55386,55 @@ const docTemplate = `{
                     }
                 ],
                 "summary": "清理当前租户过期的 DataScope 事实",
+                "tags": [
+                    "data-scope"
+                ]
+            }
+        },
+        "/api/v1/data-scope/unresolved-assistants": {
+            "get": {
+                "description": "需要 read:data-scope。只返回助手标识、类型、固定原因码与未登记的数据集引用标识，不返回授权/例外原因、文档/片段文本或查询文本。用于 DS-23 治理视图；实时读取失败不会把关系伪造为已核实。",
+                "operationId": "listDataScopeUnresolvedAssistants",
+                "x-ragflow-permission": "read:data-scope",
+                "x-error-codes": [],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.DataScopeUnresolvedAssistantsEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:data-scope 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "列出 DataScope 未解析助手与数据集引用",
                 "tags": [
                     "data-scope"
                 ]

@@ -236,6 +236,22 @@ func (s *Service) markDataScopeRelationUnverifiable(ctx context.Context, tenantI
 }
 
 func (s *Service) loadDataScopeBusinessTarget(ctx context.Context, tenantID, kind, targetID string) (*dataScopeBusinessTarget, error) {
+	return s.loadDataScopeBusinessTargetMode(ctx, tenantID, kind, targetID, true)
+}
+
+// loadDataScopeBusinessTargetReadOnly resolves a target from live RAGFlow without
+// mutating the stored relation. Governance read endpoints must not bump policy
+// generations or write audit events just by being read.
+func (s *Service) loadDataScopeBusinessTargetReadOnly(ctx context.Context, tenantID, kind, targetID string) (*dataScopeBusinessTarget, error) {
+	return s.loadDataScopeBusinessTargetMode(ctx, tenantID, kind, targetID, false)
+}
+
+func (s *Service) loadDataScopeBusinessTargetMode(ctx context.Context, tenantID, kind, targetID string, markUnverifiable bool) (*dataScopeBusinessTarget, error) {
+	mark := func(reason string) {
+		if markUnverifiable {
+			s.markDataScopeRelationUnverifiable(ctx, tenantID, targetID, reason)
+		}
+	}
 	switch kind {
 	case "chat":
 		shadow, err := s.Store.GetChatShadow(ctx, tenantID, targetID, false)
@@ -247,7 +263,7 @@ func (s *Service) loadDataScopeBusinessTarget(ctx context.Context, tenantID, kin
 		}
 		live, err := s.RAGFlow.GetChat(ctx, targetID)
 		if err != nil || live == nil {
-			s.markDataScopeRelationUnverifiable(ctx, tenantID, targetID, "live chat relation is unreadable")
+			mark("live chat relation is unreadable")
 			return nil, httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable, "chat dataset relation cannot be read from live RAGFlow for data-scope access")
 		}
 		return &dataScopeBusinessTarget{
@@ -264,7 +280,7 @@ func (s *Service) loadDataScopeBusinessTarget(ctx context.Context, tenantID, kin
 		}
 		live, err := s.RAGFlow.GetSearchApp(ctx, targetID)
 		if err != nil || live == nil || live.SearchConfig == nil {
-			s.markDataScopeRelationUnverifiable(ctx, tenantID, targetID, "live search app relation is unreadable")
+			mark("live search app relation is unreadable")
 			return nil, httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable, "search app dataset relation cannot be read from live RAGFlow for data-scope access")
 		}
 		return &dataScopeBusinessTarget{
@@ -281,12 +297,12 @@ func (s *Service) loadDataScopeBusinessTarget(ctx context.Context, tenantID, kin
 		}
 		live, err := s.RAGFlow.GetAgent(ctx, targetID)
 		if err != nil || live == nil {
-			s.markDataScopeRelationUnverifiable(ctx, tenantID, targetID, "live agent relation is unreadable")
+			mark("live agent relation is unreadable")
 			return nil, httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable, "agent dataset relation cannot be read from live RAGFlow for data-scope access")
 		}
 		refs, err := parseAgentCanvasDatasetRefs(live.Dsl)
 		if err != nil {
-			s.markDataScopeRelationUnverifiable(ctx, tenantID, targetID, "live agent canvas DSL cannot be parsed")
+			mark("live agent canvas DSL cannot be parsed")
 			return nil, httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable, "agent dataset relation cannot be parsed from live canvas DSL for data-scope access")
 		}
 		return &dataScopeBusinessTarget{

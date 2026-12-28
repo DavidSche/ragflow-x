@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"sort"
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/config"
@@ -119,38 +118,18 @@ func (s *Service) ReconcileDataScopeRelations(ctx context.Context) (*DataScopeRe
 			summary.Skipped++
 			continue
 		}
-		targets := make(map[string]dataScopeReconcileTarget)
-		chats, err := s.Store.ListChatShadowsByTenant(ctx, tenant.ID)
+		targets, err := s.dataScopeAssistantTargets(ctx, tenant.ID)
 		if err != nil {
 			return summary, err
 		}
-		for _, row := range chats {
-			targets[row.ID] = dataScopeReconcileTarget{kind: "chat", id: row.ID}
+		targetIDs := make(map[string]bool, len(targets))
+		for _, target := range targets {
+			targetIDs[target.id] = true
 		}
-		searches, err := s.Store.ListSearchAppShadowsByTenant(ctx, tenant.ID)
-		if err != nil {
-			return summary, err
-		}
-		for _, row := range searches {
-			targets[row.ID] = dataScopeReconcileTarget{kind: "search", id: row.ID}
-		}
-		agents, err := s.Store.ListAgentShadowsByTenant(ctx, tenant.ID)
-		if err != nil {
-			return summary, err
-		}
-		for _, row := range agents {
-			targets[row.ID] = dataScopeReconcileTarget{kind: "agent", id: row.ID}
-		}
-		ordered := make([]string, 0, len(targets))
-		for assistantID := range targets {
-			ordered = append(ordered, assistantID)
-		}
-		sort.Strings(ordered)
-		for _, assistantID := range ordered {
+		for _, target := range targets {
 			if err := ctx.Err(); err != nil {
 				return summary, err
 			}
-			target := targets[assistantID]
 			summary.Assistants++
 			verified, err := s.verifyBusinessTargetRelation(ctx, tenant.ID, target.kind, target.id)
 			if err != nil {
@@ -167,7 +146,7 @@ func (s *Service) ReconcileDataScopeRelations(ctx context.Context) (*DataScopeRe
 			return summary, err
 		}
 		for _, relation := range relations {
-			if _, exists := targets[relation.AssistantID]; exists {
+			if targetIDs[relation.AssistantID] {
 				continue
 			}
 			summary.Assistants++

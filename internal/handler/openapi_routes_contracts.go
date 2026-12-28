@@ -228,6 +228,20 @@ func contractChangeDataScopeMode() {}
 // @Router /api/v1/data-scope/diagnostics [get]
 func contractGetDataScopeDiagnostics() {}
 
+// contractListDataScopeUnresolvedAssistants documents GET /api/v1/data-scope/unresolved-assistants.
+//
+// @Summary 列出 DataScope 未解析助手与数据集引用
+// @Description 需要 read:data-scope。只返回助手标识、类型、固定原因码与未登记的数据集引用标识，不返回授权/例外原因、文档/片段文本或查询文本。用于 DS-23 治理视图；实时读取失败不会把关系伪造为已核实。
+// @Tags data-scope
+// @ID listDataScopeUnresolvedAssistants
+// @Produce json
+// @Success 200 {object} DataScopeUnresolvedAssistantsEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:data-scope 权限"
+// @Security BearerAuth
+// @Router /api/v1/data-scope/unresolved-assistants [get]
+func contractListDataScopeUnresolvedAssistants() {}
+
 // contractOidcStatus documents GET /api/v1/auth/oidc/status.
 //
 // @Summary 查询企业单点登录是否已配置
