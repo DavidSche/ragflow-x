@@ -43,7 +43,8 @@ var errAnswerQualityQuantileOutOfRange = errors.New("answer quality quantile mus
 // `abstained` counts a turn once even when both signals fire (`status = no_answer` and a
 // recorded `abstain_reason`), because a turn is a turn: adding them would produce an
 // abstain rate above 100% in a week where the honesty layer and the engine agreed.
-func (s *store) AnswerQualityCounts(ctx context.Context, tenantID string, scopeAll bool, from, to time.Time) (*model.AnswerQualityCounts, error) {
+func (s *store) AnswerQualityCounts(ctx context.Context, tenantID string, scopeAll bool, from, to time.Time, scopes ...KnowledgeOpsDataScope) (*model.AnswerQualityCounts, error) {
+	scope := knowledgeOpsScopeOf(scopes)
 	var events struct {
 		Turns     int64 `gorm:"column:turns"`
 		Answered  int64 `gorm:"column:answered"`
@@ -59,6 +60,7 @@ func (s *store) AnswerQualityCounts(ctx context.Context, tenantID string, scopeA
 	if !scopeAll {
 		q = q.Where("tenant_id = ?", tenantID)
 	}
+	q = knowledgeOpsEventScopeQuery(q, scope, "")
 	q = q.Where("created_at >= ? AND created_at < ?", from, to)
 	if err := q.Scan(&events).Error; err != nil {
 		return nil, err
@@ -95,6 +97,7 @@ func (s *store) AnswerQualityCounts(ctx context.Context, tenantID string, scopeA
 	if !scopeAll {
 		fq = fq.Where("e.tenant_id = ?", tenantID)
 	}
+	fq = knowledgeOpsEventScopeQuery(fq, scope, "e")
 	if err := fq.Scan(&feedback).Error; err != nil {
 		return nil, err
 	}
@@ -109,7 +112,8 @@ func (s *store) AnswerQualityCounts(ctx context.Context, tenantID string, scopeA
 //
 // `samples == 0` means "no measurable retrieval", which is why the values slice is
 // empty rather than full of zeros: the caller renders that as 暂无判定.
-func (s *store) AnswerQualitySimilarityQuantiles(ctx context.Context, tenantID string, scopeAll bool, from, to time.Time, quantiles []float64) (int64, []float64, error) {
+func (s *store) AnswerQualitySimilarityQuantiles(ctx context.Context, tenantID string, scopeAll bool, from, to time.Time, quantiles []float64, scopes ...KnowledgeOpsDataScope) (int64, []float64, error) {
+	scope := knowledgeOpsScopeOf(scopes)
 	// A fresh query per statement: gorm sessions are stateful, and reusing one for the
 	// count and then for an `OFFSET` scan would carry the first statement's clauses.
 	base := func() *gorm.DB {
@@ -119,6 +123,7 @@ func (s *store) AnswerQualitySimilarityQuantiles(ctx context.Context, tenantID s
 		if !scopeAll {
 			q = q.Where("tenant_id = ?", tenantID)
 		}
+		q = knowledgeOpsEventScopeQuery(q, scope, "")
 		return q
 	}
 	var samples int64

@@ -1,6 +1,6 @@
 # Built-In Roles and Permission Matrix
 
-> Version: v1.20 | Updated: 2026-12-20
+> Version: v1.21 | Updated: 2026-12-24
 
 The authoritative source is `BuiltinPermissionMatrix()` in
 `internal/db/migrate.go`. The service reconciles built-in permissions from this
@@ -85,8 +85,9 @@ The grid is the same matrix as the Chinese reference (`doc/user/zh-CN/permission
 §3), one row per resource and one column per built-in role, with the same cell abbreviations.
 
 `R=read` view · `M=manage` administer · `E=execute` run · `A=append` add or append documents ·
-`D=delete:own` delete the caller's own upload · `S=session:create` start an assistant session ·
-`T=test` connection check · `-` no grant.
+`D=delete:own` delete the caller's own upload · `C=confirm:own` confirm the caller's own items ·
+`S=session:create` start an assistant session · `T=test` connection check ·
+`V=read-content` view full question/answer content · `-` no grant.
 
 | resource | `platform_admin` | `tenant_admin` | `operator` | `business_user` | `viewer` | `team_admin` |
 |---|---|---|---|---|---|---|
@@ -119,7 +120,7 @@ The grid is the same matrix as the Chinese reference (`doc/user/zh-CN/permission
 | dashboard | R | R | R | - | - | - |
 | system-health | R | R | - | - | - | - |
 | assistant | R M E | R M E | R E | R E | R | R E |
-| knowledge-ops | R M | R M | R M | - | - | - |
+| knowledge-ops | R M V | R M V | R M | - | - | - |
 | knowledge-profile | R M | R M | R M | - | - | R M |
 | chat | R M E S | R M E S | R E S | R E S | R | R E S |
 | search-app | R M E | R M E | R E | R E | R | R E |
@@ -153,6 +154,7 @@ The grid is the same matrix as the Chinese reference (`doc/user/zh-CN/permission
 | release-governance | R M E | R M E | R E | - | - | R E |
 | report | R M E D(own) | R M E D(own) | R E D(own) | R E D(own) | - | R E D(own) |
 | report-template | R M | R M | R | R | - | R |
+| data-scope | R M | R M | - | - | - | - |
 | alert | R M | R M | R | - | - | - |
 | sensitivity-routing | R M | R M | - | - | - | - |
 | notification | R M | R M | R M | R M | R | R M |
@@ -334,7 +336,7 @@ had already reached the latest schema version. Startup reconciliation replaces
 the built-in matrix with current explicit grants and prevents stale wildcard
 permissions from remaining active.
 
-As of schema 222 the matrix holds **486 rows across 67 resources with
+As of schema 226 the matrix holds **492 rows across 68 resources with
 zero read-privilege inversions**. `viewer` keeps read-only access to 14 business
 resources, `trial-run` has been its own resource (`read`/`execute`) since
 migration 160, and the superset edges `business_user ⊇ viewer` and
@@ -347,5 +349,13 @@ confirmation plus judge protocols/calibrations use `eval-set:manage` and
 `eval-judge:read/manage`. Periodic sampling and weekly reports reuse
 `knowledge-ops:read/manage` (converting a sampled issue to an evaluation case
 additionally checks `eval-set:manage`), and judge execution/read reuse
-`eval-judge:read/manage`; no new permission resource is added. `doc/NNN` identifiers in this document are provenance
+`eval-judge:read/manage`; no new permission resource is added. Knowledge operations
+separates aggregate metrics from full body access: aggregate metrics reuse
+`knowledge-ops:read`, while full `question`/`answer_excerpt`/feedback text and
+single-event localization, review and sampled-item review additionally require
+`knowledge-ops:read-content` (only `platform_admin` and `tenant_admin` hold it in
+the built-in matrix; `governance.read` on `tenant` is accepted as the governance
+alternative); callers without it receive redacted summary previews only. `doc/NNN` identifiers in this document are provenance
 references to the design record behind each decision.
+
+G1 DataScope second-layer authorization (doc/develop/450): `data-scope:read` guards decision explanations (requires `data-scope:read` or audit permission; ordinary callers receive a generic non-enumerating denial), and `data-scope:manage` is the governance writer for grants, exceptions and capability declarations. It never grants business actions; RBAC keeps owning `read`/`manage`/`execute`.

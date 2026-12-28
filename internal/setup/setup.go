@@ -886,6 +886,23 @@ func (m *Manager) buildEngine(cfg *config.Config, sec *secretstore.Secrets) (htt
 	svc.BootstrapReportTemplates(context.Background())
 	svc.FailInterruptedTrialRuns(context.Background())
 
+	// DS-32: periodic live verification of assistant dataset relations. The
+	// worker re-reads each active tenant's assistants from RAGFlow and degrades
+	// unreadable/unparsable relations to unverifiable so projections fail closed.
+	svc.SetupDataScopeRelation(cfg.DataScope)
+	if _, err := svc.ScheduleDataScopeRelation(context.Background(), ""); err != nil {
+		closeGDB(gdb)
+		return nil, nil, fmt.Errorf("schedule data-scope relation reconcile: %w", err)
+	}
+	// DS-26/DS-31: purge expired DataScope grant facts on a self-rescheduling
+	// cadence. Evaluation already denies expired grants, so the job only removes
+	// stale rows and writes immutable purge audit events; startup refuses on a
+	// scheduling failure rather than silently leaving expired facts forever.
+	svc.SetupDataScopeFactCleanup(cfg.DataScope)
+	if _, err := svc.ScheduleDataScopeFactCleanup(context.Background(), ""); err != nil {
+		closeGDB(gdb)
+		return nil, nil, fmt.Errorf("schedule data-scope fact cleanup: %w", err)
+	}
 	// Audit anchors are immutable, periodic chain-tail snapshots. They are
 	// disabled by default and armed through the durable worker like retention.
 	svc.SetupAuditAnchor(cfg.AuditAnchor)

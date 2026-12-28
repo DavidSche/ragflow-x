@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"errors"
+	"sort"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -15,13 +17,13 @@ import (
 // KnowledgeOpsRepo reads and dispositions the durable knowledge quality ledger.
 type KnowledgeOpsRepo interface {
 	UpsertKnowledgeOpsEvent(ctx context.Context, event *model.KnowledgeOpsEvent) error
-	KnowledgeOpsSummary(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string) (*model.KnowledgeOpsSummary, error)
-	KnowledgeOpsFeedbackSummary(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string) (positive, negative int64, attribution map[string]int64, err error)
-	TopKnowledgeQueries(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string, limit int) ([]model.KnowledgeOpsQueryRow, error)
-	ListKnowledgeOpsEvents(ctx context.Context, tenantID string, scopeAll bool, page, pageSize int, filter KnowledgeOpsFilter) ([]model.KnowledgeOpsEvent, int64, error)
-	GetKnowledgeOpsEvent(ctx context.Context, tenantID, eventID string, scopeAll bool) (*model.KnowledgeOpsEvent, error)
+	KnowledgeOpsSummary(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string, scopes ...KnowledgeOpsDataScope) (*model.KnowledgeOpsSummary, error)
+	KnowledgeOpsFeedbackSummary(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string, scopes ...KnowledgeOpsDataScope) (positive, negative int64, attribution map[string]int64, err error)
+	TopKnowledgeQueries(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string, limit int, scopes ...KnowledgeOpsDataScope) ([]model.KnowledgeOpsQueryRow, error)
+	ListKnowledgeOpsEvents(ctx context.Context, tenantID string, scopeAll bool, page, pageSize int, filter KnowledgeOpsFilter, scopes ...KnowledgeOpsDataScope) ([]model.KnowledgeOpsEvent, int64, error)
+	GetKnowledgeOpsEvent(ctx context.Context, tenantID, eventID string, scopeAll bool, scopes ...KnowledgeOpsDataScope) (*model.KnowledgeOpsEvent, error)
 	AttachMessageFeedbackToKnowledgeOpsEvent(ctx context.Context, tenantID, requestID string, feedback *model.MessageFeedback) (bool, error)
-	ReviewKnowledgeOpsEvent(ctx context.Context, tenantID, eventID string, scopeAll bool, review KnowledgeOpsReview) (bool, error)
+	ReviewKnowledgeOpsEvent(ctx context.Context, tenantID, eventID string, scopeAll bool, review KnowledgeOpsReview, scopes ...KnowledgeOpsDataScope) (bool, error)
 	CountCitedChatAnswers(ctx context.Context, tenantID, assistantID string) (int64, error)
 	// AnswerabilityByRequestIDs returns the per-turn honesty claim for each request
 	// id, as the raw `answerability_json` the ledger stored (doc/301 T12). Returning
@@ -32,8 +34,74 @@ type KnowledgeOpsRepo interface {
 	// the Q&A proxy board (doc/301 T20). They take an explicit half-open window instead
 	// of date strings because the caller — the service — owns the week calendar, and a
 	// repository that parsed dates would be a second calendar.
-	AnswerQualityCounts(ctx context.Context, tenantID string, scopeAll bool, from, to time.Time) (*model.AnswerQualityCounts, error)
-	AnswerQualitySimilarityQuantiles(ctx context.Context, tenantID string, scopeAll bool, from, to time.Time, quantiles []float64) (int64, []float64, error)
+	AnswerQualityCounts(ctx context.Context, tenantID string, scopeAll bool, from, to time.Time, scopes ...KnowledgeOpsDataScope) (*model.AnswerQualityCounts, error)
+	AnswerQualitySimilarityQuantiles(ctx context.Context, tenantID string, scopeAll bool, from, to time.Time, quantiles []float64, scopes ...KnowledgeOpsDataScope) (int64, []float64, error)
+}
+
+// KnowledgeOpsDataScope restricts knowledge-ops aggregates and events to the
+// app types and assets the acting business user may see under DataScope.
+// A nil *KnowledgeOpsDataScope means no extra restriction (governance path or
+// DataScope compatibility mode); an empty non-nil scope matches no rows.
+type KnowledgeOpsDataScope struct {
+	Apps         map[string][]string
+	DatasetIDs   []string
+	AssistantIDs []string
+}
+
+func knowledgeOpsScopeOf(scopes []KnowledgeOpsDataScope) *KnowledgeOpsDataScope {
+	if len(scopes) == 0 {
+		return nil
+	}
+	return &scopes[0]
+}
+
+func knowledgeOpsEventScopeQuery(q *gorm.DB, sc *KnowledgeOpsDataScope, alias string) *gorm.DB {
+	if sc == nil || q == nil {
+		return q
+	}
+	col := func(name string) string {
+		if alias == "" {
+			return name
+		}
+		return alias + "." + name
+	}
+	kinds := make([]string, 0, len(sc.Apps))
+	for kind := range sc.Apps {
+		kinds = append(kinds, kind)
+	}
+	sort.Strings(kinds)
+	parts := make([]string, 0, len(kinds))
+	args := make([]any, 0, len(kinds)*2)
+	for _, kind := range kinds {
+		ids := sc.Apps[kind]
+		if len(ids) == 0 {
+			continue
+		}
+		parts = append(parts, "("+col("app_type")+" = ? AND "+col("app_id")+" IN ?)")
+		args = append(args, kind, ids)
+	}
+	if len(parts) == 0 {
+		return q.Where("1 = 0")
+	}
+	return q.Where("("+strings.Join(parts, " OR ")+")", args...)
+}
+
+func (s *store) knowledgeOpsFeedbackScopeQuery(ctx context.Context, q *gorm.DB, sc *KnowledgeOpsDataScope) *gorm.DB {
+	if sc == nil || q == nil {
+		return q
+	}
+	sub := s.WithContext(ctx).Model(&model.KnowledgeOpsEvent{}).Select("request_id")
+	sub = knowledgeOpsEventScopeQuery(sub, sc, "")
+	return q.Where("request_id IN (?)", sub)
+}
+
+func knowledgeOpsContains(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
 }
 
 // KnowledgeOpsFilter controls the badcase list query.
@@ -109,7 +177,8 @@ func knowledgeOpsDateRange(dateFrom, dateTo string) (time.Time, time.Time, bool)
 	return from, to, true
 }
 
-func (s *store) KnowledgeOpsSummary(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string) (*model.KnowledgeOpsSummary, error) {
+func (s *store) KnowledgeOpsSummary(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string, scopes ...KnowledgeOpsDataScope) (*model.KnowledgeOpsSummary, error) {
+	scope := knowledgeOpsScopeOf(scopes)
 	var row struct {
 		Total      int64   `gorm:"column:total_turns"`
 		Users      int64   `gorm:"column:active_users"`
@@ -141,6 +210,7 @@ func (s *store) KnowledgeOpsSummary(ctx context.Context, tenantID string, scopeA
 	if !scopeAll {
 		q = q.Where("tenant_id = ?", tenantID)
 	}
+	q = knowledgeOpsEventScopeQuery(q, scope, "")
 	if from, to, ok := knowledgeOpsDateRange(dateFrom, dateTo); ok {
 		q = q.Where("created_at >= ? AND created_at < ?", from, to)
 	}
@@ -148,7 +218,7 @@ func (s *store) KnowledgeOpsSummary(ctx context.Context, tenantID string, scopeA
 		return nil, err
 	}
 
-	positive, negative, attribution, err := s.KnowledgeOpsFeedbackSummary(ctx, tenantID, scopeAll, dateFrom, dateTo)
+	positive, negative, attribution, err := s.KnowledgeOpsFeedbackSummary(ctx, tenantID, scopeAll, dateFrom, dateTo, scopes...)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +242,8 @@ func (s *store) KnowledgeOpsSummary(ctx context.Context, tenantID string, scopeA
 	return summary, nil
 }
 
-func (s *store) KnowledgeOpsFeedbackSummary(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string) (int64, int64, map[string]int64, error) {
+func (s *store) KnowledgeOpsFeedbackSummary(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string, scopes ...KnowledgeOpsDataScope) (int64, int64, map[string]int64, error) {
+	scope := knowledgeOpsScopeOf(scopes)
 	type feedbackCounts struct {
 		Positive     int64 `gorm:"column:positive"`
 		Negative     int64 `gorm:"column:negative"`
@@ -206,6 +277,7 @@ func (s *store) KnowledgeOpsFeedbackSummary(ctx context.Context, tenantID string
 	if !scopeAll {
 		q = q.Where("tenant_id = ?", tenantID)
 	}
+	q = s.knowledgeOpsFeedbackScopeQuery(ctx, q, scope)
 	if from, to, ok := knowledgeOpsDateRange(dateFrom, dateTo); ok {
 		q = q.Where("created_at >= ? AND created_at < ?", from, to)
 	}
@@ -223,7 +295,8 @@ func (s *store) KnowledgeOpsFeedbackSummary(ctx context.Context, tenantID string
 	}, nil
 }
 
-func (s *store) TopKnowledgeQueries(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string, limit int) ([]model.KnowledgeOpsQueryRow, error) {
+func (s *store) TopKnowledgeQueries(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string, limit int, scopes ...KnowledgeOpsDataScope) ([]model.KnowledgeOpsQueryRow, error) {
+	scope := knowledgeOpsScopeOf(scopes)
 	if limit <= 0 {
 		limit = 10
 	}
@@ -248,6 +321,7 @@ func (s *store) TopKnowledgeQueries(ctx context.Context, tenantID string, scopeA
 	if !scopeAll {
 		q = q.Where("tenant_id = ?", tenantID)
 	}
+	q = knowledgeOpsEventScopeQuery(q, scope, "")
 	if from, to, ok := knowledgeOpsDateRange(dateFrom, dateTo); ok {
 		q = q.Where("created_at >= ? AND created_at < ?", from, to)
 	}
@@ -255,13 +329,15 @@ func (s *store) TopKnowledgeQueries(ctx context.Context, tenantID string, scopeA
 	return rows, err
 }
 
-func (s *store) ListKnowledgeOpsEvents(ctx context.Context, tenantID string, scopeAll bool, page, pageSize int, filter KnowledgeOpsFilter) ([]model.KnowledgeOpsEvent, int64, error) {
+func (s *store) ListKnowledgeOpsEvents(ctx context.Context, tenantID string, scopeAll bool, page, pageSize int, filter KnowledgeOpsFilter, scopes ...KnowledgeOpsDataScope) ([]model.KnowledgeOpsEvent, int64, error) {
+	scope := knowledgeOpsScopeOf(scopes)
 	var list []model.KnowledgeOpsEvent
 	var total int64
 	q := s.WithContext(ctx).Model(&model.KnowledgeOpsEvent{})
 	if !scopeAll {
 		q = q.Where("tenant_id = ?", tenantID)
 	}
+	q = knowledgeOpsEventScopeQuery(q, scope, "")
 	if filter.AppType != "" {
 		q = q.Where("app_type = ?", filter.AppType)
 	}
@@ -336,7 +412,8 @@ func (s *store) CountCitedChatAnswers(ctx context.Context, tenantID, assistantID
 	return total, err
 }
 
-func (s *store) GetKnowledgeOpsEvent(ctx context.Context, tenantID, eventID string, scopeAll bool) (*model.KnowledgeOpsEvent, error) {
+func (s *store) GetKnowledgeOpsEvent(ctx context.Context, tenantID, eventID string, scopeAll bool, scopes ...KnowledgeOpsDataScope) (*model.KnowledgeOpsEvent, error) {
+	scope := knowledgeOpsScopeOf(scopes)
 	var event model.KnowledgeOpsEvent
 	q := s.WithContext(ctx)
 	if !scopeAll {
@@ -344,6 +421,7 @@ func (s *store) GetKnowledgeOpsEvent(ctx context.Context, tenantID, eventID stri
 	} else if tenantID != "" {
 		q = q.Where("tenant_id = ?", tenantID)
 	}
+	q = knowledgeOpsEventScopeQuery(q, scope, "")
 	err := q.Where("id = ?", eventID).First(&event).Error
 	if err == gorm.ErrRecordNotFound {
 		return nil, nil
@@ -370,12 +448,14 @@ func (s *store) AttachMessageFeedbackToKnowledgeOpsEvent(ctx context.Context, te
 	return res.RowsAffected > 0, res.Error
 }
 
-func (s *store) ReviewKnowledgeOpsEvent(ctx context.Context, tenantID, eventID string, scopeAll bool, review KnowledgeOpsReview) (bool, error) {
+func (s *store) ReviewKnowledgeOpsEvent(ctx context.Context, tenantID, eventID string, scopeAll bool, review KnowledgeOpsReview, scopes ...KnowledgeOpsDataScope) (bool, error) {
+	scope := knowledgeOpsScopeOf(scopes)
 	now := time.Now().UTC()
 	lookupQ := s.WithContext(ctx).Model(&model.KnowledgeOpsEvent{}).Where("id = ?", eventID)
 	if !scopeAll {
 		lookupQ = lookupQ.Where("tenant_id = ?", tenantID)
 	}
+	lookupQ = knowledgeOpsEventScopeQuery(lookupQ, scope, "")
 	var event model.KnowledgeOpsEvent
 	if err := lookupQ.Select("created_at").First(&event).Error; err != nil {
 		return false, err
@@ -384,6 +464,7 @@ func (s *store) ReviewKnowledgeOpsEvent(ctx context.Context, tenantID, eventID s
 	if !scopeAll {
 		q = q.Where("tenant_id = ?", tenantID)
 	}
+	q = knowledgeOpsEventScopeQuery(q, scope, "")
 	resolvedAt := now
 	resolutionDurationMs := int64(0)
 	if review.Status == model.KnowledgeOpsReviewResolved {

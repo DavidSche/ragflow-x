@@ -29,7 +29,7 @@ func TestGetChatChunkOwnershipAndFetch(t *testing.T) {
 	}
 	m.SeedDocumentChunkWithImage(ds.ID, doc.ID, "chunkA", "chunk text", "imageA", true)
 
-	ck, err := svc.GetChatChunk(ctx, ta.ID, ds.ID, doc.ID, "chunkA", false)
+	ck, err := svc.GetChatChunk(ctx, ta.ID, "", ds.ID, doc.ID, "chunkA", false)
 	if err != nil {
 		t.Fatalf("owner fetch chunk: %v", err)
 	}
@@ -37,10 +37,10 @@ func TestGetChatChunkOwnershipAndFetch(t *testing.T) {
 		t.Fatalf("unexpected chunk: %+v", ck)
 	}
 
-	if _, err := svc.GetChatChunk(ctx, tb.ID, ds.ID, doc.ID, "chunkA", false); err == nil {
+	if _, err := svc.GetChatChunk(ctx, tb.ID, "", ds.ID, doc.ID, "chunkA", false); err == nil {
 		t.Fatal("tenant B must not read tenant A chunk")
 	}
-	if _, err := svc.GetChatChunk(ctx, ta.ID, "unknown-ds", doc.ID, "chunkA", false); err == nil {
+	if _, err := svc.GetChatChunk(ctx, ta.ID, "", "unknown-ds", doc.ID, "chunkA", false); err == nil {
 		t.Fatal("unknown dataset must be rejected")
 	}
 }
@@ -64,11 +64,11 @@ func TestChatImageRequiresChunkImageBinding(t *testing.T) {
 	}
 	m.SeedDocumentChunkWithImage(dataset.ID, document.ID, "chunk-1", "chunk text", "image-1", true)
 
-	data, _, err := svc.ChatImage(ctx, tenant.ID, dataset.ID, document.ID, "chunk-1", "image-1")
+	data, _, err := svc.ChatImage(ctx, tenant.ID, "", dataset.ID, document.ID, "chunk-1", "image-1")
 	if err != nil || len(data) == 0 {
 		t.Fatalf("authorized chunk image: data=%d err=%v", len(data), err)
 	}
-	if _, _, err := svc.ChatImage(ctx, tenant.ID, dataset.ID, document.ID, "chunk-1", "forged-image"); err == nil {
+	if _, _, err := svc.ChatImage(ctx, tenant.ID, "", dataset.ID, document.ID, "chunk-1", "forged-image"); err == nil {
 		t.Fatal("chunk image mismatch must be rejected")
 	}
 }

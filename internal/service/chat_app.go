@@ -16,6 +16,65 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
 )
 
+// chatAttachmentReferences resolves the authoritative attachment reference list
+// from the two shapes clients use. Upstream only reads files nested on the last
+// user message when a request carries messages, while some API callers still
+// send top-level files; accept either, reject both, and let the guard replace
+// them with authoritative descriptors before the provider call.
+func chatAttachmentReferences(messages []ragflow.Message, topFiles []map[string]interface{}) ([]map[string]interface{}, error) {
+	userIndex := lastUserMessageIndex(messages)
+	if userIndex < 0 {
+		if len(topFiles) > 0 {
+			return nil, httperr.BadRequest(httperr.CodeAttachmentReferenceInvalid, "files require a user message")
+		}
+		return nil, nil
+	}
+	nested := messages[userIndex].Files
+	if len(nested) > 0 && len(topFiles) > 0 {
+		return nil, httperr.BadRequest(httperr.CodeAttachmentReferenceInvalid, "files must be provided either at the top level or on the last user message, not both")
+	}
+	if len(nested) > 0 {
+		return nested, nil
+	}
+	return topFiles, nil
+}
+
+func lastUserMessageIndex(messages []ragflow.Message) int {
+	for index := len(messages) - 1; index >= 0; index-- {
+		if strings.EqualFold(strings.TrimSpace(messages[index].Role), "user") {
+			return index
+		}
+	}
+	return -1
+}
+
+// stripChatAttachmentFiles removes every client-supplied descriptor before the
+// request is rebuilt from ticket-backed metadata, so raw file ids or forged
+// fields can never ride along on an earlier message or a nested message.
+func stripChatAttachmentFiles(messages []ragflow.Message) []ragflow.Message {
+	out := append([]ragflow.Message(nil), messages...)
+	for index := range out {
+		out[index].Files = nil
+	}
+	return out
+}
+
+// attachChatAttachmentFiles places the guard-returned descriptors on the last
+// user message, which is where upstream stores them and later removes uploads
+// from when the session is deleted.
+func attachChatAttachmentFiles(messages []ragflow.Message, files []map[string]interface{}) []ragflow.Message {
+	if len(files) == 0 {
+		return messages
+	}
+	index := lastUserMessageIndex(messages)
+	if index < 0 {
+		return messages
+	}
+	out := append([]ragflow.Message(nil), messages...)
+	out[index].Files = append([]map[string]interface{}(nil), files...)
+	return out
+}
+
 // ResolveChatTarget reads the optional chat_id/session_id extension fields from
 // an OpenAI-compatible request body. An empty chatID means the request targets
 // the classic model-route gateway path.
@@ -45,6 +104,9 @@ func (s *Service) AuthorizeChatTarget(ctx context.Context, key *model.APIKey, ch
 			return httperr.NotFound("chat session not found")
 		}
 	}
+	if _, err := s.enforceBusinessTargetByID(ctx, key.TenantID, key.UserID, "chat", chatID); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -66,6 +128,16 @@ func (s *Service) ChatAppCompletion(ctx context.Context, key *model.APIKey, chat
 	req.Stream = false
 	startedAt := time.Now()
 	question := lastUserQuestion(req.Messages)
+	datasetIDs, err := s.currentBusinessTargetDatasetIDs(ctx, key.TenantID, "chat", chatID)
+	if err != nil {
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return nil, err
+	}
+	if err := s.verifyBusinessTurnContinuation(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, datasetIDs); err != nil {
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return nil, err
+	}
+
 	decision, err := s.AuthorizeConversationContext(ctx, key.TenantID, key.UserID, ConversationContextAuthorizationInput{
 		ActorID: key.UserID, RequestID: requestID, RequestKind: model.ContextDecisionChat, TargetKind: "chat",
 		AssistantID: chatID, SessionID: sessionID, Query: question,
@@ -116,8 +188,59 @@ func (s *Service) ChatAppCompletion(ctx context.Context, key *model.APIKey, chat
 		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 		return nil, err
 	}
+	attachmentRefs, refErr := chatAttachmentReferences(req.Messages, req.Files)
+	if refErr != nil {
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return nil, refErr
+	}
+	req.Messages = stripChatAttachmentFiles(req.Messages)
+	req.Files = nil
+	attachmentGuard, err := s.BeginAttachmentConsume(ctx, AttachmentConsumeInput{
+		TenantID: key.TenantID, ActorID: key.UserID, Purpose: model.AttachmentPurposeChat,
+		AppID: chatID, SessionID: sessionID, Question: question, Files: attachmentRefs,
+	})
+	if err != nil {
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return nil, err
+	}
+	if attachmentGuard != nil {
+		if attachmentGuard.Replayed {
+			s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+			var replay ChatCompletionResult
+			if err := json.Unmarshal(attachmentGuard.ReplayJSON, &replay); err != nil {
+				return nil, err
+			}
+			return &replay, nil
+		}
+		req.Files = attachmentGuard.Files
+	}
+	req.Messages = applyUntrustedAttachmentContext(req.Messages, req.Files)
+	if len(req.Files) > 0 {
+		req.Messages = attachChatAttachmentFiles(req.Messages, req.Files)
+		req.Files = nil
+	}
+	turnSources, sourceErr := s.buildPreModelMemorySources(ctx, key.TenantID, key.UserID, chatID, decision, memoryMessages)
+	if sourceErr != nil {
+		attachmentGuard.Fail(ctx, "pre_model_memory_unverifiable")
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return nil, sourceErr
+	}
+	if followSrc := s.reportFollowUpEvidenceSource(followUp); followSrc != nil {
+		turnSources = append(turnSources, *followSrc)
+	}
+	if attachmentGuard != nil {
+		turnSources = append(turnSources, attachmentGuard.Sources...)
+	}
+	if err := s.recordBusinessTurnEvidenceChain(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, datasetIDs, TurnEvidenceExtras{
+		Mode: TurnEvidenceModePassthrough, Sources: turnSources,
+	}); err != nil {
+		attachmentGuard.Fail(ctx, "turn_evidence_unverifiable")
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return nil, err
+	}
 	resp, err := s.RAGFlow.ChatCompletion(ctx, chatID, req)
 	if err != nil {
+		attachmentGuard.Fail(ctx, "chat_completion_failed")
 		notify.Emit(ctx, notify.Event{
 			Title: "ragflow chat completion failed", Severity: "error", TenantID: key.TenantID,
 			Resource: "chat", Type: "provider_error", ResourceID: chatID, Detail: err.Error(),
@@ -155,10 +278,16 @@ func (s *Service) ChatAppCompletion(ctx context.Context, key *model.APIKey, chat
 	s.attachAnswerabilityClaim(turnEvent, answer, resp.Reference)
 	applyReferenceMetrics(turnEvent, resp.Reference)
 	s.recordKnowledgeEvent(ctx, turnEvent)
-	s.recordAnswerDeliveryWithPushdown(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, answer, citationsFromProviderReferences(resp.Reference), pushdown, routing)
+	citations := citationsFromProviderReferences(resp.Reference)
+	s.recordAnswerDeliveryWithPushdown(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, answer, citations, pushdown, routing)
 	s.bumpChatCount(ctx, chatID)
 	s.FinalizeGatewayQuotaWithBucket(ctx, key, requestID, tIn+tOut)
-	return &ChatCompletionResult{Status: 200, Body: body}, nil
+	result := &ChatCompletionResult{Status: 200, Body: body}
+	attachmentGuard.BindCitationSources(citations)
+	if err := attachmentGuard.Complete(ctx, result); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // StreamChatAppCompletion streams a request to a RAGFlow chat assistant,
@@ -179,6 +308,16 @@ func (s *Service) StreamChatAppCompletion(ctx context.Context, key *model.APIKey
 	req.Stream = true
 	startedAt := time.Now()
 	question := lastUserQuestion(req.Messages)
+	datasetIDs, err := s.currentBusinessTargetDatasetIDs(ctx, key.TenantID, "chat", chatID)
+	if err != nil {
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return 0, "", err
+	}
+	if err := s.verifyBusinessTurnContinuation(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, datasetIDs); err != nil {
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return 0, "", err
+	}
+
 	decision, err := s.AuthorizeConversationContext(ctx, key.TenantID, key.UserID, ConversationContextAuthorizationInput{
 		ActorID: key.UserID, RequestID: requestID, RequestKind: model.ContextDecisionChat, TargetKind: "chat",
 		AssistantID: chatID, SessionID: sessionID, Query: question,
@@ -223,6 +362,59 @@ func (s *Service) StreamChatAppCompletion(ctx context.Context, key *model.APIKey
 		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 		return 0, "", err
 	}
+	attachmentRefs, refErr := chatAttachmentReferences(req.Messages, req.Files)
+	if refErr != nil {
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return 0, "", refErr
+	}
+	req.Messages = stripChatAttachmentFiles(req.Messages)
+	req.Files = nil
+	attachmentGuard, err := s.BeginAttachmentConsume(ctx, AttachmentConsumeInput{
+		TenantID: key.TenantID, ActorID: key.UserID, Purpose: model.AttachmentPurposeChat,
+		AppID: chatID, SessionID: sessionID, Question: question, Files: attachmentRefs,
+	})
+	if err != nil {
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return 0, "", err
+	}
+	if attachmentGuard != nil {
+		if attachmentGuard.Replayed {
+			s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+			var replay attachmentStreamReplay
+			if err := json.Unmarshal(attachmentGuard.ReplayJSON, &replay); err != nil {
+				return 0, "", err
+			}
+			if _, err := w.Write(replay.Body); err != nil {
+				return 0, "", err
+			}
+			return replay.Status, replay.ContentType, nil
+		}
+		req.Files = attachmentGuard.Files
+	}
+	req.Messages = applyUntrustedAttachmentContext(req.Messages, req.Files)
+	if len(req.Files) > 0 {
+		req.Messages = attachChatAttachmentFiles(req.Messages, req.Files)
+		req.Files = nil
+	}
+	turnSources, sourceErr := s.buildPreModelMemorySources(ctx, key.TenantID, key.UserID, chatID, decision, memoryMessages)
+	if sourceErr != nil {
+		attachmentGuard.Fail(ctx, "pre_model_memory_unverifiable")
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return 0, "", sourceErr
+	}
+	if followSrc := s.reportFollowUpEvidenceSource(followUp); followSrc != nil {
+		turnSources = append(turnSources, *followSrc)
+	}
+	if attachmentGuard != nil {
+		turnSources = append(turnSources, attachmentGuard.Sources...)
+	}
+	if err := s.recordBusinessTurnEvidenceChain(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, datasetIDs, TurnEvidenceExtras{
+		Mode: TurnEvidenceModePassthrough, Sources: turnSources,
+	}); err != nil {
+		attachmentGuard.Fail(ctx, "turn_evidence_unverifiable")
+		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
+		return 0, "", err
+	}
 
 	// The readable routing note on the stream half: an SSE comment frame, which
 	// every SSE parser ignores and the client can still read. It is written
@@ -232,7 +424,8 @@ func (s *Service) StreamChatAppCompletion(ctx context.Context, key *model.APIKey
 		_, _ = w.Write([]byte(note))
 	}
 	var tIn, tOut int64
-	capture := &knowledgeOpsStreamCapture{w: w}
+	tee := newAttachmentReplayWriter(w)
+	capture := &knowledgeOpsStreamCapture{w: tee}
 	streamErr := s.RAGFlow.StreamChatCompletion(ctx, chatID, req, capture)
 	// Always flush what the provider already produced: a partial delta and the
 	// terminal upstream error frame both belong to the client-visible stream.
@@ -244,6 +437,7 @@ func (s *Service) StreamChatAppCompletion(ctx context.Context, key *model.APIKey
 	defer bookCancel()
 	ctx = bookCtx
 	if streamErr != nil || flushErr != nil || capture.sawError {
+		attachmentGuard.Fail(ctx, "chat_stream_failed")
 		return 0, "text/event-stream", s.failChatAppStream(ctx, key, chatID, sessionID, requestID, question, capture, startedAt, streamErr, flushErr)
 	}
 	tIn, tOut = capture.tokensIn, capture.tokensOut
@@ -254,9 +448,14 @@ func (s *Service) StreamChatAppCompletion(ctx context.Context, key *model.APIKey
 	s.attachAnswerabilityClaim(streamEvent, capture.answer.String(), capture.reference)
 	applyReferenceMetrics(streamEvent, capture.reference)
 	s.recordKnowledgeEvent(ctx, streamEvent)
-	s.recordAnswerDeliveryWithPushdown(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, capture.answer.String(), citationsFromProviderReferences(capture.reference), pushdown, routing)
+	citations := citationsFromProviderReferences(capture.reference)
+	s.recordAnswerDeliveryWithPushdown(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, capture.answer.String(), citations, pushdown, routing)
 	s.bumpChatCount(ctx, chatID)
 	s.FinalizeGatewayQuotaWithBucket(ctx, key, requestID, tIn+tOut)
+	attachmentGuard.BindCitationSources(citations)
+	if err := attachmentGuard.Complete(ctx, attachmentStreamReplay{Status: 200, ContentType: "text/event-stream", Body: tee.Bytes()}); err != nil {
+		return 0, "", err
+	}
 	return 200, "text/event-stream", nil
 }
 

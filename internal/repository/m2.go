@@ -826,6 +826,7 @@ type QuotaRepo interface {
 	SummarizeCostAttribution(
 		ctx context.Context, tenantID string, scopeAll bool,
 		dateFrom, dateTo, datasetID string,
+		scopes ...KnowledgeOpsDataScope,
 	) ([]model.KnowledgeOpsCostAttribution, error)
 	// UsageFilterOptions lists the distinct values present in the cost ledger
 	// and governance trace, so the usage reports can offer dropdowns instead of

@@ -115,10 +115,27 @@ func (c *HTTPClient) CreateChatSession(ctx context.Context, chatID, name string)
 }
 
 // DeleteChatSessions deletes the given sessions of a chat assistant.
+// Upstream reports partial deletion with business code 0 and a data payload
+// containing success_count/errors; treat any non-empty errors as a failure so
+// callers never mark partially retained sessions as cleaned up.
 func (c *HTTPClient) DeleteChatSessions(ctx context.Context, chatID string, sessionIDs []string) error {
 	body, _ := json.Marshal(map[string][]string{"ids": sessionIDs})
 	path := "/chats/" + url.PathEscape(chatID) + "/sessions"
-	return c.do(ctx, http.MethodDelete, path, bytes.NewReader(body), "application/json", nil)
+	var result struct {
+		SuccessCount int      `json:"success_count"`
+		Errors       []string `json:"errors"`
+	}
+	if err := c.do(ctx, http.MethodDelete, path, bytes.NewReader(body), "application/json", &result); err != nil {
+		return err
+	}
+	if len(result.Errors) > 0 {
+		return &Error{
+			Type:       ErrorTypeBusiness,
+			HTTPStatus: http.StatusOK,
+			Message:    fmt.Sprintf("partial session deletion (%d succeeded): %s", result.SuccessCount, strings.Join(result.Errors, "; ")),
+		}
+	}
+	return nil
 }
 
 // ListSessionMessages returns the messages of a session.

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"sort"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
@@ -19,6 +20,13 @@ type TeamView struct {
 
 // CreateTeam creates a tenant-scoped team.
 func (s *Service) CreateTeam(ctx context.Context, tenantID, name, ownerID string) (*model.Team, error) {
+	return s.CreateTeamAs(ctx, "", tenantID, name, ownerID)
+}
+
+// CreateTeamAs is CreateTeam with the acting user captured in DataScope audit;
+// creating a team also assigns team_admin to its owner, so the event records
+// that role change for replay.
+func (s *Service) CreateTeamAs(ctx context.Context, actorID, tenantID, name, ownerID string) (*model.Team, error) {
 	name, err := normalizeDisplayName(name, "team name is required", 40050)
 	if err != nil {
 		return nil, err
@@ -46,9 +54,19 @@ func (s *Service) CreateTeam(ctx context.Context, tenantID, name, ownerID string
 		return nil, displayNameConflict("team")
 	}
 	t := &model.Team{ID: id.New(), TenantID: tenantID, Name: name, OwnerID: ownerID}
+	after := dataScopeTeamSnapshot{
+		TenantID: tenantID, TeamID: t.ID, Name: t.Name, OwnerID: ownerID,
+		RoleChanges: []dataScopeTeamRoleChange{{UserID: ownerID, RoleID: model.RoleTeamAdmin, Action: "assign"}},
+	}
 	// One transaction: a team row whose owner never got team_admin is a team
 	// nobody can manage, and nothing in the UI repairs it.
-	if err := s.Store.CreateTeamWithOwnerRole(ctx, t, model.RoleTeamAdmin); err != nil {
+	if err := s.mutateWithDataScopeGovernance(ctx, tenantID, actorID,
+		"data_scope.team_created", "team", t.ID, "team.create", "team created",
+		map[string]any{}, after,
+		func(tx repository.Store) error {
+			return tx.CreateTeamWithOwnerRole(ctx, t, model.RoleTeamAdmin)
+		},
+	); err != nil {
 		return nil, err
 	}
 	return t, nil
@@ -136,6 +154,12 @@ func (s *Service) teamViews(ctx context.Context, teams []model.Team) ([]TeamView
 
 // UpdateTeam renames a tenant team or reassigns its owner.
 func (s *Service) UpdateTeam(ctx context.Context, tenantID, id, name, ownerID string) (*model.Team, error) {
+	return s.UpdateTeamAs(ctx, "", tenantID, id, name, ownerID)
+}
+
+// UpdateTeamAs is UpdateTeam with the acting user captured in DataScope audit;
+// owner transfer also records the team_admin role assignment changes.
+func (s *Service) UpdateTeamAs(ctx context.Context, actorID, tenantID, id, name, ownerID string) (*model.Team, error) {
 	t, err := s.Store.GetTeam(ctx, tenantID, id)
 	if err != nil {
 		return nil, err
@@ -143,6 +167,7 @@ func (s *Service) UpdateTeam(ctx context.Context, tenantID, id, name, ownerID st
 	if t == nil {
 		return nil, httperr.NotFound("team not found")
 	}
+	oldName := t.Name
 	if name != "" {
 		name, err = normalizeDisplayName(name, "team name is required", 40050)
 		if err != nil {
@@ -161,32 +186,99 @@ func (s *Service) UpdateTeam(ctx context.Context, tenantID, id, name, ownerID st
 	if ownerID != "" {
 		t.OwnerID = ownerID
 	}
-	if err := s.Store.UpdateTeam(ctx, t); err != nil {
+	members, err := dataScopeTeamMemberIDs(ctx, s.Store, tenantID, id)
+	if err != nil {
 		return nil, err
 	}
+	projects, err := dataScopeTeamProjectIDs(ctx, s.Store, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	beforeTeam := dataScopeTeamSnapshot{TenantID: tenantID, TeamID: id, Name: oldName, OwnerID: oldOwner, Members: members, ProjectIDs: projects}
+	var roleChanges []dataScopeTeamRoleChange
 	if ownerID != "" && ownerID != oldOwner {
-		if err := s.Store.AssignUserRole(ctx, ownerID, model.RoleTeamAdmin); err != nil {
-			return nil, err
-		}
+		roleChanges = append(roleChanges, dataScopeTeamRoleChange{UserID: ownerID, RoleID: model.RoleTeamAdmin, Action: "assign"})
 	}
 	if oldOwner != "" && oldOwner != t.OwnerID {
-		if err := s.revokeTeamAdminIfUnused(ctx, oldOwner); err != nil {
-			return nil, err
-		}
+		roleChanges = append(roleChanges, dataScopeTeamRoleChange{UserID: oldOwner, RoleID: model.RoleTeamAdmin, Action: "revoke_if_unused"})
+	}
+	afterTeam := beforeTeam
+	afterTeam.Name = t.Name
+	afterTeam.OwnerID = t.OwnerID
+	afterTeam.RoleChanges = roleChanges
+	if err := s.mutateWithDataScopeGovernance(ctx, tenantID, actorID,
+		"data_scope.team_updated", "team", id, "team.update", "team updated",
+		beforeTeam, afterTeam,
+		func(tx repository.Store) error {
+			if err := tx.UpdateTeam(ctx, t); err != nil {
+				return err
+			}
+			if ownerID != "" && ownerID != oldOwner {
+				if err := tx.AssignUserRole(ctx, ownerID, model.RoleTeamAdmin); err != nil {
+					return err
+				}
+			}
+			if oldOwner != "" && oldOwner != t.OwnerID {
+				owned, err := tx.ListTeamIDsOwnedBy(ctx, oldOwner)
+				if err != nil {
+					return err
+				}
+				if len(owned) == 0 {
+					if err := tx.RemoveUserRole(ctx, oldOwner, model.RoleTeamAdmin); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		},
+	); err != nil {
+		return nil, err
 	}
 	return t, nil
 }
 
 // DeleteTeam removes a tenant team.
 func (s *Service) DeleteTeam(ctx context.Context, tenantID, id string) error {
-	if err := s.Store.DeleteTeam(ctx, tenantID, id); err != nil {
+	return s.DeleteTeamAs(ctx, "", tenantID, id)
+}
+
+// DeleteTeamAs is DeleteTeam with the acting user captured in DataScope audit;
+// the before snapshot preserves members and project bindings for replay.
+func (s *Service) DeleteTeamAs(ctx context.Context, actorID, tenantID, id string) error {
+	t, err := s.Store.GetTeam(ctx, tenantID, id)
+	if err != nil {
 		return err
 	}
-	return s.Store.DeleteTeamProjectsByTeam(ctx, id)
+	before := dataScopeTeamSnapshot{TenantID: tenantID, TeamID: id}
+	if t != nil {
+		before.Name = t.Name
+		before.OwnerID = t.OwnerID
+	}
+	if before.Members, err = dataScopeTeamMemberIDs(ctx, s.Store, tenantID, id); err != nil {
+		return err
+	}
+	if before.ProjectIDs, err = dataScopeTeamProjectIDs(ctx, s.Store, tenantID, id); err != nil {
+		return err
+	}
+	return s.mutateWithDataScopeGovernance(ctx, tenantID, actorID,
+		"data_scope.team_deleted", "team", id, "team.delete", "team deleted",
+		before, map[string]any{},
+		func(tx repository.Store) error {
+			if err := tx.DeleteTeam(ctx, tenantID, id); err != nil {
+				return err
+			}
+			return tx.DeleteTeamProjectsByTeam(ctx, id)
+		},
+	)
 }
 
 // AddUserToTeam binds a tenant user to a tenant team.
 func (s *Service) AddUserToTeam(ctx context.Context, tenantID, teamID, userID string) error {
+	return s.AddUserToTeamAs(ctx, "", tenantID, teamID, userID)
+}
+
+// AddUserToTeamAs is AddUserToTeam with the acting user captured in DataScope audit.
+func (s *Service) AddUserToTeamAs(ctx context.Context, actorID, tenantID, teamID, userID string) error {
 	t, err := s.Store.GetTeam(ctx, tenantID, teamID)
 	if err != nil {
 		return err
@@ -201,11 +293,28 @@ func (s *Service) AddUserToTeam(ctx context.Context, tenantID, teamID, userID st
 	if u == nil || u.TenantID != tenantID {
 		return httperr.NotFound("user not found")
 	}
-	return s.Store.AddUserToTeam(ctx, &model.UserTeam{UserID: userID, TeamID: teamID})
+	members, err := dataScopeTeamMemberIDs(ctx, s.Store, tenantID, teamID)
+	if err != nil {
+		return err
+	}
+	after := dataScopeTeamMemberSnapshot{TenantID: tenantID, TeamID: teamID, UserID: userID, Members: append(members, userID)}
+	return s.mutateWithDataScopeGovernance(ctx, tenantID, actorID,
+		"data_scope.team_member_added", "team", teamID, "team.member.add", "team member added",
+		dataScopeTeamMemberSnapshot{TenantID: tenantID, TeamID: teamID, UserID: userID, Members: members}, after,
+		func(tx repository.Store) error {
+			return tx.AddUserToTeam(ctx, &model.UserTeam{UserID: userID, TeamID: teamID})
+		},
+	)
 }
 
 // RemoveUserFromTeam unbinds a user from a tenant team.
 func (s *Service) RemoveUserFromTeam(ctx context.Context, tenantID, teamID, userID string) error {
+	return s.RemoveUserFromTeamAs(ctx, "", tenantID, teamID, userID)
+}
+
+// RemoveUserFromTeamAs is RemoveUserFromTeam with the acting user captured in
+// DataScope audit.
+func (s *Service) RemoveUserFromTeamAs(ctx context.Context, actorID, tenantID, teamID, userID string) error {
 	t, err := s.Store.GetTeam(ctx, tenantID, teamID)
 	if err != nil {
 		return err
@@ -213,7 +322,23 @@ func (s *Service) RemoveUserFromTeam(ctx context.Context, tenantID, teamID, user
 	if t == nil {
 		return httperr.NotFound("team not found")
 	}
-	return s.Store.RemoveUserFromTeam(ctx, teamID, userID)
+	members, err := dataScopeTeamMemberIDs(ctx, s.Store, tenantID, teamID)
+	if err != nil {
+		return err
+	}
+	remaining := make([]string, 0, len(members))
+	for _, m := range members {
+		if m != userID {
+			remaining = append(remaining, m)
+		}
+	}
+	before := dataScopeTeamMemberSnapshot{TenantID: tenantID, TeamID: teamID, UserID: userID, Members: members}
+	after := dataScopeTeamMemberSnapshot{TenantID: tenantID, TeamID: teamID, UserID: userID, Members: remaining}
+	return s.mutateWithDataScopeGovernance(ctx, tenantID, actorID,
+		"data_scope.team_member_removed", "team", teamID, "team.member.remove", "team member removed",
+		before, after,
+		func(tx repository.Store) error { return tx.RemoveUserFromTeam(ctx, teamID, userID) },
+	)
 }
 
 // ListTeamUsers returns the members of a tenant team.
@@ -276,7 +401,20 @@ func (s *Service) SetTeamProjects(ctx context.Context, tenantID, actorID, teamID
 			return err
 		}
 	}
-	return s.Store.SetTeamProjects(ctx, tenantID, teamID, ids)
+	beforeIDs := make([]string, 0, len(bound))
+	for _, p := range bound {
+		beforeIDs = append(beforeIDs, p.ID)
+	}
+	sort.Strings(beforeIDs)
+	afterIDs := append([]string(nil), ids...)
+	sort.Strings(afterIDs)
+	before := dataScopeTeamProjectSnapshot{TenantID: tenantID, TeamID: teamID, ProjectIDs: beforeIDs}
+	after := dataScopeTeamProjectSnapshot{TenantID: tenantID, TeamID: teamID, ProjectIDs: afterIDs}
+	return s.mutateWithDataScopeGovernance(ctx, tenantID, actorID,
+		"data_scope.team_project_binding_changed", "team", teamID, "team.project.bind", "team project binding changed",
+		before, after,
+		func(tx repository.Store) error { return tx.SetTeamProjects(ctx, tenantID, teamID, ids) },
+	)
 }
 
 func (s *Service) requireTeam(ctx context.Context, tenantID, teamID string) (*model.Team, error) {
@@ -301,17 +439,6 @@ func uniqueStrings(in []string) []string {
 		out = append(out, v)
 	}
 	return out
-}
-
-func (s *Service) revokeTeamAdminIfUnused(ctx context.Context, userID string) error {
-	owned, err := s.Store.ListTeamIDsOwnedBy(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if len(owned) == 0 {
-		return s.Store.RemoveUserRole(ctx, userID, model.RoleTeamAdmin)
-	}
-	return nil
 }
 
 // AuthorizeTeamManage checks the caller may manage a team: it must hold the

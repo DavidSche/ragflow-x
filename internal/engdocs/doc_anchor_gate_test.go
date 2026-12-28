@@ -78,7 +78,8 @@ func TestDocAnchorsDoNotGrow(t *testing.T) {
 			problems = append(problems, formatAnchorSlack(path, want, current[path]))
 		}
 	}
-	if len(problems) > 0 {
+	updateBaseline := os.Getenv("RGX_DOC_ANCHOR_UPDATE") == "1"
+	if len(problems) > 0 && !updateBaseline {
 		sort.Strings(problems)
 		t.Fatalf("evidence anchors drifted from the format rule (doc/specification/00 §5):\n%s\n\n"+
 			"Cite `file.go` plus the symbol (func/const/type/test name). After a deliberate "+
@@ -87,7 +88,7 @@ func TestDocAnchorsDoNotGrow(t *testing.T) {
 			strings.Join(problems, "\n"))
 	}
 
-	if os.Getenv("RGX_DOC_ANCHOR_UPDATE") != "1" {
+	if !updateBaseline {
 		return
 	}
 	encoded, err := json.MarshalIndent(current, "", "  ")

@@ -216,6 +216,30 @@ func (s *Service) approvalExecutorRegistry() *ApprovalExecutorRegistry {
 			return svc.executeCompilationRecoveryCreate(ctx, approval)
 		},
 	})
+	registry.Register(fmt.Sprintf("%s.%s", model.ApprovalObjectDataScopeGrant, model.ApprovalActionGrant), &serviceApprovalExecutor{
+		svc: s, objectType: model.ApprovalObjectDataScopeGrant, action: model.ApprovalActionGrant,
+		validate: validateDataScopeGrantApproval, execute: executeDataScopeGrantApproval,
+	})
+	registry.Register(fmt.Sprintf("%s.%s", model.ApprovalObjectDataScopeGrant, model.ApprovalActionRevoke), &serviceApprovalExecutor{
+		svc: s, objectType: model.ApprovalObjectDataScopeGrant, action: model.ApprovalActionRevoke,
+		validate: validateDataScopeRevokeApproval, execute: executeDataScopeRevokeApproval,
+	})
+	registry.Register(fmt.Sprintf("%s.%s", model.ApprovalObjectDataScopePreActivation, model.ApprovalActionException), &serviceApprovalExecutor{
+		svc: s, objectType: model.ApprovalObjectDataScopePreActivation, action: model.ApprovalActionException,
+		validate: validateDataScopePreActivationApproval, execute: executeDataScopePreActivationApproval,
+	})
+	registry.Register(fmt.Sprintf("%s.%s", model.ApprovalObjectDataScopeCapability, model.ApprovalActionGrant), &serviceApprovalExecutor{
+		svc: s, objectType: model.ApprovalObjectDataScopeCapability, action: model.ApprovalActionGrant,
+		validate: validateDataScopeCapabilityApproval, execute: executeDataScopeCapabilityApproval,
+	})
+	registry.Register(fmt.Sprintf("%s.%s", model.ApprovalObjectDataScopePassthroughException, model.ApprovalActionException), &serviceApprovalExecutor{
+		svc: s, objectType: model.ApprovalObjectDataScopePassthroughException, action: model.ApprovalActionException,
+		validate: validateDataScopePassthroughApproval, execute: executeDataScopePassthroughApproval,
+	})
+	registry.Register(fmt.Sprintf("%s.%s", model.ApprovalObjectDataScopeEmergencyException, model.ApprovalActionException), &serviceApprovalExecutor{
+		svc: s, objectType: model.ApprovalObjectDataScopeEmergencyException, action: model.ApprovalActionException,
+		validate: validateDataScopeEmergencyApproval, execute: executeDataScopeEmergencyApproval,
+	})
 	for _, action := range []string{model.ApprovalActionCreate, model.ApprovalActionUpdate, model.ApprovalActionDelete, model.ApprovalActionRotateCredential} {
 		registry.Register(fmt.Sprintf("%s.%s", model.ApprovalObjectConnector, action), &serviceApprovalExecutor{
 			svc: s, objectType: model.ApprovalObjectConnector, action: action,
@@ -536,7 +560,7 @@ func (s *Service) executeDatasetDelete(ctx context.Context, _ *Service, approval
 	if err != nil {
 		return nil, err
 	}
-	outcome, err := s.DeleteDataset(ctx, targetTenantID, approval.ObjectID)
+	outcome, err := s.DeleteDataset(ctx, targetTenantID, approval.ObjectID, approval.RequesterID)
 	if err != nil {
 		return nil, err
 	}
@@ -728,7 +752,7 @@ func (s *Service) executeAgentDelete(ctx context.Context, _ *Service, approval *
 	if err != nil {
 		return nil, err
 	}
-	outcome, err := s.DeleteAgent(ctx, targetTenantID, approval.ObjectID, false)
+	outcome, err := s.DeleteAgent(ctx, targetTenantID, approval.ObjectID, false, approval.RequesterID)
 	if err != nil {
 		return nil, err
 	}
@@ -814,7 +838,7 @@ func (s *Service) executeChatDelete(ctx context.Context, _ *Service, approval *m
 	if err != nil {
 		return nil, err
 	}
-	if err := s.DeleteChat(ctx, targetTenantID, approval.ObjectID, false); err != nil {
+	if err := s.DeleteChat(ctx, targetTenantID, approval.ObjectID, false, approval.RequesterID); err != nil {
 		return nil, err
 	}
 	return map[string]any{"chat_id": approval.ObjectID, "deleted": true}, nil

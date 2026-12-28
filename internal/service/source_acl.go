@@ -226,13 +226,24 @@ func (s *Service) PutSourceACLProjection(
 		}
 	}
 	now := time.Now().UTC()
-	existing, err := s.Store.GetSourceACLProjection(ctx, tenantID, dataset.ID, ragflowDocumentID)
+	// The projection records the connector ACL policy generation it was
+	// observed under. Passthrough eligibility requires this generation to equal
+	// the declared connector policy generation, so a manual or source-driven
+	// projection write must stamp the current generation; otherwise a freshly
+	// written projection can never prove dataset-only isolation. A later policy
+	// edit bumps the policy generation and leaves old projections fail-closed
+	// until they are rewritten. When several connectors feed one dataset the
+	// highest generation wins: the check compares for equality, so a mismatch
+	// degrades to refusal rather than accepting a stale projection.
+	policyVersion := 0
+	policies, err := s.Store.ListConnectorACLPolicyByDataset(ctx, tenantID, []string{dataset.ID})
 	if err != nil {
 		return nil, err
 	}
-	policyVersion := 0
-	if existing != nil {
-		policyVersion = existing.PolicyVersion
+	for i := range policies {
+		if policies[i].PolicyVersion > policyVersion {
+			policyVersion = policies[i].PolicyVersion
+		}
 	}
 	allowJSON, denyJSON, err := encodeACLPrincipals(input.AllowPrincipals, input.DenyPrincipals)
 	if err != nil {
@@ -511,10 +522,12 @@ func (scope *knowledgeACLScope) allows(ragflowDocumentID string) aclDecision {
 	policy := scope.strictestPolicy()
 	projection, governed := scope.projections[ragflowDocumentID]
 	mode := policy.Mode
-	if governed && projection.Mode != "" {
+	if governed && projection.Mode != "" && model.IsACLMode(mode) {
 		// The projection was stamped with the binding's mode at write time. It is the
 		// more specific statement, so it wins; a later policy edit is handled by the
-		// next projection write (and by the policy generation in the cache key).
+		// next projection write (and by the policy generation in the cache key). An
+		// unknown/corrupt binding mode is never overridden by an old projection: it
+		// stays selected so the switch below fails closed as `acl_mode_unknown`.
 		mode = projection.Mode
 	}
 	switch mode {

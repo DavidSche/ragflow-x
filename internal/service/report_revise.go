@@ -344,6 +344,9 @@ func (s *Service) GetReportRevisionByNumber(
 	if row == nil {
 		return nil, errReportRevisionNotFound(revision)
 	}
+	if err := s.enforceReportRevisionDataScope(ctx, actorID, tenantID, row); err != nil {
+		return nil, err
+	}
 	// Same aggregate as the current-revision read, so a superseded revision shows
 	// its own delivered files (A41) with the same derived `downloadable` flag.
 	return s.reportDetailWithEvidence(ctx, actorID, report, row)

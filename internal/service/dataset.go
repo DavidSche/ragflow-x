@@ -163,7 +163,11 @@ func (s *Service) ListDatasets(ctx context.Context, tenantID string, filter repo
 	if filter.IsActive() {
 		return load(ctx)
 	}
-	return s.cacheDatasets(ctx, "t:"+tenantID, load)
+	key := "t:" + tenantID
+	if state, stateErr := s.dataScopeBusinessActive(ctx, tenantID); stateErr == nil && state != nil {
+		key += ":ds-v" + strconv.FormatInt(state.PolicyVersion, 10) + ":" + state.PolicySchemaVersion
+	}
+	return s.cacheDatasets(ctx, key, load)
 }
 
 // ListDatasetsForScope is the Resolver-backed governance read path. Unlike the
@@ -341,7 +345,7 @@ type DatasetDeleteOutcome struct {
 // v1.1.0 switch (doc/409 T20): 33 of 44 datasets addressed the old engine and none of them
 // could be deleted. A genuine refusal or outage is still 502/50207 and still leaves the row
 // alone — only an *answer* proves the dataset is gone (ragflow.ErrResourceGone).
-func (s *Service) DeleteDataset(ctx context.Context, tenantID, datasetID string) (DatasetDeleteOutcome, error) {
+func (s *Service) DeleteDataset(ctx context.Context, tenantID, datasetID string, actorIDs ...string) (DatasetDeleteOutcome, error) {
 	outcome := DatasetDeleteOutcome{DatasetID: datasetID}
 	d, err := s.resolveDataset(ctx, tenantID, datasetID)
 	if err != nil {
@@ -356,41 +360,52 @@ func (s *Service) DeleteDataset(ctx context.Context, tenantID, datasetID string)
 		logger.Warn("engine dataset was already gone; removing the local shadow",
 			"dataset_id", datasetID, "ragflow_dataset_id", d.RAGFlowDatasetID, "error", err)
 	}
-	if err := s.Store.DeleteDocumentOwnershipByDataset(ctx, tenantID, datasetID); err != nil {
-		return outcome, httperr.Internal("delete document ownership failed")
-	}
-	// The dataset's logical documents go with it: a logical document has no
-	// meaning without its dataset — every revision points at a dataset-scoped
-	// engine id and every read route resolves the dataset — and leaving them
-	// behind made `GET /logical-documents/{id}` answer 200 with a dataset_id that
-	// is a 404 (845 of 1 261 rows on 151, 2026-12-16; doc/419 row 17).
-	if documents, versions, attempts, err := s.Store.DeleteLogicalDocumentsByDataset(ctx, tenantID, datasetID); err != nil {
-		return outcome, httperr.Internal("delete logical documents failed")
-	} else if documents > 0 {
-		outcome.LogicalDocuments = documents
-		outcome.DocumentVersions = versions
-		outcome.PublishAttempts = attempts
-	}
-	// The ingestion plane goes with it too, and it is the same sentence one table
-	// further out: a ledger row is read as "this source still has work" by the
-	// converge scope, a source snapshot pins bytes nothing can prune, a source
-	// identity row answers "which document is this key" for a document that is
-	// about to be gone. 151 held 1 450 / 890 / 666 / 381 of them over 182 vanished
-	// datasets (2026-12-17). Change events are **not** here: they are closed rather
-	// than deleted, so the record that a source change arrived and never published
-	// survives its dataset.
-	if ingestion, err := s.Store.DeleteIngestionRowsByDataset(ctx, tenantID, datasetID); err != nil {
-		return outcome, httperr.Internal("delete ingestion rows failed")
-	} else if ingestion.Any() {
-		outcome.Ingestion = ingestion
-	}
-	if err := s.Store.DeleteDatasetLinkByTenant(ctx, tenantID, datasetID); err != nil {
-		return outcome, err
-	}
-	// The link is gone, so every unfinished change event for it is now unrequeueable. Close
-	// them here rather than leaving rows the workspace queue keeps handing out (see
-	// change_event_dataset_lifecycle.go).
-	if err := s.dismissDatasetChangeEvents(ctx, tenantID, datasetID); err != nil {
+	actorID := dataScopeLifecycleActor(actorIDs)
+	// The local cascade and the DataScope generation bump belong to one
+	// transaction (doc/develop/448 §2.2): a half-applied delete must not leave
+	// cached projections or assistant relations valid for a dataset that is gone.
+	err = s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
+		if err := tx.DeleteDocumentOwnershipByDataset(ctx, tenantID, datasetID); err != nil {
+			return httperr.Internal("delete document ownership failed")
+		}
+		// The dataset's logical documents go with it: a logical document has no
+		// meaning without its dataset — every revision points at a dataset-scoped
+		// engine id and every read route resolves the dataset — and leaving them
+		// behind made `GET /logical-documents/{id}` answer 200 with a dataset_id that
+		// is a 404 (845 of 1 261 rows on 151, 2026-12-16; doc/419 row 17).
+		if documents, versions, attempts, err := tx.DeleteLogicalDocumentsByDataset(ctx, tenantID, datasetID); err != nil {
+			return httperr.Internal("delete logical documents failed")
+		} else if documents > 0 {
+			outcome.LogicalDocuments = documents
+			outcome.DocumentVersions = versions
+			outcome.PublishAttempts = attempts
+		}
+		// The ingestion plane goes with it too, and it is the same sentence one table
+		// further out: a ledger row is read as "this source still has work" by the
+		// converge scope, a source snapshot pins bytes nothing can prune, a source
+		// identity row answers "which document is this key" for a document that is
+		// about to be gone. 151 held 1 450 / 890 / 666 / 381 of them over 182 vanished
+		// datasets (2026-12-17). Change events are **not** here: they are closed rather
+		// than deleted, so the record that a source change arrived and never published
+		// survives its dataset.
+		if ingestion, err := tx.DeleteIngestionRowsByDataset(ctx, tenantID, datasetID); err != nil {
+			return httperr.Internal("delete ingestion rows failed")
+		} else if ingestion.Any() {
+			outcome.Ingestion = ingestion
+		}
+		if err := tx.DeleteDatasetLinkByTenant(ctx, tenantID, datasetID); err != nil {
+			return err
+		}
+		if err := s.invalidateDatasetDeletionTx(ctx, tx, tenantID, datasetID, d.RAGFlowDatasetID, actorID,
+			"dataset deleted; cached projections and assistant relations invalidated"); err != nil {
+			return err
+		}
+		// The link is gone, so every unfinished change event for it is now unrequeueable.
+		// Close them in the same transaction rather than leaving rows the workspace queue
+		// keeps handing out (see change_event_dataset_lifecycle.go).
+		return s.dismissDatasetChangeEventsWithStore(ctx, tx, tenantID, datasetID)
+	})
+	if err != nil {
 		return outcome, err
 	}
 	s.invalidateDatasets()
@@ -425,7 +440,7 @@ func (s *Service) ListAllDatasets(ctx context.Context, filter repository.Dataset
 // It stops at the first real failure and returns what it did manage, so a batch never lies
 // about how much of it happened. An engine-refused delete is not a failure (see
 // DeleteDataset) and is reported in the outcome for the audit trail.
-func (s *Service) DeleteDatasets(ctx context.Context, tenantID string, ids []string) ([]DatasetDeleteOutcome, error) {
+func (s *Service) DeleteDatasets(ctx context.Context, tenantID string, ids []string, actorIDs ...string) ([]DatasetDeleteOutcome, error) {
 	if len(ids) == 0 || len(ids) > 100 {
 		return nil, httperr.BadRequest(40011, "dataset ids must be between 1 and 100")
 	}
@@ -436,7 +451,7 @@ func (s *Service) DeleteDatasets(ctx context.Context, tenantID string, ids []str
 			return nil, httperr.BadRequest(40011, "dataset ids must be unique and non-empty")
 		}
 		seen[id] = true
-		outcome, err := s.DeleteDataset(ctx, tenantID, id)
+		outcome, err := s.DeleteDataset(ctx, tenantID, id, actorIDs...)
 		if err != nil {
 			return outcomes, err
 		}
@@ -468,6 +483,18 @@ func (s *Service) ExportDatasets(ctx context.Context, tenantID string, scopeAll 
 // ExportDatasetsForScope renders only datasets visible through the resolved
 // governance scope.
 func (s *Service) ExportDatasetsForScope(ctx context.Context, scope TenantScope) (int64, []byte, error) {
+	return s.exportDatasetsForScope(ctx, scope, "")
+}
+
+// ExportDatasetsForActor renders the governance-visible datasets that the
+// caller is also authorized to read through the DataScope layer (DS-02). A
+// dataset list export is a content read: without this filter an actor could
+// download ids and names of datasets hidden from the interactive list.
+func (s *Service) ExportDatasetsForActor(ctx context.Context, scope TenantScope, actorID string) (int64, []byte, error) {
+	return s.exportDatasetsForScope(ctx, scope, actorID)
+}
+
+func (s *Service) exportDatasetsForScope(ctx context.Context, scope TenantScope, actorID string) (int64, []byte, error) {
 	links, total, err := s.Store.ListDatasetLinksForScopePage(
 		ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), repository.DatasetFilter{}, 1, datasetExportLimit,
 	)
@@ -484,6 +511,12 @@ func (s *Service) ExportDatasetsForScope(ctx context.Context, scope TenantScope)
 		}
 	}
 	list := composeDatasetSummaries(links, tenantName, s.datasetCounts(ctx))
+	if actorID != "" {
+		list, err = s.FilterDatasetsForActor(ctx, actorID, list)
+		if err != nil {
+			return 0, nil, err
+		}
+	}
 	data, err := datasetCSV(list)
 	if err != nil {
 		return 0, nil, err
@@ -572,6 +605,9 @@ func (s *Service) ListDocumentsForUser(ctx context.Context, tenantID, datasetID,
 	if err != nil {
 		return nil, err
 	}
+	if err := s.enforceBusinessDatasetDataScope(ctx, tenantID, userID, []string{d.ID}); err != nil {
+		return nil, err
+	}
 	docs, err := s.RAGFlow.ListDocuments(ctx, d.RAGFlowDatasetID)
 	if err != nil {
 		return nil, httperr.New(502, 50202, "ragflow list documents failed")
@@ -617,10 +653,15 @@ func (s *Service) ListDocumentsForScope(ctx context.Context, scope TenantScope, 
 }
 
 // ListDocumentChunksForScope returns parsed chunks for a governed dataset read.
-func (s *Service) ListDocumentChunksForScope(ctx context.Context, scope TenantScope, datasetID, documentID string, page, pageSize int) ([]ChunkSummary, int64, error) {
+func (s *Service) ListDocumentChunksForScope(ctx context.Context, scope TenantScope, actorID, datasetID, documentID string, page, pageSize int) ([]ChunkSummary, int64, error) {
 	dataset, err := s.GetDatasetForScope(ctx, scope, datasetID)
 	if err != nil {
 		return nil, 0, err
+	}
+	if scope.Kind == TenantScopeCurrent {
+		if err := s.enforceBusinessDatasetDataScope(ctx, dataset.TenantID, actorID, []string{dataset.ID}); err != nil {
+			return nil, 0, err
+		}
 	}
 	chunks, total, err := s.RAGFlow.ListDocumentChunks(ctx, dataset.RAGFlowDatasetID, documentID, page, pageSize)
 	if err != nil {
@@ -634,10 +675,15 @@ func (s *Service) ListDocumentChunksForScope(ctx context.Context, scope TenantSc
 }
 
 // GetDocumentContentForScope returns document bytes for a governed read.
-func (s *Service) GetDocumentContentForScope(ctx context.Context, scope TenantScope, datasetID, documentID string) ([]byte, string, error) {
-	_, err := s.GetDatasetForScope(ctx, scope, datasetID)
+func (s *Service) GetDocumentContentForScope(ctx context.Context, scope TenantScope, actorID, datasetID, documentID string) ([]byte, string, error) {
+	dataset, err := s.GetDatasetForScope(ctx, scope, datasetID)
 	if err != nil {
 		return nil, "", err
+	}
+	if scope.Kind == TenantScopeCurrent {
+		if err := s.enforceBusinessDatasetDataScope(ctx, dataset.TenantID, actorID, []string{dataset.ID}); err != nil {
+			return nil, "", err
+		}
 	}
 	return s.RAGFlow.GetDocumentContent(ctx, documentID)
 }

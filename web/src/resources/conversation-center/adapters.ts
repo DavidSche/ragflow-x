@@ -1,4 +1,5 @@
 import { api, apiErrorFromEnvelope, ApiError, unwrap } from "../../lib/api";
+import { attachmentSendReference } from "./attachments";
 import { newId, restoredTurnId } from "../workbench/workbench-types";
 import {
   citationsFromReference,
@@ -401,6 +402,7 @@ function startStream(
   conversationKey: string,
   requestId: string,
   streamId: string,
+  extraHeaders?: Record<string, string>,
 ): ConversationStream {
   const controller = new AbortController();
   let connectTimer: ReturnType<typeof setTimeout> | undefined;
@@ -440,7 +442,11 @@ function startStream(
   const state: StreamState = { eventSequence: 0, assistantId: `assistant-${requestId}`, controller, streamId };
   const request = async () => fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Request-Id": requestId },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Request-Id": requestId,
+      ...(extraHeaders ?? {}),
+    },
     body: JSON.stringify(payload),
     signal: controller.signal,
   });
@@ -533,17 +539,23 @@ export function createChatAdapter(): ConversationAdapter {
       const record = await unwrap<Record<string, unknown>>(api.post(`/chats/${encodeURIComponent(targetId)}/sessions`, {}));
       return contextFromRecord("chat", record, targetId);
     },
-    start({ target, context, text, attachments, requestId, conversationKey: key, reportContext }) {
+    start({ target, context, text, attachments, requestId, conversationKey: key, reportContext, idempotencyKey, agentRunId }) {
+      const files = (attachments ?? [])
+        .filter((item) => item.meta)
+        .map((item) => attachmentSendReference(item.meta!, item.meta?.extraction_confirmed === true));
       const payload: Record<string, unknown> = {
         chat_id: target.id,
-        messages: [{ role: "user", content: text, ...(attachments?.length ? { files: attachments.map((item) => item.meta) } : {}) }],
+        messages: [{ role: "user", content: text, ...(files.length ? { files } : {}) }],
         stream: true,
       };
       if (context?.type === "session") payload.session_id = context.id;
       // A14: only the three keys travel. The server reads the report body itself, so
       // an attachment here is a *reference*, not a copy of the document.
       if (reportContext?.report_id) payload.report_context = reportContext;
-      return startStream("/api/v1/chat/completions", payload, target, context ?? null, key, requestId, `stream-${requestId}`);
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+      if (agentRunId) headers["X-Agent-Run-ID"] = agentRunId;
+      return startStream("/api/v1/chat/completions", payload, target, context ?? null, key, requestId, `stream-${requestId}`, headers);
     },
   };
 }
@@ -608,14 +620,19 @@ export function createAgentAdapter(): ConversationAdapter {
       const result = await unwrap<{ items: Message[]; next_cursor?: string }>(api.get(`/agents/${encodeURIComponent(context.targetId)}/sessions/${encodeURIComponent(context.id)}/messages?limit=${limit}&cursor=${encodeURIComponent(cursor)}`));
       return { items: result.items.map((message, index) => messageFromRecord(message, context.id, index)), nextCursor: result.next_cursor };
     },
-    start({ target, context, text, attachments, requestId, conversationKey: key }) {
+    start({ target, context, text, attachments, requestId, conversationKey: key, idempotencyKey, agentRunId }) {
       if (!context || context.type !== "session") throw new ConversationBootstrapError("Agent requires an existing session");
-      const files = (attachments ?? []).map((item) => item.meta).filter(Boolean);
+      const files = (attachments ?? [])
+        .filter((item) => item.meta)
+        .map((item) => attachmentSendReference(item.meta!, item.meta?.extraction_confirmed === true));
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+      if (agentRunId) headers["X-Agent-Run-ID"] = agentRunId;
       return startStream(`/api/v1/agents/${encodeURIComponent(target.id)}/chat/completions/stream`, {
         session_id: context.id,
         messages: [{ role: "user", content: text }],
         ...(files.length ? { files } : {}),
-      }, target, context, key, requestId, `stream-${requestId}`);
+      }, target, context, key, requestId, `stream-${requestId}`, headers);
     },
   };
 }

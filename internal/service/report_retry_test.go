@@ -114,6 +114,45 @@ func assertRetryCode(t *testing.T, err error, code, status int) {
 	}
 }
 
+// TestRetryReportSectionEnforcesRevisionDataScope pins the DataScope gate on
+// section retry: when the tenant has an active policy the frozen dataset
+// bindings of the revision must be rechecked before any retry job is minted.
+// An unverifiable (empty) binding list fails closed as 41314 and an ungranted
+// dataset fails closed as 41316, with no section superseded or job created.
+func TestRetryReportSectionEnforcesRevisionDataScope(t *testing.T) {
+	fx := newReportFixture(t, "retry-ds")
+	approvalID := dsApproval(t, fx.svc, fx.tenantID, fx.owner.ID,
+		model.ApprovalObjectDataScopeGrant, model.ApprovalActionGrant, "activate|"+fx.tenantID)
+	if _, err := fx.svc.DataScope().InitializeTenantPolicy(context.Background(), DataScopeInitRequest{
+		TenantID: fx.tenantID, ActorID: fx.owner.ID, ApproverID: "ds-retry-approver", ApprovalID: approvalID,
+	}); err != nil {
+		t.Fatalf("activate data scope: %v", err)
+	}
+
+	t.Run("empty dataset bindings fail closed", func(t *testing.T) {
+		seed := seedRetryReport(t, fx)
+		seed.revision.DatasetsJSON = `[]`
+		seed.flush(t, fx)
+		_, err := fx.svc.RetryReportSection(context.Background(), fx.owner.ID, fx.tenantID, seed.job.ID, 2)
+		assertRetryCode(t, err, httperr.CodeDataScopeEvidenceUnverifiable, 403)
+	})
+
+	t.Run("ungranted dataset fails closed", func(t *testing.T) {
+		seed := seedRetryReport(t, fx)
+		seed.revision.DatasetsJSON = `[{"dataset_id":"` + fx.datasetLink + `","engine_dataset_id":"engine-policy","role":"primary"}]`
+		seed.report.Title = "DataScope retry report"
+		seed.revision.ReportID = seed.report.ID
+		seed.job.ReportID = seed.report.ID
+		seed.job.RevisionID = seed.revision.ID
+		for _, section := range seed.sections {
+			section.RevisionID = seed.revision.ID
+		}
+		seed.flush(t, fx)
+		_, err := fx.svc.RetryReportSection(context.Background(), fx.owner.ID, fx.tenantID, seed.job.ID, 2)
+		assertRetryCode(t, err, httperr.CodeDataScopeAccessDenied, 403)
+	})
+}
+
 // TestRetryReportSectionMintsRetryJob is the happy path: one failed section of a
 // published revision is rewritten behind a `section_retry` job, the old row is
 // superseded, and a fresh pending row (version+1, based_on, rewrite_reason=retry)

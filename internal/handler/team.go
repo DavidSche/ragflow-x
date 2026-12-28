@@ -75,7 +75,7 @@ func (h *Handler) CreateTeam(c *gin.Context) {
 	if ownerID == "" {
 		ownerID = userID
 	}
-	t, err := h.Service.CreateTeam(ctx, tenantID, req.Name, ownerID)
+	t, err := h.Service.CreateTeamAs(ctx, userID, tenantID, req.Name, ownerID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -99,7 +99,7 @@ func (h *Handler) UpdateTeam(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	t, err := h.Service.UpdateTeam(ctx, tenantID, id, req.Name, req.OwnerID)
+	t, err := h.Service.UpdateTeamAs(ctx, userID, tenantID, id, req.Name, req.OwnerID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -118,7 +118,7 @@ func (h *Handler) DeleteTeam(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	if err := h.Service.DeleteTeam(ctx, tenantID, id); err != nil {
+	if err := h.Service.DeleteTeamAs(ctx, userID, tenantID, id); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -157,7 +157,7 @@ func (h *Handler) AddTeamUser(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	if err := h.Service.AddUserToTeam(ctx, tenantID, teamID, req.UserID); err != nil {
+	if err := h.Service.AddUserToTeamAs(ctx, actor, tenantID, teamID, req.UserID); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -176,7 +176,7 @@ func (h *Handler) RemoveTeamUser(c *gin.Context) {
 		return
 	}
 	memberID := c.Param("userId")
-	if err := h.Service.RemoveUserFromTeam(ctx, tenantID, teamID, memberID); err != nil {
+	if err := h.Service.RemoveUserFromTeamAs(ctx, actor, tenantID, teamID, memberID); err != nil {
 		response.Err(c, err)
 		return
 	}

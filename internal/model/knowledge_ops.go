@@ -64,6 +64,10 @@ type KnowledgeOpsEvent struct {
 	CitationAuditReason string     `gorm:"column:citation_audit_reason;size:48" json:"citation_audit_reason,omitempty"`
 	CitationAuditRunID  string     `gorm:"column:citation_audit_run_id;size:32;index" json:"citation_audit_run_id,omitempty"`
 	CitationAuditedAt   *time.Time `gorm:"column:citation_audited_at" json:"citation_audited_at,omitempty"`
+
+	// ContentRedacted marks a response carrying a policy summary instead of the
+	// full question/answer body. It is computed per response and never stored.
+	ContentRedacted bool `gorm:"-" json:"content_redacted,omitempty"`
 }
 
 // TableName is the physical table name.
@@ -145,6 +149,7 @@ type KnowledgeOpsQueryRow struct {
 	FailedCount     int64   `json:"failed_count"`
 	CitationMissing int64   `json:"citation_missing_count"`
 	AvgLatencyMs    float64 `json:"avg_latency_ms"`
+	ContentRedacted bool    `gorm:"-" json:"content_redacted,omitempty"`
 }
 
 // KnowledgeParseTaskSummary aggregates the operator parse-task projection.

@@ -31,6 +31,18 @@ const (
 	// ApprovalObjectKnowledgeChangeCase routes knowledge lifecycle change cases
 	// through the shared approval engine instead of a second workflow store.
 	ApprovalObjectKnowledgeChangeCase = "knowledge-change-case"
+	// DataScope governance objects (doc/develop/450). G1-03/G1-05 are
+	// deliberately distinct objects: an emergency safety exception and a
+	// passthrough exception cannot satisfy each other's approval (DS-27).
+	ApprovalObjectDataScopeGrant                = "data-scope-grant"
+	ApprovalObjectDataScopeCapability           = "data-scope-capability"
+	ApprovalObjectDataScopeEmergencyException   = "data-scope-emergency-exception"
+	ApprovalObjectDataScopePassthroughException = "data-scope-passthrough-exception"
+	// Pre-activation window approvals bind a named owner and finite deadline
+	// to an unactivated active workspace tenant (DS-27). They are not an
+	// activation order: the tenant remains pre_activation until the separate
+	// activation approval executes.
+	ApprovalObjectDataScopePreActivation = "data-scope-pre-activation"
 
 	ApprovalActionCreate                  = "create"
 	ApprovalActionUpdate                  = "update"
@@ -51,6 +63,11 @@ const (
 	// ApprovalActionExtendBudget widens one job's envelope. It cannot rewrite the
 	// ledger: what was spent stays spent (doc/288 §8.6 last rule).
 	ApprovalActionExtendBudget = "extend-budget"
+	// ApprovalActionGrant approves one DataScope grant (or its re-approval);
+	// exceptions use their own object + action so an approval's object/action
+	// pair can never be replayed across purposes.
+	ApprovalActionGrant     = "grant"
+	ApprovalActionException = "exception"
 
 	ApprovalStatusPendingApproval = "pending_approval"
 	ApprovalStatusApproved        = "approved"
@@ -129,7 +146,7 @@ type Approval struct {
 	TenantID           string    `gorm:"column:tenant_id;size:32;not null;index" json:"tenant_id"`
 	RequestNo          string    `gorm:"column:request_no;size:64;not null" json:"request_no"`
 	ObjectType         string    `gorm:"column:object_type;size:64;not null" json:"object_type"`
-	ObjectID           string    `gorm:"column:object_id;size:64;not null" json:"object_id"`
+	ObjectID           string    `gorm:"column:object_id;size:255;not null" json:"object_id"`
 	Action             string    `gorm:"column:action;size:64;not null" json:"action"`
 	Title              string    `gorm:"column:title;size:255;not null" json:"title"`
 	Reason             string    `gorm:"column:reason;type:text" json:"reason"`

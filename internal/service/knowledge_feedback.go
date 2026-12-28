@@ -64,8 +64,18 @@ func redactionSummaryJSON(counts map[string]int64) string {
 }
 
 // ConvertBadcaseToEvalCase captures a real failure as an evaluation case.
-func (s *Service) ConvertBadcaseToEvalCase(ctx context.Context, tenantID string, scopeAll bool, eventID, evalSetID string) (*model.EvalCase, error) {
-	event, err := s.Store.GetKnowledgeOpsEvent(ctx, tenantID, eventID, scopeAll)
+func (s *Service) ConvertBadcaseToEvalCase(ctx context.Context, tenantID string, scopeAll bool, eventID, evalSetID string, actorIDs ...string) (*model.EvalCase, error) {
+	actorID := knowledgeOpsActorID(actorIDs)
+	if actorID != "" {
+		if err := s.RequireKnowledgeOpsContentAccess(ctx, actorID); err != nil {
+			return nil, err
+		}
+	}
+	scope, err := s.knowledgeOpsDataScopeForActor(ctx, tenantID, actorID, scopeAll)
+	if err != nil {
+		return nil, err
+	}
+	event, err := s.Store.GetKnowledgeOpsEvent(ctx, tenantID, eventID, scopeAll, knowledgeOpsScopes(scope)...)
 	if err != nil {
 		return nil, err
 	}

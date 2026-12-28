@@ -142,12 +142,24 @@ func chatCitationAuditKey(tenantID, periodStart string) string {
 	return "chat_citation_audit:" + tenantID + ":" + periodStart
 }
 
+// RequireChatCitationAuditGovernance gates the tenant-wide citation audit reads
+// and runs. Audit runs and findings aggregate turns across every app and dataset
+// in the tenant, so a caller without tenant-wide governance read must not see
+// them once DataScope is active.
+func (s *Service) RequireChatCitationAuditGovernance(ctx context.Context, actorID string) error {
+	if s.KnowledgeOpsScopeAll(ctx, actorID) {
+		return nil
+	}
+	return httperr.Forbidden("chat citation audit requires governance.read on tenant")
+}
+
 // RunChatCitationAudit judges one tenant's previous completed week.
 //
 // It is idempotent per (tenant, week): the second caller — a replayed job, an
 // impatient operator, two schedulers — receives the existing run with created =
 // false and nothing is judged twice. Concurrency is handled by the unique index,
 // not by a process lock, so a restart mid-week cannot double-count.
+
 func (s *Service) RunChatCitationAudit(ctx context.Context, tenantID, triggeredBy string) (*model.ChatCitationAuditRun, bool, error) {
 	if tenantID == "" {
 		return nil, false, httperr.BadRequest(40000, "tenant is required for a citation audit")

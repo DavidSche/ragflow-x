@@ -424,6 +424,10 @@ export interface UploadedFileMeta {
   created_by?: string;
   content?: string;
   upload_ticket?: string;
+  extraction_state?: string;
+  extraction_digest?: string;
+  extraction_version?: string;
+  extraction_confirmed?: boolean;
 }
 
 export interface AttachmentDraft {

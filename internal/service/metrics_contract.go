@@ -118,8 +118,12 @@ func metricsContractItem(key, label, group, format string, value *float64, sampl
 // MetricsContractSummary aggregates the latest route gate and the 30-day
 // knowledge-ops summary into the frozen metric contract board (doc/125 §5.1).
 // Authorization stays in the handler, matching the KnowledgeOpsSummary slice.
-func (s *Service) MetricsContractSummary(ctx context.Context, tenantID string) (*MetricsContractBoard, error) {
+func (s *Service) MetricsContractSummary(ctx context.Context, tenantID string, actorIDs ...string) (*MetricsContractBoard, error) {
 	board := &MetricsContractBoard{Items: []MetricsContractItem{}, WindowDays: 30}
+	scope, err := s.knowledgeOpsDataScopeForActor(ctx, tenantID, knowledgeOpsActorID(actorIDs), false)
+	if err != nil {
+		return nil, err
+	}
 
 	// 1. Latest route evaluation run (page 1, size 1 = newest by created_at).
 	runs, _, err := s.Store.ListRouteEvaluationRuns(ctx, tenantID, 1, 1)
@@ -153,7 +157,7 @@ func (s *Service) MetricsContractSummary(ctx context.Context, tenantID string) (
 	// 2. Answer quality and operations efficiency from the 30-day window.
 	to := time.Now().UTC()
 	from := to.AddDate(0, 0, -30)
-	summary, err := s.Store.KnowledgeOpsSummary(ctx, tenantID, false, from.Format("2006-01-02"), to.Format("2006-01-02"))
+	summary, err := s.Store.KnowledgeOpsSummary(ctx, tenantID, false, from.Format("2006-01-02"), to.Format("2006-01-02"), knowledgeOpsScopes(scope)...)
 	if err != nil {
 		return nil, err
 	}

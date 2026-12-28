@@ -487,6 +487,9 @@ func (s *Service) executeScopedEvaluationArm(
 		if err != nil || dataset == nil || dataset.RAGFlowDatasetID == "" {
 			return nil, httperr.BadRequest(40072, "strategy dataset is unavailable")
 		}
+		if err := s.enforceBusinessDatasetDataScope(ctx, run.TenantID, run.Actor, []string{dataset.ID}); err != nil {
+			return nil, err
+		}
 		config, err := parseKnowledgeStrategyConfig(strategy.Config)
 		if err != nil {
 			return nil, err
@@ -659,6 +662,9 @@ func (s *Service) executeScopedEvaluationArm(
 	case "knowledge_change":
 		dataset, err := s.knowledgeChangeEvaluationDataset(ctx, run.TenantID, run.ExecutionConfig)
 		if err != nil {
+			return nil, err
+		}
+		if err := s.enforceBusinessDatasetDataScope(ctx, run.TenantID, run.Actor, []string{dataset.ID}); err != nil {
 			return nil, err
 		}
 		if err := s.EnforceRetrievalControls(ctx, run.TenantID, []string{dataset.ID, dataset.RAGFlowDatasetID}); err != nil {

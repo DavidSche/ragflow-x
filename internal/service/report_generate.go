@@ -1395,9 +1395,18 @@ func (r *reportSectionRun) retrieveQuery(
 ) ([]reportEvidenceItem, bool, error) {
 	engineDatasetIDs := make([]string, 0, len(r.snapshot.Datasets))
 	controlDatasetIDs := make([]string, 0, len(r.snapshot.Datasets)*2)
+	logicalDatasetIDs := make([]string, 0, len(r.snapshot.Datasets))
 	for _, binding := range r.snapshot.Datasets {
 		engineDatasetIDs = append(engineDatasetIDs, binding.EngineDatasetID)
 		controlDatasetIDs = append(controlDatasetIDs, binding.EngineDatasetID, binding.DatasetID)
+		if binding.DatasetID != "" {
+			logicalDatasetIDs = append(logicalDatasetIDs, binding.DatasetID)
+		}
+	}
+	if principal := r.aclPrincipal(); principal != "" {
+		if err := r.svc.enforceBusinessDatasetDataScope(r.ctx, r.tenantID, principal, logicalDatasetIDs); err != nil {
+			return nil, false, err
+		}
 	}
 	if err := r.svc.EnforceRetrievalControls(r.ctx, r.tenantID, controlDatasetIDs); err != nil {
 		return nil, false, err

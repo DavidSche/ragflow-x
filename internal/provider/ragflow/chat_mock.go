@@ -241,6 +241,7 @@ func (m *Mock) ChatCompletion(ctx context.Context, chatID string, req Completion
 	m.chatCompletionCalls++
 	m.lastChatCondition = effectiveMetadataCondition(req)
 	m.lastChatMessages = append([]Message(nil), req.Messages...)
+	m.lastChatFiles = append([]map[string]interface{}(nil), req.Files...)
 	db := m.chatDB()
 	if _, ok := db.chats[chatID]; !ok {
 		return nil, fmt.Errorf("chat not found: %s", chatID)
@@ -268,6 +269,7 @@ func (m *Mock) StreamChatCompletion(ctx context.Context, chatID string, req Comp
 	m.streamChatCompletionCalls++
 	m.lastChatCondition = effectiveMetadataCondition(req)
 	m.lastChatMessages = append([]Message(nil), req.Messages...)
+	m.lastChatFiles = append([]map[string]interface{}(nil), req.Files...)
 	db := m.chatDB()
 	if _, ok := db.chats[chatID]; !ok {
 		return fmt.Errorf("chat not found: %s", chatID)

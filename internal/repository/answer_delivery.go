@@ -182,7 +182,7 @@ func (s *store) GetAuthorizationProjection(ctx context.Context, tenantID, snapsh
 	err := s.WithContext(ctx).
 		Where("tenant_id = ? AND answer_snapshot_id = ? AND principal_id = ? AND channel = ?",
 			tenantID, snapshotID, principalID, channel).
-		Order("created_at DESC").First(&projection).Error
+		Order("created_at DESC, id DESC").First(&projection).Error
 	return &projection, err
 }
 
@@ -194,7 +194,7 @@ func (s *store) GetAuthorizationProjectionAny(ctx context.Context, tenantID, sna
 	var projection model.AuthorizationProjection
 	err := s.WithContext(ctx).
 		Where("tenant_id = ? AND answer_snapshot_id = ?", tenantID, snapshotID).
-		Order("created_at DESC").First(&projection).Error
+		Order("created_at DESC, id DESC").First(&projection).Error
 	return &projection, err
 }
 

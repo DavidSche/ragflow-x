@@ -37,6 +37,7 @@ type Mock struct {
 	chatCreateRequests              []CreateChatRequest
 	lastChatCondition               *MetadataCondition
 	lastChatMessages                []Message
+	lastChatFiles                   []map[string]interface{}
 	lastSearchCondition             *MetadataCondition
 	lastRetrieval                   *RetrieveDatasetsRequest
 	lastSearchDataset               *SearchDatasetRequest
@@ -155,6 +156,15 @@ func (m *Mock) LastChatCompletionMessages() []Message {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]Message(nil), m.lastChatMessages...)
+}
+
+// LastChatCompletionFiles returns the top-level files sent to the latest chat
+// completion. Callers must route attachment descriptors on the last user
+// message instead (doc/develop/456 §2.3).
+func (m *Mock) LastChatCompletionFiles() []map[string]interface{} {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]map[string]interface{}(nil), m.lastChatFiles...)
 }
 
 // LastSearchMetadataCondition returns the metadata condition received by the

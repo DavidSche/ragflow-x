@@ -272,7 +272,7 @@ func (h *Handler) DeleteSearchApp(c *gin.Context) {
 		return
 	}
 	searchAppID := c.Param("id")
-	if err := h.Service.DeleteSearchApp(ctx, tenantID, searchAppID, false); err != nil {
+	if err := h.Service.DeleteSearchApp(ctx, tenantID, searchAppID, false, userID); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -291,7 +291,7 @@ func (h *Handler) SearchAppCompletion(c *gin.Context) {
 		response.Fail(c, 400, 40000, "question is required")
 		return
 	}
-	ctx := c.Request.Context()
+	ctx := withDataScopeRiskCapture(c, c.Request.Context())
 	tenantID := c.GetString(middleware.ContextTenantID)
 	userID := c.GetString(middleware.ContextUserID)
 	if err := h.Service.Authorize(ctx, userID, "execute", "search-app"); err != nil {
@@ -315,7 +315,7 @@ func (h *Handler) StreamSearchAppCompletion(c *gin.Context) {
 		response.Fail(c, 400, 40000, "question is required")
 		return
 	}
-	ctx := c.Request.Context()
+	ctx := withDataScopeRiskCapture(c, c.Request.Context())
 	tenantID := c.GetString(middleware.ContextTenantID)
 	userID := c.GetString(middleware.ContextUserID)
 	if err := h.Service.Authorize(ctx, userID, "execute", "search-app"); err != nil {

@@ -42,6 +42,9 @@ func (s *Service) PreviewConversationContext(
 	if input.AssistantID == "" || input.RequestID == "" {
 		return nil, httperr.BadRequest(40130, "assistant_id and request_id are required")
 	}
+	if err := s.enforceAssistantDataScopeByID(ctx, tenantID, actorID, input.AssistantID); err != nil {
+		return nil, err
+	}
 	if existing, err := s.Store.GetContextDecisionByRequest(ctx, tenantID, input.RequestID); err != nil {
 		return nil, err
 	} else if existing != nil {
@@ -105,6 +108,9 @@ func (s *Service) GetConversationContextDecision(
 	if !s.canViewContextDecision(ctx, actorID, decision) {
 		return nil, httperr.NotFound("context decision not found")
 	}
+	if err := s.enforceAssistantDataScopeByID(ctx, tenantID, actorID, decision.AssistantID); err != nil {
+		return nil, err
+	}
 	return decision, nil
 }
 
@@ -120,6 +126,9 @@ func (s *Service) GetConversationContextDecisionByRequest(
 	}
 	if !s.canViewContextDecision(ctx, actorID, decision) {
 		return nil, httperr.NotFound("context decision not found")
+	}
+	if err := s.enforceAssistantDataScopeByID(ctx, tenantID, actorID, decision.AssistantID); err != nil {
+		return nil, err
 	}
 	return decision, nil
 }
@@ -162,6 +171,9 @@ func (s *Service) ListConversationContextDecisions(
 	}
 	if !governance {
 		filter.UserID = actorID
+	}
+	if err := s.filterContextDecisionsByDataScope(ctx, tenantID, actorID, &filter); err != nil {
+		return nil, 0, err
 	}
 	return s.Store.ListContextDecisions(ctx, tenantID, filter, page, pageSize)
 }

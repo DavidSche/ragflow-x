@@ -259,7 +259,7 @@ func citationPositionsJSON(citation map[string]interface{}) string {
 // and highlight the cited span (P2 citation experience, report §13.5.1). The
 // chat must be owned by the tenant or the call is rejected before any row is
 // read.
-func (s *Service) ListChatReferences(ctx context.Context, tenantID, chatID, sessionID string) ([]model.CitationReference, error) {
+func (s *Service) ListChatReferences(ctx context.Context, tenantID, actorID, chatID, sessionID string) ([]model.CitationReference, error) {
 	chat, err := s.getOwnedChat(ctx, tenantID, chatID, false)
 	if err != nil {
 		return nil, err
@@ -267,7 +267,26 @@ func (s *Service) ListChatReferences(ctx context.Context, tenantID, chatID, sess
 	if chat == nil {
 		return nil, httperr.NotFound("chat not found")
 	}
-	return s.Store.ListChatCitationReferences(ctx, tenantID, chatID, sessionID)
+	if _, err := s.enforceBusinessTargetByID(ctx, tenantID, actorID, "chat", chatID); err != nil {
+		return nil, err
+	}
+	refs, err := s.Store.ListChatCitationReferences(ctx, tenantID, chatID, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	// Historical citations may point at a dataset no longer bound to the chat;
+	// re-check each cited dataset under the current policy (DS-24).
+	seen := map[string]bool{}
+	for _, ref := range refs {
+		if ref.DatasetID == "" || seen[ref.DatasetID] {
+			continue
+		}
+		seen[ref.DatasetID] = true
+		if err := s.enforceBusinessDatasetDataScope(ctx, tenantID, actorID, []string{ref.DatasetID}); err != nil {
+			return nil, err
+		}
+	}
+	return refs, nil
 }
 
 func stringFromAny(value interface{}) string {

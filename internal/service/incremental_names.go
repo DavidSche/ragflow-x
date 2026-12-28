@@ -79,7 +79,8 @@ func (s *Service) reconcileIncrementalRevisionNames(
 	// above the source: another source in the same dataset may claim it too
 	// (datasetNameSpace).
 	group := ledgerRowsOfSource(rows, current)
-	canonical := newDatasetNameSpace(rows).canonicalName(current.SourceKey, current.Name)
+	space := newDatasetNameSpace(rows)
+	canonical := space.canonicalName(current.SourceKey, current.Name)
 	plan := incrementalRevisionNamePlan(canonical, current, group)
 	if len(plan) == 0 {
 		return outcome, nil
@@ -90,8 +91,20 @@ func (s *Service) reconcileIncrementalRevisionNames(
 			ledgerDocumentIDs[row.RAGFlowDocumentID] = true
 		}
 	}
+	// A canonical name held by another source's ledger row is transient when that source's
+	// own canonical name differs: the reconcile that moves the holder frees the name. It is
+	// not stamped as checked here, so the dataset stays in the converge scope and the next
+	// scan retries once the holder has moved; only an outside-ledger holder (adoption debt,
+	// duplicate claim that cannot move) is stamped and reported once.
+	allLedgerDocumentIDs := make(map[string]*model.IncrementalLedger, len(rows))
+	for _, row := range rows {
+		if row != nil && row.RAGFlowDocumentID != "" {
+			allLedgerDocumentIDs[row.RAGFlowDocumentID] = row
+		}
+	}
 
 	var failures []error
+	holdByMovingSource := false
 	for _, assignment := range plan {
 		document, known := docByID[assignment.documentID]
 		if !known {
@@ -114,6 +127,10 @@ func (s *Service) reconcileIncrementalRevisionNames(
 		}
 		if holder, held := canonicalNameHolder(docByID, assignment.name, ledgerDocumentIDs); held {
 			outcome.refused = true
+			if holderRow, inLedger := allLedgerDocumentIDs[holder]; inLedger && holderRow.SourceKey != current.SourceKey &&
+				space.canonicalName(holderRow.SourceKey, holderRow.Name) != assignment.name {
+				holdByMovingSource = true
+			}
 			// The name is held by a document that is not this source's served revision
 			// and not one of its retired revisions either. Two kinds of document wear a
 			// name like that on 151 (reportCanonicalNameHeld): a document the ledger has
@@ -136,6 +153,8 @@ func (s *Service) reconcileIncrementalRevisionNames(
 			failures = append(failures, fmt.Errorf("restore canonical name %q failed: %w", canonical, err))
 		} else {
 			outcome.renamed++
+			document.Name = assignment.name
+			docByID[assignment.documentID] = document
 		}
 	}
 	// The attempt is over, whatever came of it: stamping it is what takes a settled
@@ -145,7 +164,7 @@ func (s *Service) reconcileIncrementalRevisionNames(
 	// is the periodic full sweep's retry, not a reason to re-list this dataset on
 	// every pass. A source whose canonical name is held outside the ledger is stamped
 	// here too: retrying it cannot converge (see the report above).
-	if current.ID != "" {
+	if current.ID != "" && !holdByMovingSource {
 		// A row without an id was never written (a caller assembling the group in
 		// memory); there is nothing to stamp and nothing it could hide from the scope.
 		if stampErr := s.Store.TouchIncrementalLedgerNameChecked(ctx, current.ID, time.Now().UTC()); stampErr != nil {
@@ -283,9 +302,12 @@ type datasetNameSpace struct {
 	winner map[string]string
 }
 
-// newDatasetNameSpace reads the claims out of one dataset's ledger rows. Only a served
-// revision claims a name: a retired one is archived as `name (rev N).ext` and could not
-// collide even if it wanted to, and a revision in flight is deliberately left unnamed.
+// newDatasetNameSpace reads the claims out of one dataset's ledger rows. A served
+// revision claims a name, and so does a revision in flight or waiting for review: its
+// engine document already exists and will be served once settled, so deciding the
+// winner from active rows alone would depend on the order a scan happened to settle
+// them. A retired, failed or removed revision does not claim a name: a retired one is
+// archived as `name (rev N).ext`, and the others are not served.
 func newDatasetNameSpace(rows []*model.IncrementalLedger) datasetNameSpace {
 	type claim struct {
 		sourceKey string
@@ -293,7 +315,7 @@ func newDatasetNameSpace(rows []*model.IncrementalLedger) datasetNameSpace {
 	}
 	claims := make(map[string]claim, len(rows))
 	for _, row := range rows {
-		if row == nil || row.State != model.IncrementalStateActive {
+		if row == nil || !incrementalStateClaimsName(row.State) {
 			continue
 		}
 		name := strings.TrimSpace(row.Name)
@@ -311,6 +333,19 @@ func newDatasetNameSpace(rows []*model.IncrementalLedger) datasetNameSpace {
 		space.winner[name] = held.sourceKey
 	}
 	return space
+}
+
+// incrementalStateClaimsName reports whether a ledger row still holds a place in its
+// dataset's flat name space. `parsing` and `needs_review` rows point at an engine
+// document that exists and is expected to be served, so they contend for the name;
+// retired, failed and removed rows do not.
+func incrementalStateClaimsName(state string) bool {
+	switch state {
+	case model.IncrementalStateActive, model.IncrementalStateParsing, model.IncrementalStateNeedsReview:
+		return true
+	default:
+		return false
+	}
 }
 
 // suffixed reports whether this source has to qualify its canonical name, which means

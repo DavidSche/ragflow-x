@@ -118,7 +118,7 @@ func TestListChatReferencesOwnershipAndOrder(t *testing.T) {
 		}
 	}
 
-	rows, err := svc.ListChatReferences(ctx, ta.ID, chat.ID, "s1")
+	rows, err := svc.ListChatReferences(ctx, ta.ID, "", chat.ID, "s1")
 	if err != nil {
 		t.Fatalf("list chat references: %v", err)
 	}
@@ -135,12 +135,12 @@ func TestListChatReferencesOwnershipAndOrder(t *testing.T) {
 	}
 
 	// Cross-tenant chat must be rejected before any read.
-	if _, err := svc.ListChatReferences(ctx, other.ID, chat.ID, "s1"); err == nil {
+	if _, err := svc.ListChatReferences(ctx, other.ID, "", chat.ID, "s1"); err == nil {
 		t.Fatal("cross-tenant chat reference read must fail")
 	}
 
 	// Unknown chat fails with a not-found contract error.
-	_, err = svc.ListChatReferences(ctx, ta.ID, "chat-missing", "")
+	_, err = svc.ListChatReferences(ctx, ta.ID, "", "chat-missing", "")
 	if err == nil {
 		t.Fatal("missing chat must fail")
 	}

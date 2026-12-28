@@ -352,7 +352,32 @@ func (s *Service) EvaluateEgressGate(ctx context.Context, in EgressGateInput) Eg
 // EnforceEgressGate evaluates the gate, and on refusal writes the independent
 // security denial audit and returns the frozen 403 + 42262 envelope. It never
 // mutates business values, origins, confirmation state or governance versions.
+// enforceEgressGateDataScope is a defense-in-depth check at the last service
+// choke point before a model call: in an active DataScope tenant the actor must
+// still be authorized for every dataset in the model context. A knowledge-bearing
+// request without a resolvable dataset set cannot be proven safe and fails closed.
+func (s *Service) enforceEgressGateDataScope(ctx context.Context, in EgressGateInput) error {
+	if strings.TrimSpace(in.ActorID) == "" || strings.TrimSpace(in.TenantID) == "" {
+		return nil
+	}
+	ids := trimmedUniqueStrings(in.DatasetIDs)
+	if len(ids) == 0 && !in.ContextClaimed {
+		return nil
+	}
+	state, err := s.dataScopeBusinessActive(ctx, in.TenantID)
+	if err != nil || state == nil {
+		return err
+	}
+	if len(ids) == 0 {
+		return httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable, "egress context has no verifiable dataset source")
+	}
+	return s.enforceBusinessDatasetDataScope(ctx, in.TenantID, in.ActorID, ids)
+}
+
 func (s *Service) EnforceEgressGate(ctx context.Context, in EgressGateInput) error {
+	if err := s.enforceEgressGateDataScope(ctx, in); err != nil {
+		return err
+	}
 	decision := s.EvaluateEgressGate(ctx, in)
 	if decision.Allowed {
 		return nil
@@ -538,6 +563,11 @@ func (s *Service) enforceAgentEgressGate(ctx context.Context, tenantID, actorID,
 	collectionEgressModelIDs(map[string]any(live.Dsl), &modelIDs)
 	datasetIDs = trimmedUniqueStrings(datasetIDs)
 	modelIDs = trimmedUniqueStrings(modelIDs)
+	if len(datasetIDs) > 0 {
+		if err := s.enforceBusinessDatasetDataScope(ctx, tenantID, actorID, datasetIDs); err != nil {
+			return err
+		}
+	}
 	if err := s.EnforceRetrievalControls(ctx, tenantID, datasetIDs); err != nil {
 		return err
 	}

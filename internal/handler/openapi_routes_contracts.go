@@ -30,6 +30,204 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/service"
 )
 
+// contractRequestDataScopeActivation documents POST /api/v1/data-scope/activation-requests.
+//
+// @Summary 提交租户 DataScope 激活审批
+// @Description 需要 manage:data-scope。提交共享审批后由 DataScope 审批执行器调用 InitializeTenantPolicy；无匹配审批策略时返回 40000。
+// @Tags data-scope
+// @ID requestDataScopeActivation
+// @Param Idempotency-Key header string true "幂等键（1-128 URL-safe 字符）"
+// @Accept json
+// @Produce json
+// @Param body body DataScopeActivationRequest true "激活原因"
+// @Success 202 {object} DataScopeApprovalAcceptedEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40087 / 40088"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:data-scope 权限"
+// @Failure 429 {object} docs.Envelope "错误码 42940"
+// @Security BearerAuth
+// @Router /api/v1/data-scope/activation-requests [post]
+func contractRequestDataScopeActivation() {}
+
+// contractRequestDataScopeGrant documents POST /api/v1/data-scope/grant-requests.
+//
+// @Summary 提交 DataScope 授权审批
+// @Description 需要 manage:data-scope。object_id 由服务层按授权七元组生成，审批通过后由执行器调用 GrantDataScope。
+// @Tags data-scope
+// @ID requestDataScopeGrant
+// @Param Idempotency-Key header string true "幂等键（1-128 URL-safe 字符）"
+// @Accept json
+// @Produce json
+// @Param body body service.DataScopeGrantRequest true "授权请求"
+// @Success 202 {object} DataScopeApprovalAcceptedEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40087 / 40088"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:data-scope 权限"
+// @Failure 429 {object} docs.Envelope "错误码 42940"
+// @Security BearerAuth
+// @Router /api/v1/data-scope/grant-requests [post]
+func contractRequestDataScopeGrant() {}
+
+// contractRequestDataScopeRevoke documents POST /api/v1/data-scope/grants/{id}/revoke-requests.
+//
+// @Summary 提交 DataScope 授权撤销审批
+// @Description 需要 manage:data-scope。审批通过后由执行器调用 RevokeDataScopeGrant；撤销会写不可变审计快照。
+// @Tags data-scope
+// @ID requestDataScopeRevoke
+// @Param Idempotency-Key header string true "幂等键（1-128 URL-safe 字符）"
+// @Accept json
+// @Produce json
+// @Param id path string true "授权 ID"
+// @Param body body service.DataScopeRevokeRequest true "撤销请求"
+// @Success 202 {object} DataScopeApprovalAcceptedEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40087 / 40088"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:data-scope 权限"
+// @Failure 404 {object} docs.Envelope "授权不存在"
+// @Failure 429 {object} docs.Envelope "错误码 42940"
+// @Security BearerAuth
+// @Router /api/v1/data-scope/grants/{id}/revoke-requests [post]
+func contractRequestDataScopeRevoke() {}
+
+// contractRequestDataScopeCapability documents POST /api/v1/data-scope/capability-requests.
+//
+// @Summary 提交 DataScope 能力声明审批
+// @Description 需要 manage:data-scope。审批通过后由执行器调用 DeclareDataScopeCapability，证据字段必填。
+// @Tags data-scope
+// @ID requestDataScopeCapability
+// @Param Idempotency-Key header string true "幂等键（1-128 URL-safe 字符）"
+// @Accept json
+// @Produce json
+// @Param body body service.DataScopeCapabilityRequest true "能力声明请求"
+// @Success 202 {object} DataScopeApprovalAcceptedEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40087 / 40088"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:data-scope 权限"
+// @Failure 429 {object} docs.Envelope "错误码 42940"
+// @Security BearerAuth
+// @Router /api/v1/data-scope/capability-requests [post]
+func contractRequestDataScopeCapability() {}
+
+// contractRequestDataScopePassthroughException documents POST /api/v1/data-scope/passthrough-exception-requests.
+//
+// @Summary 提交 DataScope 透传例外审批
+// @Description 需要 manage:data-scope。审批通过后由执行器调用 CreatePassthroughException；默认关闭，必须附残差风险告知。
+// @Tags data-scope
+// @ID requestDataScopePassthroughException
+// @Param Idempotency-Key header string true "幂等键（1-128 URL-safe 字符）"
+// @Accept json
+// @Produce json
+// @Param body body service.DataScopePassthroughExceptionRequest true "透传例外请求"
+// @Success 202 {object} DataScopeApprovalAcceptedEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40087 / 40088"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:data-scope 权限"
+// @Failure 429 {object} docs.Envelope "错误码 42940"
+// @Security BearerAuth
+// @Router /api/v1/data-scope/passthrough-exception-requests [post]
+func contractRequestDataScopePassthroughException() {}
+
+// contractRequestDataScopeEmergencyException documents POST /api/v1/data-scope/emergency-exception-requests.
+//
+// @Summary 提交 DataScope 紧急例外审批
+// @Description 需要 manage:data-scope。审批通过后由执行器调用 CreateEmergencyException；显式拒绝不可被覆盖。
+// @Tags data-scope
+// @ID requestDataScopeEmergencyException
+// @Param Idempotency-Key header string true "幂等键（1-128 URL-safe 字符）"
+// @Accept json
+// @Produce json
+// @Param body body service.DataScopeEmergencyExceptionRequest true "紧急例外请求"
+// @Success 202 {object} DataScopeApprovalAcceptedEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40087 / 40088"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:data-scope 权限"
+// @Failure 429 {object} docs.Envelope "错误码 42940"
+// @Security BearerAuth
+// @Router /api/v1/data-scope/emergency-exception-requests [post]
+func contractRequestDataScopeEmergencyException() {}
+
+// contractNotifyDataScopePolicyInputChanged documents POST /api/v1/data-scope/policy-input-changes.
+//
+// @Summary 通知 DataScope 策略输入发生变化
+// @Description 需要 manage:data-scope。调用 NotifyPolicyInputChanged 递增租户策略版本并写入审计事件。
+// @Tags data-scope
+// @ID notifyDataScopePolicyInputChanged
+// @Accept json
+// @Produce json
+// @Param body body DataScopePolicyInputChangeRequest true "变更原因"
+// @Success 200 {object} DataScopePolicyVersionEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40000"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:data-scope 权限或错误码 41301 / 41302"
+// @Security BearerAuth
+// @Router /api/v1/data-scope/policy-input-changes [post]
+func contractNotifyDataScopePolicyInputChanged() {}
+
+// contractPurgeExpiredDataScopeFacts documents POST /api/v1/data-scope/purge-expired.
+//
+// @Summary 清理当前租户过期的 DataScope 事实
+// @Description 需要 manage:data-scope。调用 PurgeExpiredDataScopeFacts，删除过期授权并逐条写入审计事件。
+// @Tags data-scope
+// @ID purgeExpiredDataScopeFacts
+// @Accept json
+// @Produce json
+// @Param body body object false "无需请求体"
+// @Success 200 {object} DataScopePurgeEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:data-scope 权限或错误码 41301 / 41302"
+// @Security BearerAuth
+// @Router /api/v1/data-scope/purge-expired [post]
+func contractPurgeExpiredDataScopeFacts() {}
+
+// contractExplainDataScopeDecision documents GET /api/v1/data-scope/decisions/{requestId}/explanation.
+//
+// @Summary 读取一条 DataScope 判定解释
+// @Description 需要 read:data-scope。调用 ExplainDataScopeDecision 返回不可变判定解释；无权限时统一拒绝，不枚举请求是否存在。
+// @Tags data-scope
+// @ID explainDataScopeDecision
+// @Produce json
+// @Param requestId path string true "请求 ID"
+// @Success 200 {object} DataScopeDecisionEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40000"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:data-scope 权限或错误码 41315"
+// @Failure 404 {object} docs.Envelope "判定不存在"
+// @Security BearerAuth
+// @Router /api/v1/data-scope/decisions/{requestId}/explanation [get]
+func contractExplainDataScopeDecision() {}
+
+// contractChangeDataScopeMode documents PUT /api/v1/data-scope/mode.
+//
+// @Summary 切换 DataScope 运行模式（受限/恢复）
+// @Description 需要 manage:data-scope。restricted 为回滚第二层（拒绝受影响业务，保留无业务内容的诊断通道）；enforcing 为恢复，必须附恢复前检查/安全回归证据。紧急例外模式不能直接写入，只能由已批准且限时的紧急例外派生；显式拒绝不可被任何例外覆盖。
+// @Tags data-scope
+// @ID changeDataScopeMode
+// @Accept json
+// @Produce json
+// @Param body body DataScopeModeRequest true "模式切换请求"
+// @Success 200 {object} DataScopeModeEnvelope
+// @Failure 400 {object} docs.Envelope "错误码 40000（模式非法、缺原因或缺恢复前检查证据）"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:data-scope 权限或错误码 41301"
+// @Failure 409 {object} docs.Envelope "错误码 41302 策略版本过期"
+// @Security BearerAuth
+// @Router /api/v1/data-scope/mode [put]
+func contractChangeDataScopeMode() {}
+
+// contractGetDataScopeDiagnostics documents GET /api/v1/data-scope/diagnostics.
+//
+// @Summary 读取 DataScope 无业务内容的诊断元数据
+// @Description 需要 read:data-scope。只返回模式、策略版本、事实计数、最近审计序号与保留期等元数据；不返回授权原因、例外原因、恢复证据、文档/片段文本或查询文本。未激活租户显式标记为 pre_activation 兼容窗口。
+// @Tags data-scope
+// @ID getDataScopeDiagnostics
+// @Produce json
+// @Success 200 {object} DataScopeDiagnosticsEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:data-scope 权限"
+// @Security BearerAuth
+// @Router /api/v1/data-scope/diagnostics [get]
+func contractGetDataScopeDiagnostics() {}
+
 // contractOidcStatus documents GET /api/v1/auth/oidc/status.
 //
 // @Summary 查询企业单点登录是否已配置
@@ -2161,6 +2359,14 @@ func contractCreateKnowledgeRestoration() {}
 
 var (
 	_ = docs.Envelope{}
+	_ DataScopeActivationRequest
+	_ DataScopePolicyInputChangeRequest
+	_ DataScopeApprovalAcceptedEnvelope
+	_ DataScopePolicyVersionResponse
+	_ DataScopePolicyVersionEnvelope
+	_ DataScopePurgeResponse
+	_ DataScopePurgeEnvelope
+	_ DataScopeDecisionEnvelope
 	_ = model.User{}
 	_ = model.Role{}
 	_ = model.Permission{}
@@ -2637,3 +2843,9 @@ func contractGetAnswerJudgeRun() {}
 // @Security BearerAuth
 // @Router /api/v1/knowledge-ops/events/{id}/localization [get]
 func contractKnowledgeOpsFeedbackLocalization() {}
+
+// Swag annotation carrier payloads. These have no runtime fields; the
+// documented request bodies are empty objects and are validated by the
+// handlers, so the types live here with the other contract-only carriers.
+type runQualitySamplesPayload struct{}
+type generateWeeklyQualityReportPayload struct{}

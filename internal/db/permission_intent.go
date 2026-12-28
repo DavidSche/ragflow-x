@@ -68,6 +68,8 @@ var businessUserReadRules = []BusinessUserReadRule{
 		Rationale: "Projects are an administration surface; datasets expose their project label without requiring project:read."},
 	{Resource: "user-clearance", Intent: BusinessUserReadDenied, Journey: JourneyGovernance,
 		Rationale: "Sensitive-content clearance is issued by workspace admins."},
+	{Resource: "data-scope", Intent: BusinessUserReadDenied, Journey: JourneyGovernance,
+		Rationale: "DataScope grants and decision explanations are an admin governance surface; ordinary callers receive a generic non-enumerating denial (doc/develop/450)."},
 
 	// ---- knowledge -------------------------------------------------------
 	{Resource: "dataset", Intent: BusinessUserReadAllowed, Journey: JourneyKnowledge,

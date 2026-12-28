@@ -102,6 +102,9 @@ type Service struct {
 	retentionPolicy                  config.Retention
 	auditAnchorMu                    sync.Mutex
 	auditAnchorPolicy                config.AuditAnchor
+	dataScopePolicyMu                sync.RWMutex
+	dataScopePolicy                  config.DataScope
+	dataScopeNow                     func() time.Time
 	securityMu                       sync.RWMutex
 	securityConfig                   config.Security
 	factGuardMu                      sync.RWMutex

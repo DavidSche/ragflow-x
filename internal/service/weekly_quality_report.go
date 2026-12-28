@@ -279,13 +279,15 @@ func (s *Service) GenerateWeeklyQualityReport(ctx context.Context, tenantID, act
 		return nil, false, httperr.Internal("weekly quality report not found after upsert")
 	}
 	if manual {
-		_ = s.RecordAudit(ctx, &model.AuditLog{
+		if err := s.RecordAudit(ctx, &model.AuditLog{
 			TenantID: tenantID, UserID: actorID, Action: "weekly_quality_report.generate",
 			Resource: "knowledge-ops", ResourceID: saved.ID, Result: "SUCCESS",
 			DetailJSON: lifecycleAuditDetail(map[string]interface{}{
 				"week_start": periodStart, "version": saved.Version, "created": created,
 			}),
-		})
+		}); err != nil {
+			return nil, false, err
+		}
 	}
 	if created {
 		title := fmt.Sprintf("质量周报（%s 至 %s）已生成", from.Format("01-02"), to.AddDate(0, 0, -1).Format("01-02"))
@@ -329,6 +331,16 @@ func samplingCount(summary *WeeklyQualitySamplingSummary) int {
 		return 0
 	}
 	return summary.SampledCount
+}
+
+// RequireWeeklyQualityReportGovernance grants the tenant-wide weekly aggregate
+// only to an explicit governance reader. The report has no app/dataset
+// dimension to filter, so a business DataScope caller must fail closed.
+func (s *Service) RequireWeeklyQualityReportGovernance(ctx context.Context, actorID string) error {
+	if s.KnowledgeOpsScopeAll(ctx, actorID) {
+		return nil
+	}
+	return httperr.Forbidden("weekly quality report requires governance.read on tenant")
 }
 
 func (s *Service) ListWeeklyQualityReports(ctx context.Context, tenantID string, page, pageSize int) ([]model.WeeklyQualityReport, int64, error) {

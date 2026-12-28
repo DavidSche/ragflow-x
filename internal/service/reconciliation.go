@@ -35,22 +35,32 @@ func (s *Service) ReconcileExternalResources(ctx context.Context, tenantID strin
 		// path is how the second copy survives — applies to documents as much as to events.
 		// A dataset that left the engine out-of-band leaves logical documents whose reads
 		// all resolve this link, so they go with it (doc/419 row 17).
-		if _, _, _, err := s.Store.DeleteLogicalDocumentsByDataset(ctx, tenantID, link.ID); err != nil {
-			return err
-		}
-		// The ingestion plane goes with the link for the same reason (doc/419 row 17's
-		// second lesson). Not in the block above but right next to it: the two halves of
-		// one cascade must not live in two different places a future edit can miss.
-		if _, err := s.Store.DeleteIngestionRowsByDataset(ctx, tenantID, link.ID); err != nil {
-			return err
-		}
-		if err := s.Store.DeleteDatasetLinkByTenant(ctx, tenantID, link.ID); err != nil {
-			return err
-		}
-		// Same rule as DeleteDataset: a link that is gone takes its unfinished events with
-		// it (change_event_dataset_lifecycle.go). The engine dataset was removed out-of-band
-		// — repointed deployment, operator action — and nobody can publish into it anymore.
-		if err := s.dismissDatasetChangeEvents(ctx, tenantID, link.ID); err != nil {
+		// The local cascade, the DataScope generation bump and the event dismissal
+		// commit together: a reconciler must not leave DataScope authorization facts
+		// pointing at a dataset it just removed. Fresh metrics are independent of
+		// the link delete and do not affect that authorization decision.
+		if err := s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
+			if _, _, _, err := tx.DeleteLogicalDocumentsByDataset(ctx, tenantID, link.ID); err != nil {
+				return err
+			}
+			// The ingestion plane goes with the link for the same reason (doc/419 row 17's
+			// second lesson). Not in the block above but right next to it: the two halves of
+			// one cascade must not live in two different places a future edit can miss.
+			if _, err := tx.DeleteIngestionRowsByDataset(ctx, tenantID, link.ID); err != nil {
+				return err
+			}
+			if err := tx.DeleteDatasetLinkByTenant(ctx, tenantID, link.ID); err != nil {
+				return err
+			}
+			if err := s.invalidateDatasetDeletionTx(ctx, tx, tenantID, link.ID, link.RAGFlowDatasetID, "system",
+				"dataset disappeared upstream; local shadow removed by reconciliation; cached projections and assistant relations invalidated"); err != nil {
+				return err
+			}
+			// Same rule as DeleteDataset: a link that is gone takes its unfinished events with
+			// it (change_event_dataset_lifecycle.go). The engine dataset was removed out-of-band
+			// — repointed deployment, operator action — and nobody can publish into it anymore.
+			return s.dismissDatasetChangeEventsWithStore(ctx, tx, tenantID, link.ID)
+		}); err != nil {
 			return err
 		}
 	}
@@ -80,7 +90,17 @@ func (s *Service) ReconcileExternalResources(ctx context.Context, tenantID strin
 			if _, found := liveChatIDs[chat.ID]; found {
 				continue
 			}
-			if err := s.Store.DeleteChatShadow(ctx, chat.ID); err != nil {
+			if err := s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
+				if err := tx.DeleteChatShadow(ctx, chat.ID); err != nil {
+					return err
+				}
+				// A chat shadow removed because the assistant disappeared upstream is
+				// the same lifecycle fact as an explicit delete: the relation and all
+				// cached projections must be invalidated in the same transaction.
+				return s.invalidateAssistantLifecycleTx(ctx, tx, tenantID, chat.ID, "system", "chat",
+					chat.Status, "deleted",
+					"assistant chat disappeared upstream; relation and cached projections invalidated")
+			}); err != nil {
 				return err
 			}
 		}

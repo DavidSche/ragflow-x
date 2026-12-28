@@ -83,7 +83,7 @@ func TestEveryDeclaredCodeHasAProducer(t *testing.T) {
 	// Every registry: the precondition block, the knowledge band and the document
 	// lifecycle band answer different questions but the same rule applies, and a closed
 	// set that no guard read would be a place codes could hide.
-	registries := append(append(append([]Declaration{}, Declared...), KnowledgeDeclared...), DocumentLifecycleDeclared...)
+	registries := append(append(append(append(append([]Declaration{}, Declared...), KnowledgeDeclared...), DocumentLifecycleDeclared...), DataScopeDeclared...), AttachmentDeclared...)
 	for _, d := range registries {
 		ident, ok := constants[d.Code]
 		if !ok {
@@ -163,7 +163,7 @@ func constantsByCode(t *testing.T) map[int]string {
 	// duplicate number between two of them must fail here rather than let the producer
 	// guard credit one band with the other band's call site.
 	var src []byte
-	for _, name := range []string{"codes.go", "knowledge.go", "document_lifecycle.go"} {
+	for _, name := range []string{"codes.go", "knowledge.go", "document_lifecycle.go", "data_scope.go", "attachment.go"} {
 		body, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)

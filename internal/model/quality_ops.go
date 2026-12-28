@@ -86,6 +86,10 @@ type QualitySampleItem struct {
 	EvalCaseID     string     `gorm:"column:eval_case_id;size:32" json:"eval_case_id"`
 	CreatedAt      time.Time  `gorm:"column:created_at" json:"created_at"`
 	UpdatedAt      time.Time  `gorm:"column:updated_at" json:"updated_at"`
+
+	// ContentRedacted marks a response carrying a policy summary instead of the
+	// full sampled question/answer body. It is computed per response and never stored.
+	ContentRedacted bool `gorm:"-" json:"content_redacted,omitempty"`
 }
 
 func (QualitySampleItem) TableName() string { return "rgx_quality_sample_item" }

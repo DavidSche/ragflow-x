@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
@@ -100,6 +101,12 @@ func (s *Service) ListProjects(ctx context.Context, tenantID, userID, role strin
 
 // DeleteProject removes a tenant project.
 func (s *Service) DeleteProject(ctx context.Context, tenantID, id string) error {
+	return s.DeleteProjectAs(ctx, "", tenantID, id)
+}
+
+// DeleteProjectAs is DeleteProject with the acting user captured in DataScope
+// audit; removing a project also removes every team-project binding.
+func (s *Service) DeleteProjectAs(ctx context.Context, actorID, tenantID, id string) error {
 	p, err := s.Store.GetProject(ctx, tenantID, id)
 	if err != nil {
 		return err
@@ -107,10 +114,22 @@ func (s *Service) DeleteProject(ctx context.Context, tenantID, id string) error 
 	if p == nil {
 		return httperr.NotFound("project not found")
 	}
-	if err := s.Store.DeleteProject(ctx, tenantID, id); err != nil {
+	teamIDs, err := s.Store.ListTeamIDsByProject(ctx, id)
+	if err != nil {
 		return err
 	}
-	return s.Store.DeleteTeamProjectsByProject(ctx, id)
+	sort.Strings(teamIDs)
+	before := dataScopeProjectSnapshot{TenantID: tenantID, ProjectID: id, TeamIDs: teamIDs}
+	return s.mutateWithDataScopeGovernance(ctx, tenantID, actorID,
+		"data_scope.project_deleted", "project", id, "project.delete", "project deleted",
+		before, map[string]any{},
+		func(tx repository.Store) error {
+			if err := tx.DeleteProject(ctx, tenantID, id); err != nil {
+				return err
+			}
+			return tx.DeleteTeamProjectsByProject(ctx, id)
+		},
+	)
 }
 
 // AddProjectUser adds a tenant user to a project's membership (project ABAC).

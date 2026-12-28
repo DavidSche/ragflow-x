@@ -1,6 +1,6 @@
 # 内置角色与权限矩阵（RAGFlow-X）
 
-> 版本：v1.20 | 日期：2026-12-20\
+> 版本：v1.21 | 日期：2026-12-24\
 > 依据：`internal/db/migrate.go` 的 `BuiltinPermissionMatrix()`。该函数是内置角色权限的唯一权威来源；服务启动时按矩阵整体 reconcile，不使用平台通配权限。本版同步资源同步、Answer Delivery 与知识任务路由落地后的矩阵增量：新增 `ragflow-sync` 资源与 `model-default` 平台级资源（doc/269，迁移 163），收敛 Answer Delivery 与知识任务路由的资源归属。迁移 128 专门修复“数据库已到最新 schema 但内置权限矩阵新增条目未回填”的存量库场景。
 
 ## 1. 模型与术语
@@ -41,7 +41,7 @@ RAGFlow-X 是企业私有环境的 AI/RAG 控制面。产品语义使用 **工�
 
 ## 3. 详细权限矩阵
 
-图例：`R=read` 查看 · `M=manage` 管理 · `E=execute` 执行 · `A=append` 新增/追加文档 · `D=delete:own` 删除本人上传 · `S=session:create` · `T=test` 连通性测试 · `-`=无权限。
+图例：`R=read` 查看 · `M=manage` 管理 · `E=execute` 执行 · `A=append` 新增/追加文档 · `D=delete:own` 删除本人上传 · `C=confirm:own` 确认本人事项 · `S=session:create` · `T=test` 连通性测试 · `V=read-content` 查看完整正文内容 · `-`=无权限。
 
 | 资源 | `platform_admin` | `tenant_admin` | `operator` | `business_user` | `viewer` | `team_admin` |
 |---|---|---|---|---|---|---|
@@ -74,7 +74,7 @@ RAGFlow-X 是企业私有环境的 AI/RAG 控制面。产品语义使用 **工�
 | dashboard | R | R | R | - | - | - |
 | system-health | R | R | - | - | - | - |
 | assistant | R M E | R M E | R E | R E | R | R E |
-| knowledge-ops | R M | R M | R M | - | - | - |
+| knowledge-ops | R M V | R M V | R M | - | - | - |
 | knowledge-profile | R M | R M | R M | - | - | R M |
 | chat | R M E S | R M E S | R E S | R E S | R | R E S |
 | search-app | R M E | R M E | R E | R E | R | R E |
@@ -108,6 +108,7 @@ RAGFlow-X 是企业私有环境的 AI/RAG 控制面。产品语义使用 **工�
 | release-governance | R M E | R M E | R E | - | - | R E |
 | report | R M E D（own） | R M E D（own） | R E D（own） | R E D（own） | - | R E D（own） |
 | report-template | R M | R M | R | R | - | R |
+| data-scope | R M | R M | - | - | - | - |
 | alert | R M | R M | R | - | - | - |
 | sensitivity-routing | R M | R M | - | - | - | - |
 | notification | R M | R M | R M | R M | R | R M |
@@ -257,4 +258,6 @@ RGX_BASE=https://<你的平台地址> RGX_VERIFY_PASS=*** python t27_chat_only_r
 - 权威矩阵：`internal/db/migrate.go: BuiltinPermissionMatrix()`。
 - 回归：启动后内置角色权限被整体替换，禁止历史 `* / *` 残留；幂等回归见 `internal/db/migrate_p0_test.go: TestP0_DBMIG_001_MigrationAndBuiltinRoleReconciliationAreIdempotent`。
 - 内置角色目录（六个角色、名称、作用域、描述）由 `internal/service/role_test.go: TestBuiltinRoleCatalogMatchesDoc30` 守护；权限目录由 `PermissionCatalog()` 聚合，前端角色权限 UI 只展示目录内的 `(资源, 动作)`。
-- 文档同步状态（迁移 222 口径）：矩阵收敛后共 **486 行 / 67 个资源 / 读权倒挂 0**；`viewer` 只保留 14 个业务资源只读，`trial-run` 自迁移 160 起是独立资源（`read`/`execute`），`business_user ⊇ viewer` 与 `team_admin ⊇ business_user` 两条超集边由 `role_lattice.go` 与测试守护。本表同时已同步 `ragflow-sync` 拆分、Answer Delivery 权限映射、Fact Guard 运行时 API 复用授权、最新最小权限矩阵，以及 M-B 治理/记忆/编译新增资源（`compilation`/`context-decision`/`document-governance`/`knowledge-profile`/`memory-content`/`memory-forget`/`memory-operation`/`memory-policy`/`memory-write`/`query-template`/`user-clearance`）与版本评审运行 `execute` 权限、`evidence-snapshot` 团队只读（2026-10-22）。新增 `model-default` 平台级资源：`platform_admin` 可读可写，`tenant_admin` 只读（doc/269）。新增 `scenario-template-baseline` 平台级资源：仅 `platform_admin` 读/管，工作区经 catalog 消费基线、经 `fork` 生成自己的 `scenario-template` 行（doc/276）。知识变更工作台按变更用例所需动作复用 `knowledge-lifecycle`（`read`/`manage`/`confirm:own`）与发布执行时的 `logical-document:execute`；三层质量指标读 `knowledge-ops:read`，数据集质量门禁读 `knowledge-lifecycle:read`；评估用例确认与评审协议/校准使用 `eval-set:manage` 与 `eval-judge:read/manage`。周期抽检读写与周报读写复用 `knowledge-ops:read/manage`（抽检转评估用例另需校验 `eval-set:manage`），判分执行与查询复用 `eval-judge:read/manage`，不新增权限资源。
+- 文档同步状态（迁移 226 口径）：矩阵收敛后共 **492 行 / 68 个资源 / 读权倒挂 0**；`viewer` 只保留 14 个业务资源只读，`trial-run` 自迁移 160 起是独立资源（`read`/`execute`），`business_user ⊇ viewer` 与 `team_admin ⊇ business_user` 两条超集边由 `role_lattice.go` 与测试守护。本表同时已同步 `ragflow-sync` 拆分、Answer Delivery 权限映射、Fact Guard 运行时 API 复用授权、最新最小权限矩阵，以及 M-B 治理/记忆/编译新增资源（`compilation`/`context-decision`/`document-governance`/`knowledge-profile`/`memory-content`/`memory-forget`/`memory-operation`/`memory-policy`/`memory-write`/`query-template`/`user-clearance`）与版本评审运行 `execute` 权限、`evidence-snapshot` 团队只读（2026-10-22）。新增 `model-default` 平台级资源：`platform_admin` 可读可写，`tenant_admin` 只读（doc/269）。新增 `scenario-template-baseline` 平台级资源：仅 `platform_admin` 读/管，工作区经 catalog 消费基线、经 `fork` 生成自己的 `scenario-template` 行（doc/276）。知识变更工作台按变更用例所需动作复用 `knowledge-lifecycle`（`read`/`manage`/`confirm:own`）与发布执行时的 `logical-document:execute`；三层质量指标读 `knowledge-ops:read`，数据集质量门禁读 `knowledge-lifecycle:read`；评估用例确认与评审协议/校准使用 `eval-set:manage` 与 `eval-judge:read/manage`。周期抽检读写与周报读写复用 `knowledge-ops:read/manage`（抽检转评估用例另需校验 `eval-set:manage`），判分执行与查询复用 `eval-judge:read/manage`，不新增权限资源。知识运营看板将聚合统计与完整正文查看分离：聚合指标复用 `knowledge-ops:read`，完整 `question`/`answer_excerpt`/反馈正文与单条事件定位、复核、抽检项复核额外要求 `knowledge-ops:read-content`（仅 `platform_admin` 与 `tenant_admin` 内置持有，`governance.read tenant` 亦可作为治理替代）；不具备该权限的运营角色只获得脱敏摘要预览。
+
+G1 DataScope 二层授权（doc/develop/450）：`data-scope` 的 `read` 用于读取决策解释（需同时具备 `data-scope:read` 或审计权限，普通调用方只得到不枚举存在性的通用拒绝），`manage` 是治理写入口（授权事实/例外/能力声明）；它不授予任何业务动作，RBAC 继续拥有 `read`/`manage`/`execute`。

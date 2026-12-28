@@ -288,9 +288,23 @@ func (s *Service) pickQualitySampleCandidates(
 	return picks, nil
 }
 
-// ListQualitySampleBatches returns the tenant's batches newest first.
-func (s *Service) ListQualitySampleBatches(ctx context.Context, tenantID string, page, pageSize int) ([]model.QualitySampleBatch, int64, error) {
-	return s.Store.ListQualitySampleBatches(ctx, tenantID, page, pageSize)
+func (s *Service) qualitySampleActorScope(ctx context.Context, tenantID, actorID string) (*repository.KnowledgeOpsDataScope, error) {
+	if strings.TrimSpace(actorID) == "" {
+		return nil, nil
+	}
+	return s.knowledgeOpsDataScopeForActorWithFlag(ctx, tenantID, actorID,
+		s.KnowledgeOpsScopeAll(ctx, actorID), true)
+}
+
+// ListQualitySampleBatches returns the tenant's batches newest first. A scoped
+// business caller only sees batches that contain at least one in-scope item,
+// and the filter is applied before count/pagination.
+func (s *Service) ListQualitySampleBatches(ctx context.Context, tenantID string, page, pageSize int, actorIDs ...string) ([]model.QualitySampleBatch, int64, error) {
+	scope, err := s.qualitySampleActorScope(ctx, tenantID, knowledgeOpsActorID(actorIDs))
+	if err != nil {
+		return nil, 0, err
+	}
+	return s.Store.ListQualitySampleBatches(ctx, tenantID, page, pageSize, knowledgeOpsScopes(scope)...)
 }
 
 // GetQualitySampleBatch returns one batch or NotFound.
@@ -305,22 +319,62 @@ func (s *Service) GetQualitySampleBatch(ctx context.Context, tenantID, batchID s
 	return batch, nil
 }
 
-// ListQualitySampleItems returns the items of one batch.
-func (s *Service) ListQualitySampleItems(ctx context.Context, tenantID, batchID, reviewStatus string, page, pageSize int) ([]model.QualitySampleItem, int64, error) {
-	batch, err := s.Store.GetQualitySampleBatch(ctx, tenantID, batchID)
+// ListQualitySampleItems returns the items of one batch, filtered by the
+// caller's DataScope before pagination.
+func (s *Service) ListQualitySampleItems(ctx context.Context, tenantID, batchID, reviewStatus string, page, pageSize int, actorIDs ...string) ([]model.QualitySampleItem, int64, error) {
+	actorID := knowledgeOpsActorID(actorIDs)
+	scope, err := s.qualitySampleActorScope(ctx, tenantID, actorID)
+	if err != nil {
+		return nil, 0, err
+	}
+	batch, err := s.Store.GetQualitySampleBatch(ctx, tenantID, batchID, knowledgeOpsScopes(scope)...)
 	if err != nil {
 		return nil, 0, err
 	}
 	if batch == nil {
 		return nil, 0, httperr.NotFound("quality sample batch not found")
 	}
-	return s.Store.ListQualitySampleItems(ctx, tenantID, batchID, repository.QualitySampleItemFilter{
+	items, total, err := s.Store.ListQualitySampleItems(ctx, tenantID, batchID, repository.QualitySampleItemFilter{
 		ReviewStatus: reviewStatus, Page: page, PageSize: pageSize,
-	})
+	}, knowledgeOpsScopes(scope)...)
+	if err != nil {
+		return nil, 0, err
+	}
+	if actorID != "" {
+		if s.KnowledgeOpsContentAccess(ctx, actorID) {
+			s.auditKnowledgeOpsContentRead(ctx, tenantID, actorID, "quality_sample.items.list", batchID, map[string]interface{}{
+				"review_status": reviewStatus, "page": page, "page_size": pageSize,
+				"scope_all": s.KnowledgeOpsScopeAll(ctx, actorID),
+			})
+		} else {
+			for index := range items {
+				redactQualitySampleItemForSummary(&items[index])
+			}
+		}
+	}
+	return items, total, nil
+}
+
+func (s *Service) finalizeQualitySampleItemForActor(ctx context.Context, actorID string, item *model.QualitySampleItem) *model.QualitySampleItem {
+	if item != nil && strings.TrimSpace(actorID) != "" && !s.KnowledgeOpsContentAccess(ctx, actorID) {
+		redactQualitySampleItemForSummary(item)
+	}
+	return item
 }
 
 // ReviewQualitySampleItem records pass/issue with attribution and note.
 func (s *Service) ReviewQualitySampleItem(ctx context.Context, tenantID, actorID, itemID string, input QualitySampleReviewInput) (*model.QualitySampleItem, error) {
+	scope, err := s.qualitySampleActorScope(ctx, tenantID, actorID)
+	if err != nil {
+		return nil, err
+	}
+	item, err := s.Store.GetQualitySampleItem(ctx, tenantID, itemID, knowledgeOpsScopes(scope)...)
+	if err != nil {
+		return nil, err
+	}
+	if item == nil {
+		return nil, httperr.NotFound("quality sample item not found")
+	}
 	status := strings.TrimSpace(input.Status)
 	if status != model.QualitySampleStatusPassed && status != model.QualitySampleStatusIssue {
 		return nil, httperr.BadRequest(40090, "review status must be passed or issue")
@@ -351,7 +405,11 @@ func (s *Service) ReviewQualitySampleItem(ctx context.Context, tenantID, actorID
 			"status": status, "attribution": attribution,
 		}),
 	})
-	return s.Store.GetQualitySampleItem(ctx, tenantID, itemID)
+	result, err := s.Store.GetQualitySampleItem(ctx, tenantID, itemID, knowledgeOpsScopes(scope)...)
+	if err != nil {
+		return nil, err
+	}
+	return s.finalizeQualitySampleItemForActor(ctx, actorID, result), nil
 }
 
 type QualitySampleReviewInput struct {
@@ -363,7 +421,11 @@ type QualitySampleReviewInput struct {
 // AssignQualitySampleItem assigns an item to an active tenant user and emits a
 // site notification (quality.sample_assigned) to that user.
 func (s *Service) AssignQualitySampleItem(ctx context.Context, tenantID, actorID, itemID, assigneeID string) (*model.QualitySampleItem, error) {
-	item, err := s.Store.GetQualitySampleItem(ctx, tenantID, itemID)
+	scope, err := s.qualitySampleActorScope(ctx, tenantID, actorID)
+	if err != nil {
+		return nil, err
+	}
+	item, err := s.Store.GetQualitySampleItem(ctx, tenantID, itemID, knowledgeOpsScopes(scope)...)
 	if err != nil {
 		return nil, err
 	}
@@ -404,14 +466,22 @@ func (s *Service) AssignQualitySampleItem(ctx context.Context, tenantID, actorID
 		ActionURL: "/knowledge-ops/sampling/" + item.ID,
 		Fields:    map[string]string{"recipients": "user:" + assigneeID},
 	})
-	return s.Store.GetQualitySampleItem(ctx, tenantID, itemID)
+	result, err := s.Store.GetQualitySampleItem(ctx, tenantID, itemID, knowledgeOpsScopes(scope)...)
+	if err != nil {
+		return nil, err
+	}
+	return s.finalizeQualitySampleItemForActor(ctx, actorID, result), nil
 }
 
 // ConvertQualitySampleToEvalCase turns a sampled issue into a draft eval case
 // in the selected eval set through the shared badcase conversion (redaction,
 // idempotency, provenance backlink), then records the link on the sample item.
 func (s *Service) ConvertQualitySampleToEvalCase(ctx context.Context, tenantID, actorID, itemID, evalSetID string) (*model.EvalCase, error) {
-	item, err := s.Store.GetQualitySampleItem(ctx, tenantID, itemID)
+	scope, err := s.qualitySampleActorScope(ctx, tenantID, actorID)
+	if err != nil {
+		return nil, err
+	}
+	item, err := s.Store.GetQualitySampleItem(ctx, tenantID, itemID, knowledgeOpsScopes(scope)...)
 	if err != nil {
 		return nil, err
 	}

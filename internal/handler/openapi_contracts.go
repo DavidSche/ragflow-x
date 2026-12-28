@@ -812,6 +812,62 @@ type SensitivityRoutingPolicyEnvelope struct {
 	Data model.SensitivityRoutingPolicy `json:"data"`
 }
 
+// DataScopeActivationRequest is the body of POST /api/v1/data-scope/activation-requests.
+type DataScopeActivationRequest struct {
+	Reason string `json:"reason"`
+}
+
+// DataScopePolicyInputChangeRequest is the body of POST /api/v1/data-scope/policy-input-changes.
+type DataScopePolicyInputChangeRequest struct {
+	Reason string `json:"reason"`
+}
+
+// DataScopeApprovalAcceptedEnvelope is the 202 envelope of the six DataScope request routes.
+type DataScopeApprovalAcceptedEnvelope struct {
+	EnvelopeMeta
+	Data ApprovalAcceptedResponse `json:"data"`
+}
+
+// DataScopePolicyVersionResponse is the payload of POST /api/v1/data-scope/policy-input-changes.
+type DataScopePolicyVersionResponse struct {
+	PolicyVersion int64 `json:"policy_version"`
+}
+
+// DataScopePolicyVersionEnvelope is the success envelope of POST /api/v1/data-scope/policy-input-changes.
+type DataScopePolicyVersionEnvelope struct {
+	EnvelopeMeta
+	Data DataScopePolicyVersionResponse `json:"data"`
+}
+
+// DataScopePurgeResponse is the payload of POST /api/v1/data-scope/purge-expired.
+type DataScopePurgeResponse struct {
+	Purged int `json:"purged"`
+}
+
+// DataScopePurgeEnvelope is the success envelope of POST /api/v1/data-scope/purge-expired.
+type DataScopePurgeEnvelope struct {
+	EnvelopeMeta
+	Data DataScopePurgeResponse `json:"data"`
+}
+
+// DataScopeDecisionEnvelope is the success envelope of GET /api/v1/data-scope/decisions/{requestId}/explanation.
+type DataScopeDecisionEnvelope struct {
+	EnvelopeMeta
+	Data *model.DataScopeDecision `json:"data"`
+}
+
+// DataScopeModeEnvelope is the success envelope of PUT /api/v1/data-scope/mode.
+type DataScopeModeEnvelope struct {
+	EnvelopeMeta
+	Data DataScopeModeResponse `json:"data"`
+}
+
+// DataScopeDiagnosticsEnvelope is the success envelope of GET /api/v1/data-scope/diagnostics.
+type DataScopeDiagnosticsEnvelope struct {
+	EnvelopeMeta
+	Data service.DataScopeDiagnostics `json:"data"`
+}
+
 // NotificationListEnvelope is the success envelope of GET /api/v1/notifications:
 // one page of the caller's own inbox (doc/develop/419 row 6).
 type NotificationListEnvelope struct {

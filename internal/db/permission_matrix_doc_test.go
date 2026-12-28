@@ -75,6 +75,7 @@ func checkPermissionMatrixDoc(t *testing.T, docPath string, countsRe *regexp.Reg
 	abbr := map[string]string{
 		"read": "R", "manage": "M", "execute": "E", "append": "A",
 		"delete:own": "D", "confirm:own": "C", "session:create": "S", "test": "T",
+		"read-content": "V",
 	}
 
 	// Resource rows whose displayed name is an alias of the underlying

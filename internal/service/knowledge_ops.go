@@ -24,13 +24,22 @@ func (s *Service) KnowledgeOpsScopeAll(ctx context.Context, actorID string) bool
 // KnowledgeOpsSummary returns the aggregate knowledge quality KPIs.
 func (s *Service) KnowledgeOpsSummary(
 	ctx context.Context, tenantID string, scopeAll bool,
-	dateFrom, dateTo, datasetID string,
+	dateFrom, dateTo, datasetID string, actorIDs ...string,
 ) (*model.KnowledgeOpsSummary, error) {
-	summary, err := s.Store.KnowledgeOpsSummary(ctx, tenantID, scopeAll, dateFrom, dateTo)
+	actorID := knowledgeOpsActorID(actorIDs)
+	datasetID, err := s.normalizeKnowledgeOpsDatasetFilter(ctx, tenantID, actorID, scopeAll, datasetID)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.Store.SummarizeCostAttribution(ctx, tenantID, scopeAll, dateFrom, dateTo, datasetID)
+	scope, err := s.knowledgeOpsDataScopeForActor(ctx, tenantID, actorID, scopeAll)
+	if err != nil {
+		return nil, err
+	}
+	summary, err := s.Store.KnowledgeOpsSummary(ctx, tenantID, scopeAll, dateFrom, dateTo, knowledgeOpsScopes(scope)...)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.Store.SummarizeCostAttribution(ctx, tenantID, scopeAll, dateFrom, dateTo, datasetID, knowledgeOpsScopes(scope)...)
 	if err != nil {
 		return nil, err
 	}
@@ -81,23 +90,68 @@ func (s *Service) KnowledgeOpsSummary(
 	summary.AbstainAboveWarn = cfg.AbstainRateWarn > 0 && summary.NoAnswerRate > cfg.AbstainRateWarn
 	summary.CitationBelowBaseline = cfg.CitationRateBaseline > 0 && summary.TotalTurns > 0 && summary.CitationRate < cfg.CitationRateBaseline
 	summary.AvgTopSimBelowFloor = cfg.TopSimilarityFloor > 0 && summary.Completed > 0 && summary.AvgTopSimilarity > 0 && summary.AvgTopSimilarity < cfg.TopSimilarityFloor
+	if scopeAll {
+		s.auditKnowledgeOpsContentRead(ctx, tenantID, actorID, "knowledge_ops.summary.read", "", map[string]interface{}{
+			"scope_all": scopeAll, "x_dataset_id": datasetID, "date_from": dateFrom, "date_to": dateTo,
+		})
+	}
 	return summary, nil
 }
 
 // TopKnowledgeQueries returns the most frequently asked normalized questions.
-func (s *Service) TopKnowledgeQueries(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string, limit int) ([]model.KnowledgeOpsQueryRow, error) {
-	return s.Store.TopKnowledgeQueries(ctx, tenantID, scopeAll, dateFrom, dateTo, limit)
+func (s *Service) TopKnowledgeQueries(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string, limit int, actorIDs ...string) ([]model.KnowledgeOpsQueryRow, error) {
+	actorID := knowledgeOpsActorID(actorIDs)
+	scope, err := s.knowledgeOpsDataScopeForActor(ctx, tenantID, actorID, scopeAll)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.Store.TopKnowledgeQueries(ctx, tenantID, scopeAll, dateFrom, dateTo, limit, knowledgeOpsScopes(scope)...)
+	if err != nil {
+		return nil, err
+	}
+	if actorID != "" {
+		if s.KnowledgeOpsContentAccess(ctx, actorID) {
+			s.auditKnowledgeOpsContentRead(ctx, tenantID, actorID, "knowledge_ops.top_queries.read", "", map[string]interface{}{
+				"limit": limit, "date_from": dateFrom, "date_to": dateTo, "scope_all": scopeAll,
+			})
+		} else {
+			for index := range rows {
+				redactKnowledgeOpsQueryRow(&rows[index])
+			}
+		}
+	}
+	return rows, nil
 }
 
 // ListKnowledgeOpsEvents returns a page of badcase candidates and outcomes.
-func (s *Service) ListKnowledgeOpsEvents(ctx context.Context, tenantID string, scopeAll bool, page, pageSize int, filter repository.KnowledgeOpsFilter) ([]model.KnowledgeOpsEvent, int64, error) {
+func (s *Service) ListKnowledgeOpsEvents(ctx context.Context, tenantID string, scopeAll bool, page, pageSize int, filter repository.KnowledgeOpsFilter, actorIDs ...string) ([]model.KnowledgeOpsEvent, int64, error) {
 	// Validated here rather than in the handler so every caller is covered: an
 	// unknown reason would otherwise match no rows and answer an empty page, which
 	// a reader cannot tell apart from "the filter is right and nothing matched".
 	if filter.AbstainReason != "" && !IsAnswerabilityReason(filter.AbstainReason) {
 		return nil, 0, httperr.BadRequest(40096, "abstain_reason must be one of "+strings.Join(AnswerabilityReasons(), ", "))
 	}
-	return s.Store.ListKnowledgeOpsEvents(ctx, tenantID, scopeAll, page, pageSize, filter)
+	actorID := knowledgeOpsActorID(actorIDs)
+	scope, err := s.knowledgeOpsDataScopeForActor(ctx, tenantID, actorID, scopeAll)
+	if err != nil {
+		return nil, 0, err
+	}
+	rows, total, err := s.Store.ListKnowledgeOpsEvents(ctx, tenantID, scopeAll, page, pageSize, filter, knowledgeOpsScopes(scope)...)
+	if err != nil {
+		return nil, 0, err
+	}
+	if actorID != "" {
+		if s.KnowledgeOpsContentAccess(ctx, actorID) {
+			s.auditKnowledgeOpsContentRead(ctx, tenantID, actorID, "knowledge_ops.events.read", "", map[string]interface{}{
+				"page": page, "page_size": pageSize, "scope_all": scopeAll,
+			})
+		} else {
+			for index := range rows {
+				redactKnowledgeOpsEventForSummary(&rows[index])
+			}
+		}
+	}
+	return rows, total, nil
 }
 
 // KnowledgeOpsEventView is what the board receives: the ledger row plus the claim
@@ -132,20 +186,33 @@ func KnowledgeOpsEventViews(events []model.KnowledgeOpsEvent) []KnowledgeOpsEven
 
 // ReviewKnowledgeOpsEvent records a badcase disposition. This is the closure
 // step that lets an operator distinguish fixed, accepted and still-open issues.
-func (s *Service) ReviewKnowledgeOpsEvent(ctx context.Context, tenantID, eventID string, scopeAll bool, review repository.KnowledgeOpsReview) error {
+func (s *Service) ReviewKnowledgeOpsEvent(ctx context.Context, tenantID, eventID string, scopeAll bool, review repository.KnowledgeOpsReview, actorIDs ...string) error {
 	switch review.Status {
 	case model.KnowledgeOpsReviewOpen, model.KnowledgeOpsReviewResolved, model.KnowledgeOpsReviewIgnored:
 	default:
 		return httperr.BadRequest(40095, "review status must be open, resolved or ignored")
 	}
+	actorID := knowledgeOpsActorID(actorIDs)
+	if actorID != "" {
+		if err := s.RequireKnowledgeOpsContentAccess(ctx, actorID); err != nil {
+			return err
+		}
+	}
 	review.Note = truncateKnowledgeText(review.Note, 1024)
-	updated, err := s.Store.ReviewKnowledgeOpsEvent(ctx, tenantID, eventID, scopeAll, review)
+	scope, err := s.knowledgeOpsDataScopeForActor(ctx, tenantID, actorID, scopeAll)
+	if err != nil {
+		return err
+	}
+	updated, err := s.Store.ReviewKnowledgeOpsEvent(ctx, tenantID, eventID, scopeAll, review, knowledgeOpsScopes(scope)...)
 	if err != nil {
 		return err
 	}
 	if !updated {
 		return httperr.NotFound("knowledge ops event not found")
 	}
+	s.auditKnowledgeOpsContentRead(ctx, tenantID, actorID, "knowledge_ops.event.review", eventID, map[string]interface{}{
+		"status": review.Status, "scope_all": scopeAll,
+	})
 	return nil
 }
 

@@ -271,6 +271,26 @@ func TestLoggingMiddleware_RedactRequestBody(t *testing.T) {
 		})
 	}
 
+	// Built-in redaction covers every route that can carry credentials, chat
+	// messages, attachment context, search queries or uploaded content.
+	builtin := &loggingRT{sensitivePrefixes: defaultSensitiveLogPrefixes}
+	for _, path := range []string{
+		"/api/v1/chat/completions",
+		"/api/v1/agents/chat/completions",
+		"/api/v1/searches/app-1/completions",
+		"/api/v1/documents/upload",
+		"/ragflow/api/v1/chat/completions",
+	} {
+		req, err := http.NewRequest(http.MethodPost, "http://engine.example"+path,
+			strings.NewReader(`{"messages":[{"role":"user","content":"TOP-SECRET-MESSAGE"}],"files":[{"upload_ticket":"ticket"}]}`))
+		if err != nil {
+			t.Fatalf("new request: %v", err)
+		}
+		if got := builtin.logRequestBody(req); got != "[redacted]" {
+			t.Fatalf("logRequestBody(%q) = %q, want [redacted]", path, got)
+		}
+	}
+
 	// Non-sensitive paths are not redacted and a GET without body renders empty.
 	t.Run("non-sensitive-not-redacted", func(t *testing.T) {
 		req, err := http.NewRequest(http.MethodGet, "http://engine.example/api/v1/datasets", nil)

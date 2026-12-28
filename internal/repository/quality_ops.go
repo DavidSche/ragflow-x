@@ -18,14 +18,14 @@ import (
 // not the policy/calibration tables the gates read.
 type QualityOpsRepo interface {
 	CreateQualitySampleBatchIfAbsent(ctx context.Context, batch *model.QualitySampleBatch) (bool, *model.QualitySampleBatch, error)
-	GetQualitySampleBatch(ctx context.Context, tenantID, batchID string) (*model.QualitySampleBatch, error)
+	GetQualitySampleBatch(ctx context.Context, tenantID, batchID string, scopes ...KnowledgeOpsDataScope) (*model.QualitySampleBatch, error)
 	GetQualitySampleBatchByPeriod(ctx context.Context, tenantID, periodStart string) (*model.QualitySampleBatch, error)
-	ListQualitySampleBatches(ctx context.Context, tenantID string, page, pageSize int) ([]model.QualitySampleBatch, int64, error)
+	ListQualitySampleBatches(ctx context.Context, tenantID string, page, pageSize int, scopes ...KnowledgeOpsDataScope) ([]model.QualitySampleBatch, int64, error)
 	UpdateQualitySampleBatchCounts(ctx context.Context, tenantID, batchID string, sampled int) error
 
 	CreateQualitySampleItemIfAbsent(ctx context.Context, item *model.QualitySampleItem) (bool, error)
-	GetQualitySampleItem(ctx context.Context, tenantID, itemID string) (*model.QualitySampleItem, error)
-	ListQualitySampleItems(ctx context.Context, tenantID, batchID string, filter QualitySampleItemFilter) ([]model.QualitySampleItem, int64, error)
+	GetQualitySampleItem(ctx context.Context, tenantID, itemID string, scopes ...KnowledgeOpsDataScope) (*model.QualitySampleItem, error)
+	ListQualitySampleItems(ctx context.Context, tenantID, batchID string, filter QualitySampleItemFilter, scopes ...KnowledgeOpsDataScope) ([]model.QualitySampleItem, int64, error)
 	ListSampledRequestIDs(ctx context.Context, tenantID, periodStart string) (map[string]bool, error)
 	UpdateQualitySampleItemReview(ctx context.Context, tenantID, itemID, status, attribution, note, actor string, at time.Time) (bool, error)
 	AssignQualitySampleItem(ctx context.Context, tenantID, itemID, assignee, actor string, at time.Time) (bool, error)
@@ -75,9 +75,16 @@ func (s *store) CreateQualitySampleBatchIfAbsent(ctx context.Context, batch *mod
 	return result.RowsAffected > 0, existing, nil
 }
 
-func (s *store) GetQualitySampleBatch(ctx context.Context, tenantID, batchID string) (*model.QualitySampleBatch, error) {
+func (s *store) GetQualitySampleBatch(ctx context.Context, tenantID, batchID string, scopes ...KnowledgeOpsDataScope) (*model.QualitySampleBatch, error) {
 	var row model.QualitySampleBatch
-	err := s.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, batchID).First(&row).Error
+	q := s.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, batchID)
+	if sc := knowledgeOpsScopeOf(scopes); sc != nil {
+		sub := s.WithContext(ctx).Model(&model.QualitySampleItem{}).Select("1").
+			Where("rgx_quality_sample_item.tenant_id = ? AND rgx_quality_sample_item.batch_id = rgx_quality_sample_batch.id", tenantID)
+		sub = knowledgeOpsEventScopeQuery(sub, sc, "rgx_quality_sample_item")
+		q = q.Where("EXISTS (?)", sub)
+	}
+	err := q.First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -93,10 +100,16 @@ func (s *store) GetQualitySampleBatchByPeriod(ctx context.Context, tenantID, per
 	return &row, err
 }
 
-func (s *store) ListQualitySampleBatches(ctx context.Context, tenantID string, page, pageSize int) ([]model.QualitySampleBatch, int64, error) {
+func (s *store) ListQualitySampleBatches(ctx context.Context, tenantID string, page, pageSize int, scopes ...KnowledgeOpsDataScope) ([]model.QualitySampleBatch, int64, error) {
 	var rows []model.QualitySampleBatch
 	var total int64
 	q := s.WithContext(ctx).Model(&model.QualitySampleBatch{}).Where("tenant_id = ?", tenantID)
+	if sc := knowledgeOpsScopeOf(scopes); sc != nil {
+		sub := s.WithContext(ctx).Model(&model.QualitySampleItem{}).Select("batch_id").
+			Where("tenant_id = ?", tenantID)
+		sub = knowledgeOpsEventScopeQuery(sub, sc, "")
+		q = q.Where("id IN (?)", sub)
+	}
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
@@ -134,20 +147,23 @@ func (s *store) CreateQualitySampleItemIfAbsent(ctx context.Context, item *model
 	return result.RowsAffected > 0, nil
 }
 
-func (s *store) GetQualitySampleItem(ctx context.Context, tenantID, itemID string) (*model.QualitySampleItem, error) {
+func (s *store) GetQualitySampleItem(ctx context.Context, tenantID, itemID string, scopes ...KnowledgeOpsDataScope) (*model.QualitySampleItem, error) {
 	var row model.QualitySampleItem
-	err := s.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, itemID).First(&row).Error
+	q := s.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, itemID)
+	q = knowledgeOpsEventScopeQuery(q, knowledgeOpsScopeOf(scopes), "")
+	err := q.First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
 	return &row, err
 }
 
-func (s *store) ListQualitySampleItems(ctx context.Context, tenantID, batchID string, filter QualitySampleItemFilter) ([]model.QualitySampleItem, int64, error) {
+func (s *store) ListQualitySampleItems(ctx context.Context, tenantID, batchID string, filter QualitySampleItemFilter, scopes ...KnowledgeOpsDataScope) ([]model.QualitySampleItem, int64, error) {
 	var rows []model.QualitySampleItem
 	var total int64
 	q := s.WithContext(ctx).Model(&model.QualitySampleItem{}).
 		Where("tenant_id = ? AND batch_id = ?", tenantID, batchID)
+	q = knowledgeOpsEventScopeQuery(q, knowledgeOpsScopeOf(scopes), "")
 	if filter.ReviewStatus != "" {
 		q = q.Where("review_status = ?", filter.ReviewStatus)
 	}

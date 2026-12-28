@@ -148,6 +148,9 @@ func (s *Service) GetReportJobSnapshot(ctx context.Context, actorID, tenantID, j
 		// a race with a delete. Answer "gone" instead of a half aggregate.
 		return nil, errReportRevisionNotFound(0)
 	}
+	if err := s.enforceReportRevisionDataScope(ctx, actorID, tenantID, revision); err != nil {
+		return nil, err
+	}
 	sections, err := s.Store.ListReportSections(ctx, tenantID, job.RevisionID)
 	if err != nil {
 		return nil, err

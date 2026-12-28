@@ -54,6 +54,25 @@ type DatasetRetrievalTestResult struct {
 	// ActiveVersion says whether superseded revisions were removed before the panel
 	// displayed the page, and how many rows that cost. Omitted on the history path.
 	ActiveVersion *KnowledgeActiveFilter `json:"active_version,omitempty"`
+	// EvidenceChain describes whether every chunk returned to the panel could be
+	// attributed to a document-level source ACL (DS-24/DS-30). It is independent
+	// from retrieval's fail-open degraded path and never defaults to complete.
+	EvidenceChain *NativeRetrievalEvidence `json:"evidence_chain,omitempty"`
+}
+
+// NativeRetrievalEvidence is the document/chunk-level attribution proof for one
+// native retrieval page.
+type NativeRetrievalEvidence struct {
+	Completeness string `json:"completeness"`
+	// Degraded is true when the page carries any ACL degradation evidence:
+	// unreadable ACL scope, unattributable chunks, or chunks dropped by the
+	// document-level source ACL filter. The page keeps its existing fail-open
+	// delivery semantics, but the degradation is explicit and never reported
+	// as clean evidence (DS-25).
+	Degraded    bool                          `json:"degraded"`
+	ACLVerified bool                          `json:"acl_verified"`
+	ACLDropped  int                           `json:"acl_dropped"`
+	Sources     []DataScopeTurnEvidenceSource `json:"sources"`
 }
 
 // TestDatasetRetrieval runs a one-shot interactive retrieval against a single
@@ -105,6 +124,9 @@ func (s *Service) TestDatasetRetrieval(
 	}
 	if found == nil {
 		return nil, httperr.NotFound("dataset not found")
+	}
+	if err := s.enforceBusinessDatasetDataScope(ctx, found.TenantID, actorID, []string{found.ID}); err != nil {
+		return nil, err
 	}
 	if err := s.EnforceRetrievalControls(ctx, found.TenantID, []string{found.ID, found.RAGFlowDatasetID}); err != nil {
 		return nil, err
@@ -162,12 +184,24 @@ func (s *Service) TestDatasetRetrieval(
 		}
 	}
 	s.recordKnowledgeEvent(ctx, event)
+	evidence := s.buildNativeRetrievalEvidence(ctx, found.TenantID, actorID, found.ID, found.RAGFlowDatasetID, result.Chunks)
+	if activeFilter != nil && activeFilter.ACLDropped > 0 {
+		// retrieveWithActiveVersions removes denied chunks before the panel sees
+		// them, so the post-filter chunk list no longer carries that degradation.
+		// Fold the active filter's ACL drop count into the evidence chain: a page
+		// shortened by the document-level ACL filter is partial/degraded, never
+		// reported as complete.
+		evidence.ACLDropped += activeFilter.ACLDropped
+		evidence.Completeness = TurnEvidencePartial
+		evidence.Degraded = true
+	}
 	return &DatasetRetrievalTestResult{
 		Question: question, PageSize: pageSize,
 		SimilarityThreshold: threshold, VectorSimilarityWeight: weight,
 		Keyword: input.Keyword, RerankID: rerankID,
 		Total: result.Total, Chunks: result.Chunks, DurationMs: event.DurationMs,
 		ActiveVersion: activeFilter,
+		EvidenceChain: evidence,
 	}, nil
 }
 
@@ -194,4 +228,49 @@ func (s *Service) GetDatasetGraphForScope(ctx context.Context, scope TenantScope
 		graph.Edges = []ragflow.DatasetKnowledgeGraphEdge{}
 	}
 	return graph, nil
+}
+
+// buildNativeRetrievalEvidence maps each returned chunk back to a document and
+// checks it against document-level source ACLs. Any unreadable ACL or missing
+// attribution yields partial/unknown, never complete: the retrieval response may
+// still use its existing fail-open degraded semantics, but a session continuation
+// cannot rely on an unprovable source chain.
+func (s *Service) buildNativeRetrievalEvidence(ctx context.Context, tenantID, actorID, linkID, engineDatasetID string, chunks []map[string]interface{}) *NativeRetrievalEvidence {
+	out := &NativeRetrievalEvidence{Completeness: TurnEvidenceUnknown, Degraded: true, Sources: []DataScopeTurnEvidenceSource{}}
+	scope, err := s.loadKnowledgeACLScope(ctx, tenantID, []string{linkID}, actorID)
+	if err != nil || scope == nil {
+		return out
+	}
+	out.ACLVerified = true
+	missing := false
+	for _, chunk := range chunks {
+		if chunk == nil {
+			continue
+		}
+		documentID := strings.TrimSpace(valueString(chunk["document_id"]))
+		chunkID := strings.TrimSpace(valueString(chunk["chunk_id"]))
+		if chunkID == "" {
+			chunkID = strings.TrimSpace(valueString(chunk["id"]))
+		}
+		if documentID == "" || chunkID == "" {
+			missing = true
+			continue
+		}
+		if decision := scope.allows(documentID); !decision.Allow {
+			out.ACLDropped++
+			continue
+		}
+		out.Sources = append(out.Sources, DataScopeTurnEvidenceSource{
+			Kind: TurnEvidenceSourceRetrieval, DatasetID: engineDatasetID,
+			DocumentID: documentID, ChunkID: chunkID,
+		})
+	}
+	if missing || out.ACLDropped > 0 {
+		out.Completeness = TurnEvidencePartial
+		out.Degraded = true
+		return out
+	}
+	out.Completeness = TurnEvidenceComplete
+	out.Degraded = false
+	return out
 }

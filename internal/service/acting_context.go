@@ -275,6 +275,13 @@ func approvalAuthorizationResource(objectType string) string {
 	if objectType == model.ApprovalObjectDocumentChunk {
 		return "document"
 	}
+	if objectType == model.ApprovalObjectDataScopeGrant ||
+		objectType == model.ApprovalObjectDataScopeCapability ||
+		objectType == model.ApprovalObjectDataScopePassthroughException ||
+		objectType == model.ApprovalObjectDataScopeEmergencyException ||
+		objectType == model.ApprovalObjectDataScopePreActivation {
+		return "data-scope"
+	}
 	if objectType == model.ApprovalObjectCompilationRun {
 		// The seeded RBAC matrix models compilation runs under the
 		// "compilation" resource (see internal/router/access.go); the approval

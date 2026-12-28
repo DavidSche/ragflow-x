@@ -114,3 +114,43 @@ func TestP0_TENANT_001_PlatformSpecificDatasetExportCarriesTargetTenant(t *testi
 		t.Fatalf("specific export rows evidence mismatch: %s", audit.DetailJSON)
 	}
 }
+
+// ScenarioID: SC-DS-02
+func TestDataScopeDatasetExportHidesUngrantedDatasets(t *testing.T) {
+	env := setupTestEnv(t)
+	now := time.Now().UTC()
+	for _, link := range []*model.DatasetLink{
+		{ID: "link-ds-a", TenantID: env.tenantID, RAGFlowDatasetID: "rag-ds-a", Name: "dataset A", CreatedAt: now, UpdatedAt: now},
+		{ID: "link-ds-b", TenantID: env.tenantID, RAGFlowDatasetID: "rag-ds-b", Name: "dataset B", CreatedAt: now, UpdatedAt: now},
+	} {
+		if err := env.svc.Store.UpsertDatasetLink(t.Context(), link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := env.svc.Store.CreateDataScopeState(t.Context(), &model.DataScopeState{
+		TenantID: env.tenantID, PolicyVersion: 1, PolicySchemaVersion: model.DataScopePolicySchemaVersion,
+		ActivatedAt: now, Mode: model.DataScopeModeEnforcing, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	token := env.tokenFor(t, env.adminID, env.tenantID, "tenant_admin")
+	w := env.doRequest(t, http.MethodGet, "/api/v1/datasets/export", nil, token)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
+	}
+	records, err := csv.NewReader(w.Body).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 {
+		t.Fatalf("csv records = %d (%v), want header only while no DataScope grant exists", len(records), records)
+	}
+	audits, _, err := env.svc.Store.ListAudits(t.Context(), env.tenantID, 1, 100, repository.AuditFilter{Action: "dataset.exported"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(audits) != 1 || !containsExportEvidence(audits[0].DetailJSON, 0) {
+		t.Fatalf("export audit rows evidence = %+v, want rows 0", audits)
+	}
+}

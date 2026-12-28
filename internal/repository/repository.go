@@ -36,6 +36,8 @@ type Store interface {
 	ModelRouteRepo
 	APIKeyRepo
 	AuditRepo
+	DataScopeRepo
+	AttachmentTicketRepo
 	TaskRepo
 	JobRepo
 	QuotaRepo
@@ -174,6 +176,7 @@ type UserRepo interface {
 type DatasetRepo interface {
 	CreateDatasetLink(ctx context.Context, d *model.DatasetLink) error
 	GetDatasetLink(ctx context.Context, tenantID, id string) (*model.DatasetLink, error)
+	GetDatasetLinkByEngineID(ctx context.Context, tenantID, engineID string) (*model.DatasetLink, error)
 	// ListDatasetLinksByIDs resolves a known set of ids in one read. It exists because a
 	// surface that has to name N datasets (the queue feed, doc/develop/344) must not turn
 	// naming them into N queries; ids with no row are simply absent from the result, which
@@ -264,8 +267,8 @@ type DatasetRepo interface {
 	UpdateKnowledgeTask(ctx context.Context, tenantID, taskID string, scopeAll bool, updates map[string]interface{}) (bool, error)
 	KnowledgeTaskSummary(ctx context.Context, tenantID string, scopeAll bool) (*model.KnowledgeTaskSummary, error)
 	UpsertTraceRun(ctx context.Context, run *model.TraceRun) error
-	GetTraceRunByTraceID(ctx context.Context, tenantID, traceID string, scopeAll bool) (*model.TraceRun, error)
-	ListTraceRuns(ctx context.Context, tenantID string, scopeAll bool, page, pageSize int, filter TraceRunFilter) ([]model.TraceRun, int64, error)
+	GetTraceRunByTraceID(ctx context.Context, tenantID, traceID string, scopeAll bool, scopes ...KnowledgeOpsDataScope) (*model.TraceRun, error)
+	ListTraceRuns(ctx context.Context, tenantID string, scopeAll bool, page, pageSize int, filter TraceRunFilter, scopes ...KnowledgeOpsDataScope) ([]model.TraceRun, int64, error)
 }
 
 type store struct {
@@ -516,6 +519,16 @@ func (s *store) GetDatasetLinkByName(ctx context.Context, tenantID, name, exclud
 func (s *store) GetDatasetLink(ctx context.Context, tenantID, id string) (*model.DatasetLink, error) {
 	var d model.DatasetLink
 	err := s.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, id).First(&d).Error
+	if err == gorm.ErrRecordNotFound {
+		return nil, nil
+	}
+	return &d, err
+}
+
+// GetDatasetLinkByEngineID resolves a tenant-linked dataset by the shared engine id.
+func (s *store) GetDatasetLinkByEngineID(ctx context.Context, tenantID, engineID string) (*model.DatasetLink, error) {
+	var d model.DatasetLink
+	err := s.WithContext(ctx).Where("tenant_id = ? AND ragflow_dataset_id = ?", tenantID, engineID).First(&d).Error
 	if err == gorm.ErrRecordNotFound {
 		return nil, nil
 	}

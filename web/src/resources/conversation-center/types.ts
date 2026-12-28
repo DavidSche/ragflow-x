@@ -72,6 +72,10 @@ export interface ConversationStartInput {
   attachments?: AttachmentDraft[];
   requestId: string;
   conversationKey: string;
+  /** G2: required by the send contract whenever files are attached. */
+  idempotencyKey?: string;
+  /** G2: stable Agent run identity paired with the attachment ticket. */
+  agentRunId?: string;
   /** A14: attach the report the reader is looking at to *this* turn only. */
   reportContext?: ReportContextRef;
 }

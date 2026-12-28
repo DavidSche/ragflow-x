@@ -75,6 +75,11 @@ func (h *Handler) ListDatasets(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
+	items, err = h.Service.FilterDatasetsForActor(c.Request.Context(), c.GetString(middleware.ContextUserID), items)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
 	response.OK(c, items)
 }
 
@@ -100,10 +105,20 @@ func (h *Handler) ListAllDatasets(c *gin.Context) {
 			response.Err(c, err)
 			return
 		}
+		items, err = h.Service.FilterDatasetsForActor(c.Request.Context(), c.GetString(middleware.ContextUserID), items)
+		if err != nil {
+			response.Err(c, err)
+			return
+		}
 		response.OK(c, items)
 		return
 	}
 	items, err := h.Service.ListDatasetsForScope(c.Request.Context(), scope, filter)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	items, err = h.Service.FilterDatasetsForActor(c.Request.Context(), c.GetString(middleware.ContextUserID), items)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -212,7 +227,7 @@ func (h *Handler) DeleteDataset(c *gin.Context) {
 	if h.approvalHoldForTenant(c, tenantID, crossTenant, model.ApprovalObjectDataset, model.ApprovalActionDelete, datasetID, map[string]any{}) {
 		return
 	}
-	outcome, err := h.Service.DeleteDataset(ctx, tenantID, datasetID)
+	outcome, err := h.Service.DeleteDataset(ctx, tenantID, datasetID, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -271,7 +286,7 @@ func (h *Handler) DeleteDatasets(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	outcomes, err := h.Service.DeleteDatasets(ctx, tenantID, req.IDs)
+	outcomes, err := h.Service.DeleteDatasets(ctx, tenantID, req.IDs, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -306,7 +321,7 @@ func (h *Handler) ExportDatasets(c *gin.Context) {
 	if !ok {
 		return
 	}
-	rows, data, err := h.Service.ExportDatasetsForScope(ctx, scope)
+	rows, data, err := h.Service.ExportDatasetsForActor(ctx, scope, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -580,15 +595,11 @@ func (h *Handler) PurgeDatasetTombstones(c *gin.Context) {
 func (h *Handler) ListIncrementalLedger(c *gin.Context) {
 	ctx := c.Request.Context()
 	userID := c.GetString(middleware.ContextUserID)
-	if err := h.Service.Authorize(ctx, userID, "read", "document"); err != nil {
-		response.Err(c, err)
-		return
-	}
 	scope, ok := h.resolveGovernanceScope(c, "document")
 	if !ok {
 		return
 	}
-	rows, err := h.Service.Store.ListIncrementalLedger(ctx, scope.CurrentTenantID(), c.Param("id"))
+	rows, err := h.Service.ListIncrementalLedgerForActor(ctx, userID, scope.CurrentTenantID(), c.Param("id"))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -607,15 +618,11 @@ func (h *Handler) ListIncrementalLedger(c *gin.Context) {
 func (h *Handler) ListRemovedIncrementalSources(c *gin.Context) {
 	ctx := c.Request.Context()
 	userID := c.GetString(middleware.ContextUserID)
-	if err := h.Service.Authorize(ctx, userID, "read", "document"); err != nil {
-		response.Err(c, err)
-		return
-	}
 	scope, ok := h.resolveGovernanceScope(c, "document")
 	if !ok {
 		return
 	}
-	list, err := h.Service.ListRemovedIncrementalSources(ctx, scope.CurrentTenantID(), c.Param("id"))
+	list, err := h.Service.ListRemovedIncrementalSourcesForActor(ctx, userID, scope.CurrentTenantID(), c.Param("id"))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -1058,7 +1065,7 @@ func (h *Handler) ListDocumentChunks(c *gin.Context) {
 	if pageSize > 100 {
 		pageSize = 100
 	}
-	chunks, total, err := h.Service.ListDocumentChunksForScope(ctx, scope, datasetID, docID, page, pageSize)
+	chunks, total, err := h.Service.ListDocumentChunksForScope(ctx, scope, userID, datasetID, docID, page, pageSize)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -1081,7 +1088,7 @@ func (h *Handler) PreviewDocument(c *gin.Context) {
 	if !ok {
 		return
 	}
-	data, ct, err := h.Service.GetDocumentContentForScope(ctx, scope, datasetID, docID)
+	data, ct, err := h.Service.GetDocumentContentForScope(ctx, scope, userID, datasetID, docID)
 	if err != nil {
 		response.Err(c, err)
 		return

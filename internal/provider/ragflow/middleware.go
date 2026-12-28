@@ -41,10 +41,25 @@ type loggingRT struct {
 	sensitivePrefixes []string
 }
 
-// LoggingMiddleware returns a middleware that logs requests at Info level.
+// defaultSensitiveLogPrefixes are the inner routes whose JSON bodies can carry
+// provider credentials, user messages, attachment context, search queries or
+// uploaded bytes. Their request bodies are always logged as "[redacted]".
+var defaultSensitiveLogPrefixes = []string{
+	"/providers/",
+	"/chat/completions",
+	"/agents/chat/completions",
+	"/searches/",
+	"/documents/upload",
+}
+
+// LoggingMiddleware returns a middleware that logs requests at Info level. The
+// built-in sensitive prefixes are always applied; callers may add more.
 func LoggingMiddleware(sensitivePrefixes ...string) RoundTripperMiddleware {
+	prefixes := make([]string, 0, len(defaultSensitiveLogPrefixes)+len(sensitivePrefixes))
+	prefixes = append(prefixes, defaultSensitiveLogPrefixes...)
+	prefixes = append(prefixes, sensitivePrefixes...)
 	return func(next http.RoundTripper) http.RoundTripper {
-		return &loggingRT{next: next, sensitivePrefixes: sensitivePrefixes}
+		return &loggingRT{next: next, sensitivePrefixes: prefixes}
 	}
 }
 

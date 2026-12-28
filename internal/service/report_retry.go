@@ -104,6 +104,9 @@ func (s *Service) RetryReportSection(
 		return nil, errReportInvalidTransition(
 			"only the current published revision's failed section can be retried")
 	}
+	if err := s.enforceReportRevisionDataScope(ctx, actorID, tenantID, revision); err != nil {
+		return nil, err
+	}
 	templateRow, payload, err := s.reportPinnedTemplate(ctx, tenantID, revision)
 	if err != nil {
 		return nil, err

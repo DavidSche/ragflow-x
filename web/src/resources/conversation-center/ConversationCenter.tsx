@@ -23,6 +23,7 @@ import type { ConversationScrollPinningApi } from "../workbench/ConversationShel
 import { ConversationCitationViewer } from "./CitationViewer";
 import { ContextSourceDialog } from "./ContextSourceDialog";
 import { ConversationCenterInput } from "./ConversationCenterInput";
+import { uploadAgentAttachment, uploadChatAttachment } from "./attachments";
 import { RouteDecisionCard } from "./RouteDecisionCard";
 import { AssistantEmptyState } from "./AssistantEmptyState";
 import { AssistantHeader } from "./AssistantHeader";
@@ -388,10 +389,24 @@ export function ConversationCenter({
      * one and look like a model failure.
      */
     reportContext: ReportContextRef | null;
+    /**
+     * G2: a retry must present the same tickets and idempotency key, otherwise a
+     * consumed ticket fails as a new request instead of replaying the snapshot.
+     */
+    attachments: AttachmentDraft[];
+    idempotencyKey?: string;
+    agentRunId?: string;
   } | null>(null);
   const [sessionObstacle, setSessionObstacle] = useState<SessionObstacle | null>(
     null,
   );
+  const [partialAttachmentPrompt, setPartialAttachmentPrompt] = useState<{
+    text: string;
+    target: ConversationTargetRef;
+    context: ConversationContext | null;
+    reportContext?: ReportContextRef;
+    attachments: AttachmentDraft[];
+  } | null>(null);
 
   const abortRef = useRef<ConversationStream | null>(null);
   const sessionInFlightRef = useRef<{
@@ -410,6 +425,8 @@ export function ConversationCenter({
         context?: ConversationContext,
         target?: ConversationTargetRef,
         reportContext?: ReportContextRef,
+        overrideAttachments?: AttachmentDraft[],
+        replay?: { idempotencyKey?: string; agentRunId?: string },
       ) => Promise<void>)
     | null
   >(null);
@@ -1113,18 +1130,6 @@ export function ConversationCenter({
         bootstrapSessionId: loadedContext.id,
       });
     }
-    if (requestState.pending?.attachmentSnapshot.length) {
-      requestState.markPending({
-        state: "attachment-blocked",
-        error: {
-          message: t("conversationCenter.attachment_blocked"),
-          stage: "upload",
-          failureKind: "deterministic",
-          retryAuthorization: "none",
-        },
-      });
-      return;
-    }
     void submitRef.current?.(
       requestState.getPending()?.textSnapshot,
       loadedContext ?? undefined,
@@ -1563,6 +1568,7 @@ export function ConversationCenter({
       notify(t("conversationCenter.attachment_blocked"), { type: "warning" });
       return;
     }
+    setPartialAttachmentPrompt(null);
     setAttachments((previous) => [
       ...previous,
       ...files.map((file): AttachmentDraft => ({
@@ -1575,8 +1581,112 @@ export function ConversationCenter({
         file,
       })),
     ]);
-    if (target)
-      notify(t("conversationCenter.attachment_blocked"), { type: "warning" });
+  };
+
+  const uploadStagedAttachments = async (
+    files: AttachmentDraft[],
+    uploadTarget: ConversationTargetRef,
+    uploadContext: ConversationContext | null,
+  ): Promise<
+    | { ok: true; prepared: AttachmentDraft[] }
+    | { ok: false; error: unknown; message: string }
+  > => {
+    const prepared: AttachmentDraft[] = [];
+    for (const item of files) {
+      // A ready attachment from a partial-extraction confirmation already holds
+      // a valid issued ticket. Every other attachment is uploaded for this send,
+      // so a failed attempt never reuses a consumed ticket.
+      if (item.status === "ready" && item.meta?.upload_ticket) {
+        prepared.push(item);
+        continue;
+      }
+      if (!item.file) {
+        const message = t("conversationCenter.upload_failed");
+        setAttachments((previous) =>
+          previous.map((entry) =>
+            entry.id === item.id
+              ? { ...entry, status: "error", progress: 0, error: message }
+              : entry,
+          ),
+        );
+        return { ok: false, error: new Error(message), message };
+      }
+      setAttachments((previous) =>
+        previous.map((entry) =>
+          entry.id === item.id
+            ? { ...entry, status: "uploading", progress: 0, error: undefined }
+            : entry,
+        ),
+      );
+      try {
+        const meta =
+          uploadTarget.kind === "chat"
+            ? await uploadChatAttachment({
+                chatId: uploadTarget.id,
+                sessionId:
+                  uploadContext?.type === "session"
+                    ? uploadContext.id
+                    : undefined,
+                file: item.file,
+              })
+            : await uploadAgentAttachment({
+                agentId: uploadTarget.id,
+                file: item.file,
+              });
+        const ready: AttachmentDraft = {
+          ...item,
+          name: meta.name || item.name,
+          size: meta.size ?? item.size,
+          mime: meta.mime_type || item.mime,
+          status: "ready",
+          progress: 100,
+          meta,
+          error: undefined,
+        };
+        setAttachments((previous) =>
+          previous.map((entry) => (entry.id === item.id ? ready : entry)),
+        );
+        prepared.push(ready);
+      } catch (error) {
+        const message =
+          error instanceof ApiError
+            ? error.displayMessage
+            : error instanceof Error
+              ? error.message
+              : t("conversationCenter.upload_failed");
+        setAttachments((previous) =>
+          previous.map((entry) =>
+            entry.id === item.id
+              ? { ...entry, status: "error", progress: 0, error: message }
+              : entry,
+          ),
+        );
+        return { ok: false, error, message };
+      }
+    }
+    return { ok: true, prepared };
+  };
+
+  const confirmPartialAttachments = () => {
+    const prompt = partialAttachmentPrompt;
+    if (!prompt) return;
+    setPartialAttachmentPrompt(null);
+    const confirmed = prompt.attachments.map((item) =>
+      item.meta?.extraction_state === "partial"
+        ? {
+            ...item,
+            meta: { ...item.meta, extraction_confirmed: true },
+          }
+        : item,
+    );
+    setAttachments(confirmed);
+    void submit(
+      prompt.text,
+      prompt.context ?? undefined,
+      prompt.target,
+      prompt.reportContext,
+      confirmed,
+    );
   };
 
   const patchMessage = (
@@ -1620,7 +1730,10 @@ export function ConversationCenter({
     requestedContext?: ConversationContext,
     requestedTarget?: ConversationTargetRef,
     requestedReportContext?: ReportContextRef,
+    overrideAttachments?: AttachmentDraft[],
+    replay?: { idempotencyKey?: string; agentRunId?: string },
   ) => {
+    const sourceAttachments = overrideAttachments ?? attachments;
     const pendingBeforePlainText = requestState.getPending();
     const attachmentBlocked =
       pendingBeforePlainText?.state === "attachment-blocked";
@@ -1634,12 +1747,12 @@ export function ConversationCenter({
       busy ||
       (activePending &&
         requestedText === undefined &&
-        !(attachmentBlocked && attachments.length === 0))
+        !(attachmentBlocked && sourceAttachments.length === 0))
     )
       return;
     if (
       activePending?.state === "attachment-blocked" &&
-      attachments.length === 0
+      sourceAttachments.length === 0
     ) {
       requestState.cancelPending();
     }
@@ -1685,8 +1798,8 @@ export function ConversationCenter({
       }
       const autoSelected = routeAutoEligible(
         decision,
-        attachments,
-        "local-only",
+        sourceAttachments,
+        "upload-enabled",
       );
       requestState.markPending({
         state: autoSelected ? "countdown" : "awaiting-choice",
@@ -1747,26 +1860,6 @@ export function ConversationCenter({
         return;
       }
     }
-    if (attachments.length > 0 && !plainTextOverride) {
-      if (!activePending) {
-        requestState.createPending("direct-submit");
-      }
-      requestState.markPending({
-        state: "attachment-blocked",
-        error: {
-          message: t("conversationCenter.attachment_blocked"),
-          stage: "upload",
-          failureKind: "deterministic",
-          retryAuthorization: "none",
-        },
-      });
-      notify(t("conversationCenter.attachment_blocked"), { type: "warning" });
-      return;
-    }
-    if (!activePending) {
-      requestState.createPending("direct-submit");
-    }
-    const readyAttachments: AttachmentDraft[] = [];
     const requestId = newConversationRunId();
     const runContext: ConversationContext | null =
       requestedContext ??
@@ -1779,6 +1872,50 @@ export function ConversationCenter({
             type: "run",
           }
         : null);
+    if (!activePending) {
+      requestState.createPending("direct-submit");
+    }
+    requestState.markPending({
+      state: "submitting",
+      submitRequestId: requestId,
+      targetId: targetForSubmission.id,
+      targetKind: targetForSubmission.kind,
+      contextId: runContext?.id,
+    });
+    let readyAttachments: AttachmentDraft[] = [];
+    if (sourceAttachments.length > 0) {
+      const uploaded = await uploadStagedAttachments(
+        sourceAttachments,
+        targetForSubmission,
+        runContext,
+      );
+      if (!uploaded.ok) {
+        requestState.cancelPending();
+        notify(uploaded.message, { type: "error" });
+        return;
+      }
+      const needsPartialConfirmation = uploaded.prepared.some(
+        (item) =>
+          item.meta?.extraction_state === "partial" &&
+          item.meta?.extraction_confirmed !== true,
+      );
+      if (needsPartialConfirmation) {
+        requestState.cancelPending();
+        setAttachments(uploaded.prepared);
+        setPartialAttachmentPrompt({
+          text,
+          target: targetForSubmission,
+          context: runContext,
+          reportContext: requestedReportContext,
+          attachments: uploaded.prepared,
+        });
+        notify(t("conversationCenter.attachment_partial_confirm"), {
+          type: "warning",
+        });
+        return;
+      }
+      readyAttachments = uploaded.prepared;
+    }
     const nextMessages: Message[] = [
       ...messages,
       {
@@ -1802,10 +1939,21 @@ export function ConversationCenter({
     setMessages(nextMessages);
     setInput("");
     setAttachments([]);
+    const attachmentIdempotencyKey =
+      readyAttachments.length > 0
+        ? (replay?.idempotencyKey ?? createIdempotencyKey())
+        : undefined;
+    const attachmentAgentRunId =
+      readyAttachments.length > 0 && targetForSubmission.kind === "agent"
+        ? (replay?.agentRunId ?? `run_${createIdempotencyKey()}`)
+        : undefined;
     setLastSubmission({
       text,
       context: runContext,
       reportContext: requestedReportContext ?? null,
+      attachments: readyAttachments.map(({ file: _file, ...item }) => item),
+      idempotencyKey: attachmentIdempotencyKey,
+      agentRunId: attachmentAgentRunId,
     });
     trackEvent("message_submitted", {
       conversationKey: draftKey,
@@ -1845,6 +1993,12 @@ export function ConversationCenter({
         attachments: readyAttachments,
         requestId,
         conversationKey: draftKey,
+        ...(attachmentIdempotencyKey
+          ? { idempotencyKey: attachmentIdempotencyKey }
+          : {}),
+        ...(attachmentAgentRunId
+          ? { agentRunId: attachmentAgentRunId }
+          : {}),
         ...(requestedReportContext
           ? { reportContext: requestedReportContext }
           : {}),
@@ -2163,6 +2317,13 @@ export function ConversationCenter({
       undefined,
       undefined,
       lastSubmission.reportContext ?? undefined,
+      lastSubmission.attachments.length > 0
+        ? lastSubmission.attachments
+        : undefined,
+      {
+        idempotencyKey: lastSubmission.idempotencyKey,
+        agentRunId: lastSubmission.agentRunId,
+      },
     );
   };
 
@@ -2189,7 +2350,26 @@ export function ConversationCenter({
       target: target ?? undefined,
       attributes: { kind, messageId: turnId },
     });
-    void submit(userMessage?.content ?? lastSubmission?.text);
+    const replay =
+      lastSubmission &&
+      (userMessage?.content ?? lastSubmission.text) === lastSubmission.text
+        ? lastSubmission
+        : null;
+    void submit(
+      userMessage?.content ?? lastSubmission?.text,
+      undefined,
+      undefined,
+      undefined,
+      replay && replay.attachments.length > 0
+        ? replay.attachments
+        : undefined,
+      replay
+        ? {
+            idempotencyKey: replay.idempotencyKey,
+            agentRunId: replay.agentRunId,
+          }
+        : undefined,
+    );
   };
 
   const loadEarlierMessages = async () => {
@@ -2747,6 +2927,31 @@ export function ConversationCenter({
                 </Button>
               </div>
             ) : null}
+            {partialAttachmentPrompt ? (
+              <div
+                role="alert"
+                className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+              >
+                <span>{t("conversationCenter.attachment_partial_confirm")}</span>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setPartialAttachmentPrompt(null)}
+                  >
+                    {t("conversationCenter.cancel")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={confirmPartialAttachments}
+                  >
+                    {t("conversationCenter.attachment_partial_confirm_action")}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             {obstacleSentence ? (
               <div
                 role="alert"
@@ -2804,7 +3009,7 @@ export function ConversationCenter({
                   router.decision,
                   requestState.getPending()?.attachmentSnapshot ??
                     requestState.composer.attachments,
-                  "local-only",
+                  "upload-enabled",
                 )}
                 error={router.error}
                 onChoose={(candidate) => void chooseRouteCandidate(candidate)}
@@ -2858,11 +3063,12 @@ export function ConversationCenter({
               setComposing(false);
               activeOption.current = 0;
             }}
-            onRemoveAttachment={(id) =>
+            onRemoveAttachment={(id) => {
+              setPartialAttachmentPrompt(null);
               setAttachments((previous) =>
                 previous.filter((file) => file.id !== id),
-              )
-            }
+              );
+            }}
             onRunCommand={runCommand}
             onChooseTarget={(target) => void chooseValidatedTarget(target)}
             onCancel={() => cancelActive()}

@@ -35,8 +35,9 @@ func (h *Handler) CreateTraceRun(c *gin.Context) {
 
 func (h *Handler) ListTraceRuns(c *gin.Context) {
 	page, pageSize := pageParams(c)
-	tenantID, _ := knowledgeOpsScope(h, c)
-	out, total, err := h.Service.ListTraceRuns(c.Request.Context(), c.GetString(middleware.ContextUserID), tenantID, page, pageSize, repository.TraceRunFilter{
+	tenantID, scopeAll := knowledgeOpsScope(h, c)
+	actorID := c.GetString(middleware.ContextUserID)
+	out, total, err := h.Service.ListTraceRuns(c.Request.Context(), actorID, tenantID, page, pageSize, repository.TraceRunFilter{
 		TraceID: c.Query("trace_id"), RequestID: c.Query("request_id"), SessionID: c.Query("session_id"),
 		AssistantID: c.Query("assistant_id"), AppType: c.Query("app_type"), Status: c.Query("status"),
 	})
@@ -44,15 +45,37 @@ func (h *Handler) ListTraceRuns(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
+	if scopeAll {
+		detail, _ := json.Marshal(map[string]interface{}{"total": total})
+		if err := h.RequireAudit(c.Request.Context(), &model.AuditLog{
+			TenantID: tenantID, UserID: actorID, Action: "trace_run.list",
+			Resource: "knowledge-ops", Result: "SUCCESS", DetailJSON: string(detail),
+			IP: c.ClientIP(), TraceID: c.GetString("request_id"),
+		}); err != nil {
+			response.Err(c, err)
+			return
+		}
+	}
 	response.OKPage(c, out, total, page, pageSize)
 }
 
 func (h *Handler) GetTraceRun(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
-	out, err := h.Service.GetTraceRun(c.Request.Context(), c.GetString(middleware.ContextUserID), tenantID, c.Param("id"))
+	tenantID, scopeAll := knowledgeOpsScope(h, c)
+	actorID := c.GetString(middleware.ContextUserID)
+	out, err := h.Service.GetTraceRun(c.Request.Context(), actorID, tenantID, c.Param("id"))
 	if err != nil {
 		response.Err(c, err)
 		return
+	}
+	if scopeAll {
+		if err := h.RequireAudit(c.Request.Context(), &model.AuditLog{
+			TenantID: tenantID, UserID: actorID, Action: "trace_run.read",
+			Resource: "knowledge-ops", ResourceID: out.ID, Result: "SUCCESS",
+			IP: c.ClientIP(), TraceID: c.GetString("request_id"),
+		}); err != nil {
+			response.Err(c, err)
+			return
+		}
 	}
 	response.OK(c, out)
 }

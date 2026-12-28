@@ -97,7 +97,7 @@ func (h *Handler) CreateUser(c *gin.Context) {
 		}
 		tenantID = req.TenantID
 	}
-	u, err := h.Service.CreateUser(ctx, tenantID, actorRole, service.CreateUserRequest{
+	u, err := h.Service.CreateUserAs(ctx, userID, tenantID, actorRole, service.CreateUserRequest{
 		Username: req.Username, Password: req.Password, Email: req.Email, Role: req.Role,
 	})
 	if err != nil {
@@ -128,7 +128,7 @@ func (h *Handler) AssignRole(c *gin.Context) {
 		response.Fail(c, 409, 40906, "cannot change your own role")
 		return
 	}
-	if err := h.Service.AssignRole(ctx, tenantID, actorRole, targetID, req.Role); err != nil {
+	if err := h.Service.AssignRoleAs(ctx, userID, tenantID, actorRole, targetID, req.Role); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -158,7 +158,7 @@ func (h *Handler) SetUserStatus(c *gin.Context) {
 		response.Fail(c, 409, 40907, "cannot change your own status")
 		return
 	}
-	if err := h.Service.SetUserStatus(ctx, tenantID, actorRole, targetID, req.Status); err != nil {
+	if err := h.Service.SetUserStatusAs(ctx, userID, tenantID, actorRole, targetID, req.Status); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -187,7 +187,7 @@ func (h *Handler) UpdateUserProfile(c *gin.Context) {
 		response.Fail(c, 409, 40906, "cannot change your own role")
 		return
 	}
-	if err := h.Service.UpdateUserProfile(ctx, tenantID, actorRole, targetID, req.Username, req.Email, req.Role, req.Password); err != nil {
+	if err := h.Service.UpdateUserProfileAs(ctx, userID, tenantID, actorRole, targetID, req.Username, req.Email, req.Role, req.Password); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -210,7 +210,7 @@ func (h *Handler) DeleteUser(c *gin.Context) {
 		response.Fail(c, 409, 40908, "cannot delete yourself")
 		return
 	}
-	if err := h.Service.DeleteUser(ctx, tenantID, actorRole, targetID); err != nil {
+	if err := h.Service.DeleteUserAs(ctx, userID, tenantID, actorRole, targetID); err != nil {
 		response.Err(c, err)
 		return
 	}

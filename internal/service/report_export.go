@@ -314,6 +314,9 @@ func (s *Service) CreateReportExport(
 	if revision.Status != model.ReportRevisionPublished {
 		return nil, errReportExportRequiresPublished()
 	}
+	if err := s.enforceReportRevisionDataScope(ctx, actorID, tenantID, revision); err != nil {
+		return nil, err
+	}
 
 	// The assurance gate runs *before* the document is assembled: rendering a
 	// document we are about to refuse wastes the work, and the refusal must not

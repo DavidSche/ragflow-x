@@ -12,11 +12,12 @@ import (
 func (h *Handler) ChatChunk(c *gin.Context) {
 	ctx := c.Request.Context()
 	tenantID := c.GetString(middleware.ContextTenantID)
-	if err := h.Service.Authorize(ctx, c.GetString(middleware.ContextUserID), "read", "chat"); err != nil {
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(ctx, userID, "read", "chat"); err != nil {
 		response.Err(c, err)
 		return
 	}
-	ck, err := h.Service.GetChatChunk(ctx, tenantID, c.Query("dataset"), c.Query("doc"), c.Query("chunk"), false)
+	ck, err := h.Service.GetChatChunk(ctx, tenantID, userID, c.Query("dataset"), c.Query("doc"), c.Query("chunk"), false)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -28,7 +29,8 @@ func (h *Handler) ChatChunk(c *gin.Context) {
 func (h *Handler) ChatDocChunks(c *gin.Context) {
 	ctx := c.Request.Context()
 	tenantID := c.GetString(middleware.ContextTenantID)
-	if err := h.Service.Authorize(ctx, c.GetString(middleware.ContextUserID), "read", "chat"); err != nil {
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(ctx, userID, "read", "chat"); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -37,7 +39,7 @@ func (h *Handler) ChatDocChunks(c *gin.Context) {
 		pageSize = 100
 	}
 	chunks, total, err := h.Service.ChatDocumentChunks(
-		ctx, tenantID, c.Query("dataset"), c.Query("doc"), page, pageSize,
+		ctx, tenantID, userID, c.Query("dataset"), c.Query("doc"), page, pageSize,
 	)
 	if err != nil {
 		response.Err(c, err)
@@ -50,11 +52,12 @@ func (h *Handler) ChatDocChunks(c *gin.Context) {
 func (h *Handler) ChatDocPreview(c *gin.Context) {
 	ctx := c.Request.Context()
 	tenantID := c.GetString(middleware.ContextTenantID)
-	if err := h.Service.Authorize(ctx, c.GetString(middleware.ContextUserID), "read", "chat"); err != nil {
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(ctx, userID, "read", "chat"); err != nil {
 		response.Err(c, err)
 		return
 	}
-	data, ct, err := h.Service.ChatDocumentPreview(ctx, tenantID, c.Query("dataset"), c.Query("doc"))
+	data, ct, err := h.Service.ChatDocumentPreview(ctx, tenantID, userID, c.Query("dataset"), c.Query("doc"))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -69,12 +72,13 @@ func (h *Handler) ChatDocPreview(c *gin.Context) {
 func (h *Handler) ChatImage(c *gin.Context) {
 	ctx := c.Request.Context()
 	tenantID := c.GetString(middleware.ContextTenantID)
-	if err := h.Service.Authorize(ctx, c.GetString(middleware.ContextUserID), "read", "chat"); err != nil {
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(ctx, userID, "read", "chat"); err != nil {
 		response.Err(c, err)
 		return
 	}
 	data, ct, err := h.Service.ChatImage(
-		ctx, tenantID, c.Query("dataset"), c.Query("doc"), c.Query("chunk"), c.Query("image"),
+		ctx, tenantID, userID, c.Query("dataset"), c.Query("doc"), c.Query("chunk"), c.Query("image"),
 	)
 	if err != nil {
 		response.Err(c, err)

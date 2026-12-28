@@ -248,6 +248,81 @@ describe("conversation adapters", () => {
     expect(createAgentAdapter().capabilities().attachments).toBe(true);
   });
 
+  it("sends attachment tickets with idempotency and agent-run headers", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new Error("no network"));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const attachment = {
+        id: "draft-1",
+        name: "contract.txt",
+        size: 8,
+        mime: "text/plain",
+        status: "ready" as const,
+        progress: 100,
+        meta: {
+          id: "file-1",
+          name: "contract.txt",
+          size: 8,
+          upload_ticket: "ticket-1",
+          extraction_state: "partial",
+          extraction_digest: "digest-1",
+          extraction_confirmed: true,
+        },
+      };
+      const chat = createChatAdapter().start({
+        target: { id: "chat-1", kind: "chat" },
+        context: { id: "session-1", targetId: "chat-1", kind: "chat", type: "session" },
+        text: "review",
+        attachments: [attachment],
+        requestId: "req-att-chat",
+        conversationKey: "k",
+        idempotencyKey: "idem-chat",
+      });
+      for await (const _event of chat.events) {
+        // The fetch failure is irrelevant; only the outbound contract matters.
+      }
+      const chatCall = fetchMock.mock.calls[0];
+      expect(chatCall[1].headers["Idempotency-Key"]).toBe("idem-chat");
+      expect(chatCall[1].headers["X-Agent-Run-ID"]).toBeUndefined();
+      const chatBody = JSON.parse(String(chatCall[1].body));
+      expect(chatBody.messages[0].files).toEqual([
+        expect.objectContaining({
+          upload_ticket: "ticket-1",
+          extraction_state: "partial",
+          extraction_digest: "digest-1",
+          extraction_confirmed: true,
+        }),
+      ]);
+
+      fetchMock.mockClear();
+      const agent = createAgentAdapter().start({
+        target: { id: "agent-1", kind: "agent" },
+        context: { id: "session-1", targetId: "agent-1", kind: "agent", type: "session" },
+        text: "review",
+        attachments: [attachment],
+        requestId: "req-att-agent",
+        conversationKey: "k",
+        idempotencyKey: "idem-agent",
+        agentRunId: "run-agent-1",
+      });
+      for await (const _event of agent.events) {
+        // ditto
+      }
+      const agentCall = fetchMock.mock.calls[0];
+      expect(agentCall[1].headers["Idempotency-Key"]).toBe("idem-agent");
+      expect(agentCall[1].headers["X-Agent-Run-ID"]).toBe("run-agent-1");
+      const agentBody = JSON.parse(String(agentCall[1].body));
+      expect(agentBody.files).toEqual([
+        expect.objectContaining({
+          upload_ticket: "ticket-1",
+          extraction_confirmed: true,
+        }),
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("asks for the bindable datasets inside this workspace, not the platform catalogue", async () => {
     // A report is created in the caller's workspace and `freezeReportDatasets`
     // resolves each id there. The governance catalogue (`useGetList("datasets")`)

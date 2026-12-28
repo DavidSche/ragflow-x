@@ -34,7 +34,7 @@ type KnowledgeCompilationRepo interface {
 	GetCompilationRunByIdempotency(ctx context.Context, tenantID, datasetID, idempotencyKey string) (*model.CompilationRun, error)
 	UpdateCompilationRun(ctx context.Context, run *model.CompilationRun) error
 	ListCompilationRuns(ctx context.Context, tenantID string, filter CompilationRunFilter, page, pageSize int) ([]model.CompilationRun, int64, error)
-	ListCompilationRecoveryRuns(ctx context.Context, tenantID, datasetID string, page, pageSize int) ([]model.CompilationRun, int64, error)
+	ListCompilationRecoveryRuns(ctx context.Context, tenantID, datasetID string, page, pageSize int, scopes ...KnowledgeOpsDataScope) ([]model.CompilationRun, int64, error)
 	ListActiveCompilationRuns(ctx context.Context, tenantID, datasetID string, limit int) ([]model.CompilationRun, error)
 	TransitionCompilationRun(ctx context.Context, tenantID, runID string, fromStates []string, updates map[string]interface{}) (bool, error)
 	ListArtifactProjections(ctx context.Context, tenantID, datasetID, runID string, page, pageSize int) ([]model.ArtifactProjection, int64, error)
@@ -166,7 +166,7 @@ func (s *store) ListCompilationRuns(
 }
 
 func (s *store) ListCompilationRecoveryRuns(
-	ctx context.Context, tenantID, datasetID string, page, pageSize int,
+	ctx context.Context, tenantID, datasetID string, page, pageSize int, scopes ...KnowledgeOpsDataScope,
 ) ([]model.CompilationRun, int64, error) {
 	query := s.WithContext(ctx).Model(&model.CompilationRun{}).
 		Where("tenant_id = ?", tenantID).
@@ -179,6 +179,13 @@ func (s *store) ListCompilationRecoveryRuns(
 		)
 	if datasetID != "" {
 		query = query.Where("dataset_id = ?", datasetID)
+	}
+	if sc := knowledgeOpsScopeOf(scopes); sc != nil {
+		if len(sc.DatasetIDs) == 0 {
+			query = query.Where("1 = 0")
+		} else {
+			query = query.Where("dataset_id IN ?", sc.DatasetIDs)
+		}
 	}
 	var total int64
 	if err := query.Count(&total).Error; err != nil {

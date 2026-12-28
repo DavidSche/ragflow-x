@@ -691,6 +691,9 @@ func (s *Service) CreateEvaluationRun(ctx context.Context, tenantID, userID stri
 			if err != nil || strategy == nil {
 				return nil, httperr.BadRequest(40072, "knowledge strategy not found")
 			}
+			if err := s.enforceBusinessDatasetDataScope(ctx, tenantID, userID, []string{strategy.DatasetID}); err != nil {
+				return nil, err
+			}
 			run.XStrategyID = &strategy.ID
 		case model.EvaluationScopeMemoryPolicy:
 			policy, err := s.Store.GetMemoryPolicy(ctx, tenantID, input.XMemoryPolicyID)

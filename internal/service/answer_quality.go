@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
 
 const (
@@ -116,8 +117,14 @@ type answerQualityWindow struct {
 // bucket dip and the trend line lie.
 func (s *Service) AnswerQualityProxy(
 	ctx context.Context, tenantID string, scopeAll bool,
-	weeks int, dateFrom, dateTo string, now time.Time,
+	weeks int, dateFrom, dateTo string, now time.Time, actorIDs ...string,
 ) (*AnswerQualityProxyView, error) {
+	actorID := knowledgeOpsActorID(actorIDs)
+	scope, err := s.knowledgeOpsDataScopeForActor(ctx, tenantID, actorID, scopeAll)
+	if err != nil {
+		return nil, err
+	}
+	scopes := knowledgeOpsScopes(scope)
 	windows, clamped, err := answerQualityWindows(weeks, dateFrom, dateTo, now)
 	if err != nil {
 		return nil, err
@@ -137,7 +144,7 @@ func (s *Service) AnswerQualityProxy(
 	}
 
 	for _, window := range windows {
-		bucket, err := s.answerQualityBucket(ctx, tenantID, scopeAll, window)
+		bucket, err := s.answerQualityBucket(ctx, tenantID, scopeAll, window, scopes...)
 		if err != nil {
 			return nil, err
 		}
@@ -151,12 +158,12 @@ func (s *Service) AnswerQualityProxy(
 	// mistake the report trend card was fixed for (T10 ②).
 	if len(windows) > 0 {
 		whole := answerQualityWindow{Start: windows[0].Start, End: windows[len(windows)-1].End}
-		counts, err := s.Store.AnswerQualityCounts(ctx, tenantID, scopeAll, whole.Start, whole.End)
+		counts, err := s.Store.AnswerQualityCounts(ctx, tenantID, scopeAll, whole.Start, whole.End, scopes...)
 		if err != nil {
 			return nil, err
 		}
 		samples, quantiles, err := s.Store.AnswerQualitySimilarityQuantiles(
-			ctx, tenantID, scopeAll, whole.Start, whole.End, []float64{0.5, 0.9})
+			ctx, tenantID, scopeAll, whole.Start, whole.End, []float64{0.5, 0.9}, scopes...)
 		if err != nil {
 			return nil, err
 		}
@@ -167,19 +174,24 @@ func (s *Service) AnswerQualityProxy(
 			view.Bias.UnlabelledAnswered = 0
 		}
 	}
+	if scopeAll {
+		s.auditKnowledgeOpsContentRead(ctx, tenantID, actorID, "knowledge_ops.answer_quality.read", "", map[string]interface{}{
+			"scope_all": scopeAll, "weeks": weeks, "date_from": dateFrom, "date_to": dateTo,
+		})
+	}
 	return view, nil
 }
 
 // answerQualityBucket reads one window.
 func (s *Service) answerQualityBucket(
-	ctx context.Context, tenantID string, scopeAll bool, window answerQualityWindow,
+	ctx context.Context, tenantID string, scopeAll bool, window answerQualityWindow, scopes ...repository.KnowledgeOpsDataScope,
 ) (AnswerQualityBucket, error) {
-	counts, err := s.Store.AnswerQualityCounts(ctx, tenantID, scopeAll, window.Start, window.End)
+	counts, err := s.Store.AnswerQualityCounts(ctx, tenantID, scopeAll, window.Start, window.End, scopes...)
 	if err != nil {
 		return AnswerQualityBucket{}, err
 	}
 	samples, quantiles, err := s.Store.AnswerQualitySimilarityQuantiles(
-		ctx, tenantID, scopeAll, window.Start, window.End, []float64{0.5, 0.9})
+		ctx, tenantID, scopeAll, window.Start, window.End, []float64{0.5, 0.9}, scopes...)
 	if err != nil {
 		return AnswerQualityBucket{}, err
 	}

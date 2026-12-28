@@ -104,6 +104,9 @@ func (s *Service) GetReport(ctx context.Context, actorID, tenantID, reportID str
 		// "gone" is better than returning a half aggregate.
 		return nil, httperr.New(404, codeReportRevisionNotFound, "report revision is no longer available")
 	}
+	if err := s.enforceReportRevisionDataScope(ctx, actorID, tenantID, revision); err != nil {
+		return nil, err
+	}
 	return s.reportDetailWithEvidence(ctx, actorID, report, revision)
 }
 
@@ -247,6 +250,9 @@ func (s *Service) ListReportSections(
 	}
 	if revision == nil {
 		return nil, errReportRevisionNotFound(revisionNo)
+	}
+	if err := s.enforceReportRevisionDataScope(ctx, actorID, tenantID, revision); err != nil {
+		return nil, err
 	}
 	rows, err := s.Store.ListReportSections(ctx, tenantID, revision.ID)
 	if err != nil {

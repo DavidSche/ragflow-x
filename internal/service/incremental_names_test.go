@@ -434,6 +434,29 @@ func TestDatasetNameSpaceGivesEveryClaimantAName(t *testing.T) {
 	if got := newDatasetNameSpace([]*model.IncrementalLedger{retired, newer}).canonicalName(newer.SourceKey, newer.Name); got != name {
 		t.Fatalf("a retired revision took the bare name: %q", got)
 	}
+	// A revision in flight or awaiting review already has an engine document and will be
+	// served, so it contends for the name before it becomes active. Otherwise the winner
+	// would depend on which row a scan happened to settle first.
+	parsingOlder := row("connector:11111111000000000000000000000000:rgx_src", base.Add(-2*time.Minute), model.IncrementalStateParsing)
+	space = newDatasetNameSpace([]*model.IncrementalLedger{parsingOlder, newer})
+	if got := space.canonicalName(parsingOlder.SourceKey, parsingOlder.Name); got != name {
+		t.Fatalf("the parsing claimant did not keep its name: %q", got)
+	}
+	if got := space.canonicalName(newer.SourceKey, newer.Name); got != want[newer] {
+		t.Fatalf("a parsing claimant did not qualify the active one: %q", got)
+	}
+	reviewOlder := row("connector:22222222000000000000000000000000:rgx_src", base.Add(-2*time.Minute), model.IncrementalStateNeedsReview)
+	space = newDatasetNameSpace([]*model.IncrementalLedger{reviewOlder, newer})
+	if got := space.canonicalName(newer.SourceKey, newer.Name); got != want[newer] {
+		t.Fatalf("a needs_review claimant did not qualify the active one: %q", got)
+	}
+	// Failed and removed revisions claim nothing: their engine document is not served.
+	failedOlder := row("connector:33333333000000000000000000000000:rgx_src", base.Add(-2*time.Minute), model.IncrementalStateFailed)
+	tombstoneOlder := row("connector:44444444000000000000000000000000:rgx_src", base.Add(-2*time.Minute), model.IncrementalStateTombstone)
+	space = newDatasetNameSpace([]*model.IncrementalLedger{failedOlder, tombstoneOlder, newer})
+	if got := space.canonicalName(newer.SourceKey, newer.Name); got != name {
+		t.Fatalf("an unserved revision claimed the bare name: %q", got)
+	}
 	// The same instant is broken by source key, so the answer is still total.
 	sameInstant := row("connector:00000000000000000000000000000001:rgx_src", base.Add(time.Minute), model.IncrementalStateActive)
 	space = newDatasetNameSpace([]*model.IncrementalLedger{newer, sameInstant})
@@ -451,6 +474,100 @@ func TestDatasetNameSpaceGivesEveryClaimantAName(t *testing.T) {
 	}
 	if got := space.canonicalName(third.SourceKey, third.Name); got != want[third] {
 		t.Fatalf("the third claimant's name moved: %q", got)
+	}
+}
+
+// TestReconcileWithOlderSourceStillParsingQualifiesSecond reproduces the 2026-12-28
+// SM-07 regression: two sources upload the same name in one dataset, the older one is
+// still parsing when the newer one settles, and the newer one must take the qualifier
+// instead of treating the older source's engine document as an outside holder.
+func TestReconcileWithOlderSourceStillParsingQualifiesSecond(t *testing.T) {
+	svc, ctx, tenant, dataset := createIncrementalFixture(t)
+	link, err := svc.Store.GetDatasetLink(ctx, tenant.ID, dataset.ID)
+	if err != nil || link == nil {
+		t.Fatalf("dataset link: %v", err)
+	}
+	rootKey := "connector:947e5b38d1144c60a0c0e64f86bb67c8:01-travel-policy.md"
+	archiveKey := "connector:947e5b38d1144c60a0c0e64f86bb67c8:archive/01-travel-policy.md"
+	if _, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "01-travel-policy.md", rootKey, []byte("root")); err != nil {
+		t.Fatalf("upload root: %v", err)
+	}
+	if _, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "01-travel-policy.md", archiveKey, []byte("archive")); err != nil {
+		t.Fatalf("upload archive: %v", err)
+	}
+	rows, err := svc.Store.ListIncrementalLedger(ctx, tenant.ID, dataset.ID)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("read ledger: %v (%d rows)", err, len(rows))
+	}
+	base := time.Date(2026, 12, 28, 13, 32, 25, 0, time.UTC)
+	pointers := make([]*model.IncrementalLedger, 0, len(rows))
+	var current *model.IncrementalLedger
+	for index := range rows {
+		row := &rows[index]
+		// The upload path leaves both rows parsing; pin the order the namespace must use
+		// regardless of which owner the store happens to return first.
+		row.State = model.IncrementalStateParsing
+		if row.SourceKey == archiveKey {
+			row.CreatedAt = base.Add(time.Millisecond)
+			current = row
+		} else {
+			row.CreatedAt = base
+		}
+		pointers = append(pointers, row)
+	}
+	if current == nil {
+		t.Fatal("archive ledger row not found")
+	}
+	renameEmulatingEngine(t, svc, link.RAGFlowDatasetID, current.RAGFlowDocumentID, "01-travel-policy(1).md")
+	docByID := engineDocumentsByID(t, svc, link.RAGFlowDatasetID)
+
+	outcome, err := svc.reconcileIncrementalRevisionNames(ctx, link, pointers, current, docByID)
+	if err != nil {
+		t.Fatalf("reconcile archive while root is parsing: %v", err)
+	}
+	if outcome.refused || outcome.renamed != 1 {
+		t.Fatalf("outcome = %+v, want one rename and no refusal", outcome)
+	}
+	names := engineDocumentsByID(t, svc, link.RAGFlowDatasetID)
+	if got := names[current.RAGFlowDocumentID].Name; got != "01-travel-policy (src 947e5b38).md" {
+		t.Fatalf("archive document name = %q, want the qualified name", got)
+	}
+}
+
+// TestSyncTaskProgressFreesBareNameBeforeRestoringWinner pins the database-wide pass:
+// the older source's document wears `(1)` while the newer source holds the bare name.
+// Both are served in one scan, so the loser must be renamed (and the holder map updated)
+// before the winner asks for the freed bare name.
+func TestSyncTaskProgressFreesBareNameBeforeRestoringWinner(t *testing.T) {
+	svc, ctx, tenant, dataset := createIncrementalFixture(t)
+	link, err := svc.Store.GetDatasetLink(ctx, tenant.ID, dataset.ID)
+	if err != nil || link == nil {
+		t.Fatalf("dataset link: %v", err)
+	}
+	rootKey := "connector:947e5b38d1144c60a0c0e64f86bb67c8:01-travel-policy.md"
+	archiveKey := "connector:947e5b38d1144c60a0c0e64f86bb67c8:archive/01-travel-policy.md"
+	root, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "01-travel-policy.md", rootKey, []byte("root"))
+	if err != nil {
+		t.Fatalf("upload root: %v", err)
+	}
+	archive, err := svc.UploadDocumentWithSourceKey(ctx, tenant.ID, dataset.ID, "admin", "01-travel-policy.md", archiveKey, []byte("archive"))
+	if err != nil {
+		t.Fatalf("upload archive: %v", err)
+	}
+	// The oldest claimant's upload landed second in the engine, so it wears `(1)` while
+	// the newer claimant holds the bare name.
+	renameEmulatingEngine(t, svc, link.RAGFlowDatasetID, root.ID, "01-travel-policy(1).md")
+	renameEmulatingEngine(t, svc, link.RAGFlowDatasetID, archive.ID, "01-travel-policy.md")
+
+	if err := svc.SyncTaskProgress(ctx, tenant.ID); err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	names := engineDocumentsByID(t, svc, link.RAGFlowDatasetID)
+	if got := names[root.ID].Name; got != "01-travel-policy.md" {
+		t.Fatalf("older source document name = %q, want the bare name", got)
+	}
+	if got := names[archive.ID].Name; got != "01-travel-policy (src 947e5b38).md" {
+		t.Fatalf("newer source document name = %q, want the qualified name", got)
 	}
 }
 

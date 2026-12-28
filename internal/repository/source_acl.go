@@ -29,6 +29,14 @@ func (s *store) GetConnectorACLPolicy(ctx context.Context, tenantID, connectorID
 // cannot both read generation 3 and both write 4: whoever commits second still
 // produces a larger number.
 func (s *store) UpsertConnectorACLPolicy(ctx context.Context, row *model.ConnectorACLPolicy) error {
+	// PostgreSQL exposes both the target row and EXCLUDED in ON CONFLICT DO
+	// UPDATE, so an unqualified `policy_version` is ambiguous there (SQLSTATE
+	// 42702). Qualify the target table for PostgreSQL while leaving SQLite and
+	// other dialects on the bare column expression they already accept.
+	versionExpr := gorm.Expr("policy_version + 1")
+	if s.Dialector != nil && s.Dialector.Name() == "postgres" {
+		versionExpr = gorm.Expr("rgx_connector_acl_policy.policy_version + 1")
+	}
 	return s.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "tenant_id"}, {Name: "connector_id"}},
 		DoUpdates: clause.Assignments(map[string]interface{}{
@@ -37,7 +45,7 @@ func (s *store) UpsertConnectorACLPolicy(ctx context.Context, row *model.Connect
 			"public_evidence":   row.PublicEvidence,
 			"updated_by":        row.UpdatedBy,
 			"updated_at":        row.UpdatedAt,
-			"policy_version":    gorm.Expr("policy_version + 1"),
+			"policy_version":    versionExpr,
 		}),
 	}).Create(row).Error
 }

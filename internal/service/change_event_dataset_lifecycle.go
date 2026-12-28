@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
 
 const (
@@ -115,13 +116,23 @@ func (s *Service) dismissChangeEventsOfDatasetsWithoutLinks(ctx context.Context,
 // without an error here, and a broken row that stays open is reported instead of being
 // retried forever.
 func (s *Service) dismissDatasetChangeEvents(ctx context.Context, tenantID, datasetID string) error {
+	return s.dismissDatasetChangeEventsWithStore(ctx, s.Store, tenantID, datasetID)
+}
+
+// dismissDatasetChangeEventsWithStore is the transaction-aware variant used by
+// dataset deletion: closing the open events commits or rolls back with the
+// link removal and the DataScope generation bump.
+func (s *Service) dismissDatasetChangeEventsWithStore(ctx context.Context, st repository.Store, tenantID, datasetID string) error {
 	if tenantID == "" || datasetID == "" {
 		return nil
 	}
 	now := time.Now().UTC()
+	if s.dataScopeNow != nil {
+		now = s.dataScopeNow().UTC()
+	}
 	seen := make(map[string]struct{}, datasetDismissBatch)
 	for page := 0; page < datasetDismissMaxPages; page++ {
-		events, err := s.Store.ListChangeEvents(ctx, tenantID, datasetID, model.ChangeEventOpenStatuses(), datasetDismissBatch)
+		events, err := st.ListChangeEvents(ctx, tenantID, datasetID, model.ChangeEventOpenStatuses(), datasetDismissBatch)
 		if err != nil {
 			return err
 		}
@@ -131,7 +142,7 @@ func (s *Service) dismissDatasetChangeEvents(ctx context.Context, tenantID, data
 				continue
 			}
 			seen[event.ID] = struct{}{}
-			if _, err := s.Store.IgnoreOpenChangeEvent(ctx, tenantID, event.ID, model.ChangeIgnoredDismissed, now); err != nil {
+			if _, err := st.IgnoreOpenChangeEvent(ctx, tenantID, event.ID, model.ChangeIgnoredDismissed, now); err != nil {
 				return err
 			}
 			closed++

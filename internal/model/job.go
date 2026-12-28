@@ -107,6 +107,18 @@ const (
 	// instead of silently ending it, and a day that was never reconciled is exactly
 	// the failure this job exists to make visible.
 	JobKindGatewayBillingReconcile = "gateway_billing_reconcile"
+	// JobKindDataScopeRelationReconcile re-reads each active assistant relation
+	// from live RAGFlow (DS-32): verifies the current dataset set, records the
+	// upstream revision, bumps the tenant policy generation when the relation
+	// hash drifts, and marks unreadable/unparsable relations unverifiable so
+	// authorization projections fail closed before the verification interval ends.
+	JobKindDataScopeRelationReconcile = "data_scope_relation_reconcile"
+	// JobKindDataScopeFactCleanup removes expired DataScope grant rows on a
+	// self-rescheduling cadence (doc/448 §2.1, doc/450 §2.1). Each deleted row
+	// shares a transaction with its immutable `data_scope.expired_purged` audit
+	// event and tenant `policy_version` bump; evaluation already denies expired
+	// grants so a delayed or failed cleanup never extends their validity.
+	JobKindDataScopeFactCleanup = "data_scope_fact_cleanup"
 	// JobKindMeteringRecovery replays metering intents whose ledger write never
 	// landed (doc/304 §4 E147). Minutes-scale rather than daily: a failed write
 	// is a served request whose books are missing *now*, and the replay is

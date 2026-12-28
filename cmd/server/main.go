@@ -154,6 +154,7 @@ func main() {
 		}
 		go startApprovalMaintenance(workStop, mgr.Service, effectiveCfg.Approval.ExpireScanIntervalSec)
 		go startKnowledgeLifecycleWorker(workStop, mgr.Service)
+		go startAttachmentMaintenanceWorker(workStop, mgr.Service)
 		go startChangeEventWorker(workStop, mgr.Service, effectiveCfg.Connector)
 		go startRuntimeHeartbeat(workStop, mgr.Service, effectiveCfg.Runtime.HeartbeatTimeoutSec)
 		go startMetricsRefresh(workStop, mgr.Service, effectiveCfg.Observability)
@@ -226,6 +227,32 @@ func startKnowledgeLifecycleWorker(stop <-chan struct{}, getSvc func() *service.
 		if s := getSvc(); s != nil {
 			if _, err := s.ReconcileAllPendingKnowledgeRetirements(context.Background()); err != nil {
 				logger.Warn("knowledge lifecycle cleanup sweep failed", "err", err)
+			}
+		}
+	}
+	sweep()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			sweep()
+		}
+	}
+}
+
+// startAttachmentMaintenanceWorker drives the G2 attachment ticket state
+// machine: lease expiry, ticket expiry, orphan spool import and provider
+// cleanup. It runs once immediately so a restart converges state without
+// waiting a full interval.
+func startAttachmentMaintenanceWorker(stop <-chan struct{}, getSvc func() *service.Service) {
+	const interval = 30 * time.Second
+	sweep := func() {
+		if s := getSvc(); s != nil {
+			if err := s.MaintainAttachmentState(context.Background()); err != nil {
+				logger.Warn("attachment maintenance failed", "err", err)
 			}
 		}
 	}

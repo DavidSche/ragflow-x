@@ -5,10 +5,13 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/config"
 	"github.com/ragflow-x/ragflow-x/internal/db"
+	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/jwt"
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
@@ -217,5 +220,49 @@ func TestGetDatasetGraphForScopeRequiresDataset(t *testing.T) {
 	scope, _ := retrievalTestScope(svc)
 	if _, err := svc.GetDatasetGraphForScope(context.Background(), scope, "missing-dataset"); err == nil {
 		t.Fatal("expected error for missing dataset")
+	}
+}
+
+func TestDatasetRetrievalReportsACLDroppedInEvidenceChain(t *testing.T) {
+	svc := newRetrievalTestSvc(t)
+	scope, tenantID := retrievalTestScope(svc)
+	ctx := context.Background()
+	dataset, err := svc.CreateDataset(ctx, tenantID, "acl degraded ds")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	connectorID := id.New()
+	if err := svc.Store.CreateConnector(ctx, &model.Connector{
+		ID: connectorID, TenantID: tenantID, Name: "ds25 retrieval acl",
+		Provider: "postgres", AdapterKind: "native", TargetDatasetID: dataset.ID,
+		SourceOwnershipKey: "own-" + connectorID, SpecJSON: "{}", ScheduleKind: "manual",
+	}); err != nil {
+		t.Fatalf("create connector: %v", err)
+	}
+	if err := svc.Store.UpsertConnectorACLPolicy(ctx, &model.ConnectorACLPolicy{
+		ID: id.New(), TenantID: tenantID, ConnectorID: connectorID,
+		Mode: model.ACLModeInherit, MaxStaleSeconds: 60, PublicEvidence: "policy:row-level-security",
+		UpdatedBy: "actor-1", CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatalf("upsert acl policy: %v", err)
+	}
+	result, err := svc.TestDatasetRetrieval(ctx, "actor-1", scope, dataset.ID, DatasetRetrievalTestInput{
+		Question: "acl degraded retrieval", PageSize: 5,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ActiveVersion == nil || result.ActiveVersion.ACLDropped == 0 {
+		t.Fatalf("active filter did not report ACL drops: %+v", result.ActiveVersion)
+	}
+	if len(result.Chunks) != 0 {
+		t.Fatalf("denied chunks leaked to panel: %d", len(result.Chunks))
+	}
+	if result.EvidenceChain == nil || !result.EvidenceChain.Degraded ||
+		result.EvidenceChain.Completeness != TurnEvidencePartial ||
+		result.EvidenceChain.ACLDropped != result.ActiveVersion.ACLDropped ||
+		len(result.EvidenceChain.Sources) != 0 {
+		t.Fatalf("evidence chain did not reflect ACL drops: evidence=%+v active=%+v", result.EvidenceChain, result.ActiveVersion)
 	}
 }

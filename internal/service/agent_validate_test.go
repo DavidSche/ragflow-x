@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
@@ -155,6 +156,21 @@ func TestValidateAgentDSLReportsBlockingAuthoringMistakes(t *testing.T) {
 // The validator must judge the runnable form, not the raw file: canvas labels,
 // hyphenated ids and the canvas' `prompt`/`system` keys are corrected at the
 // boundary, so a DSL written that way is not "broken".
+func TestValidateAgentDSLRecognizesLiveDatasetRetrievalMode(t *testing.T) {
+	svc := newAuthzSvc(t)
+	tenant, err := svc.CreateTenant(context.Background(), "TenantValidateDatasetMode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dsl := brokenChatDsl()
+	retr := dsl["components"].(map[string]interface{})["retr"].(map[string]interface{})["obj"].(map[string]interface{})
+	retr["params"].(map[string]interface{})["retrieval_from"] = "dataset"
+	report := svc.ValidateAgentDSL(context.Background(), agentScope(tenant.ID), dsl, "agent_canvas")
+	if !containsCode(report.Errors, "retrieval_dataset_missing") {
+		t.Fatalf("retrieval_from=dataset with no kb_ids must still report retrieval_dataset_missing: %v", issueCodes(report.Errors))
+	}
+}
+
 func TestValidateAgentDSLJudgesTheNormalizedDsl(t *testing.T) {
 	svc := newAuthzSvc(t)
 	tenant, err := svc.CreateTenant(context.Background(), "TenantValidateNormalized")
@@ -204,6 +220,134 @@ func TestValidateAgentDSLJudgesTheNormalizedDsl(t *testing.T) {
 	}
 	if containsCode(report.Errors, "answer_template_missing") {
 		t.Fatalf("the answer forwards its upstream: %v", issueCodes(report.Errors))
+	}
+}
+
+func attachmentPromptDsl(systemPrompt, userPrompt string) map[string]interface{} {
+	return map[string]interface{}{
+		"components": map[string]interface{}{
+			"begin": map[string]interface{}{
+				"obj": map[string]interface{}{"component_name": "Begin", "params": map[string]interface{}{}},
+			},
+			"llm": map[string]interface{}{
+				"obj": map[string]interface{}{
+					"component_name": "LLM",
+					"params": map[string]interface{}{
+						"llm_id":        "mock-chat-model@mock-instance@Mock",
+						"max_tokens":    float64(2048),
+						"system_prompt": systemPrompt,
+						"user_prompt":   userPrompt,
+					},
+					"upstream":   []interface{}{"begin"},
+					"downstream": []interface{}{"answer"},
+				},
+			},
+			"answer": map[string]interface{}{
+				"obj": map[string]interface{}{
+					"component_name": "Answer",
+					"params":         map[string]interface{}{"content": []interface{}{"{llm@content}"}},
+					"upstream":       []interface{}{"llm"},
+				},
+			},
+		},
+		"graph": map[string]interface{}{
+			"nodes": []interface{}{
+				map[string]interface{}{"id": "begin", "data": map[string]interface{}{"label": "Begin"}},
+				map[string]interface{}{"id": "llm", "data": map[string]interface{}{"label": "LLM"}},
+				map[string]interface{}{"id": "answer", "data": map[string]interface{}{"label": "Answer"}},
+			},
+			"edges": []interface{}{
+				map[string]interface{}{"source": "begin", "target": "llm"},
+				map[string]interface{}{"source": "llm", "target": "answer"},
+			},
+		},
+	}
+}
+
+func TestValidateAgentDSLRejectsAttachmentUnsafePrompts(t *testing.T) {
+	svc := newAuthzSvc(t)
+	tenant, err := svc.CreateTenant(context.Background(), "TenantValidateAttachmentPrompts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name       string
+		dsl        map[string]interface{}
+		wantCode   string
+		wantField  string
+		wantAbsent string
+	}{
+		{
+			name:     "system_prompt_uses_sys_files",
+			dsl:      attachmentPromptDsl("rules {sys.files}", "Question: {sys.query}"),
+			wantCode: "llm_system_prompt_sys_files", wantField: "system_prompt",
+		},
+		{
+			name: "legacy_sys_prompt_uses_sys_files",
+			dsl: func() map[string]interface{} {
+				dsl := attachmentPromptDsl("", "Question: {sys.query}")
+				params := dsl["components"].(map[string]interface{})["llm"].(map[string]interface{})["obj"].(map[string]interface{})["params"].(map[string]interface{})
+				params["sys_prompt"] = "rules {sys.files}"
+				return dsl
+			}(),
+			wantCode: "llm_system_prompt_sys_files", wantField: "system_prompt",
+		},
+		{
+			name:     "user_prompt_without_sys_query",
+			dsl:      attachmentPromptDsl("rules", "Answer in French"),
+			wantCode: "llm_user_prompt_missing_sys_query", wantField: "user_prompt",
+		},
+		{
+			name:     "user_prompt_uses_sys_files",
+			dsl:      attachmentPromptDsl("rules", "Question: {sys.query} {sys.files}"),
+			wantCode: "llm_user_prompt_sys_files", wantField: "user_prompt",
+		},
+		{
+			name:     "double_brace_sys_files",
+			dsl:      attachmentPromptDsl("rules {{ sys.files }}", "Question: {{sys.query}}"),
+			wantCode: "llm_system_prompt_sys_files", wantField: "system_prompt",
+		},
+		{
+			name: "canvas_safe_prompt_aliases",
+			dsl: func() map[string]interface{} {
+				dsl := attachmentPromptDsl("", "")
+				params := dsl["components"].(map[string]interface{})["llm"].(map[string]interface{})["obj"].(map[string]interface{})["params"].(map[string]interface{})
+				delete(params, "system_prompt")
+				delete(params, "user_prompt")
+				params["system"] = "rules"
+				params["prompt"] = "Question: {sys.query}"
+				return dsl
+			}(),
+			wantAbsent: "llm_",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			report := svc.ValidateAgentDSL(context.Background(), agentScope(tenant.ID), tc.dsl, "agent_canvas")
+			if tc.wantCode != "" {
+				var found *AgentDslIssue
+				for i := range report.Errors {
+					if report.Errors[i].Code == tc.wantCode {
+						found = &report.Errors[i]
+						break
+					}
+				}
+				if found == nil {
+					t.Fatalf("missing %q in %v", tc.wantCode, issueCodes(report.Errors))
+				}
+				if found.Field != tc.wantField {
+					t.Fatalf("%s field = %q, want %q", tc.wantCode, found.Field, tc.wantField)
+				}
+				return
+			}
+			if tc.wantAbsent != "" {
+				for _, issue := range report.Errors {
+					if strings.HasPrefix(issue.Code, tc.wantAbsent) && (strings.Contains(issue.Code, "sys_files") || strings.Contains(issue.Code, "sys_query")) {
+						t.Fatalf("unexpected attachment prompt issue %+v in %v", issue, issueCodes(report.Errors))
+					}
+				}
+			}
+		})
 	}
 }
 

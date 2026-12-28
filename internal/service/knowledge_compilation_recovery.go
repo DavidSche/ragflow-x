@@ -349,6 +349,11 @@ func (s *Service) ListCompilationRecovery(
 	if err := s.AuthorizeABAC(ctx, actorID, "read", "knowledge-ops", tenantID, "", ""); err != nil {
 		return nil, 0, err
 	}
+	scopeAll := s.KnowledgeOpsScopeAll(ctx, actorID)
+	scope, err := s.knowledgeOpsDataScopeForActorWithFlag(ctx, tenantID, actorID, scopeAll, true)
+	if err != nil {
+		return nil, 0, err
+	}
 	if datasetID != "" {
 		dataset, err := s.Store.GetDatasetLink(ctx, tenantID, datasetID)
 		if err != nil {
@@ -360,8 +365,13 @@ func (s *Service) ListCompilationRecovery(
 		if err := s.enforceKnowledgeStrategyTeamAdminProject(ctx, tenantID, actorID, dataset.ProjectID); err != nil {
 			return nil, 0, err
 		}
+		if !scopeAll {
+			if err := s.enforceBusinessDatasetDataScope(ctx, tenantID, actorID, []string{datasetID}); err != nil {
+				return nil, 0, err
+			}
+		}
 	}
-	runs, total, err := s.Store.ListCompilationRecoveryRuns(ctx, tenantID, datasetID, page, pageSize)
+	runs, total, err := s.Store.ListCompilationRecoveryRuns(ctx, tenantID, datasetID, page, pageSize, knowledgeOpsScopes(scope)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -401,6 +411,11 @@ func (s *Service) ProbeCompilationRecoveryRun(ctx context.Context, actorID, tena
 	}
 	if err := s.AuthorizeABAC(ctx, actorID, "execute", "compilation", tenantID, run.ProjectID, run.RequestedBy); err != nil {
 		return nil, err
+	}
+	if !s.KnowledgeOpsScopeAll(ctx, actorID) {
+		if err := s.enforceBusinessDatasetDataScope(ctx, tenantID, actorID, []string{run.DatasetID}); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.ProcessCompilationRuns(ctx, tenantID, run.DatasetID, ""); err != nil {
 		return nil, err
@@ -450,6 +465,11 @@ func (s *Service) RequestCompilationRecoveryApproval(
 	}
 	if err := s.AuthorizeABAC(ctx, actorID, "execute", "compilation", tenantID, run.ProjectID, ""); err != nil {
 		return nil, err
+	}
+	if !s.KnowledgeOpsScopeAll(ctx, actorID) {
+		if err := s.enforceBusinessDatasetDataScope(ctx, tenantID, actorID, []string{run.DatasetID}); err != nil {
+			return nil, err
+		}
 	}
 	evidence, err := decodeCompilationRecoveryEvidence(run.RecoveryEvidence)
 	if err != nil {

@@ -170,8 +170,14 @@ func TestQualityOpsV222RoutePermissionsThroughMiddleware(t *testing.T) {
 	if status := call(http.MethodGet, "/api/v1/knowledge-ops/samples/batches", operatorToken); status != http.StatusOK {
 		t.Errorf("operator GET samples/batches status = %d, want 200", status)
 	}
-	if status := call(http.MethodGet, "/api/v1/knowledge-ops/weekly-reports", operatorToken); status != http.StatusOK {
-		t.Errorf("operator GET weekly-reports status = %d, want 200", status)
+	// Weekly reports and citation audit aggregate across every app/dataset in
+	// the tenant, so knowledge-ops read alone is not enough: they require
+	// governance.read on the tenant.
+	if status := call(http.MethodGet, "/api/v1/knowledge-ops/weekly-reports", operatorToken); status != http.StatusForbidden {
+		t.Errorf("operator GET weekly-reports status = %d, want 403", status)
+	}
+	if status := call(http.MethodGet, "/api/v1/knowledge-ops/citation-audit/runs", operatorToken); status != http.StatusForbidden {
+		t.Errorf("operator GET citation-audit/runs status = %d, want 403", status)
 	}
 	if status := call(http.MethodGet, "/api/v1/eval-judge/runs", operatorToken); status != http.StatusForbidden {
 		t.Errorf("operator GET eval-judge/runs status = %d, want 403", status)

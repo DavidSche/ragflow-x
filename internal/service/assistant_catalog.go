@@ -235,15 +235,54 @@ func (s *Service) ListConversationAssistants(ctx context.Context, actorID, tenan
 	if err := s.reconcileAssistantCatalogTTL(ctx, tenantID); err != nil {
 		return nil, 0, err
 	}
-	items, total, err := s.Store.ListAssistantCatalogs(ctx, tenantID, repository.AssistantCatalogFilter{Query: query, Kinds: kinds}, page, pageSize)
+	state, err := s.dataScopeBusinessActive(ctx, tenantID)
 	if err != nil {
 		return nil, 0, err
 	}
-	result := make([]ConversationAssistant, 0, len(items))
-	for _, item := range items {
-		result = append(result, *toConversationAssistant(&item))
+	if state == nil {
+		items, total, err := s.Store.ListAssistantCatalogs(ctx, tenantID, repository.AssistantCatalogFilter{Query: query, Kinds: kinds}, page, pageSize)
+		if err != nil {
+			return nil, 0, err
+		}
+		result := make([]ConversationAssistant, 0, len(items))
+		for _, item := range items {
+			result = append(result, *toConversationAssistant(&item))
+		}
+		return result, total, nil
 	}
-	return result, total, nil
+	// With DataScope active the catalog is filtered against the caller's
+	// current policy before pagination, so COUNT and page slices cannot leak
+	// hidden assistants (C-02).
+	filtered := make([]ConversationAssistant, 0)
+	const scanPage = 100
+	for scan := 1; ; scan++ {
+		items, total, err := s.Store.ListAssistantCatalogs(ctx, tenantID, repository.AssistantCatalogFilter{Query: query, Kinds: kinds}, scan, scanPage)
+		if err != nil {
+			return nil, 0, err
+		}
+		for index := range items {
+			item := &items[index]
+			if _, err := s.enforceBusinessTargetByID(ctx, tenantID, actorID, item.Kind, item.TargetID); err != nil {
+				if dataScopeErrorCode(err) != 0 {
+					continue
+				}
+				return nil, 0, err
+			}
+			filtered = append(filtered, *toConversationAssistant(item))
+		}
+		if len(items) == 0 || int64(scan*scanPage) >= total {
+			break
+		}
+	}
+	start := (page - 1) * pageSize
+	if start >= len(filtered) {
+		return []ConversationAssistant{}, int64(len(filtered)), nil
+	}
+	end := start + pageSize
+	if end > len(filtered) {
+		end = len(filtered)
+	}
+	return filtered[start:end], int64(len(filtered)), nil
 }
 
 // reconcileAssistantCatalogTTL gates the upstream reconciliation behind a

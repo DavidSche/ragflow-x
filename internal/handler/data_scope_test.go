@@ -1,0 +1,204 @@
+package handler
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/ragflow-x/ragflow-x/internal/middleware"
+	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/service"
+)
+
+func dataScopeCall(t *testing.T, h *Handler, method, target, body, userID, tenantID string, fn func(*gin.Context)) *httptest.ResponseRecorder {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(method, target, bytes.NewBufferString(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Request.Header.Set("Idempotency-Key", "ds-handler-test-key")
+	c.Set(middleware.ContextUserID, userID)
+	c.Set(middleware.ContextTenantID, tenantID)
+	fn(c)
+	return rec
+}
+
+func TestDataScopeHandlersAuthorizationAndNoPolicy(t *testing.T) {
+	env := setupTestEnv(t)
+	ctx := context.Background()
+	business, err := env.svc.CreateUser(ctx, env.tenantID, "", service.CreateUserRequest{
+		Username: "ds-handler-business", Password: "password123", Role: "business_user",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A business user without data-scope:manage is refused before any policy lookup.
+	rec := dataScopeCall(t, env.h, http.MethodPost, "/api/v1/data-scope/activation-requests",
+		`{"reason":"test"}`, business.ID, env.tenantID, env.h.RequestDataScopeActivation)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("business user status = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Tenant admin is authorized but no policy is configured: handler returns 400 40000.
+	rec = dataScopeCall(t, env.h, http.MethodPost, "/api/v1/data-scope/activation-requests",
+		`{"reason":"test"}`, env.adminID, env.tenantID, env.h.RequestDataScopeActivation)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("no-policy status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Code != 40000 {
+		t.Fatalf("no-policy code = %d, want 40000", body.Code)
+	}
+}
+
+func TestDataScopePolicyOpsHandlers(t *testing.T) {
+	env := setupTestEnv(t)
+
+	// A missing state row fails closed with the frozen 41301 error and never
+	// silently initializes a policy version.
+	rec := dataScopeCall(t, env.h, http.MethodPost, "/api/v1/data-scope/policy-input-changes",
+		`{"reason":"upstream change"}`, env.adminID, env.tenantID, env.h.NotifyDataScopePolicyInputChanged)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("unactivated policy input status = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Purge succeeds with zero expired facts and returns the typed payload.
+	rec = dataScopeCall(t, env.h, http.MethodPost, "/api/v1/data-scope/purge-expired",
+		``, env.adminID, env.tenantID, env.h.PurgeExpiredDataScopeFacts)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("purge status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Code int `json:"code"`
+		Data struct {
+			Purged int `json:"purged"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Code != 0 || body.Data.Purged != 0 {
+		t.Fatalf("purge body = %+v", body)
+	}
+}
+
+func TestDataScopeModeAndDiagnosticsHandlers(t *testing.T) {
+	env := setupTestEnv(t)
+	ctx := context.Background()
+	business, err := env.svc.CreateUser(ctx, env.tenantID, "", service.CreateUserRequest{
+		Username: "ds-mode-business", Password: "password123", Role: "business_user",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Authorize before payload/policy lookup: business user is refused both routes.
+	rec := dataScopeCall(t, env.h, http.MethodPut, "/api/v1/data-scope/mode",
+		`{"mode":"restricted","reason":"x"}`, business.ID, env.tenantID, env.h.ChangeDataScopeMode)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("business mode status = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+	rec = dataScopeCall(t, env.h, http.MethodGet, "/api/v1/data-scope/diagnostics",
+		``, business.ID, env.tenantID, env.h.GetDataScopeDiagnostics)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("business diagnostics status = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Unactivated tenant diagnostics is explicitly pre_activation and never
+	// silently creates a policy version.
+	rec = dataScopeCall(t, env.h, http.MethodGet, "/api/v1/data-scope/diagnostics",
+		``, env.adminID, env.tenantID, env.h.GetDataScopeDiagnostics)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pre-activation diagnostics status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	var modeResp struct {
+		Code int `json:"code"`
+		Data struct {
+			EffectiveMode     string `json:"effective_mode"`
+			PreActivation     bool   `json:"pre_activation"`
+			NoBusinessContent bool   `json:"no_business_content"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &modeResp); err != nil {
+		t.Fatal(err)
+	}
+	if modeResp.Code != 0 || modeResp.Data.EffectiveMode != "pre_activation" || !modeResp.Data.PreActivation || !modeResp.Data.NoBusinessContent {
+		t.Fatalf("pre-activation diagnostics body = %+v", modeResp)
+	}
+
+	// Mode route fails closed without state and rejects direct emergency mode.
+	rec = dataScopeCall(t, env.h, http.MethodPut, "/api/v1/data-scope/mode",
+		`{"mode":"restricted","reason":"incident"}`, env.adminID, env.tenantID, env.h.ChangeDataScopeMode)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("unactivated mode status = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+	if err := env.svc.Store.CreateDataScopeState(ctx, &model.DataScopeState{
+		TenantID: env.tenantID, PolicyVersion: 1, PolicySchemaVersion: model.DataScopePolicySchemaVersion,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec = dataScopeCall(t, env.h, http.MethodPut, "/api/v1/data-scope/mode",
+		`{"mode":"emergency_exception","reason":"incident"}`, env.adminID, env.tenantID, env.h.ChangeDataScopeMode)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("direct emergency mode status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+	}
+	rec = dataScopeCall(t, env.h, http.MethodPut, "/api/v1/data-scope/mode",
+		`{"mode":"restricted","reason":"incident","expected_policy_version":1}`, env.adminID, env.tenantID, env.h.ChangeDataScopeMode)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("enter restricted status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	var stateResp struct {
+		Code int `json:"code"`
+		Data struct {
+			Mode             string `json:"mode"`
+			PolicyVersion    int64  `json:"policy_version"`
+			RestrictedReason bool   `json:"restricted_reason_present"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &stateResp); err != nil {
+		t.Fatal(err)
+	}
+	if stateResp.Data.Mode != model.DataScopeModeRestricted || stateResp.Data.PolicyVersion != 2 || !stateResp.Data.RestrictedReason {
+		t.Fatalf("enter restricted body = %+v", stateResp)
+	}
+	rec = dataScopeCall(t, env.h, http.MethodGet, "/api/v1/data-scope/diagnostics",
+		``, env.adminID, env.tenantID, env.h.GetDataScopeDiagnostics)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"effective_mode":"restricted"`)) {
+		t.Fatalf("restricted diagnostics = %d %s", rec.Code, rec.Body.String())
+	}
+	// Stale version and missing precheck evidence are refused.
+	rec = dataScopeCall(t, env.h, http.MethodPut, "/api/v1/data-scope/mode",
+		`{"mode":"enforcing","reason":"restore","precheck_evidence":"precheck","expected_policy_version":1}`, env.adminID, env.tenantID, env.h.ChangeDataScopeMode)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("stale exit status = %d, want 409; body=%s", rec.Code, rec.Body.String())
+	}
+	rec = dataScopeCall(t, env.h, http.MethodPut, "/api/v1/data-scope/mode",
+		`{"mode":"enforcing","reason":"restore","expected_policy_version":2}`, env.adminID, env.tenantID, env.h.ChangeDataScopeMode)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("exit without evidence status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+	}
+	rec = dataScopeCall(t, env.h, http.MethodPut, "/api/v1/data-scope/mode",
+		`{"mode":"enforcing","reason":"restore","precheck_evidence":"precheck #1","expected_policy_version":2}`, env.adminID, env.tenantID, env.h.ChangeDataScopeMode)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("exit restricted status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &stateResp); err != nil {
+		t.Fatal(err)
+	}
+	if stateResp.Data.Mode != model.DataScopeModeEnforcing || stateResp.Data.PolicyVersion != 3 || stateResp.Data.RestrictedReason {
+		t.Fatalf("exit restricted body = %+v", stateResp)
+	}
+}

@@ -38,7 +38,7 @@ export type paths = {
         put?: never;
         /**
          * CreateAgent creates an agent owned by the caller's tenant
-         * @description CreateAgent creates an agent owned by the caller's tenant.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentCreatePayload。成功返回 *model.AgentShadow。声明了 12 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、42940(429)、50000(500)、50281(502)、50283(502)（括号内是 HTTP 状态）
+         * @description CreateAgent creates an agent owned by the caller's tenant.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentCreatePayload。成功返回 *model.AgentShadow。声明了 15 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、41302(409)、41314(403)、41316(403)、42940(429)、50000(500)、50281(502)、50283(502)（括号内是 HTTP 状态）
          */
         post: operations["createAgent"];
         delete?: never;
@@ -61,7 +61,7 @@ export type paths = {
         get: operations["getAgent"];
         /**
          * UpdateAgent edits an agent (title/dsl/release)
-         * @description UpdateAgent edits an agent (title/dsl/release).。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentUpdatePayload。成功返回 *model.AgentShadow。声明了 11 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、42940(429)、50000(500)、50282(502)（括号内是 HTTP 状态）
+         * @description UpdateAgent edits an agent (title/dsl/release).。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentUpdatePayload。成功返回 *model.AgentShadow。声明了 14 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、41302(409)、41314(403)、41316(403)、42940(429)、50000(500)、50282(502)（括号内是 HTTP 状态）
          */
         put: operations["updateAgent"];
         post?: never;
@@ -86,7 +86,7 @@ export type paths = {
         put?: never;
         /**
          * AgentChatCompletion runs an agent completion (non-streaming + metered)
-         * @description AgentChatCompletion runs an agent completion (non-streaming + metered).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回 *ragflow.CompletionResponse。声明了 20 个业务错误码：40000(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42263(403)、50000(500)、50278(502)、50289(502)、50300(503)（括号内是 HTTP 状态）
+         * @description AgentChatCompletion runs an agent completion (non-streaming + metered).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回 *ragflow.CompletionResponse。声明了 38 个业务错误码：40000(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、41301(403)、41303(409)、41304(409)、41314(403)、41410(400)、41411(400)、41412(400)、41413(400)、41414(400)、41415(400)、41416(400)、41417(400)、41421(409)、41422(403)、41424(409)、41425(409)、41426(409)、41427(409)、42263(403)、50000(500)、50244(502)、50278(502)、50287(502)、50289(502)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["agentChatCompletion"];
         delete?: never;
@@ -106,7 +106,7 @@ export type paths = {
         put?: never;
         /**
          * StreamAgentChatCompletion proxies an agent completion (SSE)
-         * @description StreamAgentChatCompletion proxies an agent completion (SSE).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回原始字节，媒体类型 text/event-stream。声明了 20 个业务错误码：40000(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42263(403)、50000(500)、50278(502)、50289(502)、50300(503)（括号内是 HTTP 状态）
+         * @description StreamAgentChatCompletion proxies an agent completion (SSE).。需要权限 execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回原始字节，媒体类型 text/event-stream。声明了 38 个业务错误码：40000(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、41301(403)、41303(409)、41304(409)、41314(403)、41410(400)、41411(400)、41412(400)、41413(400)、41414(400)、41415(400)、41416(400)、41417(400)、41421(409)、41422(403)、41424(409)、41425(409)、41426(409)、41427(409)、42263(403)、50000(500)、50244(502)、50278(502)、50287(502)、50289(502)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["streamAgentChatCompletion"];
         delete?: never;
@@ -234,7 +234,7 @@ export type paths = {
         put?: never;
         /**
          * UploadAgentFile uploads a temporary attachment for an owned Agent
-         * @description UploadAgentFile uploads a temporary attachment for an owned Agent.。需要权限 execute:agent（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *ragflow.UploadedFile。声明了 8 个业务错误码：40000(400)、40071(400)、40072(400)、40073(400)、40074(400)、40304(403)、40305(403)、50292(502)（括号内是 HTTP 状态）
+         * @description UploadAgentFile uploads a temporary attachment for an owned Agent.。需要权限 execute:agent（由 accessRules 强制）。请求体为 multipart/form-data，文件字段名 file。成功返回 *ragflow.UploadedFile。声明了 17 个业务错误码：40000(400)、40304(403)、40305(403)、41314(403)、41401(400)、41402(400)、41403(400)、41404(400)、41405(400)、41406(400)、41408(400)、41409(403)、41430(503)、41431(500)、41432(500)、50232(502)、50292(502)（括号内是 HTTP 状态）
          */
         post: operations["uploadAgentFile"];
         delete?: never;
@@ -596,7 +596,7 @@ export type paths = {
         };
         /**
          * Get Answer Snapshot
-         * @description 需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerSnapshotResponse。声明了 2 个业务错误码：40134(400)、40305(403)（括号内是 HTTP 状态）
+         * @description 需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerSnapshotResponse。声明了 4 个业务错误码：40000(400)、40134(400)、40305(403)、41314(403)（括号内是 HTTP 状态）
          */
         get: operations["getAnswerSnapshot"];
         put?: never;
@@ -616,7 +616,7 @@ export type paths = {
         };
         /**
          * GetAnswerSnapshotAuditExport serves the audit-grade forensic export (doc/100 §7.3 contract 2, doc/124 §4)
-         * @description GetAnswerSnapshotAuditExport serves the audit-grade forensic export (doc/100 §7.3 contract 2, doc/124 §4). The middleware gate is audit-export:read; the handler re-checks per doc/11 §6.1 item 3.。需要权限 read:audit-export（由 accessRules 强制）。成功返回 GetAnswerSnapshotAuditExportResponse。声明了 5 个业务错误码：40130(400)、40134(400)、40305(403)、40930(409)、50200(502)（括号内是 HTTP 状态）
+         * @description GetAnswerSnapshotAuditExport serves the audit-grade forensic export (doc/100 §7.3 contract 2, doc/124 §4). The middleware gate is audit-export:read; the handler re-checks per doc/11 §6.1 item 3.。需要权限 read:audit-export（由 accessRules 强制）。成功返回 GetAnswerSnapshotAuditExportResponse。声明了 6 个业务错误码：40130(400)、40134(400)、40305(403)、40930(409)、41314(403)、50200(502)（括号内是 HTTP 状态）
          */
         get: operations["getAnswerSnapshotAuditExport"];
         put?: never;
@@ -638,7 +638,7 @@ export type paths = {
         put?: never;
         /**
          * Create Answer Export
-         * @description 需要权限 read:chat（由 accessRules 强制）。请求体类型 CreateAnswerExportRequest。成功返回 CreateAnswerExportResponse。声明了 4 个业务错误码：40130(400)、40134(400)、40305(403)、40930(409)（括号内是 HTTP 状态）
+         * @description 需要权限 read:chat（由 accessRules 强制）。请求体类型 CreateAnswerExportRequest。成功返回 CreateAnswerExportResponse。声明了 5 个业务错误码：40130(400)、40134(400)、40305(403)、40930(409)、41314(403)（括号内是 HTTP 状态）
          */
         post: operations["createAnswerExport"];
         delete?: never;
@@ -656,7 +656,7 @@ export type paths = {
         };
         /**
          * Download Answer Export
-         * @description 需要权限 read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+         * @description 需要权限 read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 2 个业务错误码：40305(403)、41314(403)（括号内是 HTTP 状态）
          */
         get: operations["downloadAnswerExport"];
         put?: never;
@@ -676,7 +676,7 @@ export type paths = {
         };
         /**
          * Get Answer Snapshot By Request
-         * @description 需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerSnapshotByRequestResponse。声明了 2 个业务错误码：40134(400)、40305(403)（括号内是 HTTP 状态）
+         * @description 需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerSnapshotByRequestResponse。声明了 4 个业务错误码：40000(400)、40134(400)、40305(403)、41314(403)（括号内是 HTTP 状态）
          */
         get: operations["getAnswerSnapshotByRequest"];
         put?: never;
@@ -718,7 +718,7 @@ export type paths = {
         put?: never;
         /**
          * Retry Answer Export Job
-         * @description 需要权限 read:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RetryAnswerExportJobResponse。声明了 5 个业务错误码：40131(400)、40132(400)、40134(400)、40305(403)、40933(409)（括号内是 HTTP 状态）
+         * @description 需要权限 read:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RetryAnswerExportJobResponse。声明了 6 个业务错误码：40131(400)、40132(400)、40134(400)、40305(403)、40933(409)、41314(403)（括号内是 HTTP 状态）
          */
         post: operations["retryAnswerExportJob"];
         delete?: never;
@@ -1670,7 +1670,7 @@ export type paths = {
         put?: never;
         /**
          * UploadBrandingLogo accepts an image upload, stores it under the data dir, and returns the served URL which is then persisted as the tenant logo
-         * @description UploadBrandingLogo accepts an image upload, stores it under the data dir, and returns the served URL which is then persisted as the tenant logo.。需要权限 manage:branding（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 UploadBrandingLogoResponse。声明了 3 个业务错误码：40000(400)、40304(403)、40305(403)（括号内是 HTTP 状态）
+         * @description UploadBrandingLogo accepts an image upload, stores it under the data dir, and returns the served URL which is then persisted as the tenant logo.。需要权限 manage:branding（由 accessRules 强制）。请求体为 multipart/form-data，文件字段名 file。成功返回 UploadBrandingLogoResponse。声明了 3 个业务错误码：40000(400)、40304(403)、40305(403)（括号内是 HTTP 状态）
          */
         post: operations["uploadBrandingLogo"];
         delete?: never;
@@ -1748,7 +1748,7 @@ export type paths = {
         };
         /**
          * ChatReferences returns the citation evidence (with in-document locator positions) for a chat turn so the forward UI can render the citation drawer and highlight the cited span (P2 citation experience, report §13.5.1)
-         * @description ChatReferences returns the citation evidence (with in-document locator positions) for a chat turn so the forward UI can render the citation drawer and highlight the cited span (P2 citation experience, report §13.5.1). The chat is resolved through the tenant-owned scope; a cross-tenant chat reference leaks nothing because execution is authorized per tenant.。需要权限 execute:chat（由 accessRules 强制）。成功返回 []model.CitationReference。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
+         * @description ChatReferences returns the citation evidence (with in-document locator positions) for a chat turn so the forward UI can render the citation drawer and highlight the cited span (P2 citation experience, report §13.5.1). The chat is resolved through the tenant-owned scope; a cross-tenant chat reference leaks nothing because execution is authorized per tenant.。需要权限 execute:chat（由 accessRules 强制）。成功返回 []model.CitationReference。声明了 5 个业务错误码：40000(400)、40304(403)、40305(403)、41314(403)、41316(403)（括号内是 HTTP 状态）
          */
         get: operations["chatReferences"];
         put?: never;
@@ -1770,7 +1770,7 @@ export type paths = {
         put?: never;
         /**
          * UserChatCompletion is the JWT-authenticated chat endpoint used by the workbench
-         * @description UserChatCompletion is the JWT-authenticated chat endpoint used by the workbench. Unlike the gateway (/v1/chat/completions), it authenticates with the logged-in user's session and resolves a chat scoped to their tenant, so end users never need to paste an API key.。需要权限 execute:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 28 个业务错误码：40000(400)、40060(400)、40061(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42262(403)、42263(403)、44108(404)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50244(502)、50278(502)、50300(503)（括号内是 HTTP 状态）
+         * @description UserChatCompletion is the JWT-authenticated chat endpoint used by the workbench. Unlike the gateway (/v1/chat/completions), it authenticates with the logged-in user's session and resolves a chat scoped to their tenant, so end users never need to paste an API key.。需要权限 execute:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 48 个业务错误码：40000(400)、40060(400)、40061(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、41301(403)、41303(409)、41304(409)、41314(403)、41316(403)、41410(400)、41411(400)、41412(400)、41413(400)、41414(400)、41415(400)、41416(400)、41417(400)、41421(409)、41422(403)、41424(409)、41425(409)、41426(409)、41427(409)、42262(403)、42263(403)、44108(404)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50244(502)、50278(502)、50287(502)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["userChatCompletion"];
         delete?: never;
@@ -1788,7 +1788,7 @@ export type paths = {
         };
         /**
          * ChatDocChunks lists a chat-referenced document's chunks for the full-document viewer
-         * @description ChatDocChunks lists a chat-referenced document's chunks for the full-document viewer.。需要权限 read:chat（由 accessRules 强制）。成功返回分页载荷，items 元素类型 ragflow.Chunk。声明了 6 个业务错误码：40094(400)、40304(403)、40305(403)、50202(502)、50210(502)、50253(502)（括号内是 HTTP 状态）
+         * @description ChatDocChunks lists a chat-referenced document's chunks for the full-document viewer.。需要权限 read:chat（由 accessRules 强制）。成功返回分页载荷，items 元素类型 ragflow.Chunk。声明了 7 个业务错误码：40094(400)、40304(403)、40305(403)、41316(403)、50202(502)、50210(502)、50253(502)（括号内是 HTTP 状态）
          */
         get: operations["chatDocChunks"];
         put?: never;
@@ -1808,7 +1808,7 @@ export type paths = {
         };
         /**
          * ChatDocPreview streams the original file of a chat-referenced document
-         * @description ChatDocPreview streams the original file of a chat-referenced document.。需要权限 read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 6 个业务错误码：40095(400)、40304(403)、40305(403)、50202(502)、50253(502)、50254(502)（括号内是 HTTP 状态）
+         * @description ChatDocPreview streams the original file of a chat-referenced document.。需要权限 read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 7 个业务错误码：40095(400)、40304(403)、40305(403)、41316(403)、50202(502)、50253(502)、50254(502)（括号内是 HTTP 状态）
          */
         get: operations["chatDocPreview"];
         put?: never;
@@ -1848,7 +1848,7 @@ export type paths = {
         };
         /**
          * ChatImage streams a referenced chunk image
-         * @description ChatImage streams a referenced chunk image.。需要权限 read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 7 个业务错误码：40096(400)、40304(403)、40305(403)、50202(502)、50249(502)、50253(502)、50255(502)（括号内是 HTTP 状态）
+         * @description ChatImage streams a referenced chunk image.。需要权限 read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 8 个业务错误码：40096(400)、40304(403)、40305(403)、41316(403)、50202(502)、50249(502)、50253(502)、50255(502)（括号内是 HTTP 状态）
          */
         get: operations["chatImage"];
         put?: never;
@@ -1868,7 +1868,7 @@ export type paths = {
         };
         /**
          * ChatChunk deep-links to a source chunk referenced by a chat answer
-         * @description ChatChunk deep-links to a source chunk referenced by a chat answer. It uses RAGFlow dataset/doc/chunk ids and enforces tenant ownership of the dataset.。需要权限 read:chat（由 accessRules 强制）。成功返回 *ragflow.Chunk。声明了 4 个业务错误码：40093(400)、40304(403)、40305(403)、50249(502)（括号内是 HTTP 状态）
+         * @description ChatChunk deep-links to a source chunk referenced by a chat answer. It uses RAGFlow dataset/doc/chunk ids and enforces tenant ownership of the dataset.。需要权限 read:chat（由 accessRules 强制）。成功返回 *ragflow.Chunk。声明了 5 个业务错误码：40093(400)、40304(403)、40305(403)、41316(403)、50249(502)（括号内是 HTTP 状态）
          */
         get: operations["chatChunk"];
         put?: never;
@@ -1890,7 +1890,7 @@ export type paths = {
         put?: never;
         /**
          * UploadChatFile accepts a multipart chat attachment and uploads it to the engine as a temporary blob, returning its metadata for attaching to messages
-         * @description UploadChatFile accepts a multipart chat attachment and uploads it to the engine as a temporary blob, returning its metadata for attaching to messages.。需要权限 execute:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *ragflow.UploadedFile。声明了 8 个业务错误码：40000(400)、40061(400)、40062(400)、40063(400)、40064(400)、40304(403)、40305(403)、50232(502)（括号内是 HTTP 状态）
+         * @description UploadChatFile accepts a multipart chat attachment and uploads it to the engine as a temporary blob, returning its metadata for attaching to messages.。需要权限 execute:chat（由 accessRules 强制）。请求体为 multipart/form-data，文件字段名 file。成功返回 *ragflow.UploadedFile。声明了 17 个业务错误码：40000(400)、40304(403)、40305(403)、41401(400)、41402(400)、41403(400)、41404(400)、41405(400)、41406(400)、41407(400)、41409(403)、41430(503)、41431(500)、41432(500)、50232(502)、50244(502)、50292(502)（括号内是 HTTP 状态）
          */
         post: operations["uploadChatFile"];
         delete?: never;
@@ -1914,7 +1914,7 @@ export type paths = {
         put?: never;
         /**
          * CreateChat creates a chat assistant owned by the caller's tenant
-         * @description CreateChat creates a chat assistant owned by the caller's tenant.。需要权限 manage:chat（由 accessRules 强制）。请求体类型 chatPayload。成功返回 *model.ChatShadow。声明了 12 个业务错误码：40000(400)、40087(400)、40088(400)、40090(400)、40092(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50242(502)、50248(502)（括号内是 HTTP 状态）
+         * @description CreateChat creates a chat assistant owned by the caller's tenant.。需要权限 manage:chat（由 accessRules 强制）。请求体类型 chatPayload。成功返回 *model.ChatShadow。声明了 11 个业务错误码：40000(400)、40087(400)、40088(400)、40090(400)、40092(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50248(502)（括号内是 HTTP 状态）
          */
         post: operations["createChat"];
         /**
@@ -1995,7 +1995,7 @@ export type paths = {
         post: operations["createChatSession"];
         /**
          * DeleteChatSessions deletes sessions of a chat assistant (batch)
-         * @description DeleteChatSessions deletes sessions of a chat assistant (batch).。需要权限 manage:chat（由 accessRules 强制）。请求体类型 deleteSessionPayload。成功返回 DeleteChatSessionsResponse。声明了 4 个业务错误码：40000(400)、40304(403)、40305(403)、50246(502)（括号内是 HTTP 状态）
+         * @description DeleteChatSessions deletes sessions of a chat assistant (batch).。需要权限 manage:chat（由 accessRules 强制）。请求体类型 deleteSessionPayload。成功返回 DeleteChatSessionsResponse。声明了 5 个业务错误码：40000(400)、40304(403)、40305(403)、50244(502)、50246(502)（括号内是 HTTP 状态）
          */
         delete: operations["deleteChatSessions"];
         options?: never;
@@ -2019,7 +2019,7 @@ export type paths = {
         post?: never;
         /**
          * DeleteChatSession deletes a single session
-         * @description DeleteChatSession deletes a single session.。需要权限 manage:chat（由 accessRules 强制）。成功返回 DeleteChatSessionResponse。声明了 3 个业务错误码：40304(403)、40305(403)、50246(502)（括号内是 HTTP 状态）
+         * @description DeleteChatSession deletes a single session.。需要权限 manage:chat（由 accessRules 强制）。成功返回 DeleteChatSessionResponse。声明了 4 个业务错误码：40304(403)、40305(403)、50244(502)、50246(502)（括号内是 HTTP 状态）
          */
         delete: operations["deleteChatSession"];
         options?: never;
@@ -2577,7 +2577,7 @@ export type paths = {
         };
         /**
          * list Conversation Context Decisions
-         * @description 需要权限 read:context-decision（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ContextDecision
+         * @description 需要权限 read:context-decision（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ContextDecision。声明了 1 个业务错误码：41314(403)（括号内是 HTTP 状态）
          */
         get: operations["listConversationContextDecisions"];
         put?: never;
@@ -2597,7 +2597,7 @@ export type paths = {
         };
         /**
          * get Conversation Context Decision
-         * @description 需要权限 read:context-decision（由 accessRules 强制）。成功返回 *model.ContextDecision
+         * @description 需要权限 read:context-decision（由 accessRules 强制）。成功返回 *model.ContextDecision。声明了 1 个业务错误码：41314(403)（括号内是 HTTP 状态）
          */
         get: operations["getConversationContextDecision"];
         put?: never;
@@ -2617,7 +2617,7 @@ export type paths = {
         };
         /**
          * get Conversation Context Decision By Request
-         * @description 需要权限 read:context-decision（由 accessRules 强制）。成功返回 *model.ContextDecision
+         * @description 需要权限 read:context-decision（由 accessRules 强制）。成功返回 *model.ContextDecision。声明了 1 个业务错误码：41314(403)（括号内是 HTTP 状态）
          */
         get: operations["getConversationContextDecisionByRequest"];
         put?: never;
@@ -2639,7 +2639,7 @@ export type paths = {
         put?: never;
         /**
          * preview Conversation Context
-         * @description 需要权限 read:context-decision（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ConversationContextPreview。声明了 1 个业务错误码：40130(400)（括号内是 HTTP 状态）
+         * @description 需要权限 read:context-decision（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ConversationContextPreview。声明了 2 个业务错误码：40130(400)、41314(403)（括号内是 HTTP 状态）
          */
         post: operations["previewConversationContext"];
         delete?: never;
@@ -2657,7 +2657,7 @@ export type paths = {
         };
         /**
          * ListConversationAssistants returns executable Chat/Agent assistants
-         * @description ListConversationAssistants returns executable Chat/Agent assistants.。需要权限 read:assistant（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ConversationAssistant。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
+         * @description ListConversationAssistants returns executable Chat/Agent assistants.。需要权限 read:assistant（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ConversationAssistant。声明了 4 个业务错误码：40000(400)、40304(403)、40305(403)、41314(403)（括号内是 HTTP 状态）
          */
         get: operations["listConversationAssistants"];
         put?: never;
@@ -2856,6 +2856,226 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data-scope/activation-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提交租户 DataScope 激活审批
+         * @description 需要 manage:data-scope。提交共享审批后由 DataScope 审批执行器调用 InitializeTenantPolicy；无匹配审批策略时返回 40000。
+         */
+        post: operations["requestDataScopeActivation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-scope/capability-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提交 DataScope 能力声明审批
+         * @description 需要 manage:data-scope。审批通过后由执行器调用 DeclareDataScopeCapability，证据字段必填。
+         */
+        post: operations["requestDataScopeCapability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-scope/decisions/{requestId}/explanation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取一条 DataScope 判定解释
+         * @description 需要 read:data-scope。调用 ExplainDataScopeDecision 返回不可变判定解释；无权限时统一拒绝，不枚举请求是否存在。
+         */
+        get: operations["explainDataScopeDecision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-scope/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取 DataScope 无业务内容的诊断元数据
+         * @description 需要 read:data-scope。只返回模式、策略版本、事实计数、最近审计序号与保留期等元数据；不返回授权原因、例外原因、恢复证据、文档/片段文本或查询文本。未激活租户显式标记为 pre_activation 兼容窗口。
+         */
+        get: operations["getDataScopeDiagnostics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-scope/emergency-exception-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提交 DataScope 紧急例外审批
+         * @description 需要 manage:data-scope。审批通过后由执行器调用 CreateEmergencyException；显式拒绝不可被覆盖。
+         */
+        post: operations["requestDataScopeEmergencyException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-scope/grant-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提交 DataScope 授权审批
+         * @description 需要 manage:data-scope。object_id 由服务层按授权七元组生成，审批通过后由执行器调用 GrantDataScope。
+         */
+        post: operations["requestDataScopeGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-scope/grants/{id}/revoke-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提交 DataScope 授权撤销审批
+         * @description 需要 manage:data-scope。审批通过后由执行器调用 RevokeDataScopeGrant；撤销会写不可变审计快照。
+         */
+        post: operations["requestDataScopeRevoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-scope/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 切换 DataScope 运行模式（受限/恢复）
+         * @description 需要 manage:data-scope。restricted 为回滚第二层（拒绝受影响业务，保留无业务内容的诊断通道）；enforcing 为恢复，必须附恢复前检查/安全回归证据。紧急例外模式不能直接写入，只能由已批准且限时的紧急例外派生；显式拒绝不可被任何例外覆盖。
+         */
+        put: operations["changeDataScopeMode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-scope/passthrough-exception-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提交 DataScope 透传例外审批
+         * @description 需要 manage:data-scope。审批通过后由执行器调用 CreatePassthroughException；默认关闭，必须附残差风险告知。
+         */
+        post: operations["requestDataScopePassthroughException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-scope/policy-input-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 通知 DataScope 策略输入发生变化
+         * @description 需要 manage:data-scope。调用 NotifyPolicyInputChanged 递增租户策略版本并写入审计事件。
+         */
+        post: operations["notifyDataScopePolicyInputChanged"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-scope/purge-expired": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 清理当前租户过期的 DataScope 事实
+         * @description 需要 manage:data-scope。调用 PurgeExpiredDataScopeFacts，删除过期授权并逐条写入审计事件。
+         */
+        post: operations["purgeExpiredDataScopeFacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/datasets": {
         parameters: {
             query?: never;
@@ -2865,7 +3085,7 @@ export type paths = {
         };
         /**
          * ListAllDatasets lists datasets across tenants for platform admins
-         * @description ListAllDatasets lists datasets across tenants for platform admins.。需要权限 read:dataset（由 accessRules 强制）。成功返回 []service.DatasetSummary。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
+         * @description ListAllDatasets lists datasets across tenants for platform admins.。需要权限 read:dataset（由 accessRules 强制）。成功返回 []service.DatasetSummary。声明了 6 个业务错误码：40304(403)、40305(403)、41301(403)、41304(409)、41314(403)、41316(403)（括号内是 HTTP 状态）
          */
         get: operations["listAllDatasets"];
         put?: never;
@@ -3149,13 +3369,13 @@ export type paths = {
         };
         /**
          * ListDocuments lists documents of a dataset
-         * @description ListDocuments lists documents of a dataset.。需要权限 read:document（由 accessRules 强制）。成功返回 []service.DocumentSummary。声明了 4 个业务错误码：40304(403)、40305(403)、50000(500)、50202(502)（括号内是 HTTP 状态）
+         * @description ListDocuments lists documents of a dataset.。需要权限 read:document（由 accessRules 强制）。成功返回 []service.DocumentSummary。声明了 5 个业务错误码：40304(403)、40305(403)、41316(403)、50000(500)、50202(502)（括号内是 HTTP 状态）
          */
         get: operations["listDocuments"];
         put?: never;
         /**
          * UploadDocument uploads a document into a dataset via multipart form
-         * @description UploadDocument uploads a document into a dataset via multipart form. Two field failures are fixed here (doc/350 §3). The file is spooled to disk instead of being read into the heap, so the ceiling can be 100 MiB rather than "whatever fits in a JSON body". And a body the server refused to read is reported as 413/41300 — it used to surface as 400/40000 "file is required", which told the caller to attach a file it had already attached.。需要权限 append:document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.DocumentSummary。声明了 17 个业务错误码：40000(400)、40296(400)、40298(409)、40299(409)、40304(403)、40305(403)、41300(413)、50000(500)、50201(502)、50202(502)、50203(502)、50211(502)、50212(502)、50295(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）
+         * @description UploadDocument uploads a document into a dataset via multipart form. Two field failures are fixed here (doc/350 §3). The file is spooled to disk instead of being read into the heap, so the ceiling can be 100 MiB rather than "whatever fits in a JSON body". And a body the server refused to read is reported as 413/41300 — it used to surface as 400/40000 "file is required", which told the caller to attach a file it had already attached.。需要权限 append:document（由 accessRules 强制）。请求体为 multipart/form-data，文件字段名 file。成功返回 *service.DocumentSummary。声明了 17 个业务错误码：40000(400)、40296(400)、40298(409)、40299(409)、40304(403)、40305(403)、41300(413)、50000(500)、50201(502)、50202(502)、50203(502)、50211(502)、50212(502)、50295(502)、50296(502)、50297(502)、50298(502)（括号内是 HTTP 状态）
          */
         post: operations["uploadDocument"];
         /**
@@ -3177,7 +3397,7 @@ export type paths = {
         };
         /**
          * ListDocumentChunks returns a document's parsed chunks for verification
-         * @description ListDocumentChunks returns a document's parsed chunks for verification.。需要权限 read:document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ChunkSummary。声明了 3 个业务错误码：40304(403)、40305(403)、50210(502)（括号内是 HTTP 状态）
+         * @description ListDocumentChunks returns a document's parsed chunks for verification.。需要权限 read:document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ChunkSummary。声明了 4 个业务错误码：40304(403)、40305(403)、41316(403)、50210(502)（括号内是 HTTP 状态）
          */
         get: operations["listDocumentChunks"];
         put?: never;
@@ -3357,7 +3577,7 @@ export type paths = {
         };
         /**
          * PreviewDocument streams a document's raw file so the original can be shown alongside its parsed chunks
-         * @description PreviewDocument streams a document's raw file so the original can be shown alongside its parsed chunks.。需要权限 read:document（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
+         * @description PreviewDocument streams a document's raw file so the original can be shown alongside its parsed chunks.。需要权限 read:document（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 3 个业务错误码：40304(403)、40305(403)、41316(403)（括号内是 HTTP 状态）
          */
         get: operations["previewDocument"];
         put?: never;
@@ -3585,7 +3805,7 @@ export type paths = {
         };
         /**
          * ListIncrementalLedger exposes the tenant's logical revision projection
-         * @description ListIncrementalLedger exposes the tenant's logical revision projection.。需要权限 read:document（由 accessRules 强制）。成功返回 []model.IncrementalLedger。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
+         * @description ListIncrementalLedger exposes the tenant's logical revision projection.。需要权限 read:document（由 accessRules 强制）。成功返回 []model.IncrementalLedger。声明了 2 个业务错误码：40305(403)、41316(403)（括号内是 HTTP 状态）
          */
         get: operations["listIncrementalLedger"];
         put?: never;
@@ -3831,7 +4051,7 @@ export type paths = {
         put?: never;
         /**
          * TestDatasetRetrieval runs a one-shot interactive retrieval against one dataset (C2 retrieval-test panel, 221 §5.4)
-         * @description TestDatasetRetrieval runs a one-shot interactive retrieval against one dataset (C2 retrieval-test panel, 221 §5.4). Read-path: read dataset + resolved tenant scope; every execution is recorded as a knowledge-ops event inside the service layer.。需要权限 read:dataset（由 accessRules 强制）。请求体类型 service.DatasetRetrievalTestInput。成功返回 *service.DatasetRetrievalTestResult。声明了 5 个业务错误码：40120(400)、40304(403)、40305(403)、42263(403)、50300(503)（括号内是 HTTP 状态）
+         * @description TestDatasetRetrieval runs a one-shot interactive retrieval against one dataset (C2 retrieval-test panel, 221 §5.4). Read-path: read dataset + resolved tenant scope; every execution is recorded as a knowledge-ops event inside the service layer.。需要权限 read:dataset（由 accessRules 强制）。请求体类型 service.DatasetRetrievalTestInput。成功返回 *service.DatasetRetrievalTestResult。声明了 6 个业务错误码：40120(400)、40304(403)、40305(403)、41316(403)、42263(403)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["testDatasetRetrieval"];
         delete?: never;
@@ -4688,7 +4908,7 @@ export type paths = {
         put?: never;
         /**
          * create Evaluation Run
-         * @description 需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.EvaluationRun。声明了 3 个业务错误码：40070(400)、40072(400)、50000(500)（括号内是 HTTP 状态）
+         * @description 需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.EvaluationRun。声明了 4 个业务错误码：40070(400)、40072(400)、41316(403)、50000(500)（括号内是 HTTP 状态）
          */
         post: operations["createEvaluationRun"];
         delete?: never;
@@ -5090,13 +5310,13 @@ export type paths = {
         };
         /**
          * WeComCallback verifies the encrypted platform callback
-         * @description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。成功返回原始字节，媒体类型 text/plain。声明了 22 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、42262(403)、42263(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)、50320(503)（括号内是 HTTP 状态）
+         * @description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。成功返回原始字节，媒体类型 text/plain。声明了 30 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、41314(403)、41410(400)、41411(400)、41412(400)、41417(400)、41424(409)、41425(409)、41426(409)、42262(403)、42263(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)、50320(503)（括号内是 HTTP 状态）
          */
         get: operations["weComCallback"];
         put?: never;
         /**
          * WeComCallback verifies the encrypted platform callback
-         * @description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回原始字节，媒体类型 text/plain。声明了 22 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、42262(403)、42263(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)、50320(503)（括号内是 HTTP 状态）
+         * @description WeComCallback verifies the encrypted platform callback. GET handles WeCom's URL verification; POST acknowledges quickly and executes the question in the background because LLM completion can exceed the platform callback timeout.。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回原始字节，媒体类型 text/plain。声明了 30 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、41314(403)、41410(400)、41411(400)、41412(400)、41417(400)、41424(409)、41425(409)、41426(409)、42262(403)、42263(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)、50320(503)（括号内是 HTTP 状态）
          */
         post: operations["weComCallbackPost"];
         delete?: never;
@@ -5398,7 +5618,7 @@ export type paths = {
         };
         /**
          * knowledge Health
-         * @description 需要权限 read:knowledge-lifecycle（由 accessRules 强制）。成功返回 *service.KnowledgeHealthSummary。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+         * @description 需要权限 read:knowledge-lifecycle（由 accessRules 强制）。成功返回 *service.KnowledgeHealthSummary。声明了 2 个业务错误码：40305(403)、41316(403)（括号内是 HTTP 状态）
          */
         get: operations["knowledgeHealth"];
         put?: never;
@@ -5498,7 +5718,7 @@ export type paths = {
         };
         /**
          * KnowledgeOpsSummary returns aggregate KPIs for a date range
-         * @description KnowledgeOpsSummary returns aggregate KPIs for a date range.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.KnowledgeOpsSummary。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
+         * @description KnowledgeOpsSummary returns aggregate KPIs for a date range.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.KnowledgeOpsSummary。声明了 3 个业务错误码：40304(403)、40305(403)、41316(403)（括号内是 HTTP 状态）
          */
         get: operations["knowledgeOpsSummary"];
         put?: never;
@@ -5742,7 +5962,7 @@ export type paths = {
         };
         /**
          * ListCompilationRecovery exposes the unknown-run governance queue
-         * @description ListCompilationRecovery exposes the unknown-run governance queue.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.CompilationRecoveryQueueItem。声明了 3 个业务错误码：40304(403)、40305(403)、50000(500)（括号内是 HTTP 状态）
+         * @description ListCompilationRecovery exposes the unknown-run governance queue.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.CompilationRecoveryQueueItem。声明了 8 个业务错误码：40000(400)、40304(403)、40305(403)、41302(409)、41312(403)、41314(403)、41316(403)、50000(500)（括号内是 HTTP 状态）
          */
         get: operations["listCompilationRecovery"];
         put?: never;
@@ -5764,7 +5984,7 @@ export type paths = {
         put?: never;
         /**
          * RequestCompilationRecoveryApproval submits the governed recovery action
-         * @description RequestCompilationRecoveryApproval submits the governed recovery action.。需要权限 execute:compilation（由 accessRules 强制）。请求体类型 service.CompilationRecoveryApprovalRequest。成功返回 *model.Approval。声明了 20 个业务错误码：40000(400)、40060(400)、40072(400)、40087(400)、40088(400)、40089(400)、40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40097(400)、40152(400)、40305(403)、40976(409)、41167(400)、42940(429)、44104(409)、44105(400)、50000(500)（括号内是 HTTP 状态）
+         * @description RequestCompilationRecoveryApproval submits the governed recovery action.。需要权限 execute:compilation（由 accessRules 强制）。请求体类型 service.CompilationRecoveryApprovalRequest。成功返回 *model.Approval。声明了 21 个业务错误码：40000(400)、40060(400)、40072(400)、40087(400)、40088(400)、40089(400)、40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40097(400)、40152(400)、40305(403)、40976(409)、41167(400)、41316(403)、42940(429)、44104(409)、44105(400)、50000(500)（括号内是 HTTP 状态）
          */
         post: operations["requestCompilationRecoveryApproval"];
         delete?: never;
@@ -5784,7 +6004,7 @@ export type paths = {
         put?: never;
         /**
          * ProbeCompilationRecoveryRun performs one read-only downstream probe
-         * @description ProbeCompilationRecoveryRun performs one read-only downstream probe.。需要权限 execute:compilation（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.CompilationRun。声明了 2 个业务错误码：40305(403)、50000(500)（括号内是 HTTP 状态）
+         * @description ProbeCompilationRecoveryRun performs one read-only downstream probe.。需要权限 execute:compilation（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.CompilationRun。声明了 3 个业务错误码：40305(403)、41316(403)、50000(500)（括号内是 HTTP 状态）
          */
         post: operations["probeCompilationRecoveryRun"];
         delete?: never;
@@ -5864,7 +6084,7 @@ export type paths = {
         put?: never;
         /**
          * convert Badcase To Eval Case
-         * @description 需要权限 manage:eval-set（由 accessRules 强制）。请求体类型 ConvertBadcaseToEvalCaseRequest。成功返回 *model.EvalCase。声明了 3 个业务错误码：40069(400)、40134(400)、40305(403)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:eval-set（由 accessRules 强制）。请求体类型 ConvertBadcaseToEvalCaseRequest。成功返回 *model.EvalCase。声明了 4 个业务错误码：40069(400)、40134(400)、40305(403)、41314(403)（括号内是 HTTP 状态）
          */
         post: operations["convertBadcaseToEvalCase"];
         delete?: never;
@@ -5882,7 +6102,7 @@ export type paths = {
         };
         /**
          * MetricsContract returns the frozen metric contract board (doc/107 §3.3.2): the latest route evaluation gate plus the 30-day answer/operations KPIs
-         * @description MetricsContract returns the frozen metric contract board (doc/107 §3.3.2): the latest route evaluation gate plus the 30-day answer/operations KPIs.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *service.MetricsContractBoard。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
+         * @description MetricsContract returns the frozen metric contract board (doc/107 §3.3.2): the latest route evaluation gate plus the 30-day answer/operations KPIs.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *service.MetricsContractBoard。声明了 3 个业务错误码：40304(403)、40305(403)、41316(403)（括号内是 HTTP 状态）
          */
         get: operations["metricsContract"];
         put?: never;
@@ -6042,7 +6262,7 @@ export type paths = {
         };
         /**
          * List Trace Runs
-         * @description 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.TraceRun
+         * @description 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.TraceRun。声明了 5 个业务错误码：40000(400)、41302(409)、41312(403)、41314(403)、41316(403)（括号内是 HTTP 状态）
          */
         get: operations["listTraceRuns"];
         put?: never;
@@ -6066,7 +6286,7 @@ export type paths = {
         };
         /**
          * Get Trace Run
-         * @description 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.TraceRun。声明了 2 个业务错误码：40099(400)、40305(403)（括号内是 HTTP 状态）
+         * @description 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.TraceRun。声明了 6 个业务错误码：40000(400)、40099(400)、41302(409)、41312(403)、41314(403)、41316(403)（括号内是 HTTP 状态）
          */
         get: operations["getTraceRun"];
         put?: never;
@@ -6256,7 +6476,7 @@ export type paths = {
         put?: never;
         /**
          * probe Knowledge Strategy
-         * @description 需要权限 execute:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeCapabilityProbe。声明了 5 个业务错误码：40120(400)、40136(400)、42263(403)、50000(500)、50300(503)（括号内是 HTTP 状态）
+         * @description 需要权限 execute:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.KnowledgeCapabilityProbe。声明了 6 个业务错误码：40120(400)、40136(400)、41316(403)、42263(403)、50000(500)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["probeKnowledgeStrategy"];
         delete?: never;
@@ -6296,7 +6516,7 @@ export type paths = {
         put?: never;
         /**
          * execute Knowledge Strategy
-         * @description 需要权限 execute:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.KnowledgeStrategyExecution。声明了 4 个业务错误码：40120(400)、42263(403)、50000(500)、50300(503)（括号内是 HTTP 状态）
+         * @description 需要权限 execute:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.KnowledgeStrategyExecution。声明了 5 个业务错误码：40120(400)、41316(403)、42263(403)、50000(500)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["executeKnowledgeStrategy"];
         delete?: never;
@@ -8334,7 +8554,7 @@ export type paths = {
         };
         /**
          * getReportJob returns the live snapshot of one report job: the truth a client refreshes with, plus the `event_seq` cursor to resume the stream from
-         * @description getReportJob returns the live snapshot of one report job: the truth a client refreshes with, plus the `event_seq` cursor to resume the stream from. The job is addressed by its own id rather than "the report's latest job" because a client that reconnects is talking about one specific run: inferring it would let a snapshot of run #2 be paired with a cursor from run #1.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportJobSnapshot。声明了 2 个业务错误码：44108(404)、44109(404)（括号内是 HTTP 状态）
+         * @description getReportJob returns the live snapshot of one report job: the truth a client refreshes with, plus the `event_seq` cursor to resume the stream from. The job is addressed by its own id rather than "the report's latest job" because a client that reconnects is talking about one specific run: inferring it would let a snapshot of run #2 be paired with a cursor from run #1.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportJobSnapshot。声明了 3 个业务错误码：41314(403)、44108(404)、44109(404)（括号内是 HTTP 状态）
          */
         get: operations["getReportJob"];
         put?: never;
@@ -8376,7 +8596,7 @@ export type paths = {
         put?: never;
         /**
          * retryReportSection is the single-section repair route (§8.7 / §11.4, P0-B)
-         * @description retryReportSection is the single-section repair route (§8.7 / §11.4, P0-B). The job and ord name one failed section of the current published revision; the service mints a `section_retry` job, marks the old row superseded and writes a fresh pending section row. The response body carries both the new job and the new section (with `job_kind`/`rewrite_reason`) so a client can render in-flight state without a follow-up GET.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RetryReportSectionResult。声明了 7 个业务错误码：40305(403)、44104(409)、44105(400)、44107(404)、44108(404)、44109(404)、44110(409)（括号内是 HTTP 状态）
+         * @description retryReportSection is the single-section repair route (§8.7 / §11.4, P0-B). The job and ord name one failed section of the current published revision; the service mints a `section_retry` job, marks the old row superseded and writes a fresh pending section row. The response body carries both the new job and the new section (with `job_kind`/`rewrite_reason`) so a client can render in-flight state without a follow-up GET.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RetryReportSectionResult。声明了 8 个业务错误码：40305(403)、41314(403)、44104(409)、44105(400)、44107(404)、44108(404)、44109(404)、44110(409)（括号内是 HTTP 状态）
          */
         post: operations["retryReportSection"];
         delete?: never;
@@ -8548,7 +8768,7 @@ export type paths = {
         put?: never;
         /**
          * createReport starts one report run
-         * @description createReport starts one report run. The `Idempotency-Key` header is request identity, not a content fingerprint (doc/288 §7.7): the same key must return the same report and job, a different key must be allowed to ask the same question again. The service owns the validation (44114 for missing/malformed) and the replay, so the handler passes the raw header through and reports whatever the service decided — including `created=false` on a replay, which the UI needs to distinguish from a fresh run. 202, not 200: the aggregate exists but the content does not. Answering 200 would claim a finished report and make the first `GET /reports/:id` look like a regression.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.CreateReportResult。声明了 12 个业务错误码：40105(400)、40305(403)、42263(403)、44101(404)、44102(400)、44104(409)、44105(400)、44108(404)、44109(404)、44114(400)、50000(500)、50300(503)（括号内是 HTTP 状态）
+         * @description createReport starts one report run. The `Idempotency-Key` header is request identity, not a content fingerprint (doc/288 §7.7): the same key must return the same report and job, a different key must be allowed to ask the same question again. The service owns the validation (44114 for missing/malformed) and the replay, so the handler passes the raw header through and reports whatever the service decided — including `created=false` on a replay, which the UI needs to distinguish from a fresh run. 202, not 200: the aggregate exists but the content does not. Answering 200 would claim a finished report and make the first `GET /reports/:id` look like a regression.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.CreateReportResult。声明了 13 个业务错误码：40105(400)、40305(403)、41316(403)、42263(403)、44101(404)、44102(400)、44104(409)、44105(400)、44108(404)、44109(404)、44114(400)、50000(500)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["createReport"];
         delete?: never;
@@ -8566,14 +8786,14 @@ export type paths = {
         };
         /**
          * get Report
-         * @description 需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportDetail。声明了 3 个业务错误码：40305(403)、44108(404)、44109(404)（括号内是 HTTP 状态）
+         * @description 需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportDetail。声明了 4 个业务错误码：40305(403)、41314(403)、44108(404)、44109(404)（括号内是 HTTP 状态）
          */
         get: operations["getReport"];
         put?: never;
         post?: never;
         /**
          * deleteReport closes a report and opens its 7-day recovery window
-         * @description deleteReport closes a report and opens its 7-day recovery window.。需要权限 delete:own:report（由 accessRules 强制）。请求体类型 deleteReportRequest。成功返回 DeleteReportResponse。声明了 5 个业务错误码：40070(400)、40305(403)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）
+         * @description deleteReport closes a report and opens its 7-day recovery window.。需要权限 delete:own:report（由 accessRules 强制）。请求体类型 deleteReportRequest。成功返回 DeleteReportResponse。声明了 6 个业务错误码：40070(400)、40305(403)、41314(403)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）
          */
         delete: operations["deleteReport"];
         options?: never;
@@ -8591,7 +8811,7 @@ export type paths = {
         get?: never;
         /**
          * putReportAccess replaces one report's sharing policy (doc/296 §2.1)
-         * @description putReportAccess replaces one report's sharing policy (doc/296 §2.1). `execute:report` is the route's RBAC gate — sharing is an action on a report you own, not a governance decision — and the row-level rule (owner, or platform `manage`) lives in the service, so a colleague's report answers 44109 rather than an existence oracle. The response is the new sharing view, not 204: the panel must show what the server actually stored (a grantee the server skipped, a policy it normalised) instead of echoing what the client sent.。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.SetReportAccessRequest。成功返回 *service.ReportAccessView。声明了 6 个业务错误码：40305(403)、44104(409)、44105(400)、44108(404)、44109(404)、50000(500)（括号内是 HTTP 状态）
+         * @description putReportAccess replaces one report's sharing policy (doc/296 §2.1). `execute:report` is the route's RBAC gate — sharing is an action on a report you own, not a governance decision — and the row-level rule (owner, or platform `manage`) lives in the service, so a colleague's report answers 44109 rather than an existence oracle. The response is the new sharing view, not 204: the panel must show what the server actually stored (a grantee the server skipped, a policy it normalised) instead of echoing what the client sent.。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.SetReportAccessRequest。成功返回 *service.ReportAccessView。声明了 7 个业务错误码：40305(403)、41314(403)、44104(409)、44105(400)、44108(404)、44109(404)、50000(500)（括号内是 HTTP 状态）
          */
         put: operations["putReportAccess"];
         post?: never;
@@ -8632,7 +8852,7 @@ export type paths = {
         put?: never;
         /**
          * postReportBudgetExtension asks for more budget on a running report (doc/296 §2.2)
-         * @description postReportBudgetExtension asks for more budget on a running report (doc/296 §2.2). `execute:report` is the gate and ownership is the row-level rule, the same union the rest of the surface uses: raising a limit is an action on your own run, not a governance decision. When the workspace has an approval policy the answer is 200 with `status=pending_approval` — the request was accepted and nothing has changed yet, which is a different thing from a failure and must not be reported as one.。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.ReportBudgetExtensionRequest。成功返回 *service.ReportBudgetExtensionView。声明了 22 个业务错误码：40060(400)、40072(400)、40087(400)、40088(400)、40089(400)、40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40097(400)、40152(400)、40305(403)、40976(409)、41167(400)、42940(429)、44104(409)、44105(400)、44108(404)、44109(404)、44112(500)、50000(500)（括号内是 HTTP 状态）
+         * @description postReportBudgetExtension asks for more budget on a running report (doc/296 §2.2). `execute:report` is the gate and ownership is the row-level rule, the same union the rest of the surface uses: raising a limit is an action on your own run, not a governance decision. When the workspace has an approval policy the answer is 200 with `status=pending_approval` — the request was accepted and nothing has changed yet, which is a different thing from a failure and must not be reported as one.。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.ReportBudgetExtensionRequest。成功返回 *service.ReportBudgetExtensionView。声明了 23 个业务错误码：40060(400)、40072(400)、40087(400)、40088(400)、40089(400)、40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40097(400)、40152(400)、40305(403)、40976(409)、41167(400)、41314(403)、42940(429)、44104(409)、44105(400)、44108(404)、44109(404)、44112(500)、50000(500)（括号内是 HTTP 状态）
          */
         post: operations["postReportBudgetExtension"];
         delete?: never;
@@ -8652,7 +8872,7 @@ export type paths = {
         put?: never;
         /**
          * cancelReport records the user's cancel intent for the report's current job
-         * @description cancelReport records the user's cancel intent for the report's current job. 202 rather than 200: the answer is "your intent is recorded", not "the report is cancelled". The terminal state is derived by finalize (§8.4), so a 200 here would be a promise the server cannot keep yet.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportCancelResult。声明了 4 个业务错误码：40305(403)、44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）
+         * @description cancelReport records the user's cancel intent for the report's current job. 202 rather than 200: the answer is "your intent is recorded", not "the report is cancelled". The terminal state is derived by finalize (§8.4), so a 200 here would be a promise the server cannot keep yet.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportCancelResult。声明了 5 个业务错误码：40305(403)、41314(403)、44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）
          */
         post: operations["cancelReport"];
         delete?: never;
@@ -8670,7 +8890,7 @@ export type paths = {
         };
         /**
          * getReportFollowUps answers A14's read half: the chips a reader may click to start the next turn
-         * @description getReportFollowUps answers A14's read half: the chips a reader may click to start the next turn. `revision` absent/0 means "whatever this report currently shows", resolved from `current_revision_id` by the service — never "the highest number". A present but non-positive revision is refused with 44105 instead of being read as "current": a client that asked for `revision=0` after a regenerate would silently get the published base (or the running draft) and never learn it asked for nothing.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportFollowUpView。声明了 5 个业务错误码：40305(403)、44105(400)、44107(404)、44108(404)、44109(404)（括号内是 HTTP 状态）
+         * @description getReportFollowUps answers A14's read half: the chips a reader may click to start the next turn. `revision` absent/0 means "whatever this report currently shows", resolved from `current_revision_id` by the service — never "the highest number". A present but non-positive revision is refused with 44105 instead of being read as "current": a client that asked for `revision=0` after a regenerate would silently get the published base (or the running draft) and never learn it asked for nothing.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportFollowUpView。声明了 6 个业务错误码：40305(403)、41314(403)、44105(400)、44107(404)、44108(404)、44109(404)（括号内是 HTTP 状态）
          */
         get: operations["getReportFollowUps"];
         put?: never;
@@ -8692,7 +8912,7 @@ export type paths = {
         put?: never;
         /**
          * restoreReport re-opens a soft-deleted report inside its recovery window (A47)
-         * @description restoreReport re-opens a soft-deleted report inside its recovery window (A47). 200 with the report detail: the restore has already happened by the time this answers, so there is nothing asynchronous to acknowledge. 409/44104 means the window closed (or the row is not deleted), which is a state answer, not a missing route — that is why it is not a 404.。需要权限 delete:own:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportDetail。声明了 4 个业务错误码：40305(403)、44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）
+         * @description restoreReport re-opens a soft-deleted report inside its recovery window (A47). 200 with the report detail: the restore has already happened by the time this answers, so there is nothing asynchronous to acknowledge. 409/44104 means the window closed (or the row is not deleted), which is a state answer, not a missing route — that is why it is not a 404.。需要权限 delete:own:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportDetail。声明了 5 个业务错误码：40305(403)、41314(403)、44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）
          */
         post: operations["restoreReport"];
         delete?: never;
@@ -8710,13 +8930,13 @@ export type paths = {
         };
         /**
          * listReportRevisions answers the report's version history (doc/288 §7.10)
-         * @description listReportRevisions answers the report's version history (doc/288 §7.10). A superseded revision is reachable today only by guessing its number: the detail page resolves `current_revision_id`, and nothing told a client which other numbers exist. That made A41's "historical revisions stay readable" true of the API and false of the product.。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportRevisionsResponse。声明了 2 个业务错误码：40305(403)、44108(404)（括号内是 HTTP 状态）
+         * @description listReportRevisions answers the report's version history (doc/288 §7.10). A superseded revision is reachable today only by guessing its number: the detail page resolves `current_revision_id`, and nothing told a client which other numbers exist. That made A41's "historical revisions stay readable" true of the API and false of the product.。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportRevisionsResponse。声明了 3 个业务错误码：40305(403)、41314(403)、44108(404)（括号内是 HTTP 状态）
          */
         get: operations["listReportRevisions"];
         put?: never;
         /**
          * createReportRevision starts one new run on an already-published report
-         * @description createReportRevision starts one new run on an already-published report. Same conditions, same report: it mints revision `current+1` from the published base and a fresh `report_generate` job in one transaction (doc/288 §7.10). The `Idempotency-Key` header is required (44114) and lives in its OWN namespace — a creation key can never replay here, and a regeneration key can never collide with the key that minted the report (§7.10 "不受创建幂等键拦截"). There is no body: P0-A's "重新生成（同条件）" has nothing a caller may change.。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.RegenerateReportRequest。成功返回 *service.CreateReportResult。声明了 9 个业务错误码：40305(403)、44101(404)、44104(409)、44105(400)、44108(404)、44109(404)、44110(409)、44114(400)、50000(500)（括号内是 HTTP 状态）
+         * @description createReportRevision starts one new run on an already-published report. Same conditions, same report: it mints revision `current+1` from the published base and a fresh `report_generate` job in one transaction (doc/288 §7.10). The `Idempotency-Key` header is required (44114) and lives in its OWN namespace — a creation key can never replay here, and a regeneration key can never collide with the key that minted the report (§7.10 "不受创建幂等键拦截"). There is no body: P0-A's "重新生成（同条件）" has nothing a caller may change.。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.RegenerateReportRequest。成功返回 *service.CreateReportResult。声明了 10 个业务错误码：40305(403)、41314(403)、44101(404)、44104(409)、44105(400)、44108(404)、44109(404)、44110(409)、44114(400)、50000(500)（括号内是 HTTP 状态）
          */
         post: operations["createReportRevision"];
         delete?: never;
@@ -8734,7 +8954,7 @@ export type paths = {
         };
         /**
          * getReportRevision reads "second revision of report X" by its number, the historical-run view a client refreshes after reconnecting
-         * @description getReportRevision reads "second revision of report X" by its number, the historical-run view a client refreshes after reconnecting. The report row is carried in the answer (same shape as GET /reports/:id) so a caller paging through a report's revisions never has to fetch the report twice.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportDetail。声明了 3 个业务错误码：40305(403)、44105(400)、44108(404)（括号内是 HTTP 状态）
+         * @description getReportRevision reads "second revision of report X" by its number, the historical-run view a client refreshes after reconnecting. The report row is carried in the answer (same shape as GET /reports/:id) so a caller paging through a report's revisions never has to fetch the report twice.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportDetail。声明了 4 个业务错误码：40305(403)、41314(403)、44105(400)、44108(404)（括号内是 HTTP 状态）
          */
         get: operations["getReportRevision"];
         put?: never;
@@ -8756,7 +8976,7 @@ export type paths = {
         put?: never;
         /**
          * createReportExport freezes one revision into a downloadable artifact (T11, doc/288 §7.7 / §12)
-         * @description createReportExport freezes one revision into a downloadable artifact (T11, doc/288 §7.7 / §12). The format comes from the body; there is deliberately no client-supplied idempotency key here, because the server derives it from the frozen content — the same revision exported twice is the same artifact (§7.7 rule 2), so a duplicate click can never mint two versions.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 CreateReportExportResponse。声明了 9 个业务错误码：40130(400)、40305(403)、44105(400)、44106(409)、44108(404)、44109(404)、44113(500)、44121(409)、44122(409)（括号内是 HTTP 状态）
+         * @description createReportExport freezes one revision into a downloadable artifact (T11, doc/288 §7.7 / §12). The format comes from the body; there is deliberately no client-supplied idempotency key here, because the server derives it from the frozen content — the same revision exported twice is the same artifact (§7.7 rule 2), so a duplicate click can never mint two versions.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 CreateReportExportResponse。声明了 10 个业务错误码：40130(400)、40305(403)、41314(403)、44105(400)、44106(409)、44108(404)、44109(404)、44113(500)、44121(409)、44122(409)（括号内是 HTTP 状态）
          */
         post: operations["createReportExport"];
         delete?: never;
@@ -8774,7 +8994,7 @@ export type paths = {
         };
         /**
          * downloadReportExport streams one frozen artifact
-         * @description downloadReportExport streams one frozen artifact. The route carries report id + revision + artifact id (§11.4): the id alone would leak through the access layer, and addressing the artifact under its revision means a stale URL fails on the revision, not on a guessable artifact id.。需要权限 read:report（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 5 个业务错误码：40305(403)、44104(409)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）
+         * @description downloadReportExport streams one frozen artifact. The route carries report id + revision + artifact id (§11.4): the id alone would leak through the access layer, and addressing the artifact under its revision means a stale URL fails on the revision, not on a guessable artifact id.。需要权限 read:report（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 6 个业务错误码：40305(403)、41314(403)、44104(409)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）
          */
         get: operations["downloadReportExport"];
         put?: never;
@@ -8800,7 +9020,7 @@ export type paths = {
         put?: never;
         /**
          * postReportAssuranceRun starts one run (T06)
-         * @description postReportAssuranceRun starts one run (T06). The `Idempotency-Key` header is required and its absence is 44114, decided in the service so the same rule covers every caller. 202, not 200: the run exists and has not measured anything yet, and a 200 would invite a client to read `release_eligibility` from a run that cannot have one (it is `pending`).。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportAssuranceRunView。声明了 10 个业务错误码：40305(403)、44105(400)、44108(404)、44109(404)、44114(400)、44117(400)、44118(409)、44119(409)、44123(429)、50000(500)（括号内是 HTTP 状态）
+         * @description postReportAssuranceRun starts one run (T06). The `Idempotency-Key` header is required and its absence is 44114, decided in the service so the same rule covers every caller. 202, not 200: the run exists and has not measured anything yet, and a 200 would invite a client to read `release_eligibility` from a run that cannot have one (it is `pending`).。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportAssuranceRunView。声明了 11 个业务错误码：40305(403)、41314(403)、44105(400)、44108(404)、44109(404)、44114(400)、44117(400)、44118(409)、44119(409)、44123(429)、50000(500)（括号内是 HTTP 状态）
          */
         post: operations["postReportAssuranceRun"];
         delete?: never;
@@ -8860,7 +9080,7 @@ export type paths = {
         put?: never;
         /**
          * confirmReportOutline records the reviewer's outline and arms the writing attempt
-         * @description confirmReportOutline records the reviewer's outline and arms the writing attempt. The revision is in the path rather than inferred from "the latest revision": a confirmation is addressed to one specific structure, and inferring it would let a client that lagged behind a regeneration approve the wrong outline. 202, not 200: sections exist but no content does. The same reasoning as `createReport` — 200 would claim a written report.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ConfirmReportOutlineResult。声明了 5 个业务错误码：40305(403)、44104(409)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）
+         * @description confirmReportOutline records the reviewer's outline and arms the writing attempt. The revision is in the path rather than inferred from "the latest revision": a confirmation is addressed to one specific structure, and inferring it would let a client that lagged behind a regeneration approve the wrong outline. 202, not 200: sections exist but no content does. The same reasoning as `createReport` — 200 would claim a written report.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ConfirmReportOutlineResult。声明了 6 个业务错误码：40305(403)、41314(403)、44104(409)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）
          */
         post: operations["confirmReportOutline"];
         delete?: never;
@@ -8878,7 +9098,7 @@ export type paths = {
         };
         /**
          * getReportReview is the workbench projection (T08/T09)
-         * @description getReportReview is the workbench projection (T08/T09). Pagination is by cursor (`section_cursor`, `finding_cursor`), never by offset: an offset shifts when a partial retry rewrites a section, and the reviewer would silently scroll past claims.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportReviewView。声明了 3 个业务错误码：44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）
+         * @description getReportReview is the workbench projection (T08/T09). Pagination is by cursor (`section_cursor`, `finding_cursor`), never by offset: an offset shifts when a partial retry rewrites a section, and the reviewer would silently scroll past claims.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportReviewView。声明了 4 个业务错误码：41314(403)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）
          */
         get: operations["getReportReview"];
         put?: never;
@@ -8898,7 +9118,7 @@ export type paths = {
         };
         /**
          * listReportSections is the reading surface: one revision's sections with bodies
-         * @description listReportSections is the reading surface: one revision's sections with bodies. Without it a report could only be read as an exported file, which is why the centre had a drawer with statuses and no text (doc/44 「好用」 gap #4).。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportSectionsResponse。声明了 3 个业务错误码：40305(403)、44105(400)、44108(404)（括号内是 HTTP 状态）
+         * @description listReportSections is the reading surface: one revision's sections with bodies. Without it a report could only be read as an exported file, which is why the centre had a drawer with statuses and no text (doc/44 「好用」 gap #4).。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportSectionsResponse。声明了 4 个业务错误码：40305(403)、41314(403)、44105(400)、44108(404)（括号内是 HTTP 状态）
          */
         get: operations["listReportSections"];
         put?: never;
@@ -9272,7 +9492,7 @@ export type paths = {
         put?: never;
         /**
          * instantiate Chat From Scenario Template
-         * @description 需要权限 manage:chat（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInstantiationInput。成功返回 *service.ScenarioTemplateInstantiationResult。声明了 17 个业务错误码：40011(400)、40044(400)、40065(400)、40090(400)、40092(400)、40305(403)、40911(409)、41103(400)、41104(400)、41111(400)、41120(400)、41121(400)、41140(400)、50000(500)、50207(502)、50242(502)、50248(502)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:chat（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInstantiationInput。成功返回 *service.ScenarioTemplateInstantiationResult。声明了 16 个业务错误码：40011(400)、40044(400)、40065(400)、40090(400)、40092(400)、40305(403)、40911(409)、41103(400)、41104(400)、41111(400)、41120(400)、41121(400)、41140(400)、50000(500)、50207(502)、50248(502)（括号内是 HTTP 状态）
          */
         post: operations["instantiateChatFromScenarioTemplate"];
         delete?: never;
@@ -9459,7 +9679,7 @@ export type paths = {
         get: operations["getSearchApp"];
         /**
          * UpdateSearchApp updates a Search App (name and search_config)
-         * @description UpdateSearchApp updates a Search App (name and search_config).。需要权限 manage:search-app（由 accessRules 强制）。请求体类型 searchAppPayload。成功返回 *model.SearchAppShadow。声明了 7 个业务错误码：40000(400)、40092(400)、40099(400)、40304(403)、40305(403)、41141(409)、50248(502)（括号内是 HTTP 状态）
+         * @description UpdateSearchApp updates a Search App (name and search_config).。需要权限 manage:search-app（由 accessRules 强制）。请求体类型 searchAppPayload。成功返回 *model.SearchAppShadow。声明了 10 个业务错误码：40000(400)、40092(400)、40099(400)、40304(403)、40305(403)、41141(409)、41302(409)、41314(403)、41316(403)、50248(502)（括号内是 HTTP 状态）
          */
         put: operations["updateSearchApp"];
         post?: never;
@@ -9484,7 +9704,7 @@ export type paths = {
         put?: never;
         /**
          * SearchAppCompletion runs a retrieval against a Search App for debugging
-         * @description SearchAppCompletion runs a retrieval against a Search App for debugging.。需要权限 execute:search-app（由 accessRules 强制）。请求体类型 searchAppCompletePayload。成功返回 *ragflow.SearchAppCompletionResult。声明了 18 个业务错误码：40000(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42263(403)、50248(502)、50265(502)、50300(503)（括号内是 HTTP 状态）
+         * @description SearchAppCompletion runs a retrieval against a Search App for debugging.。需要权限 execute:search-app（由 accessRules 强制）。请求体类型 searchAppCompletePayload。成功返回 *ragflow.SearchAppCompletionResult。声明了 24 个业务错误码：40000(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、41301(403)、41303(409)、41304(409)、41314(403)、42263(403)、50244(502)、50248(502)、50265(502)、50287(502)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["searchAppCompletion"];
         delete?: never;
@@ -9504,7 +9724,7 @@ export type paths = {
         put?: never;
         /**
          * StreamSearchAppCompletion proxies the Search App SSE completion to the client
-         * @description StreamSearchAppCompletion proxies the Search App SSE completion to the client.。需要权限 execute:search-app（由 accessRules 强制）。请求体类型 searchAppCompletePayload。成功返回原始字节，媒体类型 text/event-stream。声明了 18 个业务错误码：40000(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42263(403)、50248(502)、50265(502)、50300(503)（括号内是 HTTP 状态）
+         * @description StreamSearchAppCompletion proxies the Search App SSE completion to the client.。需要权限 execute:search-app（由 accessRules 强制）。请求体类型 searchAppCompletePayload。成功返回原始字节，媒体类型 text/event-stream。声明了 24 个业务错误码：40000(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、41301(403)、41303(409)、41304(409)、41314(403)、42263(403)、50244(502)、50248(502)、50265(502)、50287(502)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["streamSearchAppCompletion"];
         delete?: never;
@@ -10652,7 +10872,7 @@ export type paths = {
         put?: never;
         /**
          * instantiate Template Instance
-         * @description 需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.TemplateInstanceView。声明了 16 个业务错误码：40044(400)、40090(400)、40092(400)、40305(403)、40400(404)、40930(409)、41103(400)、41104(400)、41120(400)、42200(422)、42230(422)、42231(422)、42260(422)、50200(502)、50242(502)、50248(502)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.TemplateInstanceView。声明了 15 个业务错误码：40044(400)、40090(400)、40092(400)、40305(403)、40400(404)、40930(409)、41103(400)、41104(400)、41120(400)、42200(422)、42230(422)、42231(422)、42260(422)、50200(502)、50248(502)（括号内是 HTTP 状态）
          */
         post: operations["instantiateTemplateInstance"];
         delete?: never;
@@ -11080,7 +11300,7 @@ export type paths = {
         put?: never;
         /**
          * execute Planned Routed Mixed Tool Answer
-         * @description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedMixedToolAnswerResult。声明了 18 个业务错误码：40075(400)、40090(400)、40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40159(400)、40162(400)、40310(403)、40960(409)、40996(409)、40997(409)、40999(409)、50278(502)、50289(502)、50299(502)、50301(502)（括号内是 HTTP 状态）
+         * @description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedMixedToolAnswerResult。声明了 25 个业务错误码：40090(400)、40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40159(400)、40162(400)、40310(403)、40960(409)、40996(409)、40997(409)、40999(409)、41314(403)、41410(400)、41411(400)、41412(400)、41417(400)、41424(409)、41425(409)、41426(409)、50278(502)、50289(502)、50299(502)、50301(502)（括号内是 HTTP 状态）
          */
         post: operations["executePlannedRoutedMixedToolAnswer"];
         delete?: never;
@@ -11164,7 +11384,7 @@ export type paths = {
         put?: never;
         /**
          * create Trial Run
-         * @description 需要权限 execute:trial-run（由 accessRules 强制）。请求体类型 service.TrialRunInput。成功返回 *service.TrialRunView。声明了 18 个业务错误码：40044(400)、40049(400)、40058(400)、40070(400)、40072(400)、40121(400)、40122(400)、40123(400)、40940(409)、40941(409)、40942(409)、40943(409)、40944(409)、40945(409)、40984(409)、42263(403)、50090(500)、50300(503)（括号内是 HTTP 状态）
+         * @description 需要权限 execute:trial-run（由 accessRules 强制）。请求体类型 service.TrialRunInput。成功返回 *service.TrialRunView。声明了 19 个业务错误码：40044(400)、40049(400)、40058(400)、40070(400)、40072(400)、40121(400)、40122(400)、40123(400)、40940(409)、40941(409)、40942(409)、40943(409)、40944(409)、40945(409)、40984(409)、41314(403)、42263(403)、50090(500)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["createTrialRun"];
         delete?: never;
@@ -11494,7 +11714,7 @@ export type paths = {
         };
         /**
          * Recent Cross App Sessions
-         * @description 需要权限 read:assistant（由 accessRules 强制）。成功返回 []service.RecentConversationSession。声明了 4 个业务错误码：40000(400)、40096(400)、40304(403)、40305(403)（括号内是 HTTP 状态）
+         * @description 需要权限 read:assistant（由 accessRules 强制）。成功返回 []service.RecentConversationSession。声明了 8 个业务错误码：40000(400)、40096(400)、40304(403)、40305(403)、41302(409)、41312(403)、41314(403)、41316(403)（括号内是 HTTP 状态）
          */
         get: operations["recentCrossAppSessions"];
         put?: never;
@@ -11516,7 +11736,7 @@ export type paths = {
         put?: never;
         /**
          * GatewayAgent exposes a controlled Agent completion path for API keys
-         * @description GatewayAgent exposes a controlled Agent completion path for API keys.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 28 个业务错误码：40000(400)、40042(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42263(403)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50278(502)、50289(502)、50300(503)（括号内是 HTTP 状态）
+         * @description GatewayAgent exposes a controlled Agent completion path for API keys.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 46 个业务错误码：40000(400)、40042(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、41301(403)、41303(409)、41304(409)、41314(403)、41410(400)、41411(400)、41412(400)、41413(400)、41414(400)、41415(400)、41416(400)、41417(400)、41421(409)、41422(403)、41424(409)、41425(409)、41426(409)、41427(409)、42263(403)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)、50287(502)、50289(502)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["gatewayAgent"];
         delete?: never;
@@ -11536,7 +11756,7 @@ export type paths = {
         put?: never;
         /**
          * GatewayChat is the OpenAI-compatible gateway entry point
-         * @description GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 29 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42262(403)、42263(403)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)（括号内是 HTTP 状态）
+         * @description GatewayChat is the OpenAI-compatible gateway entry point. It authenticates a tenant API key and forwards the request either to a RAGFlow chat assistant (retrieval-backed; selected by the optional chat_id/session_id extension) or to the classic model-route provider. Streaming is passed through as SSE with metering and audit.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 37 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、41314(403)、41410(400)、41411(400)、41412(400)、41417(400)、41424(409)、41425(409)、41426(409)、42262(403)、42263(403)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["gatewayChat"];
         delete?: never;
@@ -11556,7 +11776,7 @@ export type paths = {
         put?: never;
         /**
          * GatewaySearchApp exposes a controlled Search App execution path for API keys
-         * @description GatewaySearchApp exposes a controlled Search App execution path for API keys. It applies the same production controls as /v1/chat/completions.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 27 个业务错误码：40000(400)、40042(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42263(403)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50248(502)、50265(502)、50300(503)（括号内是 HTTP 状态）
+         * @description GatewaySearchApp exposes a controlled Search App execution path for API keys. It applies the same production controls as /v1/chat/completions.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 33 个业务错误码：40000(400)、40042(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、41301(403)、41303(409)、41304(409)、41314(403)、42263(403)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50244(502)、50248(502)、50265(502)、50287(502)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["gatewaySearchApp"];
         delete?: never;
@@ -12029,6 +12249,9 @@ export type components = {
             metadata_visibility?: string;
             policy_evaluated_at?: string;
             policy_input_hash?: string;
+            policy_revision?: number;
+            policy_schema_version?: string;
+            policy_valid_until?: string;
             policy_version?: string;
             principal_id?: string;
             project_id?: string;
@@ -12440,6 +12663,23 @@ export type components = {
             x_dataset_id?: string;
             x_profile_id?: string;
             x_run_id?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.DataScopeDecision": {
+            actor_id?: string;
+            created_at?: string;
+            decision?: string;
+            explanation_hash?: string;
+            explanation_json?: string;
+            id?: string;
+            matched_allow_id?: string;
+            policy_schema_version?: string;
+            policy_version?: number;
+            reason_code?: string;
+            request_id?: string;
+            resource_id?: string;
+            resource_type?: string;
+            tenant_id?: string;
+            winning_deny_id?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.DBConnection": {
             authorization_scope?: string;
@@ -13429,6 +13669,7 @@ export type components = {
         "github_com_ragflow-x_ragflow-x_internal_model.KnowledgeOpsQueryRow": {
             avg_latency_ms?: number;
             citation_missing_count?: number;
+            content_redacted?: boolean;
             failed_count?: number;
             last_asked_at?: string;
             no_answer_count?: number;
@@ -13913,6 +14154,11 @@ export type components = {
             attribution?: string;
             batch_id?: string;
             citations_count?: number;
+            /**
+             * @description ContentRedacted marks a response carrying a policy summary instead of the
+             *     full sampled question/answer body. It is computed per response and never stored.
+             */
+            content_redacted?: boolean;
             created_at?: string;
             eval_case_id?: string;
             eval_set_id?: string;
@@ -15352,6 +15598,7 @@ export type components = {
             reference?: {
                 [key: string]: unknown;
             }[];
+            source?: string;
             user_id?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_provider_ragflow.UploadedFile": {
@@ -15359,6 +15606,14 @@ export type components = {
             created_at?: number;
             created_by?: string;
             extension?: string;
+            extraction_digest?: string;
+            /**
+             * @description G2 attachment extraction state and digest let the client display the
+             *     seven-state send matrix and bind a partial-extraction confirmation to the
+             *     authoritative extraction result.
+             */
+            extraction_state?: string;
+            extraction_version?: string;
             id?: string;
             mime_type?: string;
             name?: string;
@@ -16359,6 +16614,133 @@ export type components = {
             tenants?: number;
             users?: number;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.DataScopeCapabilityRequest": {
+            approval_id?: string;
+            approved_by?: string;
+            capability?: string;
+            connector_id?: string;
+            dataset_id?: string;
+            declared_by?: string;
+            evidence?: string;
+            expected_policy_version?: number;
+            tenant_id?: string;
+            valid_until?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DataScopeDiagnostics": {
+            activated?: boolean;
+            active_emergency_exceptions?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DataScopeEmergencyScopeInfo"][];
+            active_grant_count?: number;
+            active_passthrough_exception_count?: number;
+            active_passthrough_exceptions?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DataScopePassthroughScopeInfo"][];
+            assistant_relation_count?: number;
+            effective_mode?: string;
+            grant_count?: number;
+            last_audit_at?: string;
+            last_audit_seq?: number;
+            no_business_content?: boolean;
+            passthrough_exception_count?: number;
+            persisted_mode?: string;
+            policy_schema_version?: string;
+            policy_version?: number;
+            pre_activation?: boolean;
+            pre_activation_warning?: string;
+            restricted?: boolean;
+            restricted_at?: string;
+            restricted_reason_present?: boolean;
+            retention?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DataScopeRetentionInfo"];
+            tenant_id?: string;
+            verified_assistant_relation_count?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DataScopeEmergencyExceptionRequest": {
+            approval_id?: string;
+            approved_by?: string;
+            expected_policy_version?: number;
+            expires_at?: string;
+            reason?: string;
+            requested_by?: string;
+            scope_id?: string;
+            scope_type?: string;
+            tenant_id?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DataScopeEmergencyScopeInfo": {
+            approval_id?: string;
+            expires_at?: string;
+            id?: string;
+            scope_id?: string;
+            scope_type?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DataScopeGrantRequest": {
+            actor_id?: string;
+            approval_id?: string;
+            effect?: string;
+            expected_policy_version?: number;
+            expires_at?: string;
+            reason?: string;
+            resource_type?: string;
+            review_due_at?: string;
+            selector_id?: string;
+            selector_type?: string;
+            subject_id?: string;
+            subject_type?: string;
+            tenant_id?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DataScopePassthroughExceptionRequest": {
+            approval_id?: string;
+            approved_by?: string;
+            assistant_id?: string;
+            dataset_id?: string;
+            expected_policy_version?: number;
+            expires_at?: string;
+            reason?: string;
+            requested_by?: string;
+            residual_risk_notice?: string;
+            tenant_id?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DataScopePassthroughScopeInfo": {
+            approval_id?: string;
+            assistant_id?: string;
+            dataset_id?: string;
+            expires_at?: string;
+            id?: string;
+            policy_version?: number;
+            residual_risk_notice?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DataScopeRetentionInfo": {
+            audit_days?: number;
+            decision_days?: number;
+            fact_cleanup_days?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DataScopeRevokeRequest": {
+            actor_id?: string;
+            approval_id?: string;
+            expected_policy_version?: number;
+            grant_id?: string;
+            reason?: string;
+            tenant_id?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.DataScopeTurnEvidenceSource": {
+            assistant_id?: string;
+            chunk_id?: string;
+            consent_version?: number;
+            created_by?: string;
+            dataset_id?: string;
+            document_id?: string;
+            expires_at?: string;
+            file_id?: string;
+            filename?: string;
+            forget_at?: string;
+            kind?: string;
+            memory_id?: string;
+            message_id?: number;
+            policy_generation?: number;
+            policy_id?: string;
+            report_id?: string;
+            revision?: number;
+            section_key?: string;
+            session_id?: string;
+            status?: string;
+            ticket_digest?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.DatasetCapabilityVerdict": {
             aggregate?: string;
             capabilities?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.CapabilityEvidence"][];
@@ -16492,6 +16874,12 @@ export type components = {
                 [key: string]: unknown;
             }[];
             duration_ms?: number;
+            /**
+             * @description EvidenceChain describes whether every chunk returned to the panel could be
+             *     attributed to a document-level source ACL (DS-24/DS-30). It is independent
+             *     from retrieval's fail-open degraded path and never defaults to complete.
+             */
+            evidence_chain?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.NativeRetrievalEvidence"];
             keyword?: boolean;
             page_size?: number;
             question?: string;
@@ -17259,6 +17647,11 @@ export type components = {
             citation_audit_status?: string;
             citation_audited_at?: string;
             citations_count?: number;
+            /**
+             * @description ContentRedacted marks a response carrying a policy summary instead of the
+             *     full question/answer body. It is computed per response and never stored.
+             */
+            content_redacted?: boolean;
             created_at?: string;
             duration_ms?: number;
             eval_case_id?: string;
@@ -17485,6 +17878,20 @@ export type components = {
             defaults?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_ragflow.DefaultModel"][];
             embedding?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_ragflow.AddedModel"][];
             rerank?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_provider_ragflow.AddedModel"][];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.NativeRetrievalEvidence": {
+            acl_dropped?: number;
+            acl_verified?: boolean;
+            completeness?: string;
+            /**
+             * @description Degraded is true when the page carries any ACL degradation evidence:
+             *     unreadable ACL scope, unattributable chunks, or chunks dropped by the
+             *     document-level source ACL filter. The page keeps its existing fail-open
+             *     delivery semantics, but the degradation is explicit and never reported
+             *     as clean evidence (DS-25).
+             */
+            degraded?: boolean;
+            sources?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DataScopeTurnEvidenceSource"][];
         };
         "github_com_ragflow-x_ragflow-x_internal_service.NotificationSubscriptionInput": {
             switches?: {
@@ -20445,6 +20852,16 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.ApprovalAcceptedResponse": {
+            action?: string;
+            approval_id?: string;
+            approval_path?: string;
+            current_step?: number;
+            expire_at?: string;
+            object_type?: string;
+            request_no?: string;
+            status?: string;
+        };
         "internal_handler.approvalActionRequest": {
             comment: string;
         };
@@ -21375,6 +21792,65 @@ export type components = {
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DashboardSummary"];
             message?: string;
             trace_id?: string;
+        };
+        "internal_handler.DataScopeActivationRequest": {
+            reason?: string;
+        };
+        "internal_handler.DataScopeApprovalAcceptedEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.ApprovalAcceptedResponse"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.DataScopeDecisionEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.DataScopeDecision"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.DataScopeDiagnosticsEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DataScopeDiagnostics"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.DataScopeModeEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.DataScopeModeResponse"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.DataScopeModeRequest": {
+            expected_policy_version?: number;
+            mode?: string;
+            precheck_evidence?: string;
+            reason?: string;
+        };
+        "internal_handler.DataScopeModeResponse": {
+            mode?: string;
+            policy_version?: number;
+            restricted_reason_present?: boolean;
+        };
+        "internal_handler.DataScopePolicyInputChangeRequest": {
+            reason?: string;
+        };
+        "internal_handler.DataScopePolicyVersionEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.DataScopePolicyVersionResponse"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.DataScopePolicyVersionResponse": {
+            policy_version?: number;
+        };
+        "internal_handler.DataScopePurgeEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.DataScopePurgeResponse"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.DataScopePurgeResponse": {
+            purged?: number;
         };
         "internal_handler.DatasetFreshnessEnvelope": {
             code?: number;
@@ -26059,7 +26535,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41314 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26077,7 +26553,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40911 */
+            /** @description 错误码 40911 / 41302 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26237,7 +26713,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41314 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26255,7 +26731,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40911 */
+            /** @description 错误码 40911 / 41302 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26419,7 +26895,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.AgentChatCompletionEnvelope"];
                 };
             };
-            /** @description 错误码 40000 / 40075 / 40076 / 40120 / 40121 / 40122 / 40123 / 40159 / 40162 */
+            /** @description 错误码 40000 / 40120 / 40121 / 40122 / 40123 / 40159 / 40162 / 41410 / 41411 / 41412 / 41413 / 41414 / 41415 / 41416 / 41417 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -26437,7 +26913,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 / 42263 */
+            /** @description 错误码 403 / 40304 / 40305 / 41301 / 41314 / 41422 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26455,7 +26931,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40959 / 40960 / 40961 / 40997 */
+            /** @description 错误码 40959 / 40960 / 40961 / 40997 / 41303 / 41304 / 41421 / 41424 / 41425 / 41426 / 41427 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26473,7 +26949,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50278 / 50289 */
+            /** @description 错误码 50244 / 50278 / 50287 / 50289 */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -26519,7 +26995,7 @@ export interface operations {
                     "text/plain": string;
                 };
             };
-            /** @description 错误码 40000 / 40075 / 40076 / 40120 / 40121 / 40122 / 40123 / 40159 / 40162 */
+            /** @description 错误码 40000 / 40120 / 40121 / 40122 / 40123 / 40159 / 40162 / 41410 / 41411 / 41412 / 41413 / 41414 / 41415 / 41416 / 41417 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -26537,7 +27013,7 @@ export interface operations {
                     "text/plain": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 / 42263 */
+            /** @description 错误码 403 / 40304 / 40305 / 41301 / 41314 / 41422 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26555,7 +27031,7 @@ export interface operations {
                     "text/plain": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40959 / 40960 / 40961 / 40997 */
+            /** @description 错误码 40959 / 40960 / 40961 / 40997 / 41303 / 41304 / 41421 / 41424 / 41425 / 41426 / 41427 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26573,7 +27049,7 @@ export interface operations {
                     "text/plain": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50278 / 50289 */
+            /** @description 错误码 50244 / 50278 / 50287 / 50289 */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -27108,11 +27584,16 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description 本接口不接受请求体 */
-        requestBody?: {
+        /** @description 上传文件（multipart/form-data 字段 file） */
+        requestBody: {
             content: {
-                "application/json": Record<string, never>;
-                "text/plain": Record<string, never>;
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description 上传文件（multipart/form-data 字段 file）
+                     */
+                    file: string;
+                };
             };
         };
         responses: {
@@ -27125,7 +27606,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.UploadAgentFileEnvelope"];
                 };
             };
-            /** @description 错误码 40000 / 40071 / 40072 / 40073 / 40074 */
+            /** @description 错误码 40000 / 41401 / 41402 / 41403 / 41404 / 41405 / 41406 / 41408 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -27143,7 +27624,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41314 / 41409 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27161,8 +27642,26 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50292 */
+            /** @description 错误码 41431 / 41432 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50232 / 50292 */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41430 */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28861,7 +29360,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.GetAnswerSnapshotEnvelope"];
                 };
             };
-            /** @description 错误码 40134 */
+            /** @description 错误码 40000 / 40134 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -28879,7 +29378,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28932,7 +29431,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29014,7 +29513,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 */
+            /** @description 错误码 403 / 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29064,7 +29563,7 @@ export interface operations {
                     "application/octet-stream": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 */
+            /** @description 错误码 403 / 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29105,7 +29604,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.GetAnswerSnapshotByRequestEnvelope"];
                 };
             };
-            /** @description 错误码 40134 */
+            /** @description 错误码 40000 / 40134 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29123,7 +29622,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29220,7 +29719,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 */
+            /** @description 错误码 403 / 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32281,11 +32780,16 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description 本接口不接受请求体 */
-        requestBody?: {
+        /** @description 上传文件（multipart/form-data 字段 file） */
+        requestBody: {
             content: {
-                "application/json": Record<string, never>;
-                "text/plain": Record<string, never>;
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description 上传文件（multipart/form-data 字段 file）
+                     */
+                    file: string;
+                };
             };
         };
         responses: {
@@ -32457,6 +32961,15 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.ChatReferencesEnvelope"];
                 };
             };
+            /** @description 错误码 40000 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
             /** @description 错误码 401 */
             401: {
                 headers: {
@@ -32466,7 +32979,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41314 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32510,7 +33023,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.UserChatCompletionEnvelope"];
                 };
             };
-            /** @description 错误码 40000 / 40060 / 40061 / 40120 / 40121 / 40122 / 40123 / 40159 */
+            /** @description 错误码 40000 / 40060 / 40061 / 40120 / 40121 / 40122 / 40123 / 40159 / 41410 / 41411 / 41412 / 41413 / 41414 / 41415 / 41416 / 41417 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -32528,7 +33041,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 / 42262 / 42263 */
+            /** @description 错误码 403 / 40304 / 40305 / 41301 / 41314 / 41316 / 41422 / 42262 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32546,7 +33059,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40959 / 40960 / 40961 / 40997 */
+            /** @description 错误码 40959 / 40960 / 40961 / 40997 / 41303 / 41304 / 41421 / 41424 / 41425 / 41426 / 41427 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -32564,7 +33077,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50220 / 50221 / 50222 / 50223 / 50230 / 50231 / 50232 / 50244 / 50278 */
+            /** @description 错误码 50220 / 50221 / 50222 / 50223 / 50230 / 50231 / 50232 / 50244 / 50278 / 50287 */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -32629,7 +33142,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32699,7 +33212,7 @@ export interface operations {
                     "application/octet-stream": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32834,7 +33347,7 @@ export interface operations {
                     "application/octet-stream": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32906,7 +33419,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32937,16 +33450,26 @@ export interface operations {
     };
     uploadChatFile: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 查询参数 chat_id */
+                chat_id?: string;
+                /** @description 查询参数 session_id */
+                session_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description 本接口不接受请求体 */
-        requestBody?: {
+        /** @description 上传文件（multipart/form-data 字段 file） */
+        requestBody: {
             content: {
-                "application/json": Record<string, never>;
-                "text/plain": Record<string, never>;
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description 上传文件（multipart/form-data 字段 file）
+                     */
+                    file: string;
+                };
             };
         };
         responses: {
@@ -32959,7 +33482,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.UploadChatFileEnvelope"];
                 };
             };
-            /** @description 错误码 40000 / 40061 / 40062 / 40063 / 40064 */
+            /** @description 错误码 40000 / 41401 / 41402 / 41403 / 41404 / 41405 / 41406 / 41407 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -32977,7 +33500,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41409 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32986,8 +33509,35 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50232 */
+            /** @description 错误码 404 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41431 / 41432 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50232 / 50244 / 50292 */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41430 */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33152,7 +33702,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50242 / 50248 */
+            /** @description 错误码 50248 */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -33767,7 +34317,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50246 */
+            /** @description 错误码 50244 / 50246 */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -33889,7 +34439,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50246 */
+            /** @description 错误码 50244 / 50246 */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -36175,6 +36725,15 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.ListConversationContextDecisionsEnvelope"];
                 };
             };
+            /** @description 错误码 41314 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
         };
     };
     getConversationContextDecision: {
@@ -36196,6 +36755,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["internal_handler.GetConversationContextDecisionEnvelope"];
+                };
+            };
+            /** @description 错误码 41314 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
             /** @description 错误码 404 */
@@ -36228,6 +36796,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["internal_handler.GetConversationContextDecisionByRequestEnvelope"];
+                };
+            };
+            /** @description 错误码 41314 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
             /** @description 错误码 404 */
@@ -36274,6 +36851,15 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
+            /** @description 错误码 41314 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
         };
     };
     listConversationAssistants: {
@@ -36303,6 +36889,15 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.ListConversationAssistantsEnvelope"];
                 };
             };
+            /** @description 错误码 40000 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
             /** @description 错误码 401 */
             401: {
                 headers: {
@@ -36312,7 +36907,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -36918,6 +37513,656 @@ export interface operations {
             };
         };
     };
+    requestDataScopeActivation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 幂等键（1-128 URL-safe 字符） */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 激活原因 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.DataScopeActivationRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DataScopeApprovalAcceptedEnvelope"];
+                };
+            };
+            /** @description 错误码 40000 / 40087 / 40088 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:data-scope 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 42940 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    requestDataScopeCapability: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 幂等键（1-128 URL-safe 字符） */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 能力声明请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DataScopeCapabilityRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DataScopeApprovalAcceptedEnvelope"];
+                };
+            };
+            /** @description 错误码 40000 / 40087 / 40088 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:data-scope 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 42940 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    explainDataScopeDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 请求 ID */
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DataScopeDecisionEnvelope"];
+                };
+            };
+            /** @description 错误码 40000 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:data-scope 权限或错误码 41315 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 判定不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getDataScopeDiagnostics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DataScopeDiagnosticsEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:data-scope 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    requestDataScopeEmergencyException: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 幂等键（1-128 URL-safe 字符） */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 紧急例外请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DataScopeEmergencyExceptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DataScopeApprovalAcceptedEnvelope"];
+                };
+            };
+            /** @description 错误码 40000 / 40087 / 40088 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:data-scope 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 42940 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    requestDataScopeGrant: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 幂等键（1-128 URL-safe 字符） */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 授权请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DataScopeGrantRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DataScopeApprovalAcceptedEnvelope"];
+                };
+            };
+            /** @description 错误码 40000 / 40087 / 40088 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:data-scope 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 42940 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    requestDataScopeRevoke: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 幂等键（1-128 URL-safe 字符） */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description 授权 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 撤销请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DataScopeRevokeRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DataScopeApprovalAcceptedEnvelope"];
+                };
+            };
+            /** @description 错误码 40000 / 40087 / 40088 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:data-scope 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 授权不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 42940 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    changeDataScopeMode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 模式切换请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.DataScopeModeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DataScopeModeEnvelope"];
+                };
+            };
+            /** @description 错误码 40000（模式非法、缺原因或缺恢复前检查证据） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:data-scope 权限或错误码 41301 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41302 策略版本过期 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    requestDataScopePassthroughException: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 幂等键（1-128 URL-safe 字符） */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 透传例外请求 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DataScopePassthroughExceptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DataScopeApprovalAcceptedEnvelope"];
+                };
+            };
+            /** @description 错误码 40000 / 40087 / 40088 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:data-scope 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 42940 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    notifyDataScopePolicyInputChanged: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 变更原因 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.DataScopePolicyInputChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DataScopePolicyVersionEnvelope"];
+                };
+            };
+            /** @description 错误码 40000 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:data-scope 权限或错误码 41301 / 41302 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    purgeExpiredDataScopeFacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 无需请求体 */
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+                "text/plain": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.DataScopePurgeEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:data-scope 权限或错误码 41301 / 41302 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     listAllDatasets: {
         parameters: {
             query?: {
@@ -36965,8 +38210,17 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41301 / 41314 / 41316 */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41304 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38235,7 +39489,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38288,11 +39542,18 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description 本接口不接受请求体 */
+        /** @description 上传文件（multipart/form-data 字段 file） */
         requestBody?: {
             content: {
-                "application/json": Record<string, never>;
-                "text/plain": Record<string, never>;
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description 上传文件（multipart/form-data 字段 file）
+                     */
+                    file: string;
+                    /** @description 表单字段 source_key */
+                    source_key?: string;
+                };
             };
         };
         responses: {
@@ -38543,7 +39804,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39434,7 +40695,7 @@ export interface operations {
                     "application/octet-stream": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -40290,8 +41551,17 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 40305 / 41316 */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 404 */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -41241,7 +42511,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 / 42263 */
+            /** @description 错误码 403 / 40304 / 40305 / 41316 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -44408,6 +45678,15 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
+            /** @description 错误码 41316 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
             /** @description 错误码 404 */
             404: {
                 headers: {
@@ -45535,7 +46814,7 @@ export interface operations {
                     "text/plain": string;
                 };
             };
-            /** @description 错误码 40060 / 40090 / 40091 / 40096 / 40159 / 40320 */
+            /** @description 错误码 40060 / 40090 / 40091 / 40096 / 40159 / 40320 / 41410 / 41411 / 41412 / 41417 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -45553,7 +46832,7 @@ export interface operations {
                     "text/plain": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 / 42262 / 42263 */
+            /** @description 错误码 403 / 40305 / 41314 / 42262 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -45571,7 +46850,7 @@ export interface operations {
                     "text/plain": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40920 / 40960 */
+            /** @description 错误码 40920 / 40960 / 41424 / 41425 / 41426 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -45633,7 +46912,7 @@ export interface operations {
                     "text/plain": string;
                 };
             };
-            /** @description 错误码 40060 / 40090 / 40091 / 40096 / 40159 / 40320 */
+            /** @description 错误码 40060 / 40090 / 40091 / 40096 / 40159 / 40320 / 41410 / 41411 / 41412 / 41417 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -45651,7 +46930,7 @@ export interface operations {
                     "text/plain": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 / 42262 / 42263 */
+            /** @description 错误码 403 / 40305 / 41314 / 42262 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -45669,7 +46948,7 @@ export interface operations {
                     "text/plain": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40920 / 40960 */
+            /** @description 错误码 40920 / 40960 / 41424 / 41425 / 41426 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46656,7 +47935,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -46951,7 +48230,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -47726,6 +49005,15 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.ListCompilationRecoveryEnvelope"];
                 };
             };
+            /** @description 错误码 40000 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
             /** @description 错误码 401 */
             401: {
                 headers: {
@@ -47735,7 +49023,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41312 / 41314 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -47746,6 +49034,15 @@ export interface operations {
             };
             /** @description 错误码 404 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41302 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -47808,7 +49105,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -47891,7 +49188,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -48157,7 +49454,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 403 / 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -48204,7 +49501,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -48630,6 +49927,33 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.ListTraceRunsEnvelope"];
                 };
             };
+            /** @description 错误码 40000 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41312 / 41314 / 41316 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41302 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
         };
     };
     createTraceRun: {
@@ -48705,7 +50029,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.GetTraceRunEnvelope"];
                 };
             };
-            /** @description 错误码 40099 */
+            /** @description 错误码 40000 / 40099 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -48714,16 +50038,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 401 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["docs.Envelope"];
-                };
-            };
-            /** @description 错误码 40305 */
+            /** @description 错误码 41312 / 41314 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -48734,6 +50049,15 @@ export interface operations {
             };
             /** @description 错误码 404 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41302 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -49354,7 +50678,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 42263 */
+            /** @description 错误码 41316 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -49478,7 +50802,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 42263 */
+            /** @description 错误码 41316 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -57251,6 +58575,15 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.GetReportJobEnvelope"];
                 };
             };
+            /** @description 错误码 41314 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
             /** @description 错误码 44108 / 44109 */
             404: {
                 headers: {
@@ -57344,7 +58677,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 */
+            /** @description 错误码 403 / 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -57900,7 +59233,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 / 42263 */
+            /** @description 错误码 403 / 40305 / 41316 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -57977,7 +59310,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58044,7 +59377,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58108,7 +59441,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 */
+            /** @description 错误码 403 / 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58254,7 +59587,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 */
+            /** @description 错误码 403 / 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58337,7 +59670,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58410,7 +59743,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58466,7 +59799,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58525,7 +59858,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58589,7 +59922,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 */
+            /** @description 错误码 403 / 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58668,7 +60001,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58735,7 +60068,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58816,7 +60149,7 @@ export interface operations {
                     "application/octet-stream": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 */
+            /** @description 错误码 403 / 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58947,7 +60280,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -59146,7 +60479,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 */
+            /** @description 错误码 403 / 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -59214,6 +60547,15 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
+            /** @description 错误码 41314 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
             /** @description 错误码 44108 / 44109 */
             404: {
                 headers: {
@@ -59266,7 +60608,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -60763,7 +62105,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50207 / 50242 / 50248 */
+            /** @description 错误码 50207 / 50248 */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -61455,7 +62797,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41314 / 41316 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -61473,7 +62815,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 41141 */
+            /** @description 错误码 41141 / 41302 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -61596,7 +62938,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 / 42263 */
+            /** @description 错误码 403 / 40304 / 40305 / 41301 / 41314 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -61614,7 +62956,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40959 / 40960 / 40961 / 40997 */
+            /** @description 错误码 40959 / 40960 / 40961 / 40997 / 41303 / 41304 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -61623,7 +62965,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50248 / 50265 */
+            /** @description 错误码 50244 / 50248 / 50265 / 50287 */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -61687,7 +63029,7 @@ export interface operations {
                     "text/plain": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 / 42263 */
+            /** @description 错误码 403 / 40304 / 40305 / 41301 / 41314 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -61705,7 +63047,7 @@ export interface operations {
                     "text/plain": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40959 / 40960 / 40961 / 40997 */
+            /** @description 错误码 40959 / 40960 / 40961 / 40997 / 41303 / 41304 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -61714,7 +63056,7 @@ export interface operations {
                     "text/plain": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50248 / 50265 */
+            /** @description 错误码 50244 / 50248 / 50265 / 50287 */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -64952,7 +66294,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50200 / 50242 / 50248 */
+            /** @description 错误码 50200 / 50248 */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -66578,7 +67920,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.ExecutePlannedRoutedMixedToolAnswerEnvelope"];
                 };
             };
-            /** @description 错误码 40075 / 40090 / 40120 / 40121 / 40122 / 40123 / 40131 / 40159 / 40162 */
+            /** @description 错误码 40090 / 40120 / 40121 / 40122 / 40123 / 40131 / 40159 / 40162 / 41410 / 41411 / 41412 / 41417 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -66587,7 +67929,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40310 */
+            /** @description 错误码 403 / 40310 / 41314 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -66605,7 +67947,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40960 / 40996 / 40997 / 40999 */
+            /** @description 错误码 40960 / 40996 / 40997 / 40999 / 41424 / 41425 / 41426 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -66931,7 +68273,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 42263 */
+            /** @description 错误码 41314 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -67961,8 +69303,17 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 */
+            /** @description 错误码 403 / 40304 / 40305 / 41312 / 41314 / 41316 */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 41302 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -67999,7 +69350,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.GatewayAgentEnvelope"];
                 };
             };
-            /** @description 错误码 40000 / 40042 / 40075 / 40076 / 40120 / 40121 / 40122 / 40123 / 40159 / 40162 */
+            /** @description 错误码 40000 / 40042 / 40120 / 40121 / 40122 / 40123 / 40159 / 40162 / 41410 / 41411 / 41412 / 41413 / 41414 / 41415 / 41416 / 41417 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -68017,7 +69368,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 / 42263 */
+            /** @description 错误码 403 / 40305 / 41301 / 41314 / 41422 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -68035,7 +69386,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40959 / 40960 / 40961 / 40980 / 40981 / 40982 / 40997 */
+            /** @description 错误码 40959 / 40960 / 40961 / 40980 / 40981 / 40982 / 40997 / 41303 / 41304 / 41421 / 41424 / 41425 / 41426 / 41427 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -68071,7 +69422,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50239 / 50240 / 50241 / 50278 / 50289 */
+            /** @description 错误码 50239 / 50240 / 50241 / 50244 / 50278 / 50287 / 50289 */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -68115,7 +69466,7 @@ export interface operations {
                     "application/json": components["schemas"]["internal_handler.GatewayChatEnvelope"];
                 };
             };
-            /** @description 错误码 40000 / 40042 / 40060 / 40061 / 40159 */
+            /** @description 错误码 40000 / 40042 / 40060 / 40061 / 40159 / 41410 / 41411 / 41412 / 41417 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -68133,7 +69484,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40304 / 40305 / 42262 / 42263 */
+            /** @description 错误码 403 / 40304 / 40305 / 41314 / 42262 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -68151,7 +69502,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40960 / 40980 / 40981 / 40982 */
+            /** @description 错误码 40960 / 40980 / 40981 / 40982 / 41424 / 41425 / 41426 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -68252,7 +69603,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 403 / 40305 / 42263 */
+            /** @description 错误码 403 / 40305 / 41301 / 41314 / 42263 */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -68270,7 +69621,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40959 / 40960 / 40961 / 40980 / 40981 / 40982 / 40997 */
+            /** @description 错误码 40959 / 40960 / 40961 / 40980 / 40981 / 40982 / 40997 / 41303 / 41304 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -68306,7 +69657,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 50239 / 50240 / 50241 / 50248 / 50265 */
+            /** @description 错误码 50239 / 50240 / 50241 / 50244 / 50248 / 50265 / 50287 */
             502: {
                 headers: {
                     [name: string]: unknown;

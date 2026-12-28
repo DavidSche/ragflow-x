@@ -25,6 +25,17 @@ import (
 func protectedRoutes() []string {
 	return []string{
 		"GET /api/v1/auth/me",
+		"POST /api/v1/data-scope/activation-requests",
+		"POST /api/v1/data-scope/grant-requests",
+		"POST /api/v1/data-scope/grants/:id/revoke-requests",
+		"POST /api/v1/data-scope/capability-requests",
+		"POST /api/v1/data-scope/passthrough-exception-requests",
+		"POST /api/v1/data-scope/emergency-exception-requests",
+		"POST /api/v1/data-scope/policy-input-changes",
+		"POST /api/v1/data-scope/purge-expired",
+		"GET /api/v1/data-scope/decisions/:requestId/explanation",
+		"PUT /api/v1/data-scope/mode",
+		"GET /api/v1/data-scope/diagnostics",
 		"GET /api/v1/branding",
 		"PUT /api/v1/branding",
 		"POST /api/v1/branding/logo",

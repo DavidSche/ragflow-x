@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -85,16 +86,32 @@ func engineSaysTheCanvasItselfIsGone(err error) bool {
 // which the UI renders inside the answer bubble as if the assistant said it.
 // Refuse with a translatable 4xx instead, and never let the guard block a
 // legitimate chat when the upstream read itself fails.
-func (s *Service) rejectPipelineCanvasChat(ctx context.Context, agentID string) error {
+func (s *Service) rejectPipelineCanvasChat(ctx context.Context, agentID string) (*ragflow.Agent, error) {
 	live, err := s.RAGFlow.GetAgent(ctx, agentID)
 	if err != nil || live == nil {
-		return nil
+		return nil, nil
 	}
 	if !agentIsDataPipeline(live) {
-		return nil
+		return live, nil
 	}
-	return httperr.BadRequest(40162,
+	return nil, httperr.BadRequest(40162,
 		"this canvas is a data pipeline, not a conversational agent: bind it to a dataset parse instead of sending chat messages")
+}
+
+// verifyAgentAttachmentPromptBoundary refuses to forward attachments to a
+// canvas whose prompt would let upstream place attachment text outside the
+// untrusted-context envelope. The read is fail-closed: if the live canvas cannot
+// be inspected, the request is rejected rather than assuming it is safe.
+func verifyAgentAttachmentPromptBoundary(live *ragflow.Agent) error {
+	if live == nil || len(live.Dsl) == 0 {
+		return httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable,
+			"agent canvas prompt cannot be verified for attachment safety")
+	}
+	if issues := agentAttachmentPromptIssues(live.Dsl); len(issues) > 0 {
+		return httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable,
+			"agent canvas prompt is not attachment-safe: "+issues[0].Message)
+	}
+	return nil
 }
 
 // agentIsDataPipeline decides from the live canvas, not from one column.
@@ -341,6 +358,14 @@ func (s *Service) CreateAgent(ctx context.Context, tenantID, title string, dsl m
 		}
 		return nil, err
 	}
+	if err := s.bindBusinessTargetRelation(ctx, tenantID, "", "agent", a.ID); err != nil {
+		if deleteErr := s.RAGFlow.DeleteAgent(ctx, created.ID); deleteErr != nil {
+			logger.Warn("failed to roll back external agent after DataScope relation failure",
+				"agent_id", created.ID, "error", deleteErr)
+		}
+		_ = s.Store.DeleteAgentShadow(ctx, created.ID)
+		return nil, err
+	}
 	return a, nil
 }
 
@@ -408,6 +433,9 @@ func (s *Service) UpdateAgent(ctx context.Context, tenantID, agentID, title stri
 	}
 	a.UpdatedAt = time.Now().UTC()
 	if err := s.Store.UpsertAgentShadow(ctx, a); err != nil {
+		return nil, err
+	}
+	if err := s.bindBusinessTargetRelation(ctx, tenantID, "", "agent", a.ID); err != nil {
 		return nil, err
 	}
 	return a, nil
@@ -513,7 +541,7 @@ func engineSaysTheCanvasIsGone(err error) bool {
 // engine leg succeeded and whose local leg failed, left an agent that list
 // still showed, whose every action answered 50283, and which the UI could not
 // remove — the one shape a "delete" must not have.
-func (s *Service) DeleteAgent(ctx context.Context, tenantID, agentID string, scopeAll bool) (AgentDeleteOutcome, error) {
+func (s *Service) DeleteAgent(ctx context.Context, tenantID, agentID string, scopeAll bool, actorID ...string) (AgentDeleteOutcome, error) {
 	var outcome AgentDeleteOutcome
 	a, err := s.Store.GetAgentShadow(ctx, tenantID, agentID, scopeAll)
 	if err != nil {
@@ -534,10 +562,18 @@ func (s *Service) DeleteAgent(ctx context.Context, tenantID, agentID string, sco
 		logger.Warn("agent canvas was already gone on the engine; removing the local ownership row",
 			"agent_id", agentID, "tenant_id", a.TenantID, "error", err)
 	}
-	if err := s.Store.DeleteAssistantCatalog(ctx, a.TenantID, model.AssistantKindAgent, agentID); err != nil {
-		return outcome, err
-	}
-	return outcome, s.Store.DeleteAgentShadow(ctx, agentID)
+	actor := dataScopeLifecycleActor(actorID)
+	err = s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
+		if err := tx.DeleteAssistantCatalog(ctx, a.TenantID, model.AssistantKindAgent, agentID); err != nil {
+			return err
+		}
+		if err := tx.DeleteAgentShadow(ctx, agentID); err != nil {
+			return err
+		}
+		return s.invalidateAssistantLifecycleTx(ctx, tx, a.TenantID, agentID, actor, "agent", a.Status, "deleted",
+			"assistant agent deleted; relation and cached projections invalidated")
+	})
+	return outcome, err
 }
 
 // ListAgentVersions lists the versions of an owned agent.
@@ -651,6 +687,9 @@ func (s *Service) GetAgentSession(ctx context.Context, tenantID, agentID, sessio
 		}
 		return nil, httperr.New(502, 50287, "ragflow get agent session failed")
 	}
+	if sess != nil {
+		sess.Messages = stripUntrustedAttachmentContextMessages(sess.Messages)
+	}
 	return sess, nil
 }
 
@@ -749,10 +788,11 @@ func (s *Service) AgentChatCompletion(ctx context.Context, tenantID, agentID, us
 	if a == nil {
 		return nil, httperr.NotFound("agent not found")
 	}
-	if err := s.rejectPipelineCanvasChat(ctx, agentID); err != nil {
+	datasetIDs, err := s.enforceBusinessTargetByID(ctx, tenantID, userID, "agent", agentID)
+	if err != nil {
 		return nil, err
 	}
-	files, err = s.resolveAgentAttachmentTickets(tenantID, agentID, userID, files)
+	liveAgent, err := s.rejectPipelineCanvasChat(ctx, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -761,6 +801,10 @@ func (s *Service) AgentChatCompletion(ctx context.Context, tenantID, agentID, us
 		requestID = id.New()
 	}
 	question := lastUserQuestion(messages)
+	if err := s.verifyBusinessTurnContinuation(ctx, tenantID, userID, "agent", agentID, sessionID, datasetIDs); err != nil {
+		return nil, err
+	}
+
 	decision, err := s.AuthorizeConversationContext(ctx, tenantID, userID, ConversationContextAuthorizationInput{
 		ActorID: userID, RequestID: requestID, RequestKind: model.ContextDecisionChat, TargetKind: "agent",
 		AssistantID: agentID, SessionID: sessionID, Query: question,
@@ -776,8 +820,52 @@ func (s *Service) AgentChatCompletion(ctx context.Context, tenantID, agentID, us
 	if err := s.enforceAgentEgressGate(ctx, tenantID, userID, agentID, requestID); err != nil {
 		return nil, err
 	}
+	requestedFiles, refErr := chatAttachmentReferences(messages, files)
+	if refErr != nil {
+		return nil, refErr
+	}
+	if len(requestedFiles) > 0 {
+		if err := verifyAgentAttachmentPromptBoundary(liveAgent); err != nil {
+			return nil, err
+		}
+	}
+	messages = stripChatAttachmentFiles(messages)
+	files = nil
+	attachmentGuard, err := s.BeginAttachmentConsume(ctx, AttachmentConsumeInput{
+		TenantID: tenantID, ActorID: userID, Purpose: model.AttachmentPurposeAgent,
+		AppID: agentID, SessionID: sessionID, Question: question, Files: requestedFiles,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if attachmentGuard != nil {
+		if attachmentGuard.Replayed {
+			var replay ragflow.CompletionResponse
+			if err := json.Unmarshal(attachmentGuard.ReplayJSON, &replay); err != nil {
+				return nil, err
+			}
+			return &replay, nil
+		}
+		files = attachmentGuard.Files
+	}
+	messages = applyUntrustedAttachmentContext(messages, files)
+	turnSources, sourceErr := s.buildPreModelMemorySources(ctx, tenantID, userID, agentID, decision, memoryMessages)
+	if sourceErr != nil {
+		attachmentGuard.Fail(ctx, "pre_model_memory_unverifiable")
+		return nil, sourceErr
+	}
+	if attachmentGuard != nil {
+		turnSources = append(turnSources, attachmentGuard.Sources...)
+	}
+	if err := s.recordBusinessTurnEvidenceChain(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, datasetIDs, TurnEvidenceExtras{
+		Mode: TurnEvidenceModePassthrough, Sources: turnSources,
+	}); err != nil {
+		attachmentGuard.Fail(ctx, "turn_evidence_unverifiable")
+		return nil, err
+	}
 	resp, err := s.RAGFlow.AgentChatCompletion(ctx, ragflow.CompletionRequest{ChatID: agentID, SessionID: sessionID, Messages: messages, Files: files})
 	if err != nil {
+		attachmentGuard.Fail(ctx, "agent_completion_failed")
 		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
 		s.recordFailedAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, "", err.Error())
 		if gone := s.agentChatGone(ctx, agentID, err); gone != nil {
@@ -792,6 +880,7 @@ func (s *Service) AgentChatCompletion(ctx context.Context, tenantID, agentID, us
 		resp.Answer = visibleRAGFlowAnswer(resp.Answer)
 	}
 	if resp == nil || len(resp.Choices) == 0 || strings.TrimSpace(resp.Choices[0].Message.Content) == "" {
+		attachmentGuard.Fail(ctx, "agent_empty_response")
 		return nil, httperr.New(502, 50289, "ragflow agent completion returned no content")
 	}
 	s.meterAgentCompletion(ctx, tenantID, a.OwnerID, requestID, resp)
@@ -811,7 +900,12 @@ func (s *Service) AgentChatCompletion(ctx context.Context, tenantID, agentID, us
 	// measurement gap rather than as the scope boundary it would actually be.
 	s.attachAnswerabilityClaim(agentEvent, answer, resp.Reference)
 	s.recordKnowledgeEvent(ctx, agentEvent)
-	s.recordAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, answer, citationsFromProviderReferences(resp.Reference))
+	answerCitations := citationsFromProviderReferences(resp.Reference)
+	s.recordAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, answer, answerCitations)
+	attachmentGuard.BindCitationSources(answerCitations)
+	if err := attachmentGuard.Complete(ctx, resp); err != nil {
+		return nil, err
+	}
 	return resp, nil
 }
 
@@ -824,10 +918,11 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 	if a == nil {
 		return httperr.NotFound("agent not found")
 	}
-	if err := s.rejectPipelineCanvasChat(ctx, agentID); err != nil {
+	datasetIDs, err := s.enforceBusinessTargetByID(ctx, tenantID, userID, "agent", agentID)
+	if err != nil {
 		return err
 	}
-	files, err = s.resolveAgentAttachmentTickets(tenantID, agentID, userID, files)
+	liveAgent, err := s.rejectPipelineCanvasChat(ctx, agentID)
 	if err != nil {
 		return err
 	}
@@ -836,6 +931,10 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 	if requestID == "" {
 		requestID = id.New()
 	}
+	if err := s.verifyBusinessTurnContinuation(ctx, tenantID, userID, "agent", agentID, sessionID, datasetIDs); err != nil {
+		return err
+	}
+
 	decision, err := s.AuthorizeConversationContext(ctx, tenantID, userID, ConversationContextAuthorizationInput{
 		ActorID: userID, RequestID: requestID, RequestKind: model.ContextDecisionChat, TargetKind: "agent",
 		AssistantID: agentID, SessionID: sessionID, Query: question,
@@ -851,7 +950,54 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 	if err := s.enforceAgentEgressGate(ctx, tenantID, userID, agentID, requestID); err != nil {
 		return err
 	}
-	capture := &knowledgeOpsStreamCapture{w: w}
+	requestedFiles, refErr := chatAttachmentReferences(messages, files)
+	if refErr != nil {
+		return refErr
+	}
+	if len(requestedFiles) > 0 {
+		if err := verifyAgentAttachmentPromptBoundary(liveAgent); err != nil {
+			return err
+		}
+	}
+	messages = stripChatAttachmentFiles(messages)
+	files = nil
+	attachmentGuard, err := s.BeginAttachmentConsume(ctx, AttachmentConsumeInput{
+		TenantID: tenantID, ActorID: userID, Purpose: model.AttachmentPurposeAgent,
+		AppID: agentID, SessionID: sessionID, Question: question, Files: requestedFiles,
+	})
+	if err != nil {
+		return err
+	}
+	if attachmentGuard != nil {
+		if attachmentGuard.Replayed {
+			var replay attachmentStreamReplay
+			if err := json.Unmarshal(attachmentGuard.ReplayJSON, &replay); err != nil {
+				return err
+			}
+			if _, err := w.Write(replay.Body); err != nil {
+				return err
+			}
+			return nil
+		}
+		files = attachmentGuard.Files
+	}
+	messages = applyUntrustedAttachmentContext(messages, files)
+	turnSources, sourceErr := s.buildPreModelMemorySources(ctx, tenantID, userID, agentID, decision, memoryMessages)
+	if sourceErr != nil {
+		attachmentGuard.Fail(ctx, "pre_model_memory_unverifiable")
+		return sourceErr
+	}
+	if attachmentGuard != nil {
+		turnSources = append(turnSources, attachmentGuard.Sources...)
+	}
+	if err := s.recordBusinessTurnEvidenceChain(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, datasetIDs, TurnEvidenceExtras{
+		Mode: TurnEvidenceModePassthrough, Sources: turnSources,
+	}); err != nil {
+		attachmentGuard.Fail(ctx, "turn_evidence_unverifiable")
+		return err
+	}
+	tee := newAttachmentReplayWriter(w)
+	capture := &knowledgeOpsStreamCapture{w: tee}
 	err = s.RAGFlow.StreamAgentChatCompletion(ctx, ragflow.CompletionRequest{ChatID: agentID, SessionID: sessionID, Messages: messages, Files: files}, capture)
 	if flushErr := capture.Flush(); flushErr != nil {
 		err = flushErr
@@ -862,6 +1008,7 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 	defer bookCancel()
 	ctx = bookCtx
 	if err != nil {
+		attachmentGuard.Fail(ctx, "agent_stream_failed")
 		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
 		s.recordFailedAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), err.Error())
 		// A pre-stream failure is a refusal, not a broken stream: map it here so
@@ -874,6 +1021,7 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 		return httperr.New(502, 50278, "ragflow agent stream failed")
 	}
 	if capture.sawError {
+		attachmentGuard.Fail(ctx, "agent_stream_upstream_error")
 		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
 		reason := errUpstreamStreamError.Error()
 		if capture.streamError != "" {
@@ -892,8 +1040,13 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 	streamAgentEvent := knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), int64(capture.citations), capture.tokensIn, capture.tokensOut, time.Since(startedAt).Milliseconds())
 	s.attachAnswerabilityClaim(streamAgentEvent, capture.answer.String(), capture.reference)
 	s.recordKnowledgeEvent(ctx, streamAgentEvent)
-	s.recordAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), citationsFromProviderReferences(capture.reference))
+	answerCitations := citationsFromProviderReferences(capture.reference)
+	s.recordAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), answerCitations)
 	s.meterAgentCompletion(ctx, tenantID, a.OwnerID, requestID, &ragflow.CompletionResponse{Usage: &ragflow.CompletionUsage{PromptTokens: capture.tokensIn, CompletionTokens: capture.tokensOut}})
+	attachmentGuard.BindCitationSources(answerCitations)
+	if err := attachmentGuard.Complete(ctx, attachmentStreamReplay{Status: 200, ContentType: "text/event-stream", Body: tee.Bytes()}); err != nil {
+		return err
+	}
 	return nil
 }
 

@@ -339,6 +339,8 @@ const enMessages = {
     resolution_hint: "Average resolved-badcase duration",
     hours: "hours",
     top_queries: "Top queries",
+    content_redacted_badge: "Redacted summary",
+    content_redacted_notice: "This account can view aggregate metrics and redacted summaries only; full content, feedback localization and review require knowledge-operations content access.",
     no_queries: "No query data yet.",
     requests: "%{count} times",
     last_asked: "Last asked: ",
@@ -1257,6 +1259,10 @@ const enMessages = {
     attachment_blocked: "Attachments cannot be uploaded or submitted yet",
     attachment_blocked_hint:
       "The attachment is staged locally, but the execution path is not enabled.",
+    attachment_partial_confirm:
+      "This attachment was only partially extracted. Confirm the extracted range before sending.",
+    attachment_partial_confirm_action: "Confirm extraction and send",
+    cancel: "Cancel",
     attachment_send_plain_text: "Send plain text",
     agent_session_unknown:
       "New session creation is unknown. Confirm the session list before continuing.",

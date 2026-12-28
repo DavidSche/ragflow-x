@@ -18,7 +18,7 @@ import (
 // the logged-in user's session and resolves a chat scoped to their tenant, so
 // end users never need to paste an API key.
 func (h *Handler) UserChatCompletion(c *gin.Context) {
-	ctx := c.Request.Context()
+	ctx := withDataScopeRiskCapture(c, c.Request.Context())
 	requestID := c.GetString("request_id")
 	tenantID := c.GetString(middleware.ContextTenantID)
 	userID := c.GetString(middleware.ContextUserID)
@@ -49,6 +49,7 @@ func (h *Handler) UserChatCompletion(c *gin.Context) {
 		// Committing the 200 here would turn `400/44105` into an error frame inside a
 		// stream that the client already considers started.
 		stream := newDeferredStreamWriter(c.Writer)
+		ctx = service.WithAttachmentRequestMeta(ctx, service.AttachmentRequestMeta{IdempotencyKey: c.GetHeader("Idempotency-Key"), AgentRunID: c.GetHeader("X-Agent-Run-ID")})
 		_, _, err := h.Service.StreamChatAppCompletion(ctx, userKey, chatID, sessionID, body, stream, requestID)
 		if err != nil {
 			// The client leaving is not a gateway failure. When the request
@@ -88,6 +89,7 @@ func (h *Handler) UserChatCompletion(c *gin.Context) {
 		}
 		return
 	}
+	ctx = service.WithAttachmentRequestMeta(ctx, service.AttachmentRequestMeta{IdempotencyKey: c.GetHeader("Idempotency-Key"), AgentRunID: c.GetHeader("X-Agent-Run-ID")})
 	res, err := h.Service.ChatAppCompletion(ctx, userKey, chatID, sessionID, body, requestID)
 	if err != nil {
 		response.Err(c, err)

@@ -184,6 +184,13 @@ func (s *Service) createPreModelDecision(
 		releaseBoundary = append(releaseBoundary, "memory")
 	}
 	detail["context_sources"] = releaseBoundary
+	dataScopeInputs, err := s.contextDecisionDataScopeInputs(ctx, tenantID, actorID, input.TargetKind, input.AssistantID)
+	if err != nil {
+		return nil, err
+	}
+	for key, value := range dataScopeInputs {
+		detail[key] = value
+	}
 	rawDetail, err := json.Marshal(detail)
 	if err != nil {
 		return nil, httperr.Internal("unable to serialize pre-model context decision")
@@ -196,6 +203,9 @@ func (s *Service) createPreModelDecision(
 		preModelContextContractVersion, input.RequestKind, input.AssistantID, actorID, input.SessionID,
 		input.TargetKind, queryHash, input.MemoryID, memoryPolicyID, reason, manifestID, manifestHash, manifestStatus,
 		strconv.FormatInt(generation, 10), strconv.FormatInt(consent, 10),
+		dataScopeInputs["data_scope_policy_version"],
+		dataScopeInputs["data_scope_policy_schema_version"],
+		dataScopeInputs["data_scope_decision_summary"],
 	}, "\x1f")))
 	now := time.Now().UTC()
 	decision := &model.ContextDecision{
@@ -242,10 +252,14 @@ func (s *Service) authorizeConversationContextInner(
 	input.SessionID = strings.TrimSpace(input.SessionID)
 	input.Query = strings.TrimSpace(input.Query)
 	input.MemoryID = strings.TrimSpace(input.MemoryID)
+	input.ActorID = actorID
 	if tenantID == "" || actorID == "" || input.RequestID == "" || input.AssistantID == "" ||
 		input.Query == "" || (input.RequestKind != model.ContextDecisionChat && input.RequestKind != model.ContextDecisionSearch) ||
 		(input.TargetKind != "chat" && input.TargetKind != "search" && input.TargetKind != "agent") {
 		return nil, httperr.BadRequest(40159, "request_id, request_kind, target_kind, assistant_id and query are required")
+	}
+	if err := s.enforceAssistantDataScopeByID(ctx, tenantID, actorID, input.AssistantID); err != nil {
+		return nil, err
 	}
 	queryHash := hashPreModelQuery(input.Query)
 	if existing, err := s.Store.GetContextDecisionByRequest(ctx, tenantID, input.RequestID); err != nil {
@@ -255,6 +269,13 @@ func (s *Service) authorizeConversationContextInner(
 			return existing, httperr.New(409, 40959, "request id conflicts with an existing context decision")
 		}
 		detail := decisionDetailMap(existing)
+		currentInputs, err := s.contextDecisionDataScopeInputs(ctx, tenantID, actorID, input.TargetKind, input.AssistantID)
+		if err != nil {
+			return nil, err
+		}
+		if !s.matchContextDecisionDataScope(ctx, detail, currentInputs) {
+			return existing, httperr.New(409, 40960, "pre-model context data-scope decision changed")
+		}
 		policyID, _ := detail["policy_id"].(string)
 		if existing.Decision == "memory_allowed" && strings.TrimSpace(policyID) != "" {
 			policy, mismatchReason := s.conversationPolicyForPreModel(
@@ -313,6 +334,9 @@ func (s *Service) CollectPreModelMemoryContext(
 ) ([]ragflow.MemoryMessage, error) {
 	if decision == nil || decision.Decision != "memory_allowed" || decision.MemoryPolicyID == "" {
 		return nil, nil
+	}
+	if err := s.enforceAssistantDataScopeByID(ctx, tenantID, actorID, decision.AssistantID); err != nil {
+		return nil, err
 	}
 	detail := decisionDetailMap(decision)
 	if retrieved, _ := detail["memory_retrieved"].(bool); retrieved {

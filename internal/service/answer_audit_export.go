@@ -58,6 +58,9 @@ func (s *Service) CreateAuditExportForAnswer(ctx context.Context, actorID, tenan
 	if err := ensureAnswerSchemaSupported(snapshot.AnswerSchemaVersion); err != nil {
 		return nil, err
 	}
+	if err := s.enforceAnswerSnapshotDataScope(ctx, actorID, tenantID, snapshot); err != nil {
+		return nil, err
+	}
 	run, err := s.Store.GetAnswerRun(ctx, tenantID, snapshot.AnswerRunID)
 	if err != nil {
 		return nil, httperr.New(502, 50200, "answer run lookup failed")

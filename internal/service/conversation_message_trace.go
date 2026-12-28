@@ -31,6 +31,9 @@ func (s *Service) traceSessionMessages(
 ) []SessionMessage {
 	traced := make([]SessionMessage, len(items))
 	for index, item := range items {
+		if strings.EqualFold(strings.TrimSpace(item.Role), "user") {
+			item.Content = stripUntrustedAttachmentContext(item.Content)
+		}
 		traced[index] = SessionMessage{Message: item}
 	}
 	if sessionID == "" {

@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/logger"
 	"gorm.io/gorm"
 )
@@ -311,7 +314,7 @@ func (s *Service) FinalizeAnswerDelivery(ctx context.Context, input AnswerDelive
 		return nil, err
 	}
 	projection, err := s.createDefaultAuthorizationProjection(
-		ctx, input.TenantID, input.ProjectID, snapshot.ID, input.PrincipalID, input.Channel, snapshot.CitationsJSON, input.Pushdown, input.Routing,
+		ctx, input.TenantID, input.ProjectID, snapshot.ID, input.PrincipalID, input.AssistantID, input.Channel, snapshot.CitationsJSON, input.Pushdown, input.Routing,
 	)
 	if err != nil {
 		return nil, err
@@ -404,17 +407,113 @@ func citationRedactionReasons(citationsJSON string, datasetSensitivity func(data
 	return model.AuthorizationVisibilityVisible, nil
 }
 
+// dataScopeProjectionPolicyInputs binds the authorization projection to the
+// DataScope policy generation and the per-dataset decisions the projection
+// depended on (C-13). The summary is part of the policy input hash, so an audit
+// recomputation can distinguish "same visibility under a newer data-scope
+// policy" from "same inputs". It uses previewDecision so hashing never adds a
+// second immutable decision row for a request that was already evaluated.
+func (s *Service) dataScopeProjectionPolicyInputs(
+	ctx context.Context, tenantID, principalID, citationsJSON string, policyInput map[string]string,
+) (*model.DataScopeState, []DataScopeSubjectRef, []string, error) {
+	state, err := s.dataScopeBusinessActive(ctx, tenantID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if state == nil {
+		policyInput["data_scope_policy_version"] = "inactive"
+		policyInput["data_scope_policy_schema_version"] = ""
+		policyInput["data_scope_decision_summary"] = "compatibility"
+		return nil, nil, nil, nil
+	}
+	policyInput["data_scope_policy_version"] = strconv.FormatInt(state.PolicyVersion, 10)
+	policyInput["data_scope_policy_schema_version"] = state.PolicySchemaVersion
+	if strings.TrimSpace(citationsJSON) == "" {
+		policyInput["data_scope_decision_summary"] = "no_citations"
+		return state, nil, []string{}, nil
+	}
+	var citations []model.AnswerCitation
+	if err := json.Unmarshal([]byte(citationsJSON), &citations); err != nil {
+		policyInput["data_scope_decision_summary"] = "citations_unparseable"
+		return state, nil, []string{}, nil
+	}
+	seen := map[string]bool{}
+	datasetIDs := make([]string, 0, len(citations))
+	for _, citation := range citations {
+		datasetID := strings.TrimSpace(citation.DatasetID)
+		if datasetID == "" || seen[datasetID] {
+			continue
+		}
+		seen[datasetID] = true
+		datasetIDs = append(datasetIDs, datasetID)
+	}
+	sort.Strings(datasetIDs)
+	subjects, err := s.dataScopeSubjects(ctx, tenantID, principalID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	parts := make([]string, 0, len(datasetIDs))
+	for _, datasetID := range datasetIDs {
+		link, err := s.Store.GetDatasetLink(ctx, tenantID, datasetID)
+		if err != nil {
+			parts = append(parts, datasetID+":lookup_error")
+			continue
+		}
+		if link == nil {
+			parts = append(parts, datasetID+":unregistered")
+			continue
+		}
+		selectors := map[string]string{model.DataScopeSelectorDataset: link.ID}
+		if link.ProjectID != "" {
+			selectors[model.DataScopeSelectorProject] = link.ProjectID
+		}
+		decision, err := s.DataScope().previewDecision(ctx, DataScopeEvaluateRequest{
+			TenantID: tenantID, ActorID: principalID, Subjects: subjects,
+			ResourceType: model.DataScopeResourceDataset, ResourceID: link.ID,
+			Selectors: selectors, RequestID: id.New(),
+		})
+		if err != nil {
+			parts = append(parts, link.ID+":evaluate_error")
+			continue
+		}
+		if decision.Allowed {
+			parts = append(parts, link.ID+":allow")
+			continue
+		}
+		parts = append(parts, link.ID+":deny:"+decision.ReasonCode)
+	}
+	policyInput["data_scope_decision_summary"] = strings.Join(parts, ",")
+	return state, subjects, datasetIDs, nil
+}
+
 func (s *Service) createDefaultAuthorizationProjection(
-	ctx context.Context, tenantID, projectID, snapshotID, principalID, channel, citationsJSON string, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence,
+	ctx context.Context, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON string, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence,
 ) (*model.AuthorizationProjection, error) {
-	return s.buildAuthorizationProjection(ctx, tenantID, projectID, snapshotID, principalID, channel, citationsJSON, pushdown, routing)
+	return s.buildAuthorizationProjection(ctx, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON, pushdown, routing)
 }
 
 func (s *Service) buildAuthorizationProjection(
-	ctx context.Context, tenantID, projectID, snapshotID, principalID, channel, citationsJSON string, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence,
+	ctx context.Context, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON string, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence,
 ) (*model.AuthorizationProjection, error) {
-	channel = normalizeAnswerChannel(channel)
 	now := time.Now().UTC()
+	projection, err := s.computeAuthorizationProjection(ctx, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON, pushdown, routing, now)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Store.CreateAuthorizationProjection(ctx, projection); err != nil {
+		return nil, err
+	}
+	return projection, nil
+}
+
+// computeAuthorizationProjection builds an immutable projection value without
+// persisting it. It seals the DS-29 time boundary and all participating policy
+// facts into policy_input_hash; any unreadable or unknown fact refuses to seal.
+func (s *Service) computeAuthorizationProjection(
+	ctx context.Context, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON string, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence, now time.Time,
+) (*model.AuthorizationProjection, error) {
+	now = now.UTC()
+	channel = normalizeAnswerChannel(channel)
 	citationVisibility := model.AuthorizationVisibilityVisible
 	redactionReasons := []string{}
 	if citationsJSON != "" {
@@ -442,6 +541,18 @@ func (s *Service) buildAuthorizationProjection(
 	// recomputation covers the retrieval layer (doc/123 §7).
 	pushdownPolicyInputHashInputs(policyInput, pushdown)
 	routingPolicyInputHashInputs(policyInput, routing)
+	state, subjects, datasetIDs, err := s.dataScopeProjectionPolicyInputs(ctx, tenantID, principalID, citationsJSON, policyInput)
+	if err != nil {
+		return nil, err
+	}
+	policyRevision := int64(0)
+	if state != nil {
+		policyRevision = state.PolicyVersion
+	}
+	validUntil, err := s.authorizationProjectionBoundary(ctx, tenantID, principalID, assistantID, datasetIDs, state, subjects, now, policyInput)
+	if err != nil {
+		return nil, err
+	}
 	policyData, err := json.Marshal(policyInput)
 	if err != nil {
 		return nil, err
@@ -460,10 +571,12 @@ func (s *Service) buildAuthorizationProjection(
 	if err != nil {
 		return nil, err
 	}
-	projection := &model.AuthorizationProjection{
+	return &model.AuthorizationProjection{
 		TenantID: tenantID, ProjectID: projectID, AnswerSnapshotID: snapshotID,
 		PrincipalID: principalID, Channel: channel, PolicyVersion: model.AnswerPolicyVersion,
-		PolicyEvaluatedAt: now, PolicyInputHash: sha256Hex(string(policyData)),
+		PolicyRevision: policyRevision, PolicySchemaVersion: model.DataScopePolicySchemaVersion,
+		PolicyEvaluatedAt: now, PolicyValidUntil: &validUntil,
+		PolicyInputHash:  sha256Hex(string(policyData)),
 		DecisionHash:     sha256Hex(string(decisionData)),
 		AnswerVisibility: model.AuthorizationVisibilityVisible, ContentVisibility: model.AuthorizationVisibilityVisible,
 		CitationVisibility: citationVisibility, ArtifactVisibility: model.AuthorizationVisibilityVisible,
@@ -473,11 +586,7 @@ func (s *Service) buildAuthorizationProjection(
 		RetrievalPushdownJSON:  pushdownEvidenceJSON(pushdown),
 		SensitivityRoutingJSON: routingEvidenceJSON(routing),
 		CreatedAt:              now,
-	}
-	if err := s.Store.CreateAuthorizationProjection(ctx, projection); err != nil {
-		return nil, err
-	}
-	return projection, nil
+	}, nil
 }
 
 func (s *Service) GetAnswerSnapshot(ctx context.Context, actorID, tenantID, snapshotID, channel string) (*model.AnswerSnapshot, *model.AuthorizationProjection, error) {
@@ -489,6 +598,9 @@ func (s *Service) GetAnswerSnapshot(ctx context.Context, actorID, tenantID, snap
 		return nil, nil, err
 	}
 	if err := ensureAnswerSchemaSupported(snapshot.AnswerSchemaVersion); err != nil {
+		return nil, nil, err
+	}
+	if err := s.enforceAnswerSnapshotDataScope(ctx, actorID, tenantID, snapshot); err != nil {
 		return nil, nil, err
 	}
 	projection, err := s.ensureAuthorizationProjection(ctx, actorID, tenantID, snapshot.ID, actorID, channel)
@@ -509,6 +621,9 @@ func (s *Service) GetAnswerSnapshotByRequest(ctx context.Context, actorID, tenan
 	if err := ensureAnswerSchemaSupported(snapshot.AnswerSchemaVersion); err != nil {
 		return nil, nil, err
 	}
+	if err := s.enforceAnswerSnapshotDataScope(ctx, actorID, tenantID, snapshot); err != nil {
+		return nil, nil, err
+	}
 	projection, err := s.ensureAuthorizationProjection(ctx, actorID, tenantID, snapshot.ID, actorID, channel)
 	if err != nil {
 		return nil, nil, err
@@ -526,24 +641,73 @@ func ensureAnswerSchemaSupported(version string) error {
 func (s *Service) ensureAuthorizationProjection(
 	ctx context.Context, actorID, tenantID, snapshotID, principalID, channel string,
 ) (*model.AuthorizationProjection, error) {
-	projection, err := s.Store.GetAuthorizationProjection(ctx, tenantID, snapshotID, principalID, normalizeAnswerChannel(channel))
-	if err == nil {
-		return projection, nil
-	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, err
-	}
 	snapshot, err := s.Store.GetAnswerSnapshot(ctx, tenantID, snapshotID)
 	if err != nil {
 		return nil, err
 	}
-	return s.createDefaultAuthorizationProjection(
-		ctx, tenantID, snapshot.ProjectID, snapshotID, principalID, channel, snapshot.CitationsJSON, nil, nil,
+	assistantID := ""
+	if snapshot.AnswerRunID != "" {
+		run, runErr := s.Store.GetAnswerRun(ctx, tenantID, snapshot.AnswerRunID)
+		if runErr != nil {
+			// An unreadable run means the assistant relation bound to the
+			// snapshot cannot be verified; fail closed instead of dropping that
+			// DS-29 boundary.
+			return nil, runErr
+		}
+		if run != nil {
+			assistantID = run.AssistantID
+		}
+	}
+	now := time.Now().UTC()
+	fresh, err := s.computeAuthorizationProjection(
+		ctx, tenantID, snapshot.ProjectID, snapshotID, principalID, assistantID, channel, snapshot.CitationsJSON, nil, nil, now,
 	)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := s.Store.GetAuthorizationProjection(ctx, tenantID, snapshotID, principalID, normalizeAnswerChannel(channel))
+	if err == nil && authorizationProjectionReusable(existing, fresh, now) {
+		return existing, nil
+	}
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+	// Authorization projections are immutable: a stale, expired, missing
+	// boundary or old authorization.v1 row is never overwritten. Append the
+	// recomputed projection and let the newest row by (created_at, id) win.
+	if err := s.Store.CreateAuthorizationProjection(ctx, fresh); err != nil {
+		return nil, err
+	}
+	return fresh, nil
 }
 
 func (s *Service) recordAnswerDelivery(ctx context.Context, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer string, citations []model.AnswerCitation) {
 	s.recordAnswerDeliveryWithPushdown(ctx, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer, citations, nil, nil)
+}
+
+// deliveryProjectID derives the project binding of a chat/search answer from
+// its cited datasets. A single unambiguous project is recorded; mixed or
+// unresolvable citations keep the snapshot project empty rather than guessing
+// (C-20).
+func (s *Service) deliveryProjectID(ctx context.Context, tenantID string, citations []model.AnswerCitation) string {
+	projectID := ""
+	for _, citation := range citations {
+		if strings.TrimSpace(citation.DatasetID) == "" {
+			continue
+		}
+		link, err := s.resolveDataScopeDatasetLink(ctx, tenantID, citation.DatasetID)
+		if err != nil || link == nil || strings.TrimSpace(link.ProjectID) == "" {
+			continue
+		}
+		if projectID == "" {
+			projectID = link.ProjectID
+			continue
+		}
+		if projectID != link.ProjectID {
+			return ""
+		}
+	}
+	return projectID
 }
 
 // recordAnswerDeliveryWithPushdown records answer delivery with the
@@ -562,7 +726,7 @@ func (s *Service) recordAnswerDeliveryWithPushdown(ctx context.Context, tenantID
 		status = model.AnswerStatusInsufficientEvidence
 	}
 	input := AnswerDeliveryInput{
-		TenantID: tenantID, ProjectID: "", SessionID: sessionID,
+		TenantID: tenantID, ProjectID: s.deliveryProjectID(ctx, tenantID, citations), SessionID: sessionID,
 		AssistantID: assistantID, PrincipalID: principalID, Question: question,
 		Model: appType + "-" + assistantID, RequestID: requestID,
 		AnswerStatus: status, CompletionReason: model.CompletionReasonNormal,

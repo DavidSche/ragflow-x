@@ -889,8 +889,9 @@ func agentChatCanvasIssues(
 func agentRetrievalIssues(node *agentGraphNode, datasetIDs map[string]bool, datasetsChecked bool) []AgentDslIssue {
 	issues := []AgentDslIssue{}
 	from := strings.ToLower(strings.TrimSpace(stringFromAny(node.params["retrieval_from"])))
-	// "knowledgebase" is the default: retrieve from the bound kb ids.
-	if from != "" && from != "knowledgebase" && from != "kb" {
+	// "knowledgebase"/"dataset" are the knowledge-base retrieval modes (the
+	// live canvas stores "dataset"); "kb" and an empty value are older aliases.
+	if from != "" && from != "knowledgebase" && from != "kb" && from != "dataset" {
 		return issues
 	}
 	bound := agentStringList(node.params["kb_ids"])
@@ -962,7 +963,83 @@ func agentLLMIssues(node *agentGraphNode, modelNames map[string]bool, modelsChec
 				"max_tokens", fmt.Sprintf("max_tokens is %d: a long answer may be cut off, 2048+ is recommended", int(tokens))))
 		}
 	}
+	errors = append(errors, agentLLMAttachmentPromptIssues(node)...)
 	return errors, warnings
+}
+
+// agentLLMAttachmentPromptIssues enforces the untrusted-attachment boundary on
+// the parts of an Agent canvas prompt that upstream resolves itself.
+//
+// Upstream replaces {sys.files} in BOTH system_prompt and user_prompt, and only
+// appends the resolved sys.files text to the last user message. The boundary
+// envelope ragflow-x puts on that user message therefore only precedes the
+// attachment text when the user prompt carries {sys.query} (and thus the
+// envelope), and when {sys.files} is not placed in system_prompt. A canvas that
+// breaks either invariant would hand attachment text to the model outside the
+// boundary; reject it at authoring time and again before any attachment reaches
+// the engine.
+func agentLLMAttachmentPromptIssues(node *agentGraphNode) []AgentDslIssue {
+	systemPrompt, userPrompt := agentEffectivePrompts(node.params)
+	issues := []AgentDslIssue{}
+	if strings.TrimSpace(systemPrompt) == "" && strings.TrimSpace(userPrompt) == "" {
+		return issues
+	}
+	if agentTemplateReferences(systemPrompt, "sys.files") {
+		issues = append(issues, agentNodeIssue("llm_system_prompt_sys_files", agentIssueError, node,
+			"system_prompt", "system prompt references {sys.files}: attachment text would bypass the untrusted attachment boundary"))
+	}
+	if agentTemplateReferences(userPrompt, "sys.files") {
+		issues = append(issues, agentNodeIssue("llm_user_prompt_sys_files", agentIssueError, node,
+			"user_prompt", "user prompt references {sys.files}: attachment text would bypass the untrusted attachment boundary"))
+	}
+	if !agentTemplateReferences(userPrompt, "sys.query") {
+		issues = append(issues, agentNodeIssue("llm_user_prompt_missing_sys_query", agentIssueError, node,
+			"user_prompt", "user prompt does not reference {sys.query}: attachment text would bypass the untrusted attachment boundary"))
+	}
+	return issues
+}
+
+// agentEffectivePrompts mirrors how upstream finalizes the LLM node prompts: it
+// reads system_prompt (with sys_prompt as a legacy alias) and falls back to the
+// system prompt when user_prompt is empty.
+func agentEffectivePrompts(params map[string]interface{}) (string, string) {
+	systemPrompt := strings.TrimSpace(stringFromAny(params["system_prompt"]))
+	if systemPrompt == "" {
+		systemPrompt = strings.TrimSpace(stringFromAny(params["sys_prompt"]))
+	}
+	userPrompt := strings.TrimSpace(stringFromAny(params["user_prompt"]))
+	if userPrompt == "" {
+		userPrompt = systemPrompt
+	}
+	return systemPrompt, userPrompt
+}
+
+// agentTemplateReferences reports whether a prompt contains a {ref} or {{ref}}
+// variable reference. Whitespace inside the braces is ignored so a template
+// cannot evade the check by spacing the placeholder out.
+func agentTemplateReferences(text, ref string) bool {
+	if strings.TrimSpace(text) == "" {
+		return false
+	}
+	compact := strings.Join(strings.Fields(text), "")
+	return strings.Contains(compact, "{"+ref+"}")
+}
+
+// agentAttachmentPromptIssues scans the runnable canvas for every LLM node whose
+// prompt is unsafe when the request carries attachments. Both the publish-time
+// validator and the attachment runtime path call this one function so they can
+// never disagree about what "attachment-safe" means.
+func agentAttachmentPromptIssues(dsl map[string]interface{}) []AgentDslIssue {
+	graph := agentGraphOf(ragflow.PrepareAgentDslForEngine(dsl))
+	issues := []AgentDslIssue{}
+	for _, id := range graph.order {
+		node := graph.nodes[id]
+		if node.component != "llm" && node.component != "generate" {
+			continue
+		}
+		issues = append(issues, agentLLMAttachmentPromptIssues(node)...)
+	}
+	return issues
 }
 
 // ── option lookups (each one degrades, never guesses) ───────────────────────

@@ -20,7 +20,7 @@ func (h *Handler) ChatReferences(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	refs, err := h.Service.ListChatReferences(ctx, tenantID, c.Param("id"), c.Query("session_id"))
+	refs, err := h.Service.ListChatReferences(ctx, tenantID, userID, c.Param("id"), c.Query("session_id"))
 	if err != nil {
 		response.Err(c, err)
 		return

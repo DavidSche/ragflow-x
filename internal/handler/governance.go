@@ -707,9 +707,9 @@ func getPromptPolicy(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	tenantID, _, _ := governanceContext(c)
+	tenantID, userID, _ := governanceContext(c)
 	h := c.MustGet("handler").(*Handler)
-	policy, err := h.Service.Store.GetPromptPolicy(c.Request.Context(), tenantID, c.Param("id"))
+	policy, err := h.Service.GetPromptPolicyForActor(c.Request.Context(), userID, tenantID, c.Param("id"))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -742,9 +742,9 @@ func deletePromptPolicy(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	tenantID, _, _ := governanceContext(c)
+	tenantID, userID, _ := governanceContext(c)
 	h := c.MustGet("handler").(*Handler)
-	deleted, err := h.Service.Store.DeletePromptPolicy(c.Request.Context(), tenantID, c.Param("id"))
+	deleted, err := h.Service.DeletePromptPolicyForActor(c.Request.Context(), userID, tenantID, c.Param("id"))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -937,7 +937,7 @@ func convertBadcaseToEvalCase(c *gin.Context) {
 	}
 	tenantID, _, scopeAll := governanceContext(c)
 	h := c.MustGet("handler").(*Handler)
-	evalCase, err := h.Service.ConvertBadcaseToEvalCase(c.Request.Context(), tenantID, scopeAll, c.Param("id"), req.EvalSetID)
+	evalCase, err := h.Service.ConvertBadcaseToEvalCase(c.Request.Context(), tenantID, scopeAll, c.Param("id"), req.EvalSetID, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return

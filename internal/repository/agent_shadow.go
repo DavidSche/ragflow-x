@@ -25,6 +25,7 @@ type AgentShadowRepo interface {
 	GetAgentShadowByTitle(ctx context.Context, tenantID, title, excludeID string) (*model.AgentShadow, error)
 	ListAgentShadows(ctx context.Context, tenantID string, scopeAll bool, filter AgentFilter, page, pageSize int) ([]model.AgentShadow, int64, error)
 	ListAgentShadowsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, filter AgentFilter, page, pageSize int) ([]model.AgentShadow, int64, error)
+	ListAgentShadowsByTenant(ctx context.Context, tenantID string) ([]model.AgentShadow, error)
 	GetAgentShadow(ctx context.Context, tenantID, agentID string, scopeAll bool) (*model.AgentShadow, error)
 	GetAgentShadowForScope(ctx context.Context, scopeAll bool, tenantIDs []string, agentID string) (*model.AgentShadow, error)
 	DeleteAgentShadow(ctx context.Context, agentID string) error
@@ -89,6 +90,12 @@ func (s *store) ListAgentShadows(ctx context.Context, tenantID string, scopeAll 
 	offset, limit := paginate(page, pageSize)
 	err := q.Order("created_at DESC").Offset(offset).Limit(limit).Find(&list).Error
 	return list, total, err
+}
+
+func (s *store) ListAgentShadowsByTenant(ctx context.Context, tenantID string) ([]model.AgentShadow, error) {
+	var rows []model.AgentShadow
+	err := s.WithContext(ctx).Where("tenant_id = ?", tenantID).Order("id ASC").Find(&rows).Error
+	return rows, err
 }
 
 func (s *store) ListAgentShadowsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, filter AgentFilter, page, pageSize int) ([]model.AgentShadow, int64, error) {

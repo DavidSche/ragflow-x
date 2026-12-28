@@ -310,7 +310,7 @@ func (h *Handler) DeleteAgent(c *gin.Context) {
 	if h.approvalHoldForTenant(c, tenantID, crossTenant, model.ApprovalObjectAgent, model.ApprovalActionDelete, agentID, map[string]any{}) {
 		return
 	}
-	outcome, err := h.Service.DeleteAgent(ctx, tenantID, agentID, false)
+	outcome, err := h.Service.DeleteAgent(ctx, tenantID, agentID, false, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -490,18 +490,24 @@ func (h *Handler) UploadAgentFile(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
+	agentID := c.Param("id")
+	if err := h.Service.AuthorizeAgentAttachmentUpload(ctx, tenantID, userID, agentID); err != nil {
+		response.Err(c, err)
+		return
+	}
+	limitAttachmentUploadBody(c)
 	file, header, err := c.Request.FormFile("file")
 	if err != nil {
-		response.Fail(c, 400, 40000, "file is required")
+		response.Err(c, attachmentUploadReadError(err))
 		return
 	}
 	defer func() { _ = file.Close() }()
 	if header.Size <= 0 {
-		response.Fail(c, 400, 40000, "empty file")
+		response.Fail(c, 400, httperr.CodeAttachmentFileEmpty, "file is empty")
 		return
 	}
-	if header.Size > 20*1024*1024 {
-		response.Fail(c, 400, 40000, "file too large (max 20MB)")
+	if header.Size > maxAttachmentUploadBytes {
+		response.Fail(c, 400, httperr.CodeAttachmentTooLarge, "too_large: file too large (max 20MB)")
 		return
 	}
 	data, err := io.ReadAll(file)
@@ -509,7 +515,6 @@ func (h *Handler) UploadAgentFile(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	agentID := c.Param("id")
 	uploaded, err := h.Service.UploadAgentFile(ctx, tenantID, agentID, userID, header.Filename, data)
 	if err != nil {
 		response.Err(c, err)
@@ -529,7 +534,7 @@ func (h *Handler) AgentChatCompletion(c *gin.Context) {
 		response.Fail(c, 400, 40000, "messages are required")
 		return
 	}
-	ctx := c.Request.Context()
+	ctx := withDataScopeRiskCapture(c, c.Request.Context())
 	tenantID := c.GetString(middleware.ContextTenantID)
 	userID := c.GetString(middleware.ContextUserID)
 	if err := h.Service.Authorize(ctx, userID, "execute", "agent"); err != nil {
@@ -537,6 +542,9 @@ func (h *Handler) AgentChatCompletion(c *gin.Context) {
 		return
 	}
 	agentID := c.Param("id")
+	ctx = service.WithAttachmentRequestMeta(ctx, service.AttachmentRequestMeta{
+		IdempotencyKey: c.GetHeader("Idempotency-Key"), AgentRunID: c.GetHeader("X-Agent-Run-ID"),
+	})
 	resp, err := h.Service.AgentChatCompletion(ctx, tenantID, agentID, userID, req.Messages, req.Files, c.GetString("request_id"), req.SessionID)
 	if err != nil {
 		response.Err(c, err)
@@ -553,7 +561,7 @@ func (h *Handler) StreamAgentChatCompletion(c *gin.Context) {
 		response.Fail(c, 400, 40000, "messages are required")
 		return
 	}
-	ctx := c.Request.Context()
+	ctx := withDataScopeRiskCapture(c, c.Request.Context())
 	tenantID := c.GetString(middleware.ContextTenantID)
 	userID := c.GetString(middleware.ContextUserID)
 	if err := h.Service.Authorize(ctx, userID, "execute", "agent"); err != nil {
@@ -561,6 +569,9 @@ func (h *Handler) StreamAgentChatCompletion(c *gin.Context) {
 		return
 	}
 	agentID := c.Param("id")
+	ctx = service.WithAttachmentRequestMeta(ctx, service.AttachmentRequestMeta{
+		IdempotencyKey: c.GetHeader("Idempotency-Key"), AgentRunID: c.GetHeader("X-Agent-Run-ID"),
+	})
 	c.Header("Cache-Control", "no-cache")
 	c.Header("Connection", "keep-alive")
 	// doc/393: the 200 is committed by the first byte, not by this line. Every

@@ -92,6 +92,12 @@ func (s *Service) validateRole(ctx context.Context, targetTenantID, actorRole, r
 
 // CreateUser creates a user scoped to a tenant with a validated role.
 func (s *Service) CreateUser(ctx context.Context, tenantID, actorRole string, req CreateUserRequest) (*model.User, error) {
+	return s.CreateUserAs(ctx, "", tenantID, actorRole, req)
+}
+
+// CreateUserAs is CreateUser with the acting user recorded in DataScope
+// governance audit events.
+func (s *Service) CreateUserAs(ctx context.Context, actorID, tenantID, actorRole string, req CreateUserRequest) (*model.User, error) {
 	req.Username = strings.TrimSpace(req.Username)
 	req.Email = strings.TrimSpace(req.Email)
 	if req.Username == "" || req.Password == "" {
@@ -144,10 +150,17 @@ func (s *Service) CreateUser(ctx context.Context, tenantID, actorRole string, re
 		Role:         req.Role,
 		Status:       model.UserStatusActive,
 	}
-	if err := s.Store.CreateUser(ctx, u); err != nil {
-		return nil, err
-	}
-	if err := s.Store.SetUserPrimaryRole(ctx, u.ID, u.Role); err != nil {
+	after := dataScopeUserSnapshot{TenantID: tenantID, UserID: u.ID, Username: u.Username, PrimaryRole: u.Role, Roles: []string{u.Role}, Status: u.Status}
+	if err := s.mutateWithDataScopeGovernance(ctx, tenantID, actorID,
+		"data_scope.user_created", "user", u.ID, "user.create", "user created",
+		map[string]any{}, after,
+		func(tx repository.Store) error {
+			if err := tx.CreateUser(ctx, u); err != nil {
+				return err
+			}
+			return tx.SetUserPrimaryRole(ctx, u.ID, u.Role)
+		},
+	); err != nil {
 		return nil, err
 	}
 	return u, nil
@@ -230,6 +243,11 @@ type UserSummary struct {
 // AssignRole updates a user's role. Platform admins may target any tenant;
 // tenant admins may only target users within their own tenant.
 func (s *Service) AssignRole(ctx context.Context, actorTenantID, actorRole, userID, role string) error {
+	return s.AssignRoleAs(ctx, "", actorTenantID, actorRole, userID, role)
+}
+
+// AssignRoleAs is AssignRole with the acting user captured in DataScope audit.
+func (s *Service) AssignRoleAs(ctx context.Context, actorID, actorTenantID, actorRole, userID, role string) error {
 	u, err := s.Store.GetUser(ctx, userID)
 	if err != nil {
 		return err
@@ -248,13 +266,30 @@ func (s *Service) AssignRole(ctx context.Context, actorTenantID, actorRole, user
 	if err := s.guardRoleMutation(ctx, u, role); err != nil {
 		return err
 	}
+	before, err := dataScopeUserFactSnapshot(ctx, s.Store, u)
+	if err != nil {
+		return err
+	}
+	after := before
+	after.PrimaryRole = role
+	after.Roles = []string{role}
 	// rgx_user_role is the source of truth; User.Role is a derived marker kept
 	// consistent in the same transaction.
-	return s.Store.SetUserPrimaryRole(ctx, userID, role)
+	return s.mutateWithDataScopeGovernance(ctx, u.TenantID, actorID,
+		"data_scope.user_roles_replaced", "user", userID, "identity.role.assign", "user role replaced",
+		before, after,
+		func(tx repository.Store) error { return tx.SetUserPrimaryRole(ctx, userID, role) },
+	)
 }
 
 // SetUserStatus enables or disables a user.
 func (s *Service) SetUserStatus(ctx context.Context, actorTenantID, actorRole, userID, status string) error {
+	return s.SetUserStatusAs(ctx, "", actorTenantID, actorRole, userID, status)
+}
+
+// SetUserStatusAs is SetUserStatus with the acting user captured in DataScope
+// audit; disabling a user revokes effective membership immediately.
+func (s *Service) SetUserStatusAs(ctx context.Context, actorID, actorTenantID, actorRole, userID, status string) error {
 	if status != model.UserStatusActive && status != model.UserStatusDisabled {
 		return httperr.BadRequest(40025, "invalid status")
 	}
@@ -280,13 +315,29 @@ func (s *Service) SetUserStatus(ctx context.Context, actorTenantID, actorRole, u
 			return httperr.New(409, 40905, "cannot disable the last tenant admin")
 		}
 	}
+	before, err := dataScopeUserFactSnapshot(ctx, s.Store, u)
+	if err != nil {
+		return err
+	}
+	after := before
+	after.Status = status
 	u.Status = status
-	return s.Store.UpdateUser(ctx, u)
+	return s.mutateWithDataScopeGovernance(ctx, u.TenantID, actorID,
+		"data_scope.user_status_changed", "user", userID, "identity.status", "user status changed",
+		before, after,
+		func(tx repository.Store) error { return tx.UpdateUser(ctx, u) },
+	)
 }
 
 // UpdateUserProfile edits a user's username/email/role and optionally resets
 // the password. A blank field leaves the corresponding attribute unchanged.
 func (s *Service) UpdateUserProfile(ctx context.Context, actorTenantID, actorRole, userID, username, email, role, newPassword string) error {
+	return s.UpdateUserProfileAs(ctx, "", actorTenantID, actorRole, userID, username, email, role, newPassword)
+}
+
+// UpdateUserProfileAs is UpdateUserProfile with the acting user captured in
+// DataScope audit when the user's role changes.
+func (s *Service) UpdateUserProfileAs(ctx context.Context, actorID, actorTenantID, actorRole, userID, username, email, role, newPassword string) error {
 	username = strings.TrimSpace(username)
 	email = strings.TrimSpace(email)
 	u, err := s.Store.GetUser(ctx, userID)
@@ -299,6 +350,11 @@ func (s *Service) UpdateUserProfile(ctx context.Context, actorTenantID, actorRol
 	if actorRole != model.RolePlatformAdmin && u.TenantID != actorTenantID {
 		return httperr.Forbidden("cannot modify user across tenants")
 	}
+	beforeProfile, err := dataScopeUserFactSnapshot(ctx, s.Store, u)
+	if err != nil {
+		return err
+	}
+	roleChanged := role != "" && role != u.Role
 	if utf8.RuneCountInString(username) > 128 {
 		return httperr.BadRequest(40020, "username is too long")
 	}
@@ -347,6 +403,23 @@ func (s *Service) UpdateUserProfile(ctx context.Context, actorTenantID, actorRol
 		}
 		u.PasswordHash = hash
 	}
+	if roleChanged {
+		afterProfile := beforeProfile
+		afterProfile.PrimaryRole = u.Role
+		afterProfile.Roles = []string{u.Role}
+		afterProfile.Username = u.Username
+		afterProfile.Status = u.Status
+		return s.mutateWithDataScopeGovernance(ctx, u.TenantID, actorID,
+			"data_scope.user_roles_replaced", "user", userID, "identity.user.update", "user role replaced",
+			beforeProfile, afterProfile,
+			func(tx repository.Store) error {
+				if err := tx.UpdateUser(ctx, u); err != nil {
+					return err
+				}
+				return tx.SetUserPrimaryRole(ctx, userID, u.Role)
+			},
+		)
+	}
 	if err := s.Store.UpdateUser(ctx, u); err != nil {
 		return err
 	}
@@ -388,6 +461,11 @@ func (s *Service) ListAllUsers(ctx context.Context, page, pageSize int, filter r
 // platform_admin role can never be deleted, so the platform can never be left
 // without its last administrator.
 func (s *Service) DeleteUser(ctx context.Context, actorTenantID, actorRole, userID string) error {
+	return s.DeleteUserAs(ctx, "", actorTenantID, actorRole, userID)
+}
+
+// DeleteUserAs is DeleteUser with the acting user captured in DataScope audit.
+func (s *Service) DeleteUserAs(ctx context.Context, actorID, actorTenantID, actorRole, userID string) error {
 	u, err := s.Store.GetUser(ctx, userID)
 	if err != nil {
 		return err
@@ -410,5 +488,13 @@ func (s *Service) DeleteUser(ctx context.Context, actorTenantID, actorRole, user
 			return httperr.New(409, 40905, "cannot delete the last tenant admin")
 		}
 	}
-	return s.Store.DeleteUser(ctx, userID)
+	before, err := dataScopeUserFactSnapshot(ctx, s.Store, u)
+	if err != nil {
+		return err
+	}
+	return s.mutateWithDataScopeGovernance(ctx, u.TenantID, actorID,
+		"data_scope.user_deleted", "user", userID, "identity.user.delete", "user deleted",
+		before, map[string]any{},
+		func(tx repository.Store) error { return tx.DeleteUser(ctx, userID) },
+	)
 }

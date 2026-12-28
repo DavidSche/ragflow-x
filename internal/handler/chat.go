@@ -130,7 +130,7 @@ func (h *Handler) CreateChat(c *gin.Context) {
 	// while `cs.OwnerID` would have answered 200 with an owner nobody can see.
 	// Undo the create rather than hand back an unreachable object.
 	if err := h.Service.SetChatOwner(ctx, cs, userID); err != nil {
-		if rollbackErr := h.Service.DeleteChat(ctx, tenantID, cs.ID, false); rollbackErr != nil {
+		if rollbackErr := h.Service.DeleteChat(ctx, tenantID, cs.ID, false, userID); rollbackErr != nil {
 			logger.Warn("chat create: owner could not be recorded and the rollback failed",
 				"tenant_id", tenantID, "chat_id", cs.ID, "error", rollbackErr)
 		}
@@ -255,7 +255,7 @@ func (h *Handler) DeleteChat(c *gin.Context) {
 	if h.approvalHoldForTenant(c, tenantID, crossTenant, model.ApprovalObjectChat, model.ApprovalActionDelete, chatID, map[string]any{}) {
 		return
 	}
-	if err := h.Service.DeleteChat(ctx, tenantID, chatID, false); err != nil {
+	if err := h.Service.DeleteChat(ctx, tenantID, chatID, false, userID); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -437,7 +437,7 @@ func (h *Handler) BatchUpdateChatStatus(c *gin.Context) {
 		response.Fail(c, 400, 40000, "ids and valid status required")
 		return
 	}
-	if err := h.Service.BatchUpdateChatStatus(ctx, tenantID, false, req.IDs, req.Status); err != nil {
+	if err := h.Service.BatchUpdateChatStatus(ctx, tenantID, false, req.IDs, req.Status, userID); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -459,7 +459,7 @@ func (h *Handler) BatchDeleteChats(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	if err := h.Service.BatchDeleteChats(ctx, tenantID, req.IDs, false); err != nil {
+	if err := h.Service.BatchDeleteChats(ctx, tenantID, req.IDs, false, userID); err != nil {
 		response.Err(c, err)
 		return
 	}

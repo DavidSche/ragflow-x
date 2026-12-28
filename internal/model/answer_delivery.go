@@ -5,7 +5,7 @@ import "time"
 const (
 	AnswerSchemaVersion = "answer.v1"
 	AnswerHashAlgorithm = "SHA256"
-	AnswerPolicyVersion = "authorization.v1"
+	AnswerPolicyVersion = "authorization.v2"
 
 	AnswerLifecycleInit       = "INIT"
 	AnswerLifecycleGenerating = "GENERATING"
@@ -131,24 +131,27 @@ type AnswerEvent struct {
 func (AnswerEvent) TableName() string { return "rgx_answer_event" }
 
 type AuthorizationProjection struct {
-	ID                   string    `gorm:"column:id;primaryKey;size:32" json:"id"`
-	TenantID             string    `gorm:"column:tenant_id;size:32;not null;index" json:"tenant_id"`
-	ProjectID            string    `gorm:"column:project_id;size:32;index" json:"project_id"`
-	AnswerSnapshotID     string    `gorm:"column:answer_snapshot_id;size:32;not null;uniqueIndex:uk_authz_snapshot_principal,priority:1" json:"answer_snapshot_id"`
-	PrincipalID          string    `gorm:"column:principal_id;size:32;not null;uniqueIndex:uk_authz_snapshot_principal,priority:2" json:"principal_id"`
-	Channel              string    `gorm:"column:channel;size:32;not null;uniqueIndex:uk_authz_snapshot_principal,priority:3" json:"channel"`
-	PolicyVersion        string    `gorm:"column:policy_version;size:32;not null" json:"policy_version"`
-	PolicyEvaluatedAt    time.Time `gorm:"column:policy_evaluated_at;not null" json:"policy_evaluated_at"`
-	PolicyInputHash      string    `gorm:"column:policy_input_hash;size:64;not null" json:"policy_input_hash"`
-	DecisionHash         string    `gorm:"column:decision_hash;size:64;not null" json:"decision_hash"`
-	AnswerVisibility     string    `gorm:"column:answer_visibility;size:16;not null" json:"answer_visibility"`
-	ContentVisibility    string    `gorm:"column:content_visibility;size:16;not null" json:"content_visibility"`
-	CitationVisibility   string    `gorm:"column:citation_visibility;size:16;not null" json:"citation_visibility"`
-	ArtifactVisibility   string    `gorm:"column:artifact_visibility;size:16;not null" json:"artifact_visibility"`
-	ExecutionVisibility  string    `gorm:"column:execution_visibility;size:16;not null" json:"execution_visibility"`
-	MetadataVisibility   string    `gorm:"column:metadata_visibility;size:16;not null" json:"metadata_visibility"`
-	ActionsVisibility    string    `gorm:"column:actions_visibility;size:16;not null" json:"actions_visibility"`
-	RedactionReasonsJSON string    `gorm:"column:redaction_reasons_json;type:text;not null" json:"redaction_reasons"`
+	ID                   string     `gorm:"column:id;primaryKey;size:32" json:"id"`
+	TenantID             string     `gorm:"column:tenant_id;size:32;not null;index" json:"tenant_id"`
+	ProjectID            string     `gorm:"column:project_id;size:32;index" json:"project_id"`
+	AnswerSnapshotID     string     `gorm:"column:answer_snapshot_id;size:32;not null;index:idx_authz_snapshot_principal,priority:1" json:"answer_snapshot_id"`
+	PrincipalID          string     `gorm:"column:principal_id;size:32;not null;index:idx_authz_snapshot_principal,priority:2" json:"principal_id"`
+	Channel              string     `gorm:"column:channel;size:32;not null;index:idx_authz_snapshot_principal,priority:3" json:"channel"`
+	PolicyVersion        string     `gorm:"column:policy_version;size:32;not null" json:"policy_version"`
+	PolicyRevision       int64      `gorm:"column:policy_revision;not null;default:0" json:"policy_revision"`
+	PolicySchemaVersion  string     `gorm:"column:policy_schema_version;size:32;not null;default:''" json:"policy_schema_version"`
+	PolicyEvaluatedAt    time.Time  `gorm:"column:policy_evaluated_at;not null" json:"policy_evaluated_at"`
+	PolicyValidUntil     *time.Time `gorm:"column:policy_valid_until" json:"policy_valid_until,omitempty"`
+	PolicyInputHash      string     `gorm:"column:policy_input_hash;size:64;not null" json:"policy_input_hash"`
+	DecisionHash         string     `gorm:"column:decision_hash;size:64;not null" json:"decision_hash"`
+	AnswerVisibility     string     `gorm:"column:answer_visibility;size:16;not null" json:"answer_visibility"`
+	ContentVisibility    string     `gorm:"column:content_visibility;size:16;not null" json:"content_visibility"`
+	CitationVisibility   string     `gorm:"column:citation_visibility;size:16;not null" json:"citation_visibility"`
+	ArtifactVisibility   string     `gorm:"column:artifact_visibility;size:16;not null" json:"artifact_visibility"`
+	ExecutionVisibility  string     `gorm:"column:execution_visibility;size:16;not null" json:"execution_visibility"`
+	MetadataVisibility   string     `gorm:"column:metadata_visibility;size:16;not null" json:"metadata_visibility"`
+	ActionsVisibility    string     `gorm:"column:actions_visibility;size:16;not null" json:"actions_visibility"`
+	RedactionReasonsJSON string     `gorm:"column:redaction_reasons_json;type:text;not null" json:"redaction_reasons"`
 	// RetrievalPushdownJSON records the retrieval-layer metadata_condition
 	// pushdown evidence (doc/123 §7): {"status":"applied|bypassed|absent",
 	// "condition":{...}}. absent = scenario has no pushdown channel.

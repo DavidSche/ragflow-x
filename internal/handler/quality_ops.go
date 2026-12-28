@@ -24,8 +24,6 @@ type runQualitySamplesResponse struct {
 	Result *service.QualitySamplingRunResult `json:"result"`
 }
 
-type runQualitySamplesPayload struct{}
-
 func (h *Handler) RunQualitySamples(c *gin.Context) {
 	if err := authorizeResource(c, "knowledge-ops", "manage"); err != nil {
 		response.Err(c, err)
@@ -48,7 +46,7 @@ func (h *Handler) ListQualitySampleBatches(c *gin.Context) {
 	}
 	tenantID := c.GetString(middleware.ContextTenantID)
 	page, pageSize := pageParams(c)
-	rows, total, err := h.Service.ListQualitySampleBatches(c.Request.Context(), tenantID, page, pageSize)
+	rows, total, err := h.Service.ListQualitySampleBatches(c.Request.Context(), tenantID, page, pageSize, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -62,11 +60,25 @@ func (h *Handler) ListQualitySampleItems(c *gin.Context) {
 		return
 	}
 	tenantID := c.GetString(middleware.ContextTenantID)
+	actorID := c.GetString(middleware.ContextUserID)
 	page, pageSize := pageParams(c)
-	items, total, err := h.Service.ListQualitySampleItems(c.Request.Context(), tenantID, c.Param("batchId"), c.Query("review_status"), page, pageSize)
+	items, total, err := h.Service.ListQualitySampleItems(c.Request.Context(), tenantID, c.Param("batchId"), c.Query("review_status"), page, pageSize, actorID)
 	if err != nil {
 		response.Err(c, err)
 		return
+	}
+	if h.Service.KnowledgeOpsScopeAll(c.Request.Context(), actorID) {
+		detail, _ := json.Marshal(map[string]interface{}{
+			"batch_id": c.Param("batchId"), "total": total,
+		})
+		if err := h.RequireAudit(c.Request.Context(), &model.AuditLog{
+			TenantID: tenantID, UserID: actorID, Action: "quality_sample.items.list",
+			Resource: "knowledge-ops", ResourceID: c.Param("batchId"), Result: "SUCCESS",
+			DetailJSON: string(detail), IP: c.ClientIP(), TraceID: c.GetString("request_id"),
+		}); err != nil {
+			response.Err(c, err)
+			return
+		}
 	}
 	response.OKPage(c, items, total, page, pageSize)
 }
@@ -79,6 +91,10 @@ type reviewQualitySamplePayload struct {
 
 func (h *Handler) ReviewQualitySampleItem(c *gin.Context) {
 	if err := authorizeResource(c, "knowledge-ops", "manage"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	if err := h.Service.RequireKnowledgeOpsContentAccess(c.Request.Context(), c.GetString(middleware.ContextUserID)); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -133,6 +149,10 @@ func (h *Handler) ConvertQualitySampleToEvalCase(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
+	if err := h.Service.RequireKnowledgeOpsContentAccess(c.Request.Context(), c.GetString(middleware.ContextUserID)); err != nil {
+		response.Err(c, err)
+		return
+	}
 	var req convertQualitySamplePayload
 	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.EvalSetID) == "" {
 		response.Fail(c, 400, 40090, "eval_set_id is required")
@@ -172,15 +192,37 @@ func weeklyQualityReportViewOf(report *model.WeeklyQualityReport) weeklyQualityR
 	}
 }
 
+func (h *Handler) requireWeeklyQualityReportGovernance(c *gin.Context) (string, string, bool) {
+	tenantID := c.GetString(middleware.ContextTenantID)
+	actorID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.RequireWeeklyQualityReportGovernance(c.Request.Context(), actorID); err != nil {
+		response.Err(c, err)
+		return "", "", false
+	}
+	return tenantID, actorID, true
+}
+
 func (h *Handler) ListWeeklyQualityReports(c *gin.Context) {
 	if err := authorizeResource(c, "knowledge-ops", "read"); err != nil {
 		response.Err(c, err)
 		return
 	}
-	tenantID := c.GetString(middleware.ContextTenantID)
+	tenantID, actorID, ok := h.requireWeeklyQualityReportGovernance(c)
+	if !ok {
+		return
+	}
 	page, pageSize := pageParams(c)
 	rows, total, err := h.Service.ListWeeklyQualityReports(c.Request.Context(), tenantID, page, pageSize)
 	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	detail, _ := json.Marshal(map[string]interface{}{"total": total})
+	if err := h.RequireAudit(c.Request.Context(), &model.AuditLog{
+		TenantID: tenantID, UserID: actorID, Action: "weekly_quality_report.list",
+		Resource: "knowledge-ops", Result: "SUCCESS", DetailJSON: string(detail),
+		IP: c.ClientIP(), TraceID: c.GetString("request_id"),
+	}); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -196,9 +238,20 @@ func (h *Handler) GetWeeklyQualityReport(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	tenantID := c.GetString(middleware.ContextTenantID)
+	tenantID, actorID, ok := h.requireWeeklyQualityReportGovernance(c)
+	if !ok {
+		return
+	}
 	report, err := h.Service.GetWeeklyQualityReport(c.Request.Context(), tenantID, c.Param("reportId"))
 	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	if err := h.RequireAudit(c.Request.Context(), &model.AuditLog{
+		TenantID: tenantID, UserID: actorID, Action: "weekly_quality_report.read",
+		Resource: "knowledge-ops", ResourceID: report.ID, Result: "SUCCESS",
+		IP: c.ClientIP(), TraceID: c.GetString("request_id"),
+	}); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -210,15 +263,16 @@ type generateWeeklyQualityReportResponse struct {
 	Created bool                    `json:"created"`
 }
 
-type generateWeeklyQualityReportPayload struct{}
-
 func (h *Handler) GenerateWeeklyQualityReport(c *gin.Context) {
 	if err := authorizeResource(c, "knowledge-ops", "manage"); err != nil {
 		response.Err(c, err)
 		return
 	}
-	tenantID := c.GetString(middleware.ContextTenantID)
-	report, created, err := h.Service.GenerateWeeklyQualityReport(c.Request.Context(), tenantID, c.GetString(middleware.ContextUserID), true)
+	tenantID, actorID, ok := h.requireWeeklyQualityReportGovernance(c)
+	if !ok {
+		return
+	}
+	report, created, err := h.Service.GenerateWeeklyQualityReport(c.Request.Context(), tenantID, actorID, true)
 	if err != nil {
 		response.Err(c, err)
 		return

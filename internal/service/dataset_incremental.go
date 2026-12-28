@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -1038,6 +1039,7 @@ func (s *Service) syncIncrementalLedgerForDataset(ctx context.Context, tenantID 
 	// projection — so the error is reported and the rest of the scan continues.
 	governed, governedErr := s.loadGovernedReleases(ctx, tenantID, rows)
 	var failures []error
+	var nameReconciles []*model.IncrementalLedger
 	if governedErr != nil {
 		failures = append(failures, fmt.Errorf("read governed revisions for the settle: %w", governedErr))
 	}
@@ -1136,21 +1138,40 @@ func (s *Service) syncIncrementalLedgerForDataset(ctx context.Context, tenantID 
 			if err := s.settleIncrementalSupersededRevisions(ctx, dataset, bySourceKey[row.SourceKey], row, docByID, governed); err != nil {
 				failures = append(failures, err)
 			}
-			// The names are the settle's twin debt (doc/411 T13): the engine could not
-			// keep the source's name on the new revision while an older one held it, so
-			// the name is handed over here, after the release table and the ledger both
-			// agree on which revision is served. Logged, not failed: see
-			// incremental_names.go for why a cosmetic rename may not redden a scan.
-			if _, nameErr := s.reconcileIncrementalRevisionNames(ctx, dataset, ledgerRowPointers, row, docByID); nameErr != nil {
-				logger.Warn("failed to reconcile source revision names",
-					"dataset_id", dataset.ID, "source_key", row.SourceKey, "error", nameErr)
-			}
+			// The names are the settle's twin debt (doc/411 T13), reconciled after the
+			// whole dataset has settled so a scan that activates two same-named sources
+			// cannot decide the name space from whichever row it happened to process
+			// first. Logged, not failed: see incremental_names.go for why a cosmetic
+			// rename may not redden a scan.
+			nameReconciles = append(nameReconciles, row)
 			s.recordIncrementalEvaluationImpact(ctx, tenantID, dataset, row.SourceKey, row.Revision)
 		}
 		// The queue row of this source is *not* written here: the projection reads
 		// the rows this function returns and derives the engine half itself
 		// (doc/369 §3). Writing it twice is what produced the three lies in the
 		// header of parse_task_projection.go.
+	}
+	// Reconcile the dataset's names after every row has settled, and move qualified
+	// (losing) claimants before the bare-name winner: the loser's rename frees the bare
+	// name the winner may need in the same pass, and updating docByID after each
+	// successful rename keeps the holder check honest for the rest of the pass.
+	nameSpace := newDatasetNameSpace(ledgerRowPointers)
+	sort.SliceStable(nameReconciles, func(i, j int) bool {
+		iSuffixed := nameSpace.suffixed(nameReconciles[i].SourceKey, nameReconciles[i].Name)
+		jSuffixed := nameSpace.suffixed(nameReconciles[j].SourceKey, nameReconciles[j].Name)
+		if iSuffixed != jSuffixed {
+			return iSuffixed
+		}
+		if nameReconciles[i].SourceKey != nameReconciles[j].SourceKey {
+			return nameReconciles[i].SourceKey < nameReconciles[j].SourceKey
+		}
+		return nameReconciles[i].Revision < nameReconciles[j].Revision
+	})
+	for _, current := range nameReconciles {
+		if _, nameErr := s.reconcileIncrementalRevisionNames(ctx, dataset, ledgerRowPointers, current, docByID); nameErr != nil {
+			logger.Warn("failed to reconcile source revision names",
+				"dataset_id", dataset.ID, "source_key", current.SourceKey, "error", nameErr)
+		}
 	}
 	// One failing source must not cost the rest of the dataset its scan: the loop
 	// already wrote everything it observed, so the remaining rows are still owed the

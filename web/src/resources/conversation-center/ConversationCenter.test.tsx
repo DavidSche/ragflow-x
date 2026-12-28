@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ConversationCenter, sessionEnsureMessageKey } from "./ConversationCenter";
+import { ApiError } from "../../lib/api";
 import type { ConversationEvent } from "./types";
 
 const api = vi.hoisted(() => ({
@@ -19,6 +20,8 @@ vi.mock("../../lib/api", () => ({
       this.displayMessage = message;
     }
   },
+  unwrap: async (promise: Promise<{ data: { data: unknown } }>) =>
+    (await promise).data.data,
 }));
 
 const notify = vi.fn();
@@ -444,9 +447,10 @@ describe("ConversationCenter Agent session creation", () => {
   });
 });
 
-describe("ConversationCenter attachment gate", () => {
-  it("submits explicit plain text from the attachment-blocked state", async () => {
+describe("ConversationCenter attachment upload contract", () => {
+  it("uploads a staged attachment and sends its ticket with an idempotency key", async () => {
     adapter.start.mockClear();
+    api.post.mockClear();
     adapter.start.mockImplementationOnce((input: { requestId: string; text: string; conversationKey: string }) => ({
       requestId: input.requestId,
       streamId: `stream-${input.requestId}`,
@@ -480,21 +484,152 @@ describe("ConversationCenter attachment gate", () => {
     await waitFor(() => expect(screen.getAllByText("Contract Assistant").length).toBeGreaterThan(0));
     await waitFor(() => expect(container.querySelector('input[type="file"]')).not.toBeNull());
     const fileInput = container.querySelector('input[type="file"]')!;
-    const file = new File(["contract"], "contract.pdf", { type: "application/pdf" });
+    api.post.mockResolvedValueOnce({
+      data: {
+        code: 0,
+        data: {
+          id: "file-1",
+          name: "contract.txt",
+          size: 8,
+          extension: "txt",
+          mime_type: "text/plain",
+          created_at: "2026-12-23T00:00:00Z",
+          created_by: "user-1",
+          upload_ticket: "ticket-1",
+          extraction_state: "complete",
+          extraction_digest: "digest-1",
+          extraction_version: "v1",
+        },
+      },
+    });
+    const file = new File(["contract"], "contract.txt", { type: "text/plain" });
     fireEvent.change(fileInput, { target: { files: [file] } });
-    await waitFor(() => expect(screen.getByText("contract.pdf")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("contract.txt")).toBeInTheDocument());
 
     const input = container.querySelector("textarea")!;
     fireEvent.change(input, { target: { value: "review contract" } });
     fireEvent.click(screen.getByRole("button", { name: "conversationCenter.send" }));
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("conversationCenter.attachment_blocked_hint"));
+    await waitFor(() => expect(adapter.start).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledWith(
+      "/chat/upload?chat_id=chat-1&session_id=session-1",
+      expect.any(FormData),
+    );
+    expect(adapter.start.mock.calls[0]?.[0]).toMatchObject({
+      text: "review contract",
+      idempotencyKey: expect.any(String),
+      attachments: [
+        expect.objectContaining({
+          status: "ready",
+          meta: expect.objectContaining({
+            upload_ticket: "ticket-1",
+            extraction_state: "complete",
+          }),
+        }),
+      ],
+    });
+    expect(adapter.start.mock.calls[0]?.[0]?.agentRunId).toBeUndefined();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "conversationCenter.attachment_send_plain_text" }));
+  it("requires explicit confirmation for a partial extraction before sending", async () => {
+    adapter.start.mockClear();
+    api.post.mockClear();
+    api.post.mockResolvedValueOnce({
+      data: {
+        code: 0,
+        data: {
+          id: "file-1",
+          name: "contract.txt",
+          size: 8,
+          extension: "txt",
+          mime_type: "text/plain",
+          upload_ticket: "ticket-1",
+          extraction_state: "partial",
+          extraction_digest: "digest-1",
+          extraction_version: "v1",
+        },
+      },
+    });
+    const { container } = render(
+      <MemoryRouter initialEntries={["/conversation-center?kind=chat&targetId=chat-1&contextId=session-1"]}>
+        <Routes>
+          <Route path="/conversation-center" element={<ConversationCenter />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(adapter.getTarget).toHaveBeenCalledWith("chat-1", expect.anything()));
+    await waitFor(() => expect(container.querySelector('input[type="file"]')).not.toBeNull());
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(["contract"], "contract.txt", { type: "text/plain" })] },
+    });
+    await waitFor(() => expect(screen.getByText("contract.txt")).toBeInTheDocument());
+    fireEvent.change(container.querySelector("textarea")!, {
+      target: { value: "review contract" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "conversationCenter.send" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "conversationCenter.attachment_partial_confirm",
+      ),
+    );
+    expect(adapter.start).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "conversationCenter.attachment_partial_confirm_action",
+      }),
+    );
     await waitFor(() => expect(adapter.start).toHaveBeenCalledTimes(1));
     expect(adapter.start.mock.calls[0]?.[0]).toMatchObject({
       text: "review contract",
-      attachments: [],
+      idempotencyKey: expect.any(String),
+      attachments: [
+        expect.objectContaining({
+          meta: expect.objectContaining({
+            upload_ticket: "ticket-1",
+            extraction_state: "partial",
+            extraction_digest: "digest-1",
+            extraction_confirmed: true,
+          }),
+        }),
+      ],
     });
+    expect(adapter.start.mock.calls[0]?.[0]?.agentRunId).toBeUndefined();
+  });
+
+  it("keeps the attachment staged and does not send when upload fails", async () => {
+    adapter.start.mockClear();
+    api.post.mockClear();
+    notify.mockClear();
+    api.post.mockRejectedValueOnce(new ApiError(400, 41403, "too_large: file too large (max 20MB)"));
+    const { container } = render(
+      <MemoryRouter initialEntries={["/conversation-center?kind=chat&targetId=chat-1&contextId=session-1"]}>
+        <Routes>
+          <Route path="/conversation-center" element={<ConversationCenter />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(adapter.getTarget).toHaveBeenCalledWith("chat-1", expect.anything()));
+    await waitFor(() => expect(container.querySelector('input[type="file"]')).not.toBeNull());
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(["contract"], "contract.txt", { type: "text/plain" })] },
+    });
+    await waitFor(() => expect(screen.getByText("contract.txt")).toBeInTheDocument());
+    fireEvent.change(container.querySelector("textarea")!, {
+      target: { value: "review contract" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "conversationCenter.send" }));
+
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        "too_large: file too large (max 20MB)",
+        { type: "error" },
+      ),
+    );
+    expect(adapter.start).not.toHaveBeenCalled();
+    expect(screen.getByText("contract.txt")).toBeInTheDocument();
   });
 });
 

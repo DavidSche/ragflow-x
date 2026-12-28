@@ -48,23 +48,25 @@ func (s *store) UpsertTraceRun(ctx context.Context, run *model.TraceRun) error {
 	return nil
 }
 
-func (s *store) GetTraceRunByTraceID(ctx context.Context, tenantID, traceID string, scopeAll bool) (*model.TraceRun, error) {
+func (s *store) GetTraceRunByTraceID(ctx context.Context, tenantID, traceID string, scopeAll bool, scopes ...KnowledgeOpsDataScope) (*model.TraceRun, error) {
 	var run model.TraceRun
 	q := s.WithContext(ctx)
 	if !scopeAll {
 		q = q.Where("tenant_id = ?", tenantID)
 	}
+	q = knowledgeOpsEventScopeQuery(q, knowledgeOpsScopeOf(scopes), "")
 	err := q.Where("trace_id = ?", traceID).First(&run).Error
 	return &run, err
 }
 
-func (s *store) ListTraceRuns(ctx context.Context, tenantID string, scopeAll bool, page, pageSize int, filter TraceRunFilter) ([]model.TraceRun, int64, error) {
+func (s *store) ListTraceRuns(ctx context.Context, tenantID string, scopeAll bool, page, pageSize int, filter TraceRunFilter, scopes ...KnowledgeOpsDataScope) ([]model.TraceRun, int64, error) {
 	var list []model.TraceRun
 	var total int64
 	q := s.WithContext(ctx).Model(&model.TraceRun{})
 	if !scopeAll {
 		q = q.Where("tenant_id = ?", tenantID)
 	}
+	q = knowledgeOpsEventScopeQuery(q, knowledgeOpsScopeOf(scopes), "")
 	if filter.TraceID != "" {
 		q = q.Where("trace_id = ?", filter.TraceID)
 	}

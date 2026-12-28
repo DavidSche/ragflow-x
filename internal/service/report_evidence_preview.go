@@ -130,6 +130,15 @@ func (s *Service) reportEvidencePreviews(
 			logicalDatasetIDs = append(logicalDatasetIDs, binding.DatasetID)
 		}
 	}
+	if principal != "" {
+		if err := s.enforceBusinessDatasetDataScope(ctx, tenantID, principal, logicalDatasetIDs); err != nil {
+			for index := range previews {
+				previews[index].TopSources = []string{}
+				previews[index].Note = "data_scope_denied"
+			}
+			return previews
+		}
+	}
 	if len(engineDatasetIDs) > 0 {
 		controlIDs := make([]string, 0, len(bindings)*2)
 		for _, binding := range bindings {

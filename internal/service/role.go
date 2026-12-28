@@ -7,6 +7,7 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
+	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
 
 // CreateRoleRequest carries a new RBAC role.
@@ -192,7 +193,15 @@ func (s *Service) CreateRole(ctx context.Context, actorID, actorRole string, req
 		Description: req.Description, ParentID: req.ParentID,
 		Status: model.RoleStatusActive,
 	}
-	if err := s.Store.CreateRole(ctx, r); err != nil {
+	auditTenant := owner
+	if auditTenant == "" {
+		auditTenant = tenantID
+	}
+	if err := s.mutateWithDataScopeGovernance(ctx, auditTenant, actorID,
+		"data_scope.role_created", "role", r.ID, "role.create", "role created",
+		map[string]any{}, dataScopeRoleFactSnapshot(r, nil),
+		func(tx repository.Store) error { return tx.CreateRole(ctx, r) },
+	); err != nil {
 		return nil, err
 	}
 	return r, nil
@@ -203,7 +212,8 @@ func (s *Service) DeleteRole(ctx context.Context, actorID, actorRole, roleID str
 	if err := s.Authorize(ctx, actorID, "manage", "role"); err != nil {
 		return err
 	}
-	if _, _, err := s.requireRoleWritable(ctx, actorID, roleID); err != nil {
+	r, _, err := s.requireRoleWritable(ctx, actorID, roleID)
+	if err != nil {
 		return err
 	}
 	if isBuiltinRole(roleID) {
@@ -223,7 +233,21 @@ func (s *Service) DeleteRole(ctx context.Context, actorID, actorRole, roleID str
 	if children > 0 {
 		return httperr.BadRequest(40084, "role is a parent of other roles and cannot be deleted")
 	}
-	return s.Store.DeleteRole(ctx, roleID)
+	perms, err := s.Store.GetPermissions(ctx, roleID)
+	if err != nil {
+		return err
+	}
+	auditTenant := r.TenantID
+	if auditTenant == "" {
+		if actorTenant, _, terr := s.actorIdentity(ctx, actorID); terr == nil {
+			auditTenant = actorTenant
+		}
+	}
+	return s.mutateWithDataScopeGovernance(ctx, auditTenant, actorID,
+		"data_scope.role_deleted", "role", roleID, "role.delete", "role deleted",
+		dataScopeRoleFactSnapshot(r, perms), map[string]any{},
+		func(tx repository.Store) error { return tx.DeleteRole(ctx, roleID) },
+	)
 }
 
 // UpdateRoleRequest carries editable role fields. Status is platform-only and
@@ -249,6 +273,11 @@ func (s *Service) UpdateRole(ctx context.Context, actorID, actorRole, roleID str
 	if isBuiltinRole(r.ID) {
 		return nil, httperr.BadRequest(40082, "built-in roles cannot be modified")
 	}
+	oldPerms, err := s.Store.GetPermissions(ctx, roleID)
+	if err != nil {
+		return nil, err
+	}
+	beforeRole := dataScopeRoleFactSnapshot(r, oldPerms)
 	scopeChanged := false
 	if req.Scope != "" && req.Scope != r.Scope {
 		if !roleScopes[req.Scope] {
@@ -327,7 +356,17 @@ func (s *Service) UpdateRole(ctx context.Context, actorID, actorRole, roleID str
 			}
 		}
 	}
-	if err := s.Store.UpdateRole(ctx, r); err != nil {
+	auditTenant := r.TenantID
+	if auditTenant == "" {
+		if actorTenant, _, terr := s.actorIdentity(ctx, actorID); terr == nil {
+			auditTenant = actorTenant
+		}
+	}
+	if err := s.mutateWithDataScopeGovernance(ctx, auditTenant, actorID,
+		"data_scope.role_updated", "role", roleID, "role.update", "role updated",
+		beforeRole, dataScopeRoleFactSnapshot(r, oldPerms),
+		func(tx repository.Store) error { return tx.UpdateRole(ctx, r) },
+	); err != nil {
 		return nil, err
 	}
 	return r, nil
@@ -455,7 +494,20 @@ func (s *Service) SetRolePermissions(ctx context.Context, actorID, actorRole, ro
 	if err := s.assertCanDelegate(ctx, actorID, perms); err != nil {
 		return err
 	}
-	return s.Store.SetPermissions(ctx, roleID, perms)
+	oldPerms, err := s.Store.GetPermissions(ctx, roleID)
+	if err != nil {
+		return err
+	}
+	auditTenant, _, ierr := s.actorIdentity(ctx, actorID)
+	if ierr != nil {
+		return ierr
+	}
+	return s.mutateWithDataScopeGovernance(ctx, auditTenant, actorID,
+		"data_scope.role_permissions_replaced", "role", roleID, "role.permissions", "role permissions replaced",
+		dataScopeRolePermissionSnapshot(auditTenant, roleID, oldPerms),
+		dataScopeRolePermissionSnapshot(auditTenant, roleID, perms),
+		func(tx repository.Store) error { return tx.SetPermissions(ctx, roleID, perms) },
+	)
 }
 
 // assertCanDelegate requires every allow-spec to be already exercisable by the

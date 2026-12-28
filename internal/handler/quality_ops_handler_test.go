@@ -29,14 +29,15 @@ import (
 // in internal/router/quality_ops_routes_test.go; this harness proves what each
 // handler answers once a caller reaches it.
 type qoHandlerEnv struct {
-	svc        *service.Service
-	router     *gin.Engine
-	jwtMgr     *jwt.Manager
-	tenantID   string
-	adminID    string
-	operatorID string
-	bizID      string
-	eventID    string
+	svc             *service.Service
+	router          *gin.Engine
+	jwtMgr          *jwt.Manager
+	tenantID        string
+	platformAdminID string
+	adminID         string
+	operatorID      string
+	bizID           string
+	eventID         string
 }
 
 func setupQOHandlerEnv(t *testing.T) *qoHandlerEnv {
@@ -74,6 +75,11 @@ func setupQOHandlerEnv(t *testing.T) *qoHandlerEnv {
 		protected.GET("/knowledge-ops/weekly-reports/:reportId", h.GetWeeklyQualityReport)
 		protected.GET("/knowledge-ops/events", h.KnowledgeOpsEvents)
 		protected.GET("/knowledge-ops/events/:id/localization", h.KnowledgeOpsFeedbackLocalization)
+		protected.POST("/knowledge-ops/citation-audit", h.TriggerChatCitationAudit)
+		protected.GET("/knowledge-ops/citation-audit/runs", h.ChatCitationAuditRuns)
+		protected.GET("/knowledge-ops/citation-audit/runs/:runId/findings", h.ChatCitationAuditFindings)
+		protected.GET("/knowledge-ops/trace-runs", h.ListTraceRuns)
+		protected.GET("/knowledge-ops/trace-runs/:id", h.GetTraceRun)
 		RegisterKnowledgeQualityRoutes(protected)
 	}
 
@@ -110,7 +116,8 @@ func setupQOHandlerEnv(t *testing.T) *qoHandlerEnv {
 
 	return &qoHandlerEnv{
 		svc: svc, router: r, jwtMgr: jwtMgr,
-		tenantID: tenant.ID, adminID: admin.ID, operatorID: operator.ID, bizID: biz.ID,
+		tenantID: tenant.ID, platformAdminID: platformAdmin.ID,
+		adminID: admin.ID, operatorID: operator.ID, bizID: biz.ID,
 		eventID: eventID,
 	}
 }
@@ -312,13 +319,27 @@ func TestQualityOpsSamplingWeeklyAndLocalizationHTTP(t *testing.T) {
 	env := setupQOHandlerEnv(t)
 	adminToken := env.token(t, env.adminID, model.RoleTenantAdmin)
 	operatorToken := env.token(t, env.operatorID, model.RoleOperator)
+	platformToken := env.token(t, env.platformAdminID, model.RolePlatformAdmin)
 
 	// Operator has knowledge-ops:read, so the list route works without admin.
 	items, total := qoPages(t, qoExpectOK(t, env.do(t, http.MethodGet, "/api/v1/knowledge-ops/samples/batches", nil, operatorToken)))
 	if total != 0 || len(items) != 0 {
 		t.Fatalf("expected empty batches page, got total=%d items=%d", total, len(items))
 	}
-	items, total = qoPages(t, qoExpectOK(t, env.do(t, http.MethodGet, "/api/v1/knowledge-ops/weekly-reports", nil, adminToken)))
+	// Weekly reports are tenant-wide governance content: only a caller with
+	// governance.read on the tenant may list/read/generate them.
+	qoExpectError(t, env.do(t, http.MethodGet, "/api/v1/knowledge-ops/weekly-reports", nil, adminToken),
+		http.StatusForbidden, 403, "weekly quality report requires governance.read on tenant")
+	// Citation audit aggregates every app/dataset in the tenant, so the
+	// tenant-admin knowledge-ops grant must not open it without governance.read.
+	qoExpectError(t, env.do(t, http.MethodPost, "/api/v1/knowledge-ops/citation-audit", map[string]any{}, adminToken),
+		http.StatusForbidden, 403, "chat citation audit requires governance.read on tenant")
+	qoExpectError(t, env.do(t, http.MethodGet, "/api/v1/knowledge-ops/citation-audit/runs", nil, adminToken),
+		http.StatusForbidden, 403, "chat citation audit requires governance.read on tenant")
+	qoExpectError(t, env.do(t, http.MethodGet, "/api/v1/knowledge-ops/citation-audit/runs/missing/findings", nil, adminToken),
+		http.StatusForbidden, 403, "chat citation audit requires governance.read on tenant")
+	qoExpectOK(t, env.do(t, http.MethodGet, "/api/v1/knowledge-ops/citation-audit/runs", nil, platformToken))
+	items, total = qoPages(t, qoExpectOK(t, env.do(t, http.MethodGet, "/api/v1/knowledge-ops/weekly-reports", nil, platformToken)))
 	if total != 0 || len(items) != 0 {
 		t.Fatalf("expected empty weekly reports page, got total=%d items=%d", total, len(items))
 	}
@@ -406,7 +427,7 @@ func TestQualityOpsSamplingWeeklyAndLocalizationHTTP(t *testing.T) {
 
 	// Weekly report generation reflects the batch and issue review; manual
 	// regeneration bumps the version in place without creating a second row.
-	generated := qoObject(t, qoExpectOK(t, env.do(t, http.MethodPost, "/api/v1/knowledge-ops/weekly-reports/generate", map[string]any{}, adminToken)))
+	generated := qoObject(t, qoExpectOK(t, env.do(t, http.MethodPost, "/api/v1/knowledge-ops/weekly-reports/generate", map[string]any{}, platformToken)))
 	if created, _ := generated["created"].(bool); !created {
 		t.Fatalf("first weekly report generation should create: %v", generated)
 	}
@@ -429,7 +450,7 @@ func TestQualityOpsSamplingWeeklyAndLocalizationHTTP(t *testing.T) {
 		}
 	}
 
-	refresh := qoObject(t, qoExpectOK(t, env.do(t, http.MethodPost, "/api/v1/knowledge-ops/weekly-reports/generate", map[string]any{}, adminToken)))
+	refresh := qoObject(t, qoExpectOK(t, env.do(t, http.MethodPost, "/api/v1/knowledge-ops/weekly-reports/generate", map[string]any{}, platformToken)))
 	if created, _ := refresh["created"].(bool); created {
 		t.Fatalf("manual refresh should not create a new report: %v", refresh)
 	}
@@ -441,15 +462,15 @@ func TestQualityOpsSamplingWeeklyAndLocalizationHTTP(t *testing.T) {
 		t.Fatalf("refreshed report version = %v, want 2", refreshed["version"])
 	}
 
-	items, total = qoPages(t, qoExpectOK(t, env.do(t, http.MethodGet, "/api/v1/knowledge-ops/weekly-reports", nil, adminToken)))
+	items, total = qoPages(t, qoExpectOK(t, env.do(t, http.MethodGet, "/api/v1/knowledge-ops/weekly-reports", nil, platformToken)))
 	if total != 1 || len(items) != 1 || qoString(t, qoObject(t, items[0]), "id") != reportID {
 		t.Fatalf("weekly reports page did not contain %s: total=%d items=%v", reportID, total, items)
 	}
-	fetched := qoObject(t, qoExpectOK(t, env.do(t, http.MethodGet, "/api/v1/knowledge-ops/weekly-reports/"+reportID, nil, adminToken)))
+	fetched := qoObject(t, qoExpectOK(t, env.do(t, http.MethodGet, "/api/v1/knowledge-ops/weekly-reports/"+reportID, nil, platformToken)))
 	if version, _ := fetched["version"].(float64); int64(version) != 2 {
 		t.Fatalf("GET report version = %v, want 2", fetched["version"])
 	}
-	qoNotFound(t, env.do(t, http.MethodGet, "/api/v1/knowledge-ops/weekly-reports/missing", nil, adminToken),
+	qoNotFound(t, env.do(t, http.MethodGet, "/api/v1/knowledge-ops/weekly-reports/missing", nil, platformToken),
 		"weekly quality report not found")
 }
 

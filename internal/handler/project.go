@@ -105,7 +105,7 @@ func (h *Handler) DeleteProject(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	if err := h.Service.DeleteProject(ctx, tenantID, id); err != nil {
+	if err := h.Service.DeleteProjectAs(ctx, c.GetString(middleware.ContextUserID), tenantID, id); err != nil {
 		response.Err(c, err)
 		return
 	}

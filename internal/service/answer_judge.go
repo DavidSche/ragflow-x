@@ -24,8 +24,6 @@ import (
 // model_route/model_version must resolve to a registered provider instance, the
 // call goes directly to that provider, and the response must echo the model name.
 
-const answerJudgePromptVersion = "llm_semantic_v1.prompt.1"
-
 type AnswerJudgeCaseResult struct {
 	CaseResultID string   `json:"case_result_id"`
 	CaseID       string   `json:"case_id"`

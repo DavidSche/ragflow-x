@@ -115,7 +115,7 @@ export function createComposerDraft(now = new Date().toISOString()): ComposerDra
     attachments: [],
     selectionStart: 0,
     selectionEnd: 0,
-    attachmentCapability: "local-only",
+    attachmentCapability: "upload-enabled",
     dirtySinceSubmit: true,
     updatedAt: now,
   };
@@ -225,7 +225,7 @@ export function usePendingRequest() {
       sourceDraftId: composerRef.current.composerDraftId,
       textSnapshot: composerRef.current.text.trim(),
       attachmentSnapshot: composerRef.current.attachments.map((item) => ({ ...item })),
-      attachmentCapability: "local-only",
+      attachmentCapability: "upload-enabled",
       origin,
       activeOperations: [],
       state: origin === "mention-select" ? "binding-assistant" : "routing",

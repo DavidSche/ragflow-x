@@ -1413,6 +1413,10 @@ func (s *Service) resolveApprovalTarget(ctx context.Context, tenantID, actorID s
 			"state": run.State, "recovery_state": run.RecoveryState,
 			"failure_code": run.FailureCode, "evidence_hash": compilationRecoveryHash(evidence),
 		}
+	case model.ApprovalObjectDataScopeGrant, model.ApprovalObjectDataScopeCapability,
+		model.ApprovalObjectDataScopePassthroughException, model.ApprovalObjectDataScopeEmergencyException,
+		model.ApprovalObjectDataScopePreActivation:
+		return s.resolveDataScopeApprovalTarget(ctx, tenantID, actorID, req)
 	case model.ApprovalObjectConnector:
 		target.Snapshot = map[string]any{
 			"name":              req.Payload["name"],

@@ -857,6 +857,12 @@ components:
           type: string
         policy_input_hash:
           type: string
+        policy_revision:
+          type: integer
+        policy_schema_version:
+          type: string
+        policy_valid_until:
+          type: string
         policy_version:
           type: string
         principal_id:
@@ -1554,6 +1560,39 @@ components:
         tenant_id:
           type: string
         updated_at:
+          type: string
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_model.DataScopeDecision:
+      properties:
+        actor_id:
+          type: string
+        created_at:
+          type: string
+        decision:
+          type: string
+        explanation_hash:
+          type: string
+        explanation_json:
+          type: string
+        id:
+          type: string
+        matched_allow_id:
+          type: string
+        policy_schema_version:
+          type: string
+        policy_version:
+          type: integer
+        reason_code:
+          type: string
+        request_id:
+          type: string
+        resource_id:
+          type: string
+        resource_type:
+          type: string
+        tenant_id:
+          type: string
+        winning_deny_id:
           type: string
       type: object
     github_com_ragflow-x_ragflow-x_internal_model.DocumentChunkDiff:
@@ -3224,6 +3263,8 @@ components:
           type: number
         citation_missing_count:
           type: integer
+        content_redacted:
+          type: boolean
         failed_count:
           type: integer
         last_asked_at:
@@ -4126,6 +4167,11 @@ components:
           type: string
         citations_count:
           type: integer
+        content_redacted:
+          description: |-
+            ContentRedacted marks a response carrying a policy summary instead of the
+            full sampled question/answer body. It is computed per response and never stored.
+          type: boolean
         created_at:
           type: string
         eval_case_id:
@@ -6605,6 +6651,8 @@ components:
             type: object
           type: array
           uniqueItems: false
+        source:
+          type: string
         user_id:
           type: string
       type: object
@@ -6617,6 +6665,16 @@ components:
         created_by:
           type: string
         extension:
+          type: string
+        extraction_digest:
+          type: string
+        extraction_state:
+          description: |-
+            G2 attachment extraction state and digest let the client display the
+            seven-state send matrix and bind a partial-extraction confirmation to the
+            authoritative extraction result.
+          type: string
+        extraction_version:
           type: string
         id:
           type: string
@@ -8457,6 +8515,256 @@ components:
         users:
           type: integer
       type: object
+    github_com_ragflow-x_ragflow-x_internal_service.DataScopeCapabilityRequest:
+      properties:
+        approval_id:
+          type: string
+        approved_by:
+          type: string
+        capability:
+          type: string
+        connector_id:
+          type: string
+        dataset_id:
+          type: string
+        declared_by:
+          type: string
+        evidence:
+          type: string
+        expected_policy_version:
+          type: integer
+        tenant_id:
+          type: string
+        valid_until:
+          type: string
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.DataScopeDiagnostics:
+      properties:
+        activated:
+          type: boolean
+        active_emergency_exceptions:
+          items:
+            $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DataScopeEmergencyScopeInfo'
+          type: array
+          uniqueItems: false
+        active_grant_count:
+          type: integer
+        active_passthrough_exception_count:
+          type: integer
+        active_passthrough_exceptions:
+          items:
+            $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DataScopePassthroughScopeInfo'
+          type: array
+          uniqueItems: false
+        assistant_relation_count:
+          type: integer
+        effective_mode:
+          type: string
+        grant_count:
+          type: integer
+        last_audit_at:
+          type: string
+        last_audit_seq:
+          type: integer
+        no_business_content:
+          type: boolean
+        passthrough_exception_count:
+          type: integer
+        persisted_mode:
+          type: string
+        policy_schema_version:
+          type: string
+        policy_version:
+          type: integer
+        pre_activation:
+          type: boolean
+        pre_activation_warning:
+          type: string
+        restricted:
+          type: boolean
+        restricted_at:
+          type: string
+        restricted_reason_present:
+          type: boolean
+        retention:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DataScopeRetentionInfo'
+        tenant_id:
+          type: string
+        verified_assistant_relation_count:
+          type: integer
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.DataScopeEmergencyExceptionRequest:
+      properties:
+        approval_id:
+          type: string
+        approved_by:
+          type: string
+        expected_policy_version:
+          type: integer
+        expires_at:
+          type: string
+        reason:
+          type: string
+        requested_by:
+          type: string
+        scope_id:
+          type: string
+        scope_type:
+          type: string
+        tenant_id:
+          type: string
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.DataScopeEmergencyScopeInfo:
+      properties:
+        approval_id:
+          type: string
+        expires_at:
+          type: string
+        id:
+          type: string
+        scope_id:
+          type: string
+        scope_type:
+          type: string
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.DataScopeGrantRequest:
+      properties:
+        actor_id:
+          type: string
+        approval_id:
+          type: string
+        effect:
+          type: string
+        expected_policy_version:
+          type: integer
+        expires_at:
+          type: string
+        reason:
+          type: string
+        resource_type:
+          type: string
+        review_due_at:
+          type: string
+        selector_id:
+          type: string
+        selector_type:
+          type: string
+        subject_id:
+          type: string
+        subject_type:
+          type: string
+        tenant_id:
+          type: string
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.DataScopePassthroughExceptionRequest:
+      properties:
+        approval_id:
+          type: string
+        approved_by:
+          type: string
+        assistant_id:
+          type: string
+        dataset_id:
+          type: string
+        expected_policy_version:
+          type: integer
+        expires_at:
+          type: string
+        reason:
+          type: string
+        requested_by:
+          type: string
+        residual_risk_notice:
+          type: string
+        tenant_id:
+          type: string
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.DataScopePassthroughScopeInfo:
+      properties:
+        approval_id:
+          type: string
+        assistant_id:
+          type: string
+        dataset_id:
+          type: string
+        expires_at:
+          type: string
+        id:
+          type: string
+        policy_version:
+          type: integer
+        residual_risk_notice:
+          type: string
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.DataScopeRetentionInfo:
+      properties:
+        audit_days:
+          type: integer
+        decision_days:
+          type: integer
+        fact_cleanup_days:
+          type: integer
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.DataScopeRevokeRequest:
+      properties:
+        actor_id:
+          type: string
+        approval_id:
+          type: string
+        expected_policy_version:
+          type: integer
+        grant_id:
+          type: string
+        reason:
+          type: string
+        tenant_id:
+          type: string
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.DataScopeTurnEvidenceSource:
+      properties:
+        assistant_id:
+          type: string
+        chunk_id:
+          type: string
+        consent_version:
+          type: integer
+        created_by:
+          type: string
+        dataset_id:
+          type: string
+        document_id:
+          type: string
+        expires_at:
+          type: string
+        file_id:
+          type: string
+        filename:
+          type: string
+        forget_at:
+          type: string
+        kind:
+          type: string
+        memory_id:
+          type: string
+        message_id:
+          type: integer
+        policy_generation:
+          type: integer
+        policy_id:
+          type: string
+        report_id:
+          type: string
+        revision:
+          type: integer
+        section_key:
+          type: string
+        session_id:
+          type: string
+        status:
+          type: string
+        ticket_digest:
+          type: string
+      type: object
     github_com_ragflow-x_ragflow-x_internal_service.DatasetCapabilityVerdict:
       properties:
         aggregate:
@@ -8712,6 +9020,12 @@ components:
           uniqueItems: false
         duration_ms:
           type: integer
+        evidence_chain:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.NativeRetrievalEvidence'
+          description: |-
+            EvidenceChain describes whether every chunk returned to the panel could be
+            attributed to a document-level source ACL (DS-24/DS-30). It is independent
+            from retrieval's fail-open degraded path and never defaults to complete.
         keyword:
           type: boolean
         page_size:
@@ -10061,6 +10375,11 @@ components:
           type: string
         citations_count:
           type: integer
+        content_redacted:
+          description: |-
+            ContentRedacted marks a response carrying a policy summary instead of the
+            full question/answer body. It is computed per response and never stored.
+          type: boolean
         created_at:
           type: string
         duration_ms:
@@ -10496,6 +10815,28 @@ components:
         rerank:
           items:
             $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_provider_ragflow.AddedModel'
+          type: array
+          uniqueItems: false
+      type: object
+    github_com_ragflow-x_ragflow-x_internal_service.NativeRetrievalEvidence:
+      properties:
+        acl_dropped:
+          type: integer
+        acl_verified:
+          type: boolean
+        completeness:
+          type: string
+        degraded:
+          description: |-
+            Degraded is true when the page carries any ACL degradation evidence:
+            unreadable ACL scope, unattributable chunks, or chunks dropped by the
+            document-level source ACL filter. The page keeps its existing fail-open
+            delivery semantics, but the degradation is explicit and never reported
+            as clean evidence (DS-25).
+          type: boolean
+        sources:
+          items:
+            $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DataScopeTurnEvidenceSource'
           type: array
           uniqueItems: false
       type: object
@@ -15475,6 +15816,25 @@ components:
         trace_id:
           type: string
       type: object
+    internal_handler.ApprovalAcceptedResponse:
+      properties:
+        action:
+          type: string
+        approval_id:
+          type: string
+        approval_path:
+          type: string
+        current_step:
+          type: integer
+        expire_at:
+          type: string
+        object_type:
+          type: string
+        request_no:
+          type: string
+        status:
+          type: string
+      type: object
     internal_handler.ApproveApprovalEnvelope:
       properties:
         code:
@@ -16998,6 +17358,112 @@ components:
           type: string
         trace_id:
           type: string
+      type: object
+    internal_handler.DataScopeActivationRequest:
+      properties:
+        reason:
+          type: string
+      type: object
+    internal_handler.DataScopeApprovalAcceptedEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/internal_handler.ApprovalAcceptedResponse'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.DataScopeDecisionEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.DataScopeDecision'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.DataScopeDiagnosticsEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DataScopeDiagnostics'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.DataScopeModeEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/internal_handler.DataScopeModeResponse'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.DataScopeModeRequest:
+      properties:
+        expected_policy_version:
+          type: integer
+        mode:
+          type: string
+        precheck_evidence:
+          type: string
+        reason:
+          type: string
+      type: object
+    internal_handler.DataScopeModeResponse:
+      properties:
+        mode:
+          type: string
+        policy_version:
+          type: integer
+        restricted_reason_present:
+          type: boolean
+      type: object
+    internal_handler.DataScopePolicyInputChangeRequest:
+      properties:
+        reason:
+          type: string
+      type: object
+    internal_handler.DataScopePolicyVersionEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/internal_handler.DataScopePolicyVersionResponse'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.DataScopePolicyVersionResponse:
+      properties:
+        policy_version:
+          type: integer
+      type: object
+    internal_handler.DataScopePurgeEnvelope:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/internal_handler.DataScopePurgeResponse'
+        message:
+          type: string
+        trace_id:
+          type: string
+      type: object
+    internal_handler.DataScopePurgeResponse:
+      properties:
+        purged:
+          type: integer
       type: object
     internal_handler.DatasetFreshnessEnvelope:
       properties:
@@ -26192,11 +26658,11 @@ paths:
     post:
       description: CreateAgent creates an agent owned by the caller's tenant.。需要权限
         manage:agent（由 accessRules 强制）。请求体类型 agentCreatePayload。成功返回 *model.AgentShadow。声明了
-        12 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、42940(429)、50000(500)、50281(502)、50283(502)（括号内是
+        15 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、41302(409)、41314(403)、41316(403)、42940(429)、50000(500)、50281(502)、50283(502)（括号内是
         HTTP 状态）
       operationId: createAgent
       x-ragflow-permission: manage:agent
-      x-error-codes: ["40000", "40087", "40088", "40099", "40304", "40305", "40911", "41167", "42940", "50000", "50281", "50283"]
+      x-error-codes: ["40000", "40087", "40088", "40099", "40304", "40305", "40911", "41167", "41302", "41314", "41316", "42940", "50000", "50281", "50283"]
       parameters:
       - description: 查询参数 scope
         in: query
@@ -26247,7 +26713,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41314 / 41316
         "404":
           content:
             application/json:
@@ -26259,7 +26725,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40911
+          description: 错误码 40911 / 41302
         "429":
           content:
             application/json:
@@ -26435,11 +26901,11 @@ paths:
       - agent
     put:
       description: UpdateAgent edits an agent (title/dsl/release).。需要权限 manage:agent（由
-        accessRules 强制）。请求体类型 agentUpdatePayload。成功返回 *model.AgentShadow。声明了 11 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、42940(429)、50000(500)、50282(502)（括号内是
+        accessRules 强制）。请求体类型 agentUpdatePayload。成功返回 *model.AgentShadow。声明了 14 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、41302(409)、41314(403)、41316(403)、42940(429)、50000(500)、50282(502)（括号内是
         HTTP 状态）
       operationId: updateAgent
       x-ragflow-permission: manage:agent
-      x-error-codes: ["40000", "40087", "40088", "40099", "40304", "40305", "40911", "41167", "42940", "50000", "50282"]
+      x-error-codes: ["40000", "40087", "40088", "40099", "40304", "40305", "40911", "41167", "41302", "41314", "41316", "42940", "50000", "50282"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -26496,7 +26962,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41314 / 41316
         "404":
           content:
             application/json:
@@ -26508,7 +26974,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40911
+          description: 错误码 40911 / 41302
         "429":
           content:
             application/json:
@@ -26536,11 +27002,11 @@ paths:
     post:
       description: AgentChatCompletion runs an agent completion (non-streaming + metered).。需要权限
         execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回 *ragflow.CompletionResponse。声明了
-        20 个业务错误码：40000(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42263(403)、50000(500)、50278(502)、50289(502)、50300(503)（括号内是
+        38 个业务错误码：40000(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、41301(403)、41303(409)、41304(409)、41314(403)、41410(400)、41411(400)、41412(400)、41413(400)、41414(400)、41415(400)、41416(400)、41417(400)、41421(409)、41422(403)、41424(409)、41425(409)、41426(409)、41427(409)、42263(403)、50000(500)、50244(502)、50278(502)、50287(502)、50289(502)、50300(503)（括号内是
         HTTP 状态）
       operationId: agentChatCompletion
       x-ragflow-permission: execute:agent
-      x-error-codes: ["40000", "40075", "40076", "40120", "40121", "40122", "40123", "40159", "40162", "40304", "40305", "40959", "40960", "40961", "40997", "42263", "50000", "50278", "50289", "50300"]
+      x-error-codes: ["40000", "40120", "40121", "40122", "40123", "40159", "40162", "40304", "40305", "40959", "40960", "40961", "40997", "41301", "41303", "41304", "41314", "41410", "41411", "41412", "41413", "41414", "41415", "41416", "41417", "41421", "41422", "41424", "41425", "41426", "41427", "42263", "50000", "50244", "50278", "50287", "50289", "50300"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -26569,8 +27035,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40000 / 40075 / 40076 / 40120 / 40121 / 40122 / 40123 /
-            40159 / 40162
+          description: 错误码 40000 / 40120 / 40121 / 40122 / 40123 / 40159 / 40162 /
+            41410 / 41411 / 41412 / 41413 / 41414 / 41415 / 41416 / 41417
         "401":
           content:
             application/json:
@@ -26582,7 +27048,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305 / 42263
+          description: 错误码 403 / 40304 / 40305 / 41301 / 41314 / 41422 / 42263
         "404":
           content:
             application/json:
@@ -26594,7 +27060,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40959 / 40960 / 40961 / 40997
+          description: 错误码 40959 / 40960 / 40961 / 40997 / 41303 / 41304 / 41421 /
+            41424 / 41425 / 41426 / 41427
         "500":
           content:
             application/json:
@@ -26606,7 +27073,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 50278 / 50289
+          description: 错误码 50244 / 50278 / 50287 / 50289
         "503":
           content:
             application/json:
@@ -26622,11 +27089,11 @@ paths:
     post:
       description: StreamAgentChatCompletion proxies an agent completion (SSE).。需要权限
         execute:agent（由 accessRules 强制）。请求体类型 agentChatPayload。成功返回原始字节，媒体类型 text/event-stream。声明了
-        20 个业务错误码：40000(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42263(403)、50000(500)、50278(502)、50289(502)、50300(503)（括号内是
+        38 个业务错误码：40000(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、41301(403)、41303(409)、41304(409)、41314(403)、41410(400)、41411(400)、41412(400)、41413(400)、41414(400)、41415(400)、41416(400)、41417(400)、41421(409)、41422(403)、41424(409)、41425(409)、41426(409)、41427(409)、42263(403)、50000(500)、50244(502)、50278(502)、50287(502)、50289(502)、50300(503)（括号内是
         HTTP 状态）
       operationId: streamAgentChatCompletion
       x-ragflow-permission: execute:agent
-      x-error-codes: ["40000", "40075", "40076", "40120", "40121", "40122", "40123", "40159", "40162", "40304", "40305", "40959", "40960", "40961", "40997", "42263", "50000", "50278", "50289", "50300"]
+      x-error-codes: ["40000", "40120", "40121", "40122", "40123", "40159", "40162", "40304", "40305", "40959", "40960", "40961", "40997", "41301", "41303", "41304", "41314", "41410", "41411", "41412", "41413", "41414", "41415", "41416", "41417", "41421", "41422", "41424", "41425", "41426", "41427", "42263", "50000", "50244", "50278", "50287", "50289", "50300"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -26655,8 +27122,8 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40000 / 40075 / 40076 / 40120 / 40121 / 40122 / 40123 /
-            40159 / 40162
+          description: 错误码 40000 / 40120 / 40121 / 40122 / 40123 / 40159 / 40162 /
+            41410 / 41411 / 41412 / 41413 / 41414 / 41415 / 41416 / 41417
         "401":
           content:
             text/plain:
@@ -26668,7 +27135,7 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305 / 42263
+          description: 错误码 403 / 40304 / 40305 / 41301 / 41314 / 41422 / 42263
         "404":
           content:
             text/plain:
@@ -26680,7 +27147,8 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40959 / 40960 / 40961 / 40997
+          description: 错误码 40959 / 40960 / 40961 / 40997 / 41303 / 41304 / 41421 /
+            41424 / 41425 / 41426 / 41427
         "500":
           content:
             text/plain:
@@ -26692,7 +27160,7 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 50278 / 50289
+          description: 错误码 50244 / 50278 / 50287 / 50289
         "503":
           content:
             text/plain:
@@ -27179,12 +27647,12 @@ paths:
   /api/v1/agents/{id}/upload:
     post:
       description: UploadAgentFile uploads a temporary attachment for an owned Agent.。需要权限
-        execute:agent（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *ragflow.UploadedFile。声明了
-        8 个业务错误码：40000(400)、40071(400)、40072(400)、40073(400)、40074(400)、40304(403)、40305(403)、50292(502)（括号内是
+        execute:agent（由 accessRules 强制）。请求体为 multipart/form-data，文件字段名 file。成功返回 *ragflow.UploadedFile。声明了
+        17 个业务错误码：40000(400)、40304(403)、40305(403)、41314(403)、41401(400)、41402(400)、41403(400)、41404(400)、41405(400)、41406(400)、41408(400)、41409(403)、41430(503)、41431(500)、41432(500)、50232(502)、50292(502)（括号内是
         HTTP 状态）
       operationId: uploadAgentFile
       x-ragflow-permission: execute:agent
-      x-error-codes: ["40000", "40071", "40072", "40073", "40074", "40304", "40305", "50292"]
+      x-error-codes: ["40000", "40304", "40305", "41314", "41401", "41402", "41403", "41404", "41405", "41406", "41408", "41409", "41430", "41431", "41432", "50232", "50292"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -27194,14 +27662,18 @@ paths:
           type: string
       requestBody:
         content:
-          application/json:
+          multipart/form-data:
             schema:
+              properties:
+                file:
+                  description: 上传文件（multipart/form-data 字段 file）
+                  format: binary
+                  type: string
+              required:
+              - file
               type: object
-          text/plain:
-            schema:
-              title: body
-              type: object
-        description: 本接口不接受请求体
+        description: 上传文件（multipart/form-data 字段 file）
+        required: true
       responses:
         "200":
           content:
@@ -27214,7 +27686,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40000 / 40071 / 40072 / 40073 / 40074
+          description: 错误码 40000 / 41401 / 41402 / 41403 / 41404 / 41405 / 41406 /
+            41408
         "401":
           content:
             application/json:
@@ -27226,19 +27699,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41314 / 41409
         "404":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
           description: 错误码 404
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41431 / 41432
         "502":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 50292
+          description: 错误码 50232 / 50292
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41430
       security:
       - BearerAuth: []
       summary: UploadAgentFile uploads a temporary attachment for an owned Agent
@@ -28840,10 +29325,10 @@ paths:
   /api/v1/answer-snapshots/{snapshotId}:
     get:
       description: 需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerSnapshotResponse。声明了
-        2 个业务错误码：40134(400)、40305(403)（括号内是 HTTP 状态）
+        4 个业务错误码：40000(400)、40134(400)、40305(403)、41314(403)（括号内是 HTTP 状态）
       operationId: getAnswerSnapshot
       x-ragflow-permission: read:chat
-      x-error-codes: ["40134", "40305"]
+      x-error-codes: ["40000", "40134", "40305", "41314"]
       parameters:
       - description: 路径参数 snapshotId
         in: path
@@ -28863,7 +29348,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40134
+          description: 错误码 40000 / 40134
         "401":
           content:
             application/json:
@@ -28875,7 +29360,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41314
       security:
       - BearerAuth: []
       summary: Get Answer Snapshot
@@ -28886,11 +29371,11 @@ paths:
       description: GetAnswerSnapshotAuditExport serves the audit-grade forensic export
         (doc/100 §7.3 contract 2, doc/124 §4). The middleware gate is audit-export:read;
         the handler re-checks per doc/11 §6.1 item 3.。需要权限 read:audit-export（由 accessRules
-        强制）。成功返回 GetAnswerSnapshotAuditExportResponse。声明了 5 个业务错误码：40130(400)、40134(400)、40305(403)、40930(409)、50200(502)（括号内是
+        强制）。成功返回 GetAnswerSnapshotAuditExportResponse。声明了 6 个业务错误码：40130(400)、40134(400)、40305(403)、40930(409)、41314(403)、50200(502)（括号内是
         HTTP 状态）
       operationId: getAnswerSnapshotAuditExport
       x-ragflow-permission: read:audit-export
-      x-error-codes: ["40130", "40134", "40305", "40930", "50200"]
+      x-error-codes: ["40130", "40134", "40305", "40930", "41314", "50200"]
       parameters:
       - description: 路径参数 snapshotId
         in: path
@@ -28927,7 +29412,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41314
         "404":
           content:
             application/json:
@@ -28955,11 +29440,11 @@ paths:
   /api/v1/answer-snapshots/{snapshotId}/export:
     post:
       description: 需要权限 read:chat（由 accessRules 强制）。请求体类型 CreateAnswerExportRequest。成功返回
-        CreateAnswerExportResponse。声明了 4 个业务错误码：40130(400)、40134(400)、40305(403)、40930(409)（括号内是
+        CreateAnswerExportResponse。声明了 5 个业务错误码：40130(400)、40134(400)、40305(403)、40930(409)、41314(403)（括号内是
         HTTP 状态）
       operationId: createAnswerExport
       x-ragflow-permission: read:chat
-      x-error-codes: ["40130", "40134", "40305", "40930"]
+      x-error-codes: ["40130", "40134", "40305", "40930", "41314"]
       parameters:
       - description: 路径参数 snapshotId
         in: path
@@ -29000,7 +29485,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305
+          description: 错误码 403 / 40305 / 41314
         "409":
           content:
             application/json:
@@ -29014,11 +29499,11 @@ paths:
       - chat
   /api/v1/answer-snapshots/artifacts/{artifactId}/download:
     get:
-      description: 需要权限 read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 1 个业务错误码：40305(403)（括号内是
+      description: 需要权限 read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 2 个业务错误码：40305(403)、41314(403)（括号内是
         HTTP 状态）
       operationId: downloadAnswerExport
       x-ragflow-permission: read:chat
-      x-error-codes: ["40305"]
+      x-error-codes: ["40305", "41314"]
       parameters:
       - description: 路径参数 artifactId
         in: path
@@ -29044,7 +29529,7 @@ paths:
             application/octet-stream:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305
+          description: 错误码 403 / 40305 / 41314
         "404":
           content:
             application/octet-stream:
@@ -29059,10 +29544,10 @@ paths:
   /api/v1/answer-snapshots/by-request/{requestId}:
     get:
       description: 需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerSnapshotByRequestResponse。声明了
-        2 个业务错误码：40134(400)、40305(403)（括号内是 HTTP 状态）
+        4 个业务错误码：40000(400)、40134(400)、40305(403)、41314(403)（括号内是 HTTP 状态）
       operationId: getAnswerSnapshotByRequest
       x-ragflow-permission: read:chat
-      x-error-codes: ["40134", "40305"]
+      x-error-codes: ["40000", "40134", "40305", "41314"]
       parameters:
       - description: 路径参数 requestId
         in: path
@@ -29082,7 +29567,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40134
+          description: 错误码 40000 / 40134
         "401":
           content:
             application/json:
@@ -29094,7 +29579,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41314
       security:
       - BearerAuth: []
       summary: Get Answer Snapshot By Request
@@ -29141,11 +29626,11 @@ paths:
   /api/v1/answer-snapshots/export-jobs/{jobId}/retry:
     post:
       description: 需要权限 read:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 RetryAnswerExportJobResponse。声明了
-        5 个业务错误码：40131(400)、40132(400)、40134(400)、40305(403)、40933(409)（括号内是 HTTP
-        状态）
+        6 个业务错误码：40131(400)、40132(400)、40134(400)、40305(403)、40933(409)、41314(403)（括号内是
+        HTTP 状态）
       operationId: retryAnswerExportJob
       x-ragflow-permission: read:chat
-      x-error-codes: ["40131", "40132", "40134", "40305", "40933"]
+      x-error-codes: ["40131", "40132", "40134", "40305", "40933", "41314"]
       parameters:
       - description: 路径参数 jobId
         in: path
@@ -29187,7 +29672,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305
+          description: 错误码 403 / 40305 / 41314
         "409":
           content:
             application/json:
@@ -32086,21 +32571,26 @@ paths:
     post:
       description: UploadBrandingLogo accepts an image upload, stores it under the
         data dir, and returns the served URL which is then persisted as the tenant
-        logo.。需要权限 manage:branding（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 UploadBrandingLogoResponse。声明了
-        3 个业务错误码：40000(400)、40304(403)、40305(403)（括号内是 HTTP 状态）
+        logo.。需要权限 manage:branding（由 accessRules 强制）。请求体为 multipart/form-data，文件字段名
+        file。成功返回 UploadBrandingLogoResponse。声明了 3 个业务错误码：40000(400)、40304(403)、40305(403)（括号内是
+        HTTP 状态）
       operationId: uploadBrandingLogo
       x-ragflow-permission: manage:branding
       x-error-codes: ["40000", "40304", "40305"]
       requestBody:
         content:
-          application/json:
+          multipart/form-data:
             schema:
+              properties:
+                file:
+                  description: 上传文件（multipart/form-data 字段 file）
+                  format: binary
+                  type: string
+              required:
+              - file
               type: object
-          text/plain:
-            schema:
-              title: body
-              type: object
-        description: 本接口不接受请求体
+        description: 上传文件（multipart/form-data 字段 file）
+        required: true
       responses:
         "200":
           content:
@@ -32255,11 +32745,11 @@ paths:
         drawer and highlight the cited span (P2 citation experience, report §13.5.1).
         The chat is resolved through the tenant-owned scope; a cross-tenant chat reference
         leaks nothing because execution is authorized per tenant.。需要权限 execute:chat（由
-        accessRules 强制）。成功返回 []model.CitationReference。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是
+        accessRules 强制）。成功返回 []model.CitationReference。声明了 5 个业务错误码：40000(400)、40304(403)、40305(403)、41314(403)、41316(403)（括号内是
         HTTP 状态）
       operationId: chatReferences
       x-ragflow-permission: execute:chat
-      x-error-codes: ["40304", "40305"]
+      x-error-codes: ["40000", "40304", "40305", "41314", "41316"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -32279,6 +32769,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/internal_handler.ChatReferencesEnvelope'
           description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40000
         "401":
           content:
             application/json:
@@ -32290,7 +32786,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41314 / 41316
         "404":
           content:
             application/json:
@@ -32310,11 +32806,11 @@ paths:
         by the workbench. Unlike the gateway (/v1/chat/completions), it authenticates
         with the logged-in user's session and resolves a chat scoped to their tenant,
         so end users never need to paste an API key.。需要权限 execute:chat（由 accessRules
-        强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 28 个业务错误码：40000(400)、40060(400)、40061(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42262(403)、42263(403)、44108(404)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50244(502)、50278(502)、50300(503)（括号内是
+        强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 48 个业务错误码：40000(400)、40060(400)、40061(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、41301(403)、41303(409)、41304(409)、41314(403)、41316(403)、41410(400)、41411(400)、41412(400)、41413(400)、41414(400)、41415(400)、41416(400)、41417(400)、41421(409)、41422(403)、41424(409)、41425(409)、41426(409)、41427(409)、42262(403)、42263(403)、44108(404)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50244(502)、50278(502)、50287(502)、50300(503)（括号内是
         HTTP 状态）
       operationId: userChatCompletion
       x-ragflow-permission: execute:chat
-      x-error-codes: ["40000", "40060", "40061", "40120", "40121", "40122", "40123", "40159", "40304", "40305", "40959", "40960", "40961", "40997", "42262", "42263", "44108", "50000", "50220", "50221", "50222", "50223", "50230", "50231", "50232", "50244", "50278", "50300"]
+      x-error-codes: ["40000", "40060", "40061", "40120", "40121", "40122", "40123", "40159", "40304", "40305", "40959", "40960", "40961", "40997", "41301", "41303", "41304", "41314", "41316", "41410", "41411", "41412", "41413", "41414", "41415", "41416", "41417", "41421", "41422", "41424", "41425", "41426", "41427", "42262", "42263", "44108", "50000", "50220", "50221", "50222", "50223", "50230", "50231", "50232", "50244", "50278", "50287", "50300"]
       requestBody:
         content:
           application/json:
@@ -32338,7 +32834,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
           description: 错误码 40000 / 40060 / 40061 / 40120 / 40121 / 40122 / 40123 /
-            40159
+            40159 / 41410 / 41411 / 41412 / 41413 / 41414 / 41415 / 41416 / 41417
         "401":
           content:
             application/json:
@@ -32350,7 +32846,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305 / 42262 / 42263
+          description: 错误码 403 / 40304 / 40305 / 41301 / 41314 / 41316 / 41422 / 42262
+            / 42263
         "404":
           content:
             application/json:
@@ -32362,7 +32859,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40959 / 40960 / 40961 / 40997
+          description: 错误码 40959 / 40960 / 40961 / 40997 / 41303 / 41304 / 41421 /
+            41424 / 41425 / 41426 / 41427
         "500":
           content:
             application/json:
@@ -32375,7 +32873,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
           description: 错误码 50220 / 50221 / 50222 / 50223 / 50230 / 50231 / 50232 /
-            50244 / 50278
+            50244 / 50278 / 50287
         "503":
           content:
             application/json:
@@ -32392,11 +32890,11 @@ paths:
     get:
       description: ChatDocChunks lists a chat-referenced document's chunks for the
         full-document viewer.。需要权限 read:chat（由 accessRules 强制）。成功返回分页载荷，items 元素类型
-        ragflow.Chunk。声明了 6 个业务错误码：40094(400)、40304(403)、40305(403)、50202(502)、50210(502)、50253(502)（括号内是
+        ragflow.Chunk。声明了 7 个业务错误码：40094(400)、40304(403)、40305(403)、41316(403)、50202(502)、50210(502)、50253(502)（括号内是
         HTTP 状态）
       operationId: chatDocChunks
       x-ragflow-permission: read:chat
-      x-error-codes: ["40094", "40304", "40305", "50202", "50210", "50253"]
+      x-error-codes: ["40094", "40304", "40305", "41316", "50202", "50210", "50253"]
       parameters:
       - description: 查询参数 page（默认 1）
         in: query
@@ -32442,7 +32940,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41316
         "404":
           content:
             application/json:
@@ -32464,11 +32962,11 @@ paths:
   /api/v1/chat/document/preview:
     get:
       description: ChatDocPreview streams the original file of a chat-referenced document.。需要权限
-        read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 6 个业务错误码：40095(400)、40304(403)、40305(403)、50202(502)、50253(502)、50254(502)（括号内是
+        read:chat（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 7 个业务错误码：40095(400)、40304(403)、40305(403)、41316(403)、50202(502)、50253(502)、50254(502)（括号内是
         HTTP 状态）
       operationId: chatDocPreview
       x-ragflow-permission: read:chat
-      x-error-codes: ["40095", "40304", "40305", "50202", "50253", "50254"]
+      x-error-codes: ["40095", "40304", "40305", "41316", "50202", "50253", "50254"]
       parameters:
       - description: 查询参数 dataset
         in: query
@@ -32504,7 +33002,7 @@ paths:
             application/octet-stream:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41316
         "404":
           content:
             application/octet-stream:
@@ -32579,11 +33077,11 @@ paths:
   /api/v1/chat/image:
     get:
       description: ChatImage streams a referenced chunk image.。需要权限 read:chat（由 accessRules
-        强制）。成功返回原始字节，媒体类型 。声明了 7 个业务错误码：40096(400)、40304(403)、40305(403)、50202(502)、50249(502)、50253(502)、50255(502)（括号内是
+        强制）。成功返回原始字节，媒体类型 。声明了 8 个业务错误码：40096(400)、40304(403)、40305(403)、41316(403)、50202(502)、50249(502)、50253(502)、50255(502)（括号内是
         HTTP 状态）
       operationId: chatImage
       x-ragflow-permission: read:chat
-      x-error-codes: ["40096", "40304", "40305", "50202", "50249", "50253", "50255"]
+      x-error-codes: ["40096", "40304", "40305", "41316", "50202", "50249", "50253", "50255"]
       parameters:
       - description: 查询参数 dataset
         in: query
@@ -32629,7 +33127,7 @@ paths:
             application/octet-stream:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41316
         "404":
           content:
             application/octet-stream:
@@ -32651,11 +33149,11 @@ paths:
     get:
       description: ChatChunk deep-links to a source chunk referenced by a chat answer.
         It uses RAGFlow dataset/doc/chunk ids and enforces tenant ownership of the
-        dataset.。需要权限 read:chat（由 accessRules 强制）。成功返回 *ragflow.Chunk。声明了 4 个业务错误码：40093(400)、40304(403)、40305(403)、50249(502)（括号内是
+        dataset.。需要权限 read:chat（由 accessRules 强制）。成功返回 *ragflow.Chunk。声明了 5 个业务错误码：40093(400)、40304(403)、40305(403)、41316(403)、50249(502)（括号内是
         HTTP 状态）
       operationId: chatChunk
       x-ragflow-permission: read:chat
-      x-error-codes: ["40093", "40304", "40305", "50249"]
+      x-error-codes: ["40093", "40304", "40305", "41316", "50249"]
       parameters:
       - description: 查询参数 dataset
         in: query
@@ -32696,7 +33194,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41316
         "404":
           content:
             application/json:
@@ -32718,22 +33216,37 @@ paths:
     post:
       description: UploadChatFile accepts a multipart chat attachment and uploads
         it to the engine as a temporary blob, returning its metadata for attaching
-        to messages.。需要权限 execute:chat（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回
-        *ragflow.UploadedFile。声明了 8 个业务错误码：40000(400)、40061(400)、40062(400)、40063(400)、40064(400)、40304(403)、40305(403)、50232(502)（括号内是
+        to messages.。需要权限 execute:chat（由 accessRules 强制）。请求体为 multipart/form-data，文件字段名
+        file。成功返回 *ragflow.UploadedFile。声明了 17 个业务错误码：40000(400)、40304(403)、40305(403)、41401(400)、41402(400)、41403(400)、41404(400)、41405(400)、41406(400)、41407(400)、41409(403)、41430(503)、41431(500)、41432(500)、50232(502)、50244(502)、50292(502)（括号内是
         HTTP 状态）
       operationId: uploadChatFile
       x-ragflow-permission: execute:chat
-      x-error-codes: ["40000", "40061", "40062", "40063", "40064", "40304", "40305", "50232"]
+      x-error-codes: ["40000", "40304", "40305", "41401", "41402", "41403", "41404", "41405", "41406", "41407", "41409", "41430", "41431", "41432", "50232", "50244", "50292"]
+      parameters:
+      - description: 查询参数 chat_id
+        in: query
+        name: chat_id
+        schema:
+          type: string
+      - description: 查询参数 session_id
+        in: query
+        name: session_id
+        schema:
+          type: string
       requestBody:
         content:
-          application/json:
+          multipart/form-data:
             schema:
+              properties:
+                file:
+                  description: 上传文件（multipart/form-data 字段 file）
+                  format: binary
+                  type: string
+              required:
+              - file
               type: object
-          text/plain:
-            schema:
-              title: body
-              type: object
-        description: 本接口不接受请求体
+        description: 上传文件（multipart/form-data 字段 file）
+        required: true
       responses:
         "200":
           content:
@@ -32746,7 +33259,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40000 / 40061 / 40062 / 40063 / 40064
+          description: 错误码 40000 / 41401 / 41402 / 41403 / 41404 / 41405 / 41406 /
+            41407
         "401":
           content:
             application/json:
@@ -32758,13 +33272,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41409
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 404
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41431 / 41432
         "502":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 50232
+          description: 错误码 50232 / 50244 / 50292
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41430
       security:
       - BearerAuth: []
       summary: UploadChatFile accepts a multipart chat attachment and uploads it to
@@ -32912,11 +33444,11 @@ paths:
     post:
       description: CreateChat creates a chat assistant owned by the caller's tenant.。需要权限
         manage:chat（由 accessRules 强制）。请求体类型 chatPayload。成功返回 *model.ChatShadow。声明了
-        12 个业务错误码：40000(400)、40087(400)、40088(400)、40090(400)、40092(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50242(502)、50248(502)（括号内是
+        11 个业务错误码：40000(400)、40087(400)、40088(400)、40090(400)、40092(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50248(502)（括号内是
         HTTP 状态）
       operationId: createChat
       x-ragflow-permission: manage:chat
-      x-error-codes: ["40000", "40087", "40088", "40090", "40092", "40304", "40305", "41167", "42940", "50000", "50242", "50248"]
+      x-error-codes: ["40000", "40087", "40088", "40090", "40092", "40304", "40305", "41167", "42940", "50000", "50248"]
       parameters:
       - description: 查询参数 scope
         in: query
@@ -32991,7 +33523,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 50242 / 50248
+          description: 错误码 50248
       security:
       - BearerAuth: []
       summary: CreateChat creates a chat assistant owned by the caller's tenant
@@ -33306,10 +33838,11 @@ paths:
     delete:
       description: DeleteChatSessions deletes sessions of a chat assistant (batch).。需要权限
         manage:chat（由 accessRules 强制）。请求体类型 deleteSessionPayload。成功返回 DeleteChatSessionsResponse。声明了
-        4 个业务错误码：40000(400)、40304(403)、40305(403)、50246(502)（括号内是 HTTP 状态）
+        5 个业务错误码：40000(400)、40304(403)、40305(403)、50244(502)、50246(502)（括号内是 HTTP
+        状态）
       operationId: deleteChatSessions
       x-ragflow-permission: manage:chat
-      x-error-codes: ["40000", "40304", "40305", "50246"]
+      x-error-codes: ["40000", "40304", "40305", "50244", "50246"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -33362,7 +33895,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 50246
+          description: 错误码 50244 / 50246
       security:
       - BearerAuth: []
       summary: DeleteChatSessions deletes sessions of a chat assistant (batch)
@@ -33495,11 +34028,11 @@ paths:
   /api/v1/chats/{id}/sessions/{sessionId}:
     delete:
       description: DeleteChatSession deletes a single session.。需要权限 manage:chat（由
-        accessRules 强制）。成功返回 DeleteChatSessionResponse。声明了 3 个业务错误码：40304(403)、40305(403)、50246(502)（括号内是
+        accessRules 强制）。成功返回 DeleteChatSessionResponse。声明了 4 个业务错误码：40304(403)、40305(403)、50244(502)、50246(502)（括号内是
         HTTP 状态）
       operationId: deleteChatSession
       x-ragflow-permission: manage:chat
-      x-error-codes: ["40304", "40305", "50246"]
+      x-error-codes: ["40304", "40305", "50244", "50246"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -33543,7 +34076,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 50246
+          description: 错误码 50244 / 50246
       security:
       - BearerAuth: []
       summary: DeleteChatSession deletes a single session
@@ -35682,10 +36215,10 @@ paths:
   /api/v1/conversation-context/decisions:
     get:
       description: 需要权限 read:context-decision（由 accessRules 强制）。成功返回分页载荷，items 元素类型
-        model.ContextDecision
+        model.ContextDecision。声明了 1 个业务错误码：41314(403)（括号内是 HTTP 状态）
       operationId: listConversationContextDecisions
       x-ragflow-permission: read:context-decision
-      x-error-codes: []
+      x-error-codes: ["41314"]
       parameters:
       - description: 查询参数 page（默认 1）
         in: query
@@ -35729,6 +36262,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/internal_handler.ListConversationContextDecisionsEnvelope'
           description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41314
       security:
       - BearerAuth: []
       summary: list Conversation Context Decisions
@@ -35736,10 +36275,11 @@ paths:
       - context-decision
   /api/v1/conversation-context/decisions/{decisionId}:
     get:
-      description: 需要权限 read:context-decision（由 accessRules 强制）。成功返回 *model.ContextDecision
+      description: 需要权限 read:context-decision（由 accessRules 强制）。成功返回 *model.ContextDecision。声明了
+        1 个业务错误码：41314(403)（括号内是 HTTP 状态）
       operationId: getConversationContextDecision
       x-ragflow-permission: read:context-decision
-      x-error-codes: []
+      x-error-codes: ["41314"]
       parameters:
       - description: 路径参数 decisionId
         in: path
@@ -35754,6 +36294,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/internal_handler.GetConversationContextDecisionEnvelope'
           description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41314
         "404":
           content:
             application/json:
@@ -35767,10 +36313,11 @@ paths:
       - context-decision
   /api/v1/conversation-context/decisions/by-request/{requestId}:
     get:
-      description: 需要权限 read:context-decision（由 accessRules 强制）。成功返回 *model.ContextDecision
+      description: 需要权限 read:context-decision（由 accessRules 强制）。成功返回 *model.ContextDecision。声明了
+        1 个业务错误码：41314(403)（括号内是 HTTP 状态）
       operationId: getConversationContextDecisionByRequest
       x-ragflow-permission: read:context-decision
-      x-error-codes: []
+      x-error-codes: ["41314"]
       parameters:
       - description: 路径参数 requestId
         in: path
@@ -35785,6 +36332,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/internal_handler.GetConversationContextDecisionByRequestEnvelope'
           description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41314
         "404":
           content:
             application/json:
@@ -35799,10 +36352,11 @@ paths:
   /api/v1/conversation-context/preview:
     post:
       description: 需要权限 read:context-decision（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回
-        *service.ConversationContextPreview。声明了 1 个业务错误码：40130(400)（括号内是 HTTP 状态）
+        *service.ConversationContextPreview。声明了 2 个业务错误码：40130(400)、41314(403)（括号内是
+        HTTP 状态）
       operationId: previewConversationContext
       x-ragflow-permission: read:context-decision
-      x-error-codes: ["40130"]
+      x-error-codes: ["40130", "41314"]
       requestBody:
         content:
           application/json:
@@ -35826,6 +36380,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
           description: 错误码 40130
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41314
       security:
       - BearerAuth: []
       summary: preview Conversation Context
@@ -35835,10 +36395,10 @@ paths:
     get:
       description: ListConversationAssistants returns executable Chat/Agent assistants.。需要权限
         read:assistant（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ConversationAssistant。声明了
-        2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
+        4 个业务错误码：40000(400)、40304(403)、40305(403)、41314(403)（括号内是 HTTP 状态）
       operationId: listConversationAssistants
       x-ragflow-permission: read:assistant
-      x-error-codes: ["40304", "40305"]
+      x-error-codes: ["40000", "40304", "40305", "41314"]
       parameters:
       - description: 查询参数 kind
         in: query
@@ -35867,6 +36427,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/internal_handler.ListConversationAssistantsEnvelope'
           description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40000
         "401":
           content:
             application/json:
@@ -35878,7 +36444,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41314
       security:
       - BearerAuth: []
       summary: ListConversationAssistants returns executable Chat/Agent assistants
@@ -36444,6 +37010,584 @@ paths:
       summary: Dashboard returns the role-scoped operational summary
       tags:
       - dashboard
+  /api/v1/data-scope/activation-requests:
+    post:
+      description: 需要 manage:data-scope。提交共享审批后由 DataScope 审批执行器调用 InitializeTenantPolicy；无匹配审批策略时返回
+        40000。
+      operationId: requestDataScopeActivation
+      x-ragflow-permission: manage:data-scope
+      x-error-codes: ["40000", "40087", "40088", "42940"]
+      parameters:
+      - description: 幂等键（1-128 URL-safe 字符）
+        in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/internal_handler.DataScopeActivationRequest'
+              description: 激活原因
+              summary: body
+        description: 激活原因
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DataScopeApprovalAcceptedEnvelope'
+          description: Accepted
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40000 / 40087 / 40088
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无 manage:data-scope 权限
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 42940
+      security:
+      - BearerAuth: []
+      summary: 提交租户 DataScope 激活审批
+      tags:
+      - data-scope
+  /api/v1/data-scope/capability-requests:
+    post:
+      description: 需要 manage:data-scope。审批通过后由执行器调用 DeclareDataScopeCapability，证据字段必填。
+      operationId: requestDataScopeCapability
+      x-ragflow-permission: manage:data-scope
+      x-error-codes: ["40000", "40087", "40088", "42940"]
+      parameters:
+      - description: 幂等键（1-128 URL-safe 字符）
+        in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DataScopeCapabilityRequest'
+              description: 能力声明请求
+              summary: body
+        description: 能力声明请求
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DataScopeApprovalAcceptedEnvelope'
+          description: Accepted
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40000 / 40087 / 40088
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无 manage:data-scope 权限
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 42940
+      security:
+      - BearerAuth: []
+      summary: 提交 DataScope 能力声明审批
+      tags:
+      - data-scope
+  /api/v1/data-scope/decisions/{requestId}/explanation:
+    get:
+      description: 需要 read:data-scope。调用 ExplainDataScopeDecision 返回不可变判定解释；无权限时统一拒绝，不枚举请求是否存在。
+      operationId: explainDataScopeDecision
+      x-ragflow-permission: read:data-scope
+      x-error-codes: ["40000", "41315"]
+      parameters:
+      - description: 请求 ID
+        in: path
+        name: requestId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DataScopeDecisionEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40000
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无 read:data-scope 权限或错误码 41315
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 判定不存在
+      security:
+      - BearerAuth: []
+      summary: 读取一条 DataScope 判定解释
+      tags:
+      - data-scope
+  /api/v1/data-scope/diagnostics:
+    get:
+      description: 需要 read:data-scope。只返回模式、策略版本、事实计数、最近审计序号与保留期等元数据；不返回授权原因、例外原因、恢复证据、文档/片段文本或查询文本。未激活租户显式标记为
+        pre_activation 兼容窗口。
+      operationId: getDataScopeDiagnostics
+      x-ragflow-permission: read:data-scope
+      x-error-codes: []
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DataScopeDiagnosticsEnvelope'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无 read:data-scope 权限
+      security:
+      - BearerAuth: []
+      summary: 读取 DataScope 无业务内容的诊断元数据
+      tags:
+      - data-scope
+  /api/v1/data-scope/emergency-exception-requests:
+    post:
+      description: 需要 manage:data-scope。审批通过后由执行器调用 CreateEmergencyException；显式拒绝不可被覆盖。
+      operationId: requestDataScopeEmergencyException
+      x-ragflow-permission: manage:data-scope
+      x-error-codes: ["40000", "40087", "40088", "42940"]
+      parameters:
+      - description: 幂等键（1-128 URL-safe 字符）
+        in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DataScopeEmergencyExceptionRequest'
+              description: 紧急例外请求
+              summary: body
+        description: 紧急例外请求
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DataScopeApprovalAcceptedEnvelope'
+          description: Accepted
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40000 / 40087 / 40088
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无 manage:data-scope 权限
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 42940
+      security:
+      - BearerAuth: []
+      summary: 提交 DataScope 紧急例外审批
+      tags:
+      - data-scope
+  /api/v1/data-scope/grant-requests:
+    post:
+      description: 需要 manage:data-scope。object_id 由服务层按授权七元组生成，审批通过后由执行器调用 GrantDataScope。
+      operationId: requestDataScopeGrant
+      x-ragflow-permission: manage:data-scope
+      x-error-codes: ["40000", "40087", "40088", "42940"]
+      parameters:
+      - description: 幂等键（1-128 URL-safe 字符）
+        in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DataScopeGrantRequest'
+              description: 授权请求
+              summary: body
+        description: 授权请求
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DataScopeApprovalAcceptedEnvelope'
+          description: Accepted
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40000 / 40087 / 40088
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无 manage:data-scope 权限
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 42940
+      security:
+      - BearerAuth: []
+      summary: 提交 DataScope 授权审批
+      tags:
+      - data-scope
+  /api/v1/data-scope/grants/{id}/revoke-requests:
+    post:
+      description: 需要 manage:data-scope。审批通过后由执行器调用 RevokeDataScopeGrant；撤销会写不可变审计快照。
+      operationId: requestDataScopeRevoke
+      x-ragflow-permission: manage:data-scope
+      x-error-codes: ["40000", "40087", "40088", "42940"]
+      parameters:
+      - description: 幂等键（1-128 URL-safe 字符）
+        in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+      - description: 授权 ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DataScopeRevokeRequest'
+              description: 撤销请求
+              summary: body
+        description: 撤销请求
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DataScopeApprovalAcceptedEnvelope'
+          description: Accepted
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40000 / 40087 / 40088
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无 manage:data-scope 权限
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 授权不存在
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 42940
+      security:
+      - BearerAuth: []
+      summary: 提交 DataScope 授权撤销审批
+      tags:
+      - data-scope
+  /api/v1/data-scope/mode:
+    put:
+      description: 需要 manage:data-scope。restricted 为回滚第二层（拒绝受影响业务，保留无业务内容的诊断通道）；enforcing
+        为恢复，必须附恢复前检查/安全回归证据。紧急例外模式不能直接写入，只能由已批准且限时的紧急例外派生；显式拒绝不可被任何例外覆盖。
+      operationId: changeDataScopeMode
+      x-ragflow-permission: manage:data-scope
+      x-error-codes: ["40000", "41301", "41302"]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/internal_handler.DataScopeModeRequest'
+              description: 模式切换请求
+              summary: body
+        description: 模式切换请求
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DataScopeModeEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40000（模式非法、缺原因或缺恢复前检查证据）
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无 manage:data-scope 权限或错误码 41301
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41302 策略版本过期
+      security:
+      - BearerAuth: []
+      summary: 切换 DataScope 运行模式（受限/恢复）
+      tags:
+      - data-scope
+  /api/v1/data-scope/passthrough-exception-requests:
+    post:
+      description: 需要 manage:data-scope。审批通过后由执行器调用 CreatePassthroughException；默认关闭，必须附残差风险告知。
+      operationId: requestDataScopePassthroughException
+      x-ragflow-permission: manage:data-scope
+      x-error-codes: ["40000", "40087", "40088", "42940"]
+      parameters:
+      - description: 幂等键（1-128 URL-safe 字符）
+        in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DataScopePassthroughExceptionRequest'
+              description: 透传例外请求
+              summary: body
+        description: 透传例外请求
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DataScopeApprovalAcceptedEnvelope'
+          description: Accepted
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40000 / 40087 / 40088
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无 manage:data-scope 权限
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 42940
+      security:
+      - BearerAuth: []
+      summary: 提交 DataScope 透传例外审批
+      tags:
+      - data-scope
+  /api/v1/data-scope/policy-input-changes:
+    post:
+      description: 需要 manage:data-scope。调用 NotifyPolicyInputChanged 递增租户策略版本并写入审计事件。
+      operationId: notifyDataScopePolicyInputChanged
+      x-ragflow-permission: manage:data-scope
+      x-error-codes: ["40000", "41301", "41302"]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/internal_handler.DataScopePolicyInputChangeRequest'
+              description: 变更原因
+              summary: body
+        description: 变更原因
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DataScopePolicyVersionEnvelope'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40000
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无 manage:data-scope 权限或错误码 41301 / 41302
+      security:
+      - BearerAuth: []
+      summary: 通知 DataScope 策略输入发生变化
+      tags:
+      - data-scope
+  /api/v1/data-scope/purge-expired:
+    post:
+      description: 需要 manage:data-scope。调用 PurgeExpiredDataScopeFacts，删除过期授权并逐条写入审计事件。
+      operationId: purgeExpiredDataScopeFacts
+      x-ragflow-permission: manage:data-scope
+      x-error-codes: ["41301", "41302"]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+          text/plain:
+            schema:
+              title: body
+              type: object
+        description: 无需请求体
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_handler.DataScopePurgeEnvelope'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 401 未认证
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 403 无 manage:data-scope 权限或错误码 41301 / 41302
+      security:
+      - BearerAuth: []
+      summary: 清理当前租户过期的 DataScope 事实
+      tags:
+      - data-scope
   /api/v1/datasets:
     delete:
       description: DeleteDatasets batch-deletes datasets.。需要权限 manage:dataset（由 accessRules
@@ -36522,11 +37666,11 @@ paths:
       - dataset
     get:
       description: ListAllDatasets lists datasets across tenants for platform admins.。需要权限
-        read:dataset（由 accessRules 强制）。成功返回 []service.DatasetSummary。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是
+        read:dataset（由 accessRules 强制）。成功返回 []service.DatasetSummary。声明了 6 个业务错误码：40304(403)、40305(403)、41301(403)、41304(409)、41314(403)、41316(403)（括号内是
         HTTP 状态）
       operationId: listAllDatasets
       x-ragflow-permission: read:dataset
-      x-error-codes: ["40304", "40305"]
+      x-error-codes: ["40304", "40305", "41301", "41304", "41314", "41316"]
       parameters:
       - description: 查询参数 name
         in: query
@@ -36577,7 +37721,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41301 / 41314 / 41316
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41304
       security:
       - BearerAuth: []
       summary: ListAllDatasets lists datasets across tenants for platform admins
@@ -37782,11 +38932,11 @@ paths:
       - own:document
     get:
       description: ListDocuments lists documents of a dataset.。需要权限 read:document（由
-        accessRules 强制）。成功返回 []service.DocumentSummary。声明了 4 个业务错误码：40304(403)、40305(403)、50000(500)、50202(502)（括号内是
+        accessRules 强制）。成功返回 []service.DocumentSummary。声明了 5 个业务错误码：40304(403)、40305(403)、41316(403)、50000(500)、50202(502)（括号内是
         HTTP 状态）
       operationId: listDocuments
       x-ragflow-permission: read:document
-      x-error-codes: ["40304", "40305", "50000", "50202"]
+      x-error-codes: ["40304", "40305", "41316", "50000", "50202"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -37828,7 +38978,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41316
         "404":
           content:
             application/json:
@@ -37859,8 +39009,8 @@ paths:
         rather than "whatever fits in a JSON body". And a body the server refused
         to read is reported as 413/41300 — it used to surface as 400/40000 "file is
         required", which told the caller to attach a file it had already attached.。需要权限
-        append:document（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.DocumentSummary。声明了
-        17 个业务错误码：40000(400)、40296(400)、40298(409)、40299(409)、40304(403)、40305(403)、41300(413)、50000(500)、50201(502)、50202(502)、50203(502)、50211(502)、50212(502)、50295(502)、50296(502)、50297(502)、50298(502)（括号内是
+        append:document（由 accessRules 强制）。请求体为 multipart/form-data，文件字段名 file。成功返回
+        *service.DocumentSummary。声明了 17 个业务错误码：40000(400)、40296(400)、40298(409)、40299(409)、40304(403)、40305(403)、41300(413)、50000(500)、50201(502)、50202(502)、50203(502)、50211(502)、50212(502)、50295(502)、50296(502)、50297(502)、50298(502)（括号内是
         HTTP 状态）
       operationId: uploadDocument
       x-ragflow-permission: append:document
@@ -37884,14 +39034,20 @@ paths:
           type: string
       requestBody:
         content:
-          application/json:
+          multipart/form-data:
             schema:
+              properties:
+                file:
+                  description: 上传文件（multipart/form-data 字段 file）
+                  format: binary
+                  type: string
+                source_key:
+                  description: 表单字段 source_key
+                  type: string
+              required:
+              - file
               type: object
-          text/plain:
-            schema:
-              title: body
-              type: object
-        description: 本接口不接受请求体
+        description: 上传文件（multipart/form-data 字段 file）
       responses:
         "200":
           content:
@@ -38051,10 +39207,10 @@ paths:
     get:
       description: ListDocumentChunks returns a document's parsed chunks for verification.。需要权限
         read:document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ChunkSummary。声明了
-        3 个业务错误码：40304(403)、40305(403)、50210(502)（括号内是 HTTP 状态）
+        4 个业务错误码：40304(403)、40305(403)、41316(403)、50210(502)（括号内是 HTTP 状态）
       operationId: listDocumentChunks
       x-ragflow-permission: read:document
-      x-error-codes: ["40304", "40305", "50210"]
+      x-error-codes: ["40304", "40305", "41316", "50210"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -38112,7 +39268,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41316
         "404":
           content:
             application/json:
@@ -38878,10 +40034,10 @@ paths:
     get:
       description: PreviewDocument streams a document's raw file so the original can
         be shown alongside its parsed chunks.。需要权限 read:document（由 accessRules 强制）。成功返回原始字节，媒体类型
-        。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
+        。声明了 3 个业务错误码：40304(403)、40305(403)、41316(403)（括号内是 HTTP 状态）
       operationId: previewDocument
       x-ragflow-permission: read:document
-      x-error-codes: ["40304", "40305"]
+      x-error-codes: ["40304", "40305", "41316"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -38929,7 +40085,7 @@ paths:
             application/octet-stream:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41316
         "404":
           content:
             application/octet-stream:
@@ -39689,11 +40845,11 @@ paths:
   /api/v1/datasets/{id}/incremental:
     get:
       description: ListIncrementalLedger exposes the tenant's logical revision projection.。需要权限
-        read:document（由 accessRules 强制）。成功返回 []model.IncrementalLedger。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是
+        read:document（由 accessRules 强制）。成功返回 []model.IncrementalLedger。声明了 2 个业务错误码：40305(403)、41316(403)（括号内是
         HTTP 状态）
       operationId: listIncrementalLedger
       x-ragflow-permission: read:document
-      x-error-codes: ["40304", "40305"]
+      x-error-codes: ["40305", "41316"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -39735,7 +40891,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 40305 / 41316
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 404
       security:
       - BearerAuth: []
       summary: ListIncrementalLedger exposes the tenant's logical revision projection
@@ -40619,11 +41781,11 @@ paths:
         one dataset (C2 retrieval-test panel, 221 §5.4). Read-path: read dataset +
         resolved tenant scope; every execution is recorded as a knowledge-ops event
         inside the service layer.。需要权限 read:dataset（由 accessRules 强制）。请求体类型 service.DatasetRetrievalTestInput。成功返回
-        *service.DatasetRetrievalTestResult。声明了 5 个业务错误码：40120(400)、40304(403)、40305(403)、42263(403)、50300(503)（括号内是
+        *service.DatasetRetrievalTestResult。声明了 6 个业务错误码：40120(400)、40304(403)、40305(403)、41316(403)、42263(403)、50300(503)（括号内是
         HTTP 状态）'
       operationId: testDatasetRetrieval
       x-ragflow-permission: read:dataset
-      x-error-codes: ["40120", "40304", "40305", "42263", "50300"]
+      x-error-codes: ["40120", "40304", "40305", "41316", "42263", "50300"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -40674,7 +41836,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305 / 42263
+          description: 错误码 403 / 40304 / 40305 / 41316 / 42263
         "404":
           content:
             application/json:
@@ -43709,11 +44871,11 @@ paths:
       - release-governance
     post:
       description: 需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回
-        *model.EvaluationRun。声明了 3 个业务错误码：40070(400)、40072(400)、50000(500)（括号内是 HTTP
-        状态）
+        *model.EvaluationRun。声明了 4 个业务错误码：40070(400)、40072(400)、41316(403)、50000(500)（括号内是
+        HTTP 状态）
       operationId: createEvaluationRun
       x-ragflow-permission: execute:release-governance
-      x-error-codes: ["40070", "40072", "50000"]
+      x-error-codes: ["40070", "40072", "41316", "50000"]
       requestBody:
         content:
           application/json:
@@ -43737,6 +44899,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
           description: 错误码 40070 / 40072
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41316
         "404":
           content:
             application/json:
@@ -44819,10 +45987,10 @@ paths:
       description: WeComCallback verifies the encrypted platform callback. GET handles
         WeCom's URL verification; POST acknowledges quickly and executes the question
         in the background because LLM completion can exceed the platform callback
-        timeout.。只要求登录，没有额外的 RBAC 规则。成功返回原始字节，媒体类型 text/plain。声明了 22 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、42262(403)、42263(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)、50320(503)（括号内是
+        timeout.。只要求登录，没有额外的 RBAC 规则。成功返回原始字节，媒体类型 text/plain。声明了 30 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、41314(403)、41410(400)、41411(400)、41412(400)、41417(400)、41424(409)、41425(409)、41426(409)、42262(403)、42263(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)、50320(503)（括号内是
         HTTP 状态）
       operationId: weComCallback
-      x-error-codes: ["40060", "40090", "40091", "40096", "40159", "40305", "40320", "40920", "40960", "42262", "42263", "50220", "50221", "50222", "50230", "50232", "50240", "50241", "50244", "50278", "50300", "50320"]
+      x-error-codes: ["40060", "40090", "40091", "40096", "40159", "40305", "40320", "40920", "40960", "41314", "41410", "41411", "41412", "41417", "41424", "41425", "41426", "42262", "42263", "50220", "50221", "50222", "50230", "50232", "50240", "50241", "50244", "50278", "50300", "50320"]
       parameters:
       - description: 查询参数 msg_signature
         in: query
@@ -44856,7 +46024,8 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40060 / 40090 / 40091 / 40096 / 40159 / 40320
+          description: 错误码 40060 / 40090 / 40091 / 40096 / 40159 / 40320 / 41410 /
+            41411 / 41412 / 41417
         "401":
           content:
             text/plain:
@@ -44868,7 +46037,7 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305 / 42262 / 42263
+          description: 错误码 403 / 40305 / 41314 / 42262 / 42263
         "404":
           content:
             text/plain:
@@ -44880,7 +46049,7 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40920 / 40960
+          description: 错误码 40920 / 40960 / 41424 / 41425 / 41426
         "502":
           content:
             text/plain:
@@ -44902,10 +46071,10 @@ paths:
         WeCom's URL verification; POST acknowledges quickly and executes the question
         in the background because LLM completion can exceed the platform callback
         timeout.。只要求登录，没有额外的 RBAC 规则。本接口不接受请求体，服务端会忽略请求体内容。成功返回原始字节，媒体类型 text/plain。声明了
-        22 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、42262(403)、42263(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)、50320(503)（括号内是
+        30 个业务错误码：40060(400)、40090(400)、40091(400)、40096(400)、40159(400)、40305(403)、40320(400)、40920(409)、40960(409)、41314(403)、41410(400)、41411(400)、41412(400)、41417(400)、41424(409)、41425(409)、41426(409)、42262(403)、42263(403)、50220(502)、50221(502)、50222(502)、50230(502)、50232(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)、50320(503)（括号内是
         HTTP 状态）
       operationId: weComCallbackPost
-      x-error-codes: ["40060", "40090", "40091", "40096", "40159", "40305", "40320", "40920", "40960", "42262", "42263", "50220", "50221", "50222", "50230", "50232", "50240", "50241", "50244", "50278", "50300", "50320"]
+      x-error-codes: ["40060", "40090", "40091", "40096", "40159", "40305", "40320", "40920", "40960", "41314", "41410", "41411", "41412", "41417", "41424", "41425", "41426", "42262", "42263", "50220", "50221", "50222", "50230", "50232", "50240", "50241", "50244", "50278", "50300", "50320"]
       parameters:
       - description: 查询参数 msg_signature
         in: query
@@ -44949,7 +46118,8 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40060 / 40090 / 40091 / 40096 / 40159 / 40320
+          description: 错误码 40060 / 40090 / 40091 / 40096 / 40159 / 40320 / 41410 /
+            41411 / 41412 / 41417
         "401":
           content:
             text/plain:
@@ -44961,7 +46131,7 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305 / 42262 / 42263
+          description: 错误码 403 / 40305 / 41314 / 42262 / 42263
         "404":
           content:
             text/plain:
@@ -44973,7 +46143,7 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40920 / 40960
+          description: 错误码 40920 / 40960 / 41424 / 41425 / 41426
         "502":
           content:
             text/plain:
@@ -45907,10 +47077,10 @@ paths:
   /api/v1/knowledge-lifecycle/health:
     get:
       description: 需要权限 read:knowledge-lifecycle（由 accessRules 强制）。成功返回 *service.KnowledgeHealthSummary。声明了
-        1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+        2 个业务错误码：40305(403)、41316(403)（括号内是 HTTP 状态）
       operationId: knowledgeHealth
       x-ragflow-permission: read:knowledge-lifecycle
-      x-error-codes: ["40305"]
+      x-error-codes: ["40305", "41316"]
       responses:
         "200":
           content:
@@ -45929,7 +47099,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41316
       security:
       - BearerAuth: []
       summary: knowledge Health
@@ -46157,11 +47327,11 @@ paths:
   /api/v1/knowledge-ops:
     get:
       description: KnowledgeOpsSummary returns aggregate KPIs for a date range.。需要权限
-        read:knowledge-ops（由 accessRules 强制）。成功返回 *model.KnowledgeOpsSummary。声明了 2
-        个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
+        read:knowledge-ops（由 accessRules 强制）。成功返回 *model.KnowledgeOpsSummary。声明了 3
+        个业务错误码：40304(403)、40305(403)、41316(403)（括号内是 HTTP 状态）
       operationId: knowledgeOpsSummary
       x-ragflow-permission: read:knowledge-ops
-      x-error-codes: ["40304", "40305"]
+      x-error-codes: ["40304", "40305", "41316"]
       parameters:
       - description: 查询参数 date_from
         in: query
@@ -46196,7 +47366,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41316
       security:
       - BearerAuth: []
       summary: KnowledgeOpsSummary returns aggregate KPIs for a date range
@@ -46898,10 +48068,11 @@ paths:
     get:
       description: ListCompilationRecovery exposes the unknown-run governance queue.。需要权限
         read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.CompilationRecoveryQueueItem。声明了
-        3 个业务错误码：40304(403)、40305(403)、50000(500)（括号内是 HTTP 状态）
+        8 个业务错误码：40000(400)、40304(403)、40305(403)、41302(409)、41312(403)、41314(403)、41316(403)、50000(500)（括号内是
+        HTTP 状态）
       operationId: listCompilationRecovery
       x-ragflow-permission: read:knowledge-ops
-      x-error-codes: ["40304", "40305", "50000"]
+      x-error-codes: ["40000", "40304", "40305", "41302", "41312", "41314", "41316", "50000"]
       parameters:
       - description: 查询参数 page（默认 1）
         in: query
@@ -46925,6 +48096,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/internal_handler.ListCompilationRecoveryEnvelope'
           description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40000
         "401":
           content:
             application/json:
@@ -46936,13 +48113,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41312 / 41314 / 41316
         "404":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
           description: 错误码 404
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41302
         "500":
           content:
             application/json:
@@ -46958,11 +48141,11 @@ paths:
     post:
       description: RequestCompilationRecoveryApproval submits the governed recovery
         action.。需要权限 execute:compilation（由 accessRules 强制）。请求体类型 service.CompilationRecoveryApprovalRequest。成功返回
-        *model.Approval。声明了 20 个业务错误码：40000(400)、40060(400)、40072(400)、40087(400)、40088(400)、40089(400)、40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40097(400)、40152(400)、40305(403)、40976(409)、41167(400)、42940(429)、44104(409)、44105(400)、50000(500)（括号内是
+        *model.Approval。声明了 21 个业务错误码：40000(400)、40060(400)、40072(400)、40087(400)、40088(400)、40089(400)、40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40097(400)、40152(400)、40305(403)、40976(409)、41167(400)、41316(403)、42940(429)、44104(409)、44105(400)、50000(500)（括号内是
         HTTP 状态）
       operationId: requestCompilationRecoveryApproval
       x-ragflow-permission: execute:compilation
-      x-error-codes: ["40000", "40060", "40072", "40087", "40088", "40089", "40090", "40091", "40092", "40093", "40094", "40097", "40152", "40305", "40976", "41167", "42940", "44104", "44105", "50000"]
+      x-error-codes: ["40000", "40060", "40072", "40087", "40088", "40089", "40090", "40091", "40092", "40093", "40094", "40097", "40152", "40305", "40976", "41167", "41316", "42940", "44104", "44105", "50000"]
       parameters:
       - description: 路径参数 runId
         in: path
@@ -47004,7 +48187,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41316
         "404":
           content:
             application/json:
@@ -47038,10 +48221,10 @@ paths:
     post:
       description: ProbeCompilationRecoveryRun performs one read-only downstream probe.。需要权限
         execute:compilation（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.CompilationRun。声明了
-        2 个业务错误码：40305(403)、50000(500)（括号内是 HTTP 状态）
+        3 个业务错误码：40305(403)、41316(403)、50000(500)（括号内是 HTTP 状态）
       operationId: probeCompilationRecoveryRun
       x-ragflow-permission: execute:compilation
-      x-error-codes: ["40305", "50000"]
+      x-error-codes: ["40305", "41316", "50000"]
       parameters:
       - description: 路径参数 runId
         in: path
@@ -47077,7 +48260,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41316
         "404":
           content:
             application/json:
@@ -47302,10 +48485,11 @@ paths:
   /api/v1/knowledge-ops/events/{id}/to-eval-case:
     post:
       description: 需要权限 manage:eval-set（由 accessRules 强制）。请求体类型 ConvertBadcaseToEvalCaseRequest。成功返回
-        *model.EvalCase。声明了 3 个业务错误码：40069(400)、40134(400)、40305(403)（括号内是 HTTP 状态）
+        *model.EvalCase。声明了 4 个业务错误码：40069(400)、40134(400)、40305(403)、41314(403)（括号内是
+        HTTP 状态）
       operationId: convertBadcaseToEvalCase
       x-ragflow-permission: manage:eval-set
-      x-error-codes: ["40069", "40134", "40305"]
+      x-error-codes: ["40069", "40134", "40305", "41314"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -47346,7 +48530,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 403 / 40305 / 41314
         "404":
           content:
             application/json:
@@ -47363,10 +48547,10 @@ paths:
       description: 'MetricsContract returns the frozen metric contract board (doc/107
         §3.3.2): the latest route evaluation gate plus the 30-day answer/operations
         KPIs.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *service.MetricsContractBoard。声明了
-        2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）'
+        3 个业务错误码：40304(403)、40305(403)、41316(403)（括号内是 HTTP 状态）'
       operationId: metricsContract
       x-ragflow-permission: read:knowledge-ops
-      x-error-codes: ["40304", "40305"]
+      x-error-codes: ["40304", "40305", "41316"]
       responses:
         "200":
           content:
@@ -47385,7 +48569,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41316
       security:
       - BearerAuth: []
       summary: 'MetricsContract returns the frozen metric contract board (doc/107
@@ -47756,10 +48940,12 @@ paths:
       - knowledge-ops
   /api/v1/knowledge-ops/trace-runs:
     get:
-      description: 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.TraceRun
+      description: 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.TraceRun。声明了
+        5 个业务错误码：40000(400)、41302(409)、41312(403)、41314(403)、41316(403)（括号内是 HTTP
+        状态）
       operationId: listTraceRuns
       x-ragflow-permission: read:knowledge-ops
-      x-error-codes: []
+      x-error-codes: ["40000", "41302", "41312", "41314", "41316"]
       parameters:
       - description: 查询参数 page（默认 1）
         in: query
@@ -47808,6 +48994,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/internal_handler.ListTraceRunsEnvelope'
           description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 40000
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41312 / 41314 / 41316
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41302
       security:
       - BearerAuth: []
       summary: List Trace Runs
@@ -47861,10 +49065,11 @@ paths:
   /api/v1/knowledge-ops/trace-runs/{id}:
     get:
       description: 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.TraceRun。声明了
-        2 个业务错误码：40099(400)、40305(403)（括号内是 HTTP 状态）
+        6 个业务错误码：40000(400)、40099(400)、41302(409)、41312(403)、41314(403)、41316(403)（括号内是
+        HTTP 状态）
       operationId: getTraceRun
       x-ragflow-permission: read:knowledge-ops
-      x-error-codes: ["40099", "40305"]
+      x-error-codes: ["40000", "40099", "41302", "41312", "41314", "41316"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -47884,25 +49089,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40099
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 401
+          description: 错误码 40000 / 40099
         "403":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 41312 / 41314 / 41316
         "404":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
           description: 错误码 404
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41302
       security:
       - BearerAuth: []
       summary: Get Trace Run
@@ -48486,11 +49691,11 @@ paths:
   /api/v1/knowledge-strategies/{id}/probe:
     post:
       description: 需要权限 execute:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回
-        *model.KnowledgeCapabilityProbe。声明了 5 个业务错误码：40120(400)、40136(400)、42263(403)、50000(500)、50300(503)（括号内是
+        *model.KnowledgeCapabilityProbe。声明了 6 个业务错误码：40120(400)、40136(400)、41316(403)、42263(403)、50000(500)、50300(503)（括号内是
         HTTP 状态）
       operationId: probeKnowledgeStrategy
       x-ragflow-permission: execute:knowledge-strategy
-      x-error-codes: ["40120", "40136", "42263", "50000", "50300"]
+      x-error-codes: ["40120", "40136", "41316", "42263", "50000", "50300"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -48526,7 +49731,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 42263
+          description: 错误码 41316 / 42263
         "404":
           content:
             application/json:
@@ -48597,11 +49802,11 @@ paths:
   /api/v1/knowledge-strategies/{id}/retrieve:
     post:
       description: 需要权限 execute:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回
-        *service.KnowledgeStrategyExecution。声明了 4 个业务错误码：40120(400)、42263(403)、50000(500)、50300(503)（括号内是
+        *service.KnowledgeStrategyExecution。声明了 5 个业务错误码：40120(400)、41316(403)、42263(403)、50000(500)、50300(503)（括号内是
         HTTP 状态）
       operationId: executeKnowledgeStrategy
       x-ragflow-permission: execute:knowledge-strategy
-      x-error-codes: ["40120", "42263", "50000", "50300"]
+      x-error-codes: ["40120", "41316", "42263", "50000", "50300"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -48637,7 +49842,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 42263
+          description: 错误码 41316 / 42263
         "404":
           content:
             application/json:
@@ -56066,11 +57271,11 @@ paths:
         from. The job is addressed by its own id rather than "the report''s latest
         job" because a client that reconnects is talking about one specific run: inferring
         it would let a snapshot of run #2 be paired with a cursor from run #1.。需要权限
-        read:report（由 accessRules 强制）。成功返回 *service.ReportJobSnapshot。声明了 2 个业务错误码：44108(404)、44109(404)（括号内是
+        read:report（由 accessRules 强制）。成功返回 *service.ReportJobSnapshot。声明了 3 个业务错误码：41314(403)、44108(404)、44109(404)（括号内是
         HTTP 状态）'
       operationId: getReportJob
       x-ragflow-permission: read:report
-      x-error-codes: ["44108", "44109"]
+      x-error-codes: ["41314", "44108", "44109"]
       parameters:
       - description: 路径参数 jobId
         in: path
@@ -56085,6 +57290,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/internal_handler.GetReportJobEnvelope'
           description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41314
         "404":
           content:
             application/json:
@@ -56149,11 +57360,11 @@ paths:
         writes a fresh pending section row. The response body carries both the new
         job and the new section (with `job_kind`/`rewrite_reason`) so a client can
         render in-flight state without a follow-up GET.。需要权限 execute:report（由 accessRules
-        强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RetryReportSectionResult。声明了 7 个业务错误码：40305(403)、44104(409)、44105(400)、44107(404)、44108(404)、44109(404)、44110(409)（括号内是
+        强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RetryReportSectionResult。声明了 8 个业务错误码：40305(403)、41314(403)、44104(409)、44105(400)、44107(404)、44108(404)、44109(404)、44110(409)（括号内是
         HTTP 状态）
       operationId: retryReportSection
       x-ragflow-permission: execute:report
-      x-error-codes: ["40305", "44104", "44105", "44107", "44108", "44109", "44110"]
+      x-error-codes: ["40305", "41314", "44104", "44105", "44107", "44108", "44109", "44110"]
       parameters:
       - description: 路径参数 jobId
         in: path
@@ -56201,7 +57412,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305
+          description: 错误码 403 / 40305 / 41314
         "404":
           content:
             application/json:
@@ -56736,11 +57947,11 @@ paths:
         but the content does not. Answering 200 would claim a finished report and
         make the first `GET /reports/:id` look like a regression.。需要权限 execute:report（由
         accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.CreateReportResult。声明了
-        12 个业务错误码：40105(400)、40305(403)、42263(403)、44101(404)、44102(400)、44104(409)、44105(400)、44108(404)、44109(404)、44114(400)、50000(500)、50300(503)（括号内是
+        13 个业务错误码：40105(400)、40305(403)、41316(403)、42263(403)、44101(404)、44102(400)、44104(409)、44105(400)、44108(404)、44109(404)、44114(400)、50000(500)、50300(503)（括号内是
         HTTP 状态）'
       operationId: createReport
       x-ragflow-permission: execute:report
-      x-error-codes: ["40105", "40305", "42263", "44101", "44102", "44104", "44105", "44108", "44109", "44114", "50000", "50300"]
+      x-error-codes: ["40105", "40305", "41316", "42263", "44101", "44102", "44104", "44105", "44108", "44109", "44114", "50000", "50300"]
       requestBody:
         content:
           application/json:
@@ -56775,7 +57986,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305 / 42263
+          description: 错误码 403 / 40305 / 41316 / 42263
         "404":
           content:
             application/json:
@@ -56809,11 +58020,11 @@ paths:
     delete:
       description: deleteReport closes a report and opens its 7-day recovery window.。需要权限
         delete:own:report（由 accessRules 强制）。请求体类型 deleteReportRequest。成功返回 DeleteReportResponse。声明了
-        5 个业务错误码：40070(400)、40305(403)、44105(400)、44108(404)、44109(404)（括号内是 HTTP
-        状态）
+        6 个业务错误码：40070(400)、40305(403)、41314(403)、44105(400)、44108(404)、44109(404)（括号内是
+        HTTP 状态）
       operationId: deleteReport
       x-ragflow-permission: delete:own:report
-      x-error-codes: ["40070", "40305", "44105", "44108", "44109"]
+      x-error-codes: ["40070", "40305", "41314", "44105", "44108", "44109"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -56859,7 +58070,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41314
         "404":
           content:
             application/json:
@@ -56873,10 +58084,10 @@ paths:
       - own:report
     get:
       description: 需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportDetail。声明了
-        3 个业务错误码：40305(403)、44108(404)、44109(404)（括号内是 HTTP 状态）
+        4 个业务错误码：40305(403)、41314(403)、44108(404)、44109(404)（括号内是 HTTP 状态）
       operationId: getReport
       x-ragflow-permission: read:report
-      x-error-codes: ["40305", "44108", "44109"]
+      x-error-codes: ["40305", "41314", "44108", "44109"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -56902,7 +58113,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41314
         "404":
           content:
             application/json:
@@ -56924,11 +58135,11 @@ paths:
         not 204: the panel must show what the server actually stored (a grantee the
         server skipped, a policy it normalised) instead of echoing what the client
         sent.。需要权限 execute:report（由 accessRules 强制）。请求体类型 service.SetReportAccessRequest。成功返回
-        *service.ReportAccessView。声明了 6 个业务错误码：40305(403)、44104(409)、44105(400)、44108(404)、44109(404)、50000(500)（括号内是
+        *service.ReportAccessView。声明了 7 个业务错误码：40305(403)、41314(403)、44104(409)、44105(400)、44108(404)、44109(404)、50000(500)（括号内是
         HTTP 状态）'
       operationId: putReportAccess
       x-ragflow-permission: execute:report
-      x-error-codes: ["40305", "44104", "44105", "44108", "44109", "50000"]
+      x-error-codes: ["40305", "41314", "44104", "44105", "44108", "44109", "50000"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -56969,7 +58180,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305
+          description: 错误码 403 / 40305 / 41314
         "404":
           content:
             application/json:
@@ -57065,11 +58276,11 @@ paths:
         accepted and nothing has changed yet, which is a different thing from a failure
         and must not be reported as one.。需要权限 execute:report（由 accessRules 强制）。请求体类型
         service.ReportBudgetExtensionRequest。成功返回 *service.ReportBudgetExtensionView。声明了
-        22 个业务错误码：40060(400)、40072(400)、40087(400)、40088(400)、40089(400)、40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40097(400)、40152(400)、40305(403)、40976(409)、41167(400)、42940(429)、44104(409)、44105(400)、44108(404)、44109(404)、44112(500)、50000(500)（括号内是
+        23 个业务错误码：40060(400)、40072(400)、40087(400)、40088(400)、40089(400)、40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40097(400)、40152(400)、40305(403)、40976(409)、41167(400)、41314(403)、42940(429)、44104(409)、44105(400)、44108(404)、44109(404)、44112(500)、50000(500)（括号内是
         HTTP 状态）'
       operationId: postReportBudgetExtension
       x-ragflow-permission: execute:report
-      x-error-codes: ["40060", "40072", "40087", "40088", "40089", "40090", "40091", "40092", "40093", "40094", "40097", "40152", "40305", "40976", "41167", "42940", "44104", "44105", "44108", "44109", "44112", "50000"]
+      x-error-codes: ["40060", "40072", "40087", "40088", "40089", "40090", "40091", "40092", "40093", "40094", "40097", "40152", "40305", "40976", "41167", "41314", "42940", "44104", "44105", "44108", "44109", "44112", "50000"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -57111,7 +58322,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305
+          description: 错误码 403 / 40305 / 41314
         "404":
           content:
             application/json:
@@ -57149,10 +58360,11 @@ paths:
         not "the report is cancelled". The terminal state is derived by finalize (§8.4),
         so a 200 here would be a promise the server cannot keep yet.。需要权限 execute:report（由
         accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportCancelResult。声明了
-        4 个业务错误码：40305(403)、44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）'
+        5 个业务错误码：40305(403)、41314(403)、44104(409)、44108(404)、44109(404)（括号内是 HTTP
+        状态）'
       operationId: cancelReport
       x-ragflow-permission: execute:report
-      x-error-codes: ["40305", "44104", "44108", "44109"]
+      x-error-codes: ["40305", "41314", "44104", "44108", "44109"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -57188,7 +58400,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41314
         "404":
           content:
             application/json:
@@ -57216,11 +58428,11 @@ paths:
         with 44105 instead of being read as "current": a client that asked for `revision=0`
         after a regenerate would silently get the published base (or the running draft)
         and never learn it asked for nothing.。需要权限 read:report（由 accessRules 强制）。成功返回
-        *service.ReportFollowUpView。声明了 5 个业务错误码：40305(403)、44105(400)、44107(404)、44108(404)、44109(404)（括号内是
+        *service.ReportFollowUpView。声明了 6 个业务错误码：40305(403)、41314(403)、44105(400)、44107(404)、44108(404)、44109(404)（括号内是
         HTTP 状态）'
       operationId: getReportFollowUps
       x-ragflow-permission: read:report
-      x-error-codes: ["40305", "44105", "44107", "44108", "44109"]
+      x-error-codes: ["40305", "41314", "44105", "44107", "44108", "44109"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -57262,7 +58474,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41314
         "404":
           content:
             application/json:
@@ -57282,11 +58494,11 @@ paths:
         by the time this answers, so there is nothing asynchronous to acknowledge.
         409/44104 means the window closed (or the row is not deleted), which is a
         state answer, not a missing route — that is why it is not a 404.。需要权限 delete:own:report（由
-        accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportDetail。声明了 4 个业务错误码：40305(403)、44104(409)、44108(404)、44109(404)（括号内是
+        accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportDetail。声明了 5 个业务错误码：40305(403)、41314(403)、44104(409)、44108(404)、44109(404)（括号内是
         HTTP 状态）'
       operationId: restoreReport
       x-ragflow-permission: delete:own:report
-      x-error-codes: ["40305", "44104", "44108", "44109"]
+      x-error-codes: ["40305", "41314", "44104", "44108", "44109"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -57322,7 +58534,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41314
         "404":
           content:
             application/json:
@@ -57348,10 +58560,11 @@ paths:
         the detail page resolves `current_revision_id`, and nothing told a client
         which other numbers exist. That made A41''s "historical revisions stay readable"
         true of the API and false of the product.。需要权限 read:report（由 accessRules 强制）。成功返回
-        ListReportRevisionsResponse。声明了 2 个业务错误码：40305(403)、44108(404)（括号内是 HTTP 状态）'
+        ListReportRevisionsResponse。声明了 3 个业务错误码：40305(403)、41314(403)、44108(404)（括号内是
+        HTTP 状态）'
       operationId: listReportRevisions
       x-ragflow-permission: read:report
-      x-error-codes: ["40305", "44108"]
+      x-error-codes: ["40305", "41314", "44108"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -57377,7 +58590,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41314
         "404":
           content:
             application/json:
@@ -57398,11 +58611,11 @@ paths:
         can never collide with the key that minted the report (§7.10 "不受创建幂等键拦截").
         There is no body: P0-A''s "重新生成（同条件）" has nothing a caller may change.。需要权限
         execute:report（由 accessRules 强制）。请求体类型 service.RegenerateReportRequest。成功返回
-        *service.CreateReportResult。声明了 9 个业务错误码：40305(403)、44101(404)、44104(409)、44105(400)、44108(404)、44109(404)、44110(409)、44114(400)、50000(500)（括号内是
+        *service.CreateReportResult。声明了 10 个业务错误码：40305(403)、41314(403)、44101(404)、44104(409)、44105(400)、44108(404)、44109(404)、44110(409)、44114(400)、50000(500)（括号内是
         HTTP 状态）'
       operationId: createReportRevision
       x-ragflow-permission: execute:report
-      x-error-codes: ["40305", "44101", "44104", "44105", "44108", "44109", "44110", "44114", "50000"]
+      x-error-codes: ["40305", "41314", "44101", "44104", "44105", "44108", "44109", "44110", "44114", "50000"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -57443,7 +58656,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305
+          description: 错误码 403 / 40305 / 41314
         "404":
           content:
             application/json:
@@ -57473,11 +58686,11 @@ paths:
         the historical-run view a client refreshes after reconnecting. The report
         row is carried in the answer (same shape as GET /reports/:id) so a caller
         paging through a report's revisions never has to fetch the report twice.。需要权限
-        read:report（由 accessRules 强制）。成功返回 *service.ReportDetail。声明了 3 个业务错误码：40305(403)、44105(400)、44108(404)（括号内是
+        read:report（由 accessRules 强制）。成功返回 *service.ReportDetail。声明了 4 个业务错误码：40305(403)、41314(403)、44105(400)、44108(404)（括号内是
         HTTP 状态）
       operationId: getReportRevision
       x-ragflow-permission: read:report
-      x-error-codes: ["40305", "44105", "44108"]
+      x-error-codes: ["40305", "41314", "44105", "44108"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -57515,7 +58728,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41314
         "404":
           content:
             application/json:
@@ -57536,11 +58749,11 @@ paths:
         the frozen content — the same revision exported twice is the same artifact
         (§7.7 rule 2), so a duplicate click can never mint two versions.。需要权限 execute:report（由
         accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 CreateReportExportResponse。声明了
-        9 个业务错误码：40130(400)、40305(403)、44105(400)、44106(409)、44108(404)、44109(404)、44113(500)、44121(409)、44122(409)（括号内是
+        10 个业务错误码：40130(400)、40305(403)、41314(403)、44105(400)、44106(409)、44108(404)、44109(404)、44113(500)、44121(409)、44122(409)（括号内是
         HTTP 状态）
       operationId: createReportExport
       x-ragflow-permission: execute:report
-      x-error-codes: ["40130", "40305", "44105", "44106", "44108", "44109", "44113", "44121", "44122"]
+      x-error-codes: ["40130", "40305", "41314", "44105", "44106", "44108", "44109", "44113", "44121", "44122"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -57588,7 +58801,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41314
         "404":
           content:
             application/json:
@@ -57619,11 +58832,11 @@ paths:
         report id + revision + artifact id (§11.4): the id alone would leak through
         the access layer, and addressing the artifact under its revision means a stale
         URL fails on the revision, not on a guessable artifact id.。需要权限 read:report（由
-        accessRules 强制）。成功返回原始字节，媒体类型 。声明了 5 个业务错误码：40305(403)、44104(409)、44105(400)、44108(404)、44109(404)（括号内是
+        accessRules 强制）。成功返回原始字节，媒体类型 。声明了 6 个业务错误码：40305(403)、41314(403)、44104(409)、44105(400)、44108(404)、44109(404)（括号内是
         HTTP 状态）'
       operationId: downloadReportExport
       x-ragflow-permission: read:report
-      x-error-codes: ["40305", "44104", "44105", "44108", "44109"]
+      x-error-codes: ["40305", "41314", "44104", "44105", "44108", "44109"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -57667,7 +58880,7 @@ paths:
             application/octet-stream:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305
+          description: 错误码 403 / 40305 / 41314
         "404":
           content:
             application/octet-stream:
@@ -57743,11 +58956,11 @@ paths:
         same rule covers every caller. 202, not 200: the run exists and has not measured
         anything yet, and a 200 would invite a client to read `release_eligibility`
         from a run that cannot have one (it is `pending`).。需要权限 execute:report（由 accessRules
-        强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportAssuranceRunView。声明了 10 个业务错误码：40305(403)、44105(400)、44108(404)、44109(404)、44114(400)、44117(400)、44118(409)、44119(409)、44123(429)、50000(500)（括号内是
+        强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportAssuranceRunView。声明了 11 个业务错误码：40305(403)、41314(403)、44105(400)、44108(404)、44109(404)、44114(400)、44117(400)、44118(409)、44119(409)、44123(429)、50000(500)（括号内是
         HTTP 状态）'
       operationId: postReportAssuranceRun
       x-ragflow-permission: execute:report
-      x-error-codes: ["40305", "44105", "44108", "44109", "44114", "44117", "44118", "44119", "44123", "50000"]
+      x-error-codes: ["40305", "41314", "44105", "44108", "44109", "44114", "44117", "44118", "44119", "44123", "50000"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -57801,7 +59014,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41314
         "404":
           content:
             application/json:
@@ -57962,11 +59175,11 @@ paths:
         the wrong outline. 202, not 200: sections exist but no content does. The same
         reasoning as `createReport` — 200 would claim a written report.。需要权限 execute:report（由
         accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ConfirmReportOutlineResult。声明了
-        5 个业务错误码：40305(403)、44104(409)、44105(400)、44108(404)、44109(404)（括号内是 HTTP
-        状态）'
+        6 个业务错误码：40305(403)、41314(403)、44104(409)、44105(400)、44108(404)、44109(404)（括号内是
+        HTTP 状态）'
       operationId: confirmReportOutline
       x-ragflow-permission: execute:report
-      x-error-codes: ["40305", "44104", "44105", "44108", "44109"]
+      x-error-codes: ["40305", "41314", "44104", "44105", "44108", "44109"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -58014,7 +59227,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305
+          description: 错误码 403 / 40305 / 41314
         "404":
           content:
             application/json:
@@ -58039,10 +59252,10 @@ paths:
         is by cursor (`section_cursor`, `finding_cursor`), never by offset: an offset
         shifts when a partial retry rewrites a section, and the reviewer would silently
         scroll past claims.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportReviewView。声明了
-        3 个业务错误码：44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）'
+        4 个业务错误码：41314(403)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）'
       operationId: getReportReview
       x-ragflow-permission: read:report
-      x-error-codes: ["44105", "44108", "44109"]
+      x-error-codes: ["41314", "44105", "44108", "44109"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -58084,6 +59297,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
           description: 错误码 44105
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41314
         "404":
           content:
             application/json:
@@ -58101,10 +59320,10 @@ paths:
         with bodies. Without it a report could only be read as an exported file, which
         is why the centre had a drawer with statuses and no text (doc/44 「好用」 gap
         #4).。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportSectionsResponse。声明了
-        3 个业务错误码：40305(403)、44105(400)、44108(404)（括号内是 HTTP 状态）'
+        4 个业务错误码：40305(403)、41314(403)、44105(400)、44108(404)（括号内是 HTTP 状态）'
       operationId: listReportSections
       x-ragflow-permission: read:report
-      x-error-codes: ["40305", "44105", "44108"]
+      x-error-codes: ["40305", "41314", "44105", "44108"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -58142,7 +59361,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40305
+          description: 错误码 40305 / 41314
         "404":
           content:
             application/json:
@@ -59453,11 +60672,11 @@ paths:
   /api/v1/scenario-template-assets/{id}/instantiate-chat:
     post:
       description: 需要权限 manage:chat（由 accessRules 强制）。请求体类型 service.ScenarioTemplateInstantiationInput。成功返回
-        *service.ScenarioTemplateInstantiationResult。声明了 17 个业务错误码：40011(400)、40044(400)、40065(400)、40090(400)、40092(400)、40305(403)、40911(409)、41103(400)、41104(400)、41111(400)、41120(400)、41121(400)、41140(400)、50000(500)、50207(502)、50242(502)、50248(502)（括号内是
+        *service.ScenarioTemplateInstantiationResult。声明了 16 个业务错误码：40011(400)、40044(400)、40065(400)、40090(400)、40092(400)、40305(403)、40911(409)、41103(400)、41104(400)、41111(400)、41120(400)、41121(400)、41140(400)、50000(500)、50207(502)、50248(502)（括号内是
         HTTP 状态）
       operationId: instantiateChatFromScenarioTemplate
       x-ragflow-permission: manage:chat
-      x-error-codes: ["40011", "40044", "40065", "40090", "40092", "40305", "40911", "41103", "41104", "41111", "41120", "41121", "41140", "50000", "50207", "50242", "50248"]
+      x-error-codes: ["40011", "40044", "40065", "40090", "40092", "40305", "40911", "41103", "41104", "41111", "41120", "41121", "41140", "50000", "50207", "50248"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -59523,7 +60742,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 50207 / 50242 / 50248
+          description: 错误码 50207 / 50248
       security:
       - BearerAuth: []
       summary: instantiate Chat From Scenario Template
@@ -60167,11 +61386,11 @@ paths:
     put:
       description: UpdateSearchApp updates a Search App (name and search_config).。需要权限
         manage:search-app（由 accessRules 强制）。请求体类型 searchAppPayload。成功返回 *model.SearchAppShadow。声明了
-        7 个业务错误码：40000(400)、40092(400)、40099(400)、40304(403)、40305(403)、41141(409)、50248(502)（括号内是
+        10 个业务错误码：40000(400)、40092(400)、40099(400)、40304(403)、40305(403)、41141(409)、41302(409)、41314(403)、41316(403)、50248(502)（括号内是
         HTTP 状态）
       operationId: updateSearchApp
       x-ragflow-permission: manage:search-app
-      x-error-codes: ["40000", "40092", "40099", "40304", "40305", "41141", "50248"]
+      x-error-codes: ["40000", "40092", "40099", "40304", "40305", "41141", "41302", "41314", "41316", "50248"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -60212,7 +61431,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41314 / 41316
         "404":
           content:
             application/json:
@@ -60224,7 +61443,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 41141
+          description: 错误码 41141 / 41302
         "502":
           content:
             application/json:
@@ -60240,11 +61459,11 @@ paths:
     post:
       description: SearchAppCompletion runs a retrieval against a Search App for debugging.。需要权限
         execute:search-app（由 accessRules 强制）。请求体类型 searchAppCompletePayload。成功返回 *ragflow.SearchAppCompletionResult。声明了
-        18 个业务错误码：40000(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42263(403)、50248(502)、50265(502)、50300(503)（括号内是
+        24 个业务错误码：40000(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、41301(403)、41303(409)、41304(409)、41314(403)、42263(403)、50244(502)、50248(502)、50265(502)、50287(502)、50300(503)（括号内是
         HTTP 状态）
       operationId: searchAppCompletion
       x-ragflow-permission: execute:search-app
-      x-error-codes: ["40000", "40092", "40094", "40120", "40121", "40122", "40123", "40159", "40304", "40305", "40959", "40960", "40961", "40997", "42263", "50248", "50265", "50300"]
+      x-error-codes: ["40000", "40092", "40094", "40120", "40121", "40122", "40123", "40159", "40304", "40305", "40959", "40960", "40961", "40997", "41301", "41303", "41304", "41314", "42263", "50244", "50248", "50265", "50287", "50300"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -60286,7 +61505,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305 / 42263
+          description: 错误码 403 / 40304 / 40305 / 41301 / 41314 / 42263
         "404":
           content:
             application/json:
@@ -60298,13 +61517,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40959 / 40960 / 40961 / 40997
+          description: 错误码 40959 / 40960 / 40961 / 40997 / 41303 / 41304
         "502":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 50248 / 50265
+          description: 错误码 50244 / 50248 / 50265 / 50287
         "503":
           content:
             application/json:
@@ -60320,11 +61539,11 @@ paths:
     post:
       description: StreamSearchAppCompletion proxies the Search App SSE completion
         to the client.。需要权限 execute:search-app（由 accessRules 强制）。请求体类型 searchAppCompletePayload。成功返回原始字节，媒体类型
-        text/event-stream。声明了 18 个业务错误码：40000(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、42263(403)、50248(502)、50265(502)、50300(503)（括号内是
+        text/event-stream。声明了 24 个业务错误码：40000(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40304(403)、40305(403)、40959(409)、40960(409)、40961(409)、40997(409)、41301(403)、41303(409)、41304(409)、41314(403)、42263(403)、50244(502)、50248(502)、50265(502)、50287(502)、50300(503)（括号内是
         HTTP 状态）
       operationId: streamSearchAppCompletion
       x-ragflow-permission: execute:search-app
-      x-error-codes: ["40000", "40092", "40094", "40120", "40121", "40122", "40123", "40159", "40304", "40305", "40959", "40960", "40961", "40997", "42263", "50248", "50265", "50300"]
+      x-error-codes: ["40000", "40092", "40094", "40120", "40121", "40122", "40123", "40159", "40304", "40305", "40959", "40960", "40961", "40997", "41301", "41303", "41304", "41314", "42263", "50244", "50248", "50265", "50287", "50300"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -60366,7 +61585,7 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305 / 42263
+          description: 错误码 403 / 40304 / 40305 / 41301 / 41314 / 42263
         "404":
           content:
             text/plain:
@@ -60378,13 +61597,13 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40959 / 40960 / 40961 / 40997
+          description: 错误码 40959 / 40960 / 40961 / 40997 / 41303 / 41304
         "502":
           content:
             text/plain:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 50248 / 50265
+          description: 错误码 50244 / 50248 / 50265 / 50287
         "503":
           content:
             text/plain:
@@ -63436,11 +64655,11 @@ paths:
       - release-governance
     post:
       description: 需要权限 manage:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回
-        *service.TemplateInstanceView。声明了 16 个业务错误码：40044(400)、40090(400)、40092(400)、40305(403)、40400(404)、40930(409)、41103(400)、41104(400)、41120(400)、42200(422)、42230(422)、42231(422)、42260(422)、50200(502)、50242(502)、50248(502)（括号内是
+        *service.TemplateInstanceView。声明了 15 个业务错误码：40044(400)、40090(400)、40092(400)、40305(403)、40400(404)、40930(409)、41103(400)、41104(400)、41120(400)、42200(422)、42230(422)、42231(422)、42260(422)、50200(502)、50248(502)（括号内是
         HTTP 状态）
       operationId: instantiateTemplateInstance
       x-ragflow-permission: manage:release-governance
-      x-error-codes: ["40044", "40090", "40092", "40305", "40400", "40930", "41103", "41104", "41120", "42200", "42230", "42231", "42260", "50200", "50242", "50248"]
+      x-error-codes: ["40044", "40090", "40092", "40305", "40400", "40930", "41103", "41104", "41120", "42200", "42230", "42231", "42260", "50200", "50248"]
       requestBody:
         content:
           application/json:
@@ -63499,7 +64718,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 50200 / 50242 / 50248
+          description: 错误码 50200 / 50248
       security:
       - BearerAuth: []
       summary: instantiate Template Instance
@@ -64966,11 +66185,11 @@ paths:
   /api/v1/tool-routing/planned-mixed-tool-answers:
     post:
       description: 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回
-        *service.RoutedMixedToolAnswerResult。声明了 18 个业务错误码：40075(400)、40090(400)、40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40159(400)、40162(400)、40310(403)、40960(409)、40996(409)、40997(409)、40999(409)、50278(502)、50289(502)、50299(502)、50301(502)（括号内是
+        *service.RoutedMixedToolAnswerResult。声明了 25 个业务错误码：40090(400)、40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40159(400)、40162(400)、40310(403)、40960(409)、40996(409)、40997(409)、40999(409)、41314(403)、41410(400)、41411(400)、41412(400)、41417(400)、41424(409)、41425(409)、41426(409)、50278(502)、50289(502)、50299(502)、50301(502)（括号内是
         HTTP 状态）
       operationId: executePlannedRoutedMixedToolAnswer
       x-ragflow-permission: execute:tool-registry
-      x-error-codes: ["40075", "40090", "40120", "40121", "40122", "40123", "40131", "40159", "40162", "40310", "40960", "40996", "40997", "40999", "50278", "50289", "50299", "50301"]
+      x-error-codes: ["40090", "40120", "40121", "40122", "40123", "40131", "40159", "40162", "40310", "40960", "40996", "40997", "40999", "41314", "41410", "41411", "41412", "41417", "41424", "41425", "41426", "50278", "50289", "50299", "50301"]
       requestBody:
         content:
           application/json:
@@ -64993,14 +66212,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40075 / 40090 / 40120 / 40121 / 40122 / 40123 / 40131 /
-            40159 / 40162
+          description: 错误码 40090 / 40120 / 40121 / 40122 / 40123 / 40131 / 40159 /
+            40162 / 41410 / 41411 / 41412 / 41417
         "403":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40310
+          description: 错误码 403 / 40310 / 41314
         "404":
           content:
             application/json:
@@ -65012,7 +66231,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40960 / 40996 / 40997 / 40999
+          description: 错误码 40960 / 40996 / 40997 / 40999 / 41424 / 41425 / 41426
         "502":
           content:
             application/json:
@@ -65262,11 +66481,11 @@ paths:
       - trial-run
     post:
       description: 需要权限 execute:trial-run（由 accessRules 强制）。请求体类型 service.TrialRunInput。成功返回
-        *service.TrialRunView。声明了 18 个业务错误码：40044(400)、40049(400)、40058(400)、40070(400)、40072(400)、40121(400)、40122(400)、40123(400)、40940(409)、40941(409)、40942(409)、40943(409)、40944(409)、40945(409)、40984(409)、42263(403)、50090(500)、50300(503)（括号内是
+        *service.TrialRunView。声明了 19 个业务错误码：40044(400)、40049(400)、40058(400)、40070(400)、40072(400)、40121(400)、40122(400)、40123(400)、40940(409)、40941(409)、40942(409)、40943(409)、40944(409)、40945(409)、40984(409)、41314(403)、42263(403)、50090(500)、50300(503)（括号内是
         HTTP 状态）
       operationId: createTrialRun
       x-ragflow-permission: execute:trial-run
-      x-error-codes: ["40044", "40049", "40058", "40070", "40072", "40121", "40122", "40123", "40940", "40941", "40942", "40943", "40944", "40945", "40984", "42263", "50090", "50300"]
+      x-error-codes: ["40044", "40049", "40058", "40070", "40072", "40121", "40122", "40123", "40940", "40941", "40942", "40943", "40944", "40945", "40984", "41314", "42263", "50090", "50300"]
       requestBody:
         content:
           application/json:
@@ -65295,7 +66514,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 42263
+          description: 错误码 41314 / 42263
         "404":
           content:
             application/json:
@@ -66292,10 +67511,11 @@ paths:
   /api/v1/workbench/recent-sessions:
     get:
       description: 需要权限 read:assistant（由 accessRules 强制）。成功返回 []service.RecentConversationSession。声明了
-        4 个业务错误码：40000(400)、40096(400)、40304(403)、40305(403)（括号内是 HTTP 状态）
+        8 个业务错误码：40000(400)、40096(400)、40304(403)、40305(403)、41302(409)、41312(403)、41314(403)、41316(403)（括号内是
+        HTTP 状态）
       operationId: recentCrossAppSessions
       x-ragflow-permission: read:assistant
-      x-error-codes: ["40000", "40096", "40304", "40305"]
+      x-error-codes: ["40000", "40096", "40304", "40305", "41302", "41312", "41314", "41316"]
       parameters:
       - description: 查询参数 limit（默认 20）
         in: query
@@ -66331,7 +67551,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305
+          description: 错误码 403 / 40304 / 40305 / 41312 / 41314 / 41316
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/docs.Envelope'
+          description: 错误码 41302
       security:
       - BearerAuth: []
       summary: Recent Cross App Sessions
@@ -66341,10 +67567,10 @@ paths:
     post:
       description: 'GatewayAgent exposes a controlled Agent completion path for API
         keys.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回
-        docs.UpstreamPassthrough。声明了 28 个业务错误码：40000(400)、40042(400)、40075(400)、40076(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42263(403)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50278(502)、50289(502)、50300(503)（括号内是
+        docs.UpstreamPassthrough。声明了 46 个业务错误码：40000(400)、40042(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40162(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、41301(403)、41303(409)、41304(409)、41314(403)、41410(400)、41411(400)、41412(400)、41413(400)、41414(400)、41415(400)、41416(400)、41417(400)、41421(409)、41422(403)、41424(409)、41425(409)、41426(409)、41427(409)、42263(403)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)、50287(502)、50289(502)、50300(503)（括号内是
         HTTP 状态）'
       operationId: gatewayAgent
-      x-error-codes: ["40000", "40042", "40075", "40076", "40120", "40121", "40122", "40123", "40159", "40162", "40305", "40959", "40960", "40961", "40980", "40981", "40982", "40997", "42263", "42930", "42931", "50000", "50239", "50240", "50241", "50278", "50289", "50300"]
+      x-error-codes: ["40000", "40042", "40120", "40121", "40122", "40123", "40159", "40162", "40305", "40959", "40960", "40961", "40980", "40981", "40982", "40997", "41301", "41303", "41304", "41314", "41410", "41411", "41412", "41413", "41414", "41415", "41416", "41417", "41421", "41422", "41424", "41425", "41426", "41427", "42263", "42930", "42931", "50000", "50239", "50240", "50241", "50244", "50278", "50287", "50289", "50300"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -66374,8 +67600,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40000 / 40042 / 40075 / 40076 / 40120 / 40121 / 40122 /
-            40123 / 40159 / 40162
+          description: 错误码 40000 / 40042 / 40120 / 40121 / 40122 / 40123 / 40159 /
+            40162 / 41410 / 41411 / 41412 / 41413 / 41414 / 41415 / 41416 / 41417
         "401":
           content:
             application/json:
@@ -66387,7 +67613,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305 / 42263
+          description: 错误码 403 / 40305 / 41301 / 41314 / 41422 / 42263
         "404":
           content:
             application/json:
@@ -66399,7 +67625,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40959 / 40960 / 40961 / 40980 / 40981 / 40982 / 40997
+          description: 错误码 40959 / 40960 / 40961 / 40980 / 40981 / 40982 / 40997 /
+            41303 / 41304 / 41421 / 41424 / 41425 / 41426 / 41427
         "429":
           content:
             application/json:
@@ -66423,7 +67650,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 50239 / 50240 / 50241 / 50278 / 50289
+          description: 错误码 50239 / 50240 / 50241 / 50244 / 50278 / 50287 / 50289
         "503":
           content:
             application/json:
@@ -66442,10 +67669,10 @@ paths:
         (retrieval-backed; selected by the optional chat_id/session_id extension)
         or to the classic model-route provider. Streaming is passed through as SSE
         with metering and audit.。需要网关 API Key（Authorization: Bearer <api-key>），不走控制面
-        RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 29 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、42262(403)、42263(403)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)（括号内是
+        RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回 docs.UpstreamPassthrough。声明了 37 个业务错误码：40000(400)、40042(400)、40060(400)、40061(400)、40159(400)、40304(403)、40305(403)、40960(409)、40980(409)、40981(409)、40982(409)、41314(403)、41410(400)、41411(400)、41412(400)、41417(400)、41424(409)、41425(409)、41426(409)、42262(403)、42263(403)、42930(429)、42931(430)、50000(500)、50220(502)、50221(502)、50222(502)、50223(502)、50230(502)、50231(502)、50232(502)、50239(502)、50240(502)、50241(502)、50244(502)、50278(502)、50300(503)（括号内是
         HTTP 状态）'
       operationId: gatewayChat
-      x-error-codes: ["40000", "40042", "40060", "40061", "40159", "40304", "40305", "40960", "40980", "40981", "40982", "42262", "42263", "42930", "42931", "50000", "50220", "50221", "50222", "50223", "50230", "50231", "50232", "50239", "50240", "50241", "50244", "50278", "50300"]
+      x-error-codes: ["40000", "40042", "40060", "40061", "40159", "40304", "40305", "40960", "40980", "40981", "40982", "41314", "41410", "41411", "41412", "41417", "41424", "41425", "41426", "42262", "42263", "42930", "42931", "50000", "50220", "50221", "50222", "50223", "50230", "50231", "50232", "50239", "50240", "50241", "50244", "50278", "50300"]
       requestBody:
         content:
           application/json:
@@ -66468,7 +67695,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40000 / 40042 / 40060 / 40061 / 40159
+          description: 错误码 40000 / 40042 / 40060 / 40061 / 40159 / 41410 / 41411 /
+            41412 / 41417
         "401":
           content:
             application/json:
@@ -66480,7 +67708,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40304 / 40305 / 42262 / 42263
+          description: 错误码 403 / 40304 / 40305 / 41314 / 42262 / 42263
         "404":
           content:
             application/json:
@@ -66492,7 +67720,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40960 / 40980 / 40981 / 40982
+          description: 错误码 40960 / 40980 / 40981 / 40982 / 41424 / 41425 / 41426
         "429":
           content:
             application/json:
@@ -66534,10 +67762,10 @@ paths:
       description: 'GatewaySearchApp exposes a controlled Search App execution path
         for API keys. It applies the same production controls as /v1/chat/completions.。需要网关
         API Key（Authorization: Bearer <api-key>），不走控制面 RBAC；按 key 限流。本接口不接受请求体，服务端会忽略请求体内容。成功返回
-        docs.UpstreamPassthrough。声明了 27 个业务错误码：40000(400)、40042(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、42263(403)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50248(502)、50265(502)、50300(503)（括号内是
+        docs.UpstreamPassthrough。声明了 33 个业务错误码：40000(400)、40042(400)、40092(400)、40094(400)、40120(400)、40121(400)、40122(400)、40123(400)、40159(400)、40305(403)、40959(409)、40960(409)、40961(409)、40980(409)、40981(409)、40982(409)、40997(409)、41301(403)、41303(409)、41304(409)、41314(403)、42263(403)、42930(429)、42931(430)、50000(500)、50239(502)、50240(502)、50241(502)、50244(502)、50248(502)、50265(502)、50287(502)、50300(503)（括号内是
         HTTP 状态）'
       operationId: gatewaySearchApp
-      x-error-codes: ["40000", "40042", "40092", "40094", "40120", "40121", "40122", "40123", "40159", "40305", "40959", "40960", "40961", "40980", "40981", "40982", "40997", "42263", "42930", "42931", "50000", "50239", "50240", "50241", "50248", "50265", "50300"]
+      x-error-codes: ["40000", "40042", "40092", "40094", "40120", "40121", "40122", "40123", "40159", "40305", "40959", "40960", "40961", "40980", "40981", "40982", "40997", "41301", "41303", "41304", "41314", "42263", "42930", "42931", "50000", "50239", "50240", "50241", "50244", "50248", "50265", "50287", "50300"]
       parameters:
       - description: 路径参数 id
         in: path
@@ -66580,7 +67808,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 403 / 40305 / 42263
+          description: 错误码 403 / 40305 / 41301 / 41314 / 42263
         "404":
           content:
             application/json:
@@ -66592,7 +67820,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 40959 / 40960 / 40961 / 40980 / 40981 / 40982 / 40997
+          description: 错误码 40959 / 40960 / 40961 / 40980 / 40981 / 40982 / 40997 /
+            41303 / 41304
         "429":
           content:
             application/json:
@@ -66616,7 +67845,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/docs.Envelope'
-          description: 错误码 50239 / 50240 / 50241 / 50248 / 50265
+          description: 错误码 50239 / 50240 / 50241 / 50244 / 50248 / 50265 / 50287
         "503":
           content:
             application/json:

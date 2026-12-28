@@ -391,11 +391,10 @@ func TestAnswerJudgeDegradedGateAndBlocking(t *testing.T) {
 	}
 
 	// Turn blocking off: the same degraded run is advisory, still never passed.
-	policy, err = svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, "admin", model.TenantEvalJudgePolicy{
+	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, "admin", model.TenantEvalJudgePolicy{
 		RetrievalRegressionMode:  model.RetrievalRegressionAdvisory,
 		AnswerJudgeCalibrationID: calibration.ID, AnswerJudgeThreshold: &threshold, AnswerJudgeBlocking: false,
-	})
-	if err != nil {
+	}); err != nil {
 		t.Fatal(err)
 	}
 	gate, err = svc.EvaluateQualityGates(ctx, tenant.ID, datasetID, nil, "")

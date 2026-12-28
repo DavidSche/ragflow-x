@@ -270,6 +270,61 @@ describe("publish-engine refusals", () => {
     expect(getErrorMessage(41201, 409, "x")).not.toBe(getErrorMessage(41202, 409, "x"));
   });
 
+  test("the DataScope refusals point at the governance next step", () => {
+    expect(getErrorMessage(41301, 403, "x")).toContain("激活");
+    expect(getErrorMessage(41303, 409, "x")).toContain("重新申请");
+    expect(getErrorMessage(41304, 409, "x")).not.toBe(getErrorMessage(41303, 409, "x"));
+    expect(getErrorMessage(41312, 403, "x")).toContain("透传");
+    expect(getErrorMessage(41315, 403, "x")).toContain("授权解释");
+    expect(getErrorMessage(41316, 403, "x")).toContain("数据范围策略");
+  });
+
+  test("the attachment-ticket refusals name the transient-lifecycle remedy", () => {
+    expect(getErrorMessage(41404, 400, "unsupported_type")).toContain("仅支持");
+    expect(getErrorMessage(41409, 403, "x")).toContain("暂不允许使用临时附件");
+    expect(getErrorMessage(41413, 400, "x")).toContain("Idempotency-Key");
+    expect(getErrorMessage(41415, 400, "x")).toContain("extraction_digest");
+    expect(getErrorMessage(41421, 409, "x")).not.toBe(getErrorMessage(41427, 409, "x"));
+    expect(getErrorMessage(41422, 403, "x")).toContain("快照已过期");
+    expect(getErrorMessage(41426, 409, "x")).toContain("租约");
+    expect(getErrorMessage(41430, 503, "x")).toContain("补偿通道");
+  });
+
+  test("every attachment-band code has its pinned Chinese sentence", () => {
+    const pinned: Array<[number, string]> = [
+      [41401, "上传的临时附件缺少文件名"],
+      [41402, "临时附件内容为空，无法上传"],
+      [41403, "临时附件超过 20MB 上限，不支持更大文件；请拆分或改用知识库导入"],
+      [41404, "该文件类型不支持作为临时附件，仅支持 txt、md、csv、json、log、html、htm、docx"],
+      [41405, "临时附件无法提取文本，请检查文件是否损坏或换用纯文本格式"],
+      [41406, "临时附件中没有可提取的文本内容"],
+      [41407, "上传对话附件必须指定 chat_id"],
+      [41408, "上传智能体附件必须指定 agent_id"],
+      [41409, "当前上下文包含受限或机密知识库，暂不允许使用临时附件"],
+      [41410, "附件票据无效、重复或已不可用于本次发送，请重新上传"],
+      [41411, "附件用途无效，只能是 chat_attachment 或 agent_attachment"],
+      [41412, "请求头与请求体的智能体运行标识不一致，请使用同一次运行的标识"],
+      [41413, "携带附件的发送请求必须提供 Idempotency-Key 幂等键"],
+      [41414, "Idempotency-Key 必须是不超过 128 个字符的可打印 ASCII 字符串"],
+      [41415, "附件只完成部分提取，必须显式确认提取范围并回传票据中的 extraction_digest"],
+      [41416, "回传的 extraction_digest 与已上传文件的权威提取摘要不一致"],
+      [41417, "请求中的附件缺少上传票据 upload_ticket，请重新上传后再发送"],
+      [41421, "该 Idempotency-Key 已被不同请求使用；幂等键只能重放原始请求"],
+      [41422, "该附件请求的结果快照已过期，不能重放；请重新上传并发送"],
+      [41423, "附件结果快照与原始请求不一致或已损坏，拒绝重放"],
+      [41424, "该附件票据已被其他请求消费，不能再次使用；请重新上传"],
+      [41425, "同一附件请求正在处理中，请等待当前请求完成后再重试"],
+      [41426, "当前请求已失去附件消费租约，结果未写入；请重新发送"],
+      [41427, "该附件请求此前已失败，不能重放；请重新上传生成新票据并使用新的请求键"],
+      [41430, "附件孤儿补偿通道不可用，已拒绝上传以避免产生无法清理的临时文件"],
+      [41431, "附件票据签名失败，未返回可用票据；请稍后重试"],
+      [41432, "附件票据写入失败，已进入孤儿补偿流程；请稍后重新上传"],
+    ];
+    for (const [code, sentence] of pinned) {
+      expect(getErrorMessage(code, 400, "x")).toBe(sentence);
+    }
+  });
+
   test("the two release refusals say what to do next", () => {
     expect(getErrorMessage(41196, 409, "this publish attempt is not waiting for a release"))
       .toContain("决策端点");

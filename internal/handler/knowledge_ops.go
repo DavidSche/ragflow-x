@@ -26,10 +26,11 @@ func (h *Handler) KnowledgeOpsSummary(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
+	actorID := c.GetString(middleware.ContextUserID)
 	tenantID, scopeAll := knowledgeOpsScope(h, c)
 	from, to := knowledgeOpsRange(c)
 	out, err := h.Service.KnowledgeOpsSummary(
-		c.Request.Context(), tenantID, scopeAll, from, to, c.Query("x_dataset_id"),
+		c.Request.Context(), tenantID, scopeAll, from, to, c.Query("x_dataset_id"), actorID,
 	)
 	if err != nil {
 		response.Err(c, err)
@@ -47,7 +48,7 @@ func (h *Handler) KnowledgeOpsTopQueries(c *gin.Context) {
 	tenantID, scopeAll := knowledgeOpsScope(h, c)
 	from, to := knowledgeOpsRange(c)
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
-	out, err := h.Service.TopKnowledgeQueries(c.Request.Context(), tenantID, scopeAll, from, to, limit)
+	out, err := h.Service.TopKnowledgeQueries(c.Request.Context(), tenantID, scopeAll, from, to, limit, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -69,7 +70,7 @@ func (h *Handler) KnowledgeOpsAnswerQuality(c *gin.Context) {
 	weeks, _ := strconv.Atoi(c.DefaultQuery("weeks", "0"))
 	out, err := h.Service.AnswerQualityProxy(
 		c.Request.Context(), tenantID, scopeAll, weeks,
-		c.Query("date_from"), c.Query("date_to"), time.Now().UTC(),
+		c.Query("date_from"), c.Query("date_to"), time.Now().UTC(), c.GetString(middleware.ContextUserID),
 	)
 	if err != nil {
 		response.Err(c, err)
@@ -99,7 +100,7 @@ func (h *Handler) KnowledgeOpsEvents(c *gin.Context) {
 		// `low_similarity` are the two operators actually chase; `self_abstain` is
 		// a model judgement, not a knowledge gap).
 		AbstainReason: c.Query("abstain_reason"),
-	})
+	}, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -118,7 +119,7 @@ func (h *Handler) KnowledgeOpsFeedbackLocalization(c *gin.Context) {
 		return
 	}
 	tenantID, scopeAll := knowledgeOpsScope(h, c)
-	out, err := h.Service.FeedbackLocalization(c.Request.Context(), tenantID, c.Param("id"), scopeAll)
+	out, err := h.Service.FeedbackLocalization(c.Request.Context(), tenantID, c.Param("id"), scopeAll, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -147,7 +148,7 @@ func (h *Handler) ReviewKnowledgeOpsEvent(c *gin.Context) {
 		Status: req.Status,
 		Note:   req.Note,
 		Actor:  c.GetString(middleware.ContextUserID),
-	})
+	}, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -163,7 +164,7 @@ func (h *Handler) MetricsContract(c *gin.Context) {
 		return
 	}
 	tenantID, _ := knowledgeOpsScope(h, c)
-	out, err := h.Service.MetricsContractSummary(c.Request.Context(), tenantID)
+	out, err := h.Service.MetricsContractSummary(c.Request.Context(), tenantID, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -232,6 +233,10 @@ func (h *Handler) TriggerChatCitationAudit(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
+	if err := h.Service.RequireChatCitationAuditGovernance(c.Request.Context(), actorID); err != nil {
+		response.Err(c, err)
+		return
+	}
 	tenantID, _ := knowledgeOpsScope(h, c)
 	run, created, err := h.Service.RunChatCitationAudit(c.Request.Context(), tenantID, actorID)
 	if err != nil {
@@ -244,6 +249,10 @@ func (h *Handler) TriggerChatCitationAudit(c *gin.Context) {
 // ChatCitationAuditRuns lists the recent weekly runs of the caller's tenant.
 func (h *Handler) ChatCitationAuditRuns(c *gin.Context) {
 	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "read", "knowledge-ops"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	if err := h.Service.RequireChatCitationAuditGovernance(c.Request.Context(), c.GetString(middleware.ContextUserID)); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -260,6 +269,10 @@ func (h *Handler) ChatCitationAuditRuns(c *gin.Context) {
 // ChatCitationAuditFindings pages one run's per-citation verdicts.
 func (h *Handler) ChatCitationAuditFindings(c *gin.Context) {
 	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "read", "knowledge-ops"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	if err := h.Service.RequireChatCitationAuditGovernance(c.Request.Context(), c.GetString(middleware.ContextUserID)); err != nil {
 		response.Err(c, err)
 		return
 	}

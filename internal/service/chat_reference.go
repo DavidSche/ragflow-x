@@ -12,7 +12,7 @@ import (
 // tenant (unless a platform admin passes scopeAll), so cross-tenant references
 // cannot be read.
 func (s *Service) GetChatChunk(
-	ctx context.Context, tenantID, ragflowDatasetID, docID, chunkID string, scopeAll bool,
+	ctx context.Context, tenantID, actorID, ragflowDatasetID, docID, chunkID string, scopeAll bool,
 ) (*ragflow.Chunk, error) {
 	if ragflowDatasetID == "" || docID == "" || chunkID == "" {
 		return nil, httperr.BadRequest(40093, "dataset, doc and chunk are required")
@@ -23,6 +23,11 @@ func (s *Service) GetChatChunk(
 	}
 	if link == nil {
 		return nil, httperr.NotFound("dataset not found")
+	}
+	if !scopeAll {
+		if err := s.enforceBusinessDatasetDataScope(ctx, tenantID, actorID, []string{link.ID}); err != nil {
+			return nil, err
+		}
 	}
 	ck, err := s.RAGFlow.GetChunk(ctx, ragflowDatasetID, docID, chunkID)
 	if err != nil {
@@ -35,7 +40,7 @@ func (s *Service) GetChatChunk(
 // proxying RAGFlow directly (the API key scopes to the owning tenant) so the
 // "view full document" popup works for RAGFlow-native datasets too.
 func (s *Service) ChatDocumentChunks(
-	ctx context.Context, tenantID, ragflowDatasetID, docID string, page, pageSize int,
+	ctx context.Context, tenantID, actorID, ragflowDatasetID, docID string, page, pageSize int,
 ) ([]ragflow.Chunk, int64, error) {
 	if ragflowDatasetID == "" || docID == "" {
 		return nil, 0, httperr.BadRequest(40094, "dataset and doc are required")
@@ -46,6 +51,9 @@ func (s *Service) ChatDocumentChunks(
 	}
 	if link == nil {
 		return nil, 0, httperr.NotFound("dataset not found")
+	}
+	if err := s.enforceBusinessDatasetDataScope(ctx, tenantID, actorID, []string{link.ID}); err != nil {
+		return nil, 0, err
 	}
 	if err := s.assertRAGFlowDocument(ctx, ragflowDatasetID, docID); err != nil {
 		return nil, 0, err
@@ -60,7 +68,7 @@ func (s *Service) ChatDocumentChunks(
 // ChatDocumentPreview streams the original file of a document referenced by a chat,
 // proxying RAGFlow directly so PDFs/images with charts render in the viewer.
 func (s *Service) ChatDocumentPreview(
-	ctx context.Context, tenantID, ragflowDatasetID, documentID string,
+	ctx context.Context, tenantID, actorID, ragflowDatasetID, documentID string,
 ) ([]byte, string, error) {
 	if ragflowDatasetID == "" || documentID == "" {
 		return nil, "", httperr.BadRequest(40095, "dataset and doc are required")
@@ -71,6 +79,9 @@ func (s *Service) ChatDocumentPreview(
 	}
 	if link == nil {
 		return nil, "", httperr.NotFound("dataset not found")
+	}
+	if err := s.enforceBusinessDatasetDataScope(ctx, tenantID, actorID, []string{link.ID}); err != nil {
+		return nil, "", err
 	}
 	if err := s.assertRAGFlowDocument(ctx, ragflowDatasetID, documentID); err != nil {
 		return nil, "", err
@@ -84,7 +95,7 @@ func (s *Service) ChatDocumentPreview(
 
 // ChatImage streams a referenced chunk image from RAGFlow.
 func (s *Service) ChatImage(
-	ctx context.Context, tenantID, ragflowDatasetID, docID, chunkID, imageID string,
+	ctx context.Context, tenantID, actorID, ragflowDatasetID, docID, chunkID, imageID string,
 ) ([]byte, string, error) {
 	if ragflowDatasetID == "" || docID == "" || chunkID == "" || imageID == "" {
 		return nil, "", httperr.BadRequest(40096, "dataset, doc, chunk and image are required")
@@ -95,6 +106,9 @@ func (s *Service) ChatImage(
 	}
 	if link == nil {
 		return nil, "", httperr.NotFound("dataset not found")
+	}
+	if err := s.enforceBusinessDatasetDataScope(ctx, tenantID, actorID, []string{link.ID}); err != nil {
+		return nil, "", err
 	}
 	if err := s.assertRAGFlowDocument(ctx, ragflowDatasetID, docID); err != nil {
 		return nil, "", err

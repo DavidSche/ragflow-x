@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -199,6 +200,14 @@ func (s *Service) CreateChat(ctx context.Context, tenantID, name string, dataset
 		}
 		return nil, err
 	}
+	if err := s.bindBusinessTargetRelation(ctx, tenantID, "", "chat", cs.ID); err != nil {
+		if deleteErr := s.RAGFlow.DeleteChat(ctx, cs.ID); deleteErr != nil {
+			logger.Warn("failed to roll back external chat after DataScope relation failure",
+				"chat_id", cs.ID, "error", deleteErr)
+		}
+		_ = s.Store.DeleteChatShadow(ctx, cs.ID)
+		return nil, err
+	}
 	return cs, nil
 }
 
@@ -239,9 +248,12 @@ func (s *Service) UpdateChat(ctx context.Context, tenantID, chatID, name string,
 	if err := s.Store.UpsertChatShadow(ctx, cs); err != nil {
 		return nil, err
 	}
+	if err := s.bindBusinessTargetRelation(ctx, tenantID, "", "chat", cs.ID); err != nil {
+		return nil, err
+	}
 	return cs, nil
 }
-func (s *Service) DeleteChat(ctx context.Context, tenantID, chatID string, scopeAll bool) error {
+func (s *Service) DeleteChat(ctx context.Context, tenantID, chatID string, scopeAll bool, actorID ...string) error {
 	cs, err := s.getOwnedChat(ctx, tenantID, chatID, scopeAll)
 	if err != nil {
 		return err
@@ -249,13 +261,169 @@ func (s *Service) DeleteChat(ctx context.Context, tenantID, chatID string, scope
 	if cs == nil {
 		return httperr.NotFound("chat not found")
 	}
-	if err := s.RAGFlow.DeleteChat(ctx, chatID); err != nil {
-		return httperr.New(502, 50242, "ragflow delete chat failed")
-	}
-	if err := s.Store.DeleteAssistantCatalog(ctx, cs.TenantID, model.AssistantKindChat, chatID); err != nil {
+	return s.deleteOwnedChatAs(ctx, cs, dataScopeLifecycleActor(actorID))
+}
+
+// deleteOwnedChatAs drains the chat's deletable sessions while the chat still
+// exists so upstream removes their upload blobs, then soft-deletes the chat and
+// its platform records.
+func (s *Service) deleteOwnedChatAs(ctx context.Context, cs *model.ChatShadow, actorID string) error {
+	if err := s.drainChatSessionsForDelete(ctx, cs.TenantID, cs.ID); err != nil {
 		return err
 	}
-	return s.Store.DeleteChatShadow(ctx, chatID)
+	if err := s.RAGFlow.DeleteChat(ctx, cs.ID); err != nil {
+		return httperr.New(502, 50242, "ragflow delete chat failed")
+	}
+	return s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
+		if err := tx.DeleteAssistantCatalog(ctx, cs.TenantID, model.AssistantKindChat, cs.ID); err != nil {
+			return err
+		}
+		if err := tx.DeleteChatShadow(ctx, cs.ID); err != nil {
+			return err
+		}
+		return s.invalidateAssistantLifecycleTx(ctx, tx, cs.TenantID, cs.ID, actorID, "chat", cs.Status, "deleted",
+			"assistant chat deleted; relation and cached projections invalidated")
+	})
+}
+
+const (
+	chatDeleteDrainPageSize   = 100
+	chatDeleteDrainMaxPages   = 1000
+	chatDeleteDrainBatchSize  = 100
+	chatSessionSourceEmbedWeb = "embed_web"
+)
+
+// drainChatSessionsForDelete lists every session first (so deletions cannot
+// shift pagination and hide later pages), skips read-only embed-web sessions,
+// deletes the rest in batches while the chat is still alive, and records
+// cleanup only for descriptors that actually landed in each deleted session's
+// stored messages.
+func (s *Service) drainChatSessionsForDelete(ctx context.Context, tenantID, chatID string) error {
+	sessions, err := s.listChatSessionsForDelete(ctx, chatID)
+	if err != nil {
+		logger.Warn("attachment cleanup drain failed to list chat sessions",
+			"tenant_id", tenantID, "chat_id", chatID, "err", err)
+		return httperr.New(502, 50242, "ragflow delete chat failed")
+	}
+	candidates := make([]ragflow.Session, 0, len(sessions))
+	for _, session := range sessions {
+		if session.ID == "" {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(session.Source), chatSessionSourceEmbedWeb) {
+			logger.Warn("skip read-only embed web chat session during chat delete",
+				"tenant_id", tenantID, "chat_id", chatID, "session_id", session.ID)
+			continue
+		}
+		candidates = append(candidates, session)
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	evidence := make(map[string][]string, len(candidates))
+	for _, session := range candidates {
+		evidence[session.ID] = s.collectSessionCleanupEvidence(ctx, chatID, session.ID)
+	}
+	for start := 0; start < len(candidates); start += chatDeleteDrainBatchSize {
+		end := start + chatDeleteDrainBatchSize
+		if end > len(candidates) {
+			end = len(candidates)
+		}
+		batch := candidates[start:end]
+		ids := make([]string, 0, len(batch))
+		for _, session := range batch {
+			ids = append(ids, session.ID)
+		}
+		if err := s.RAGFlow.DeleteChatSessions(ctx, chatID, ids); err != nil {
+			logger.Warn("attachment cleanup drain failed to delete chat sessions",
+				"tenant_id", tenantID, "chat_id", chatID, "batch_size", len(ids), "err", err)
+			return httperr.New(502, 50242, "ragflow delete chat failed")
+		}
+		for _, session := range batch {
+			s.markSessionAttachmentCleanup(ctx, tenantID, chatID, session.ID, evidence[session.ID], "chat_deleted")
+		}
+	}
+	return nil
+}
+
+func (s *Service) listChatSessionsForDelete(ctx context.Context, chatID string) ([]ragflow.Session, error) {
+	seen := make(map[string]bool)
+	var sessions []ragflow.Session
+	for page := 1; page <= chatDeleteDrainMaxPages; page++ {
+		items, err := s.RAGFlow.ListChatSessions(ctx, chatID, ragflow.SessionListOptions{
+			Page: page, PageSize: chatDeleteDrainPageSize,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(items) == 0 {
+			return sessions, nil
+		}
+		added := 0
+		for _, session := range items {
+			if session.ID == "" || seen[session.ID] {
+				continue
+			}
+			seen[session.ID] = true
+			sessions = append(sessions, session)
+			added++
+		}
+		if len(items) < chatDeleteDrainPageSize || added == 0 {
+			return sessions, nil
+		}
+	}
+	return nil, fmt.Errorf("chat sessions exceed %d pages", chatDeleteDrainMaxPages)
+}
+
+// collectSessionCleanupEvidence reads the session detail to learn which file
+// ids upstream will actually try to remove. A read failure is logged and yields
+// no evidence: deletion may proceed, but no ticket is marked done.
+func (s *Service) collectSessionCleanupEvidence(ctx context.Context, chatID, sessionID string) []string {
+	session, err := s.RAGFlow.GetChatSession(ctx, chatID, sessionID)
+	if err != nil {
+		logger.Warn("attachment cleanup evidence lookup failed",
+			"chat_id", chatID, "session_id", sessionID, "err", err)
+		return nil
+	}
+	return sessionAttachmentFileIDs(session)
+}
+
+func sessionAttachmentFileIDs(session *ragflow.Session) []string {
+	if session == nil {
+		return nil
+	}
+	seen := make(map[string]bool)
+	ids := make([]string, 0)
+	for _, message := range session.Messages {
+		for _, file := range message.Files {
+			id, _ := file["id"].(string)
+			id = strings.TrimSpace(id)
+			if id == "" || seen[id] {
+				continue
+			}
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+func (s *Service) markSessionAttachmentCleanup(ctx context.Context, tenantID, chatID, sessionID string, fileIDs []string, reason string) {
+	if len(fileIDs) == 0 {
+		return
+	}
+	tickets, markErr := s.Store.MarkAttachmentTicketsCleanupDoneBySession(
+		ctx, tenantID, model.AttachmentPurposeChat, chatID, sessionID, fileIDs)
+	if markErr != nil {
+		logger.Warn("attachment cleanup mark after chat session delete failed",
+			"tenant_id", tenantID, "chat_id", chatID, "session_id", sessionID, "err", markErr)
+		return
+	}
+	for i := range tickets {
+		s.auditAttachmentCleanup(ctx, tickets[i].TenantID, tickets[i].ActorID, tickets[i].Purpose, tickets[i].AppID,
+			"attachment_ticket", tickets[i].TicketID, tickets[i].FileID, "SUCCESS", reason, tickets[i].CleanupAttempts)
+	}
 }
 
 // ListChatSessions lists the sessions of an owned chat assistant.
@@ -286,6 +454,9 @@ func (s *Service) GetChatSession(ctx context.Context, tenantID, chatID, sessionI
 	sess, err := s.RAGFlow.GetChatSession(ctx, chatID, sessionID)
 	if err != nil {
 		return nil, httperr.New(502, 50244, "ragflow get session failed")
+	}
+	if sess != nil {
+		sess.Messages = stripUntrustedAttachmentContextMessages(sess.Messages)
 	}
 	return sess, nil
 }
@@ -327,8 +498,21 @@ func (s *Service) DeleteChatSessions(ctx context.Context, tenantID, chatID strin
 	if cs == nil {
 		return httperr.NotFound("chat not found")
 	}
+	// Read each session before deleting it: upstream removes only the file ids
+	// that are actually stored on the session's messages, and removing the
+	// session also removes the evidence itself.
+	evidence := make(map[string][]string, len(sessionIDs))
+	for _, sessionID := range sessionIDs {
+		evidence[sessionID] = s.collectSessionCleanupEvidence(ctx, chatID, sessionID)
+	}
 	if err := s.RAGFlow.DeleteChatSessions(ctx, chatID, sessionIDs); err != nil {
 		return httperr.New(502, 50246, "ragflow delete sessions failed")
+	}
+	// Upstream removes the session's upload blobs when the chat session is
+	// deleted (doc/develop/456 §2.3); record that verified outcome only for the
+	// tickets whose file id was present in the session's stored messages.
+	for _, sessionID := range sessionIDs {
+		s.markSessionAttachmentCleanup(ctx, cs.TenantID, chatID, sessionID, evidence[sessionID], "chat_session_deleted")
 	}
 	return nil
 }
@@ -473,6 +657,14 @@ func (s *Service) CreateChatWithConfig(ctx context.Context, tenantID, name strin
 		}
 		return nil, err
 	}
+	if err := s.bindBusinessTargetRelation(ctx, tenantID, "", "chat", cs.ID); err != nil {
+		if deleteErr := s.RAGFlow.DeleteChat(ctx, cs.ID); deleteErr != nil {
+			logger.Warn("failed to roll back external chat after DataScope relation failure",
+				"chat_id", cs.ID, "error", deleteErr)
+		}
+		_ = s.Store.DeleteChatShadow(ctx, cs.ID)
+		return nil, err
+	}
 	return cs, nil
 }
 
@@ -546,15 +738,42 @@ func (s *Service) UpdateChatSession(ctx context.Context, tenantID, chatID, sessi
 }
 
 // BatchUpdateChatStatus enables/disables chatbots the caller may manage.
-func (s *Service) BatchUpdateChatStatus(ctx context.Context, tenantID string, scopeAll bool, ids []string, status string) error {
+func (s *Service) BatchUpdateChatStatus(ctx context.Context, tenantID string, scopeAll bool, ids []string, status string, actorID ...string) error {
 	if status != model.TenantStatusActive && status != model.TenantStatusDisabled {
 		return httperr.BadRequest(40025, "invalid status")
 	}
-	return s.Store.BatchUpdateChatStatus(ctx, tenantID, scopeAll, ids, status)
+	actor := dataScopeLifecycleActor(actorID)
+	reason := "assistant chat disabled; relation and cached projections invalidated"
+	if status == model.TenantStatusActive {
+		reason = "assistant chat restored; old relation and cached projections invalidated and must be re-verified"
+	}
+	return s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
+		changed := make([]*model.ChatShadow, 0, len(ids))
+		for _, chatID := range ids {
+			cs, err := tx.GetChatShadow(ctx, tenantID, chatID, scopeAll)
+			if err != nil {
+				return err
+			}
+			if cs == nil || cs.Status == status {
+				continue
+			}
+			changed = append(changed, cs)
+		}
+		if err := tx.BatchUpdateChatStatus(ctx, tenantID, scopeAll, ids, status); err != nil {
+			return err
+		}
+		for _, cs := range changed {
+			if err := s.invalidateAssistantLifecycleTx(ctx, tx, cs.TenantID, cs.ID, actor, "chat", cs.Status, status, reason); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // BatchDeleteChats deletes the given chatbots (shadow + RAGFlow).
-func (s *Service) BatchDeleteChats(ctx context.Context, tenantID string, chatIDs []string, scopeAll bool) error {
+func (s *Service) BatchDeleteChats(ctx context.Context, tenantID string, chatIDs []string, scopeAll bool, actorID ...string) error {
+	actor := dataScopeLifecycleActor(actorID)
 	for _, id := range chatIDs {
 		cs, err := s.getOwnedChat(ctx, tenantID, id, scopeAll)
 		if err != nil {
@@ -563,13 +782,7 @@ func (s *Service) BatchDeleteChats(ctx context.Context, tenantID string, chatIDs
 		if cs == nil {
 			continue
 		}
-		if err := s.RAGFlow.DeleteChat(ctx, id); err != nil {
-			return httperr.New(502, 50242, "ragflow delete chat failed")
-		}
-		if err := s.Store.DeleteChatShadow(ctx, id); err != nil {
-			return err
-		}
-		if err := s.Store.DeleteAssistantCatalog(ctx, cs.TenantID, model.AssistantKindChat, id); err != nil {
+		if err := s.deleteOwnedChatAs(ctx, cs, actor); err != nil {
 			return err
 		}
 	}

@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strings"
+
+	"gorm.io/gorm"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/obs"
@@ -218,7 +221,12 @@ func (s *Service) ListTraceRuns(ctx context.Context, actorID, tenantID string, p
 	if err := s.Authorize(ctx, actorID, "read", "knowledge-ops"); err != nil {
 		return nil, 0, err
 	}
-	return s.Store.ListTraceRuns(ctx, tenantID, s.KnowledgeOpsScopeAll(ctx, actorID), page, pageSize, filter)
+	scopeAll := s.KnowledgeOpsScopeAll(ctx, actorID)
+	scope, err := s.knowledgeOpsDataScopeForActorWithFlag(ctx, tenantID, actorID, scopeAll, true)
+	if err != nil {
+		return nil, 0, err
+	}
+	return s.Store.ListTraceRuns(ctx, tenantID, scopeAll, page, pageSize, filter, knowledgeOpsScopes(scope)...)
 }
 
 func (s *Service) GetTraceRun(ctx context.Context, actorID, tenantID, traceID string) (*model.TraceRun, error) {
@@ -229,7 +237,15 @@ func (s *Service) GetTraceRun(ctx context.Context, actorID, tenantID, traceID st
 	if traceID == "" || len(traceID) > 64 {
 		return nil, httperr.BadRequest(40099, "trace_id must be 1-64 characters")
 	}
-	run, err := s.Store.GetTraceRunByTraceID(ctx, tenantID, traceID, s.KnowledgeOpsScopeAll(ctx, actorID))
+	scopeAll := s.KnowledgeOpsScopeAll(ctx, actorID)
+	scope, err := s.knowledgeOpsDataScopeForActorWithFlag(ctx, tenantID, actorID, scopeAll, true)
+	if err != nil {
+		return nil, err
+	}
+	run, err := s.Store.GetTraceRunByTraceID(ctx, tenantID, traceID, scopeAll, knowledgeOpsScopes(scope)...)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, httperr.NotFound("trace run not found")
+	}
 	if err != nil {
 		return nil, err
 	}

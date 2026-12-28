@@ -167,7 +167,9 @@ func (s *store) SummarizeCostAttribution(
 	dateFrom,
 	dateTo string,
 	datasetID string,
+	scopes ...KnowledgeOpsDataScope,
 ) ([]model.KnowledgeOpsCostAttribution, error) {
+	scope := knowledgeOpsScopeOf(scopes)
 	var rows []model.KnowledgeOpsCostAttribution
 	query := s.WithContext(ctx).Model(&model.CostMetric{}).
 		Select(`
@@ -195,7 +197,29 @@ func (s *store) SummarizeCostAttribution(
 		query = query.Where("date <= ?", dateTo)
 	}
 	if datasetID != "" {
+		if scope != nil && !knowledgeOpsContains(scope.DatasetIDs, datasetID) {
+			return []model.KnowledgeOpsCostAttribution{}, nil
+		}
 		query = query.Where("x_dataset_id = ?", datasetID)
+	}
+	if scope != nil {
+		// Every populated attribution dimension must be inside the actor's
+		// scope; tenant/global buckets with neither dimension are governance-only
+		// and never shown to a business caller.
+		if len(scope.DatasetIDs) == 0 && len(scope.AssistantIDs) == 0 {
+			return []model.KnowledgeOpsCostAttribution{}, nil
+		}
+		if len(scope.DatasetIDs) > 0 {
+			query = query.Where("(x_dataset_id = '' OR x_dataset_id IN ?)", scope.DatasetIDs)
+		} else {
+			query = query.Where("x_dataset_id = ''")
+		}
+		if len(scope.AssistantIDs) > 0 {
+			query = query.Where("(x_assistant_id = '' OR x_assistant_id IN ?)", scope.AssistantIDs)
+		} else {
+			query = query.Where("x_assistant_id = ''")
+		}
+		query = query.Where("NOT (x_dataset_id = '' AND x_assistant_id = '')")
 	}
 	// Order by the aggregates, not the bare columns: at this point tokens_in /
 	// tokens_out are SUM() outputs, and PostgreSQL rejects an ORDER BY that

@@ -88,12 +88,22 @@ type FeedbackLocalizationView struct {
 }
 
 // FeedbackLocalization returns the read-only drill-down for one ledger event.
-func (s *Service) FeedbackLocalization(ctx context.Context, tenantID, eventID string, scopeAll bool) (*FeedbackLocalizationView, error) {
+func (s *Service) FeedbackLocalization(ctx context.Context, tenantID, eventID string, scopeAll bool, actorIDs ...string) (*FeedbackLocalizationView, error) {
 	eventID = strings.TrimSpace(eventID)
 	if eventID == "" || len(eventID) > 32 {
 		return nil, httperr.BadRequest(40000, "event id is required")
 	}
-	event, err := s.Store.GetKnowledgeOpsEvent(ctx, tenantID, eventID, scopeAll)
+	actorID := knowledgeOpsActorID(actorIDs)
+	if actorID != "" {
+		if err := s.RequireKnowledgeOpsContentAccess(ctx, actorID); err != nil {
+			return nil, err
+		}
+	}
+	scope, err := s.knowledgeOpsDataScopeForActor(ctx, tenantID, actorID, scopeAll)
+	if err != nil {
+		return nil, err
+	}
+	event, err := s.Store.GetKnowledgeOpsEvent(ctx, tenantID, eventID, scopeAll, knowledgeOpsScopes(scope)...)
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +124,9 @@ func (s *Service) FeedbackLocalization(ctx context.Context, tenantID, eventID st
 		return nil, err
 	}
 	if snapshot != nil && snapshot.ID != "" {
+		if err := s.enforceAnswerSnapshotDataScope(ctx, actorID, eventTenant, snapshot); err != nil {
+			return nil, err
+		}
 		view.SnapshotID = snapshot.ID
 		view.SnapshotFound = true
 		if strings.TrimSpace(snapshot.CitationsJSON) != "" {
@@ -179,6 +192,9 @@ func (s *Service) FeedbackLocalization(ctx context.Context, tenantID, eventID st
 	}
 
 	view.Diagnosis = diagnoseFeedbackLocalization(view.Event, claim, view.CitationAudit)
+	s.auditKnowledgeOpsContentRead(ctx, eventTenant, actorID, "knowledge_ops.event.localization.read", event.ID, map[string]interface{}{
+		"scope_all": scopeAll,
+	})
 	return view, nil
 }
 

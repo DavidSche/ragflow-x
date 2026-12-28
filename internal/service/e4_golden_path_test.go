@@ -231,7 +231,7 @@ func TestE4GoldenPathAcceptance(t *testing.T) {
 			"chunk_id":    "chunk-policy-new",
 			"content":     "差旅报销须在 15 日内提交，逾期需部门负责人批准。",
 		}})
-	refs, err := svc.ListChatReferences(ctx, tenant.ID, chat.ID, "e4-golden-session")
+	refs, err := svc.ListChatReferences(ctx, tenant.ID, "", chat.ID, "e4-golden-session")
 	if err != nil {
 		t.Fatalf("list chat references: %v", err)
 	}

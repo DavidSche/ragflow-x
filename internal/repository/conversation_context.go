@@ -11,10 +11,13 @@ import (
 
 type ContextDecisionFilter struct {
 	AssistantID string
-	SessionID   string
-	UserID      string
-	RequestKind string
-	Decision    string
+	// AssistantIDs restricts the result to an explicit allowed set. A nil slice
+	// means no restriction; a non-nil empty slice matches no rows.
+	AssistantIDs []string
+	SessionID    string
+	UserID       string
+	RequestKind  string
+	Decision     string
 }
 
 type ConversationContextRepo interface {
@@ -23,6 +26,7 @@ type ConversationContextRepo interface {
 	GetContextDecision(ctx context.Context, tenantID, decisionID string) (*model.ContextDecision, error)
 	GetContextDecisionByRequest(ctx context.Context, tenantID, requestID string) (*model.ContextDecision, error)
 	ListContextDecisions(ctx context.Context, tenantID string, filter ContextDecisionFilter, page, pageSize int) ([]model.ContextDecision, int64, error)
+	ListContextDecisionAssistantIDs(ctx context.Context, tenantID string, filter ContextDecisionFilter) ([]string, error)
 }
 
 func (s *store) CreateContextDecision(ctx context.Context, decision *model.ContextDecision) error {
@@ -61,14 +65,19 @@ func (s *store) GetContextDecisionByRequest(ctx context.Context, tenantID, reque
 	return &decision, nil
 }
 
-func (s *store) ListContextDecisions(
-	ctx context.Context, tenantID string, filter ContextDecisionFilter, page, pageSize int,
-) ([]model.ContextDecision, int64, error) {
+func contextDecisionFilterQuery(tenantID string, filter ContextDecisionFilter) (string, []interface{}, bool) {
 	query := "tenant_id = ?"
 	args := []interface{}{tenantID}
 	if filter.AssistantID != "" {
 		query += " AND assistant_id = ?"
 		args = append(args, filter.AssistantID)
+	}
+	if filter.AssistantIDs != nil {
+		if len(filter.AssistantIDs) == 0 {
+			return query, args, false
+		}
+		query += " AND assistant_id IN ?"
+		args = append(args, filter.AssistantIDs)
 	}
 	if filter.SessionID != "" {
 		query += " AND session_id = ?"
@@ -86,8 +95,33 @@ func (s *store) ListContextDecisions(
 		query += " AND decision = ?"
 		args = append(args, filter.Decision)
 	}
+	return query, args, true
+}
+
+func (s *store) ListContextDecisions(
+	ctx context.Context, tenantID string, filter ContextDecisionFilter, page, pageSize int,
+) ([]model.ContextDecision, int64, error) {
+	query, args, ok := contextDecisionFilterQuery(tenantID, filter)
+	if !ok {
+		return []model.ContextDecision{}, 0, nil
+	}
 	return listTenantPage(
 		ctx, s.DB, &[]model.ContextDecision{}, query,
 		"created_at DESC, id DESC", page, pageSize, args...,
 	)
+}
+
+func (s *store) ListContextDecisionAssistantIDs(
+	ctx context.Context, tenantID string, filter ContextDecisionFilter,
+) ([]string, error) {
+	query, args, ok := contextDecisionFilterQuery(tenantID, filter)
+	if !ok {
+		return []string{}, nil
+	}
+	var ids []string
+	if err := s.WithContext(ctx).Model(&model.ContextDecision{}).
+		Where(query, args...).Distinct().Pluck("assistant_id", &ids).Error; err != nil {
+		return nil, err
+	}
+	return ids, nil
 }

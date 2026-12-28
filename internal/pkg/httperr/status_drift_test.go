@@ -91,7 +91,7 @@ func parseCodeConstants(codesGo string) map[string]int {
 // (document revision lifecycle, opened by doc/411 M1 / N-02). Keeping the list here rather
 // than globbing `*.go` is deliberate — a new band must be added to the list, so opening a
 // band makes a reader look at this gate instead of silently widening it.
-var codeRegistryFiles = []string{"codes.go", "knowledge.go", "document_lifecycle.go"}
+var codeRegistryFiles = []string{"codes.go", "knowledge.go", "document_lifecycle.go", "data_scope.go", "attachment.go"}
 
 // loadCodeConstants reads the declared numbers out of the registry files. A construction
 // site that uses a name this parser cannot resolve is an error, not a silent skip: an

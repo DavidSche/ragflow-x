@@ -102,7 +102,7 @@ func TestUserDocCapabilitySync(t *testing.T) {
 		"en/permission-matrix.md":    read("en/permission-matrix.md"),
 	}
 	for name, body := range matrixDocs {
-		requireAll(name, body, "v1.20", "2026-12-20", "knowledge-lifecycle", "eval-judge")
+		requireAll(name, body, "v1.21", "2026-12-24", "knowledge-lifecycle", "eval-judge")
 		forbidAll(name, body, "2026-12-12", "v1.19")
 	}
 	forbidAll("zh-CN/permission-matrix.md", matrixDocs["zh-CN/permission-matrix.md"], "迁移 219 口径")

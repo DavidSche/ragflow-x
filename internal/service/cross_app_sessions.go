@@ -69,10 +69,15 @@ func (s *Service) ListRecentCrossAppSessions(ctx context.Context, actorID, query
 	if len(appTypes) == 0 {
 		return []RecentConversationSession{}, nil
 	}
-
+	scope, err := s.knowledgeOpsDataScopeForActorWithFlag(ctx, ac.user.TenantID, actorID, false, true)
+	if err != nil {
+		return nil, err
+	}
+	// The DataScope app/dataset sets are pushed into SQL before LIMIT, so hidden
+	// apps can no longer consume the recent-session scan window (C-22).
 	events, _, err := s.Store.ListKnowledgeOpsEvents(ctx, ac.user.TenantID, false, 1, recentSessionScanSize, repository.KnowledgeOpsFilter{
 		Search: strings.TrimSpace(query),
-	})
+	}, knowledgeOpsScopes(scope)...)
 	if err != nil {
 		return nil, err
 	}

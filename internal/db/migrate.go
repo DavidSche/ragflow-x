@@ -4563,6 +4563,96 @@ var migrations = []Migration{
 			return nil
 		},
 	},
+	{
+		Version: 223,
+		Name:    "data_scope_authorization_v2",
+		Migrate: func(tx *gorm.DB) error {
+			return applyDataScopeMigration(tx)
+		},
+	},
+	{
+		Version: 224,
+		Name:    "data_scope_turn_evidence_chain",
+		Migrate: func(tx *gorm.DB) error {
+			return applyDataScopeTurnEvidenceChainMigration(tx)
+		},
+	},
+	{
+		Version: 225,
+		Name:    "attachment_ticket_state_machine",
+		Migrate: func(tx *gorm.DB) error {
+			return applyAttachmentTicketMigration(tx)
+		},
+	},
+	{
+		Version: 226,
+		Name:    "knowledge_ops_content_permission",
+		Migrate: func(tx *gorm.DB) error {
+			// C-08 separates aggregate knowledge-ops metrics from full question /
+			// answer content. Reconcile from the canonical matrix so existing
+			// deployments pick up read-content:knowledge-ops without reseeding.
+			return reconcileBuiltinPermissions(tx)
+		},
+	},
+	{
+		Version: 227,
+		Name:    "authorization_projection_validity",
+		Migrate: func(tx *gorm.DB) error {
+			return applyAuthorizationProjectionValidityMigration(tx)
+		},
+	},
+	{
+		Version: 228,
+		Name:    "data_scope_relation_verification",
+		Migrate: func(tx *gorm.DB) error {
+			return applyDataScopeRelationVerificationMigration(tx)
+		},
+	},
+	{
+		Version: 229,
+		Name:    "data_scope_runtime_mode",
+		Migrate: func(tx *gorm.DB) error {
+			return applyDataScopeModeMigration(tx)
+		},
+	},
+	{
+		Version: 230,
+		Name:    "approval_object_id_width",
+		Migrate: func(tx *gorm.DB) error {
+			return applyApprovalObjectIDWidthMigration(tx)
+		},
+	},
+	{
+		Version: 231,
+		Name:    "data_scope_pre_activation_window",
+		Migrate: func(tx *gorm.DB) error {
+			return applyDataScopePreActivationWindowMigration(tx)
+		},
+	},
+}
+
+// applyApprovalObjectIDWidthMigration widens rgx_approval.object_id from
+// varchar(64) to varchar(255).
+//
+// The DataScope approval object identity is the stable grant key
+// (subject|id|resource|selectorType|selectorId|effect), which is 109 characters
+// for two 32-hex ids, and the passthrough exception identity is
+// dataset|assistant (65 characters). SQLite stores text regardless of the
+// declared width, so unit tests passed while the first real submission against
+// PostgreSQL on 151 died with SQLSTATE 22001 (value too long for varchar(64)).
+// Widening preserves the identity verbatim; truncating or hashing it would make
+// two distinct grants or exceptions collide in the approval ledger.
+func applyApprovalObjectIDWidthMigration(tx *gorm.DB) error {
+	if !tx.Migrator().HasTable(&model.Approval{}) {
+		return nil
+	}
+	switch tx.Dialector.Name() {
+	case "postgres":
+		return tx.Exec(`ALTER TABLE rgx_approval ALTER COLUMN object_id TYPE varchar(255)`).Error
+	case "mysql":
+		return tx.Exec(`ALTER TABLE rgx_approval MODIFY COLUMN object_id VARCHAR(255) NOT NULL`).Error
+	}
+	return nil
 }
 
 // backfillKnowledgeOpsAbstainReason projects `answerability_json.abstain_reason`
@@ -5637,6 +5727,7 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RolePlatformAdmin, "read", "dashboard"},
 		{model.RolePlatformAdmin, "read", "knowledge-ops"},
 		{model.RolePlatformAdmin, "manage", "knowledge-ops"},
+		{model.RolePlatformAdmin, "read-content", "knowledge-ops"},
 		{model.RolePlatformAdmin, "read", "assistant"},
 		{model.RolePlatformAdmin, "manage", "assistant"},
 		{model.RolePlatformAdmin, "execute", "assistant"},
@@ -5783,6 +5874,7 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleTenantAdmin, "read", "system-health"},
 		{model.RoleTenantAdmin, "read", "knowledge-ops"},
 		{model.RoleTenantAdmin, "manage", "knowledge-ops"},
+		{model.RoleTenantAdmin, "read-content", "knowledge-ops"},
 		{model.RoleTenantAdmin, "read", "chat"},
 		{model.RoleTenantAdmin, "manage", "chat"},
 		{model.RoleTenantAdmin, "session:create", "chat"},
@@ -6132,6 +6224,13 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleOperator, "read", "report-template"},
 		{model.RoleTeamAdmin, "read", "report-template"},
 		{model.RoleBusinessUser, "read", "report-template"},
+		// G1 DataScope second-layer authorization (doc/develop/450). manage is
+		// the governance writer; read is required to explain decisions. It never
+		// grants business actions: RBAC keeps owning read/manage/execute.
+		{model.RolePlatformAdmin, "read", "data-scope"},
+		{model.RolePlatformAdmin, "manage", "data-scope"},
+		{model.RoleTenantAdmin, "read", "data-scope"},
+		{model.RoleTenantAdmin, "manage", "data-scope"},
 	}
 }
 

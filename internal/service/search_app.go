@@ -295,6 +295,9 @@ func (s *Service) CreateSearchApp(ctx context.Context, tenantID, name string, cf
 	if err := s.Store.UpsertSearchAppShadow(ctx, sa); err != nil {
 		return nil, err
 	}
+	if err := s.bindBusinessTargetRelation(ctx, tenantID, "", "search", sa.ID); err != nil {
+		return nil, err
+	}
 	return sa, nil
 }
 
@@ -337,11 +340,14 @@ func (s *Service) UpdateSearchApp(ctx context.Context, tenantID, searchAppID, na
 	if err := s.Store.UpsertSearchAppShadow(ctx, sa); err != nil {
 		return nil, err
 	}
+	if err := s.bindBusinessTargetRelation(ctx, tenantID, "", "search", sa.ID); err != nil {
+		return nil, err
+	}
 	return sa, nil
 }
 
 // DeleteSearchApp deletes a Search App the caller owns.
-func (s *Service) DeleteSearchApp(ctx context.Context, tenantID, searchAppID string, scopeAll bool) error {
+func (s *Service) DeleteSearchApp(ctx context.Context, tenantID, searchAppID string, scopeAll bool, actorID ...string) error {
 	sa, err := s.Store.GetSearchAppShadow(ctx, tenantID, searchAppID, scopeAll)
 	if err != nil {
 		return err
@@ -352,7 +358,14 @@ func (s *Service) DeleteSearchApp(ctx context.Context, tenantID, searchAppID str
 	if err := s.RAGFlow.DeleteSearchApp(ctx, searchAppID); err != nil {
 		return httperr.New(502, 50263, "ragflow delete search app failed")
 	}
-	return s.Store.DeleteSearchAppShadow(ctx, searchAppID)
+	actor := dataScopeLifecycleActor(actorID)
+	return s.Store.WithinTransaction(ctx, func(tx repository.Store) error {
+		if err := tx.DeleteSearchAppShadow(ctx, searchAppID); err != nil {
+			return err
+		}
+		return s.invalidateAssistantLifecycleTx(ctx, tx, sa.TenantID, sa.ID, actor, "search", sa.Status, "deleted",
+			"assistant search app deleted; relation and cached projections invalidated")
+	})
 }
 
 // SearchAppCompletion runs a retrieval against an owned Search App and meters
@@ -371,6 +384,12 @@ func (s *Service) SearchAppCompletion(ctx context.Context, tenantID, actorID, se
 	if requestID == "" {
 		requestID = id.New()
 	}
+	// C-19: events, answer snapshots and metering belong to the caller, not to
+	// the app owner; fall back only for an actor-less internal call.
+	attributionID := strings.TrimSpace(actorID)
+	if attributionID == "" {
+		attributionID = sa.OwnerID
+	}
 	if _, err := s.AuthorizeConversationContext(ctx, tenantID, actorID, ConversationContextAuthorizationInput{
 		ActorID: actorID, RequestID: requestID, RequestKind: model.ContextDecisionSearch, TargetKind: "search",
 		AssistantID: searchAppID, Query: question,
@@ -382,18 +401,31 @@ func (s *Service) SearchAppCompletion(ctx context.Context, tenantID, actorID, se
 	if err != nil {
 		return nil, err
 	}
+	datasetIDs, err := s.enforceBusinessTargetByID(ctx, tenantID, actorID, "search", searchAppID)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.EnforceRetrievalControls(ctx, tenantID, kbIDs); err != nil {
 		return nil, err
 	}
 	if err := s.enforceSearchAppEgressGate(ctx, tenantID, actorID, searchAppID, requestID, kbIDs); err != nil {
 		return nil, err
 	}
+	turnKey := "search:" + requestID
+	if err := s.verifyBusinessTurnContinuation(ctx, tenantID, actorID, "search", searchAppID, turnKey, datasetIDs); err != nil {
+		return nil, err
+	}
+	if err := s.recordBusinessTurnEvidenceChain(ctx, tenantID, actorID, "search", searchAppID, turnKey, requestID, datasetIDs, TurnEvidenceExtras{
+		Mode: TurnEvidenceModePassthrough,
+	}); err != nil {
+		return nil, err
+	}
 	searchReq := ragflow.SearchAppCompletionRequest{Question: question, KbIDs: kbIDs}
 	pushdown := s.applySearchPushdown(ctx, tenantID, nil, &searchReq)
 	resp, err := s.RAGFlow.SearchAppCompletion(ctx, searchAppID, searchReq)
 	if err != nil {
-		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, sa.OwnerID, "search", searchAppID, "", requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
-		s.recordFailedAnswerDelivery(ctx, tenantID, sa.OwnerID, "search", searchAppID, "", requestID, question, "", err.Error())
+		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, attributionID, "search", searchAppID, "", requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
+		s.recordFailedAnswerDelivery(ctx, tenantID, attributionID, "search", searchAppID, "", requestID, question, "", err.Error())
 		return nil, httperr.New(502, 50265, "ragflow search completion failed")
 	}
 	answer, citations := "", int64(0)
@@ -402,16 +434,16 @@ func (s *Service) SearchAppCompletion(ctx context.Context, tenantID, actorID, se
 		answer = resp.Answer
 		citations = citationCountFromMaps(resp.Reference)
 	}
-	searchEvent := knowledgeEvent(tenantID, sa.OwnerID, "search", searchAppID, "", requestID, question, answer, citations, int64(len([]rune(question))), int64(len([]rune(answer))), time.Since(startedAt).Milliseconds())
+	searchEvent := knowledgeEvent(tenantID, attributionID, "search", searchAppID, "", requestID, question, answer, citations, int64(len([]rune(question))), int64(len([]rune(answer))), time.Since(startedAt).Milliseconds())
 	if resp != nil {
 		s.attachAnswerabilityClaim(searchEvent, answer, resp.Reference)
 		applyReferenceMetrics(searchEvent, resp.Reference)
 	}
 	s.recordKnowledgeEvent(ctx, searchEvent)
 	if resp != nil {
-		s.recordAnswerDeliveryWithPushdown(ctx, tenantID, sa.OwnerID, "search", searchAppID, "", requestID, question, answer, citationsFromProviderReferences(resp.Reference), pushdown, nil)
+		s.recordAnswerDeliveryWithPushdown(ctx, tenantID, attributionID, "search", searchAppID, "", requestID, question, answer, citationsFromProviderReferences(resp.Reference), pushdown, nil)
 	}
-	s.MeterSearchCompletion(ctx, tenantID, sa.OwnerID, requestID, int64(len([]rune(question))))
+	s.MeterSearchCompletion(ctx, tenantID, attributionID, requestID, int64(len([]rune(question))))
 	return resp, nil
 }
 
@@ -431,6 +463,10 @@ func (s *Service) StreamSearchAppCompletion(ctx context.Context, tenantID, actor
 	if requestID == "" {
 		requestID = id.New()
 	}
+	attributionID := strings.TrimSpace(actorID)
+	if attributionID == "" {
+		attributionID = sa.OwnerID
+	}
 	if _, err := s.AuthorizeConversationContext(ctx, tenantID, actorID, ConversationContextAuthorizationInput{
 		ActorID: actorID, RequestID: requestID, RequestKind: model.ContextDecisionSearch, TargetKind: "search",
 		AssistantID: searchAppID, Query: question,
@@ -441,10 +477,23 @@ func (s *Service) StreamSearchAppCompletion(ctx context.Context, tenantID, actor
 	if err != nil {
 		return err
 	}
+	datasetIDs, err := s.enforceBusinessTargetByID(ctx, tenantID, actorID, "search", searchAppID)
+	if err != nil {
+		return err
+	}
 	if err := s.EnforceRetrievalControls(ctx, tenantID, kbIDs); err != nil {
 		return err
 	}
 	if err := s.enforceSearchAppEgressGate(ctx, tenantID, actorID, searchAppID, requestID, kbIDs); err != nil {
+		return err
+	}
+	turnKey := "search:" + requestID
+	if err := s.verifyBusinessTurnContinuation(ctx, tenantID, actorID, "search", searchAppID, turnKey, datasetIDs); err != nil {
+		return err
+	}
+	if err := s.recordBusinessTurnEvidenceChain(ctx, tenantID, actorID, "search", searchAppID, turnKey, requestID, datasetIDs, TurnEvidenceExtras{
+		Mode: TurnEvidenceModePassthrough,
+	}); err != nil {
 		return err
 	}
 	streamReq := ragflow.SearchAppCompletionRequest{Question: question, KbIDs: kbIDs}
@@ -460,28 +509,28 @@ func (s *Service) StreamSearchAppCompletion(ctx context.Context, tenantID, actor
 	defer bookCancel()
 	ctx = bookCtx
 	if err != nil {
-		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, sa.OwnerID, "search", searchAppID, "", requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
-		s.recordFailedAnswerDelivery(ctx, tenantID, sa.OwnerID, "search", searchAppID, "", requestID, question, capture.answer.String(), err.Error())
+		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, attributionID, "search", searchAppID, "", requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
+		s.recordFailedAnswerDelivery(ctx, tenantID, attributionID, "search", searchAppID, "", requestID, question, capture.answer.String(), err.Error())
 		return err
 	}
 	if capture.sawError {
 		// The upstream reported the failure in-band on an already committed 200
 		// stream: record the failed delivery, but let the handler skip a second
 		// terminal frame (doc/227 C3.3).
-		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, sa.OwnerID, "search", searchAppID, "", requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
+		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, attributionID, "search", searchAppID, "", requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
 		reason := errUpstreamStreamError.Error()
 		if capture.streamError != "" {
 			reason = capture.streamError
 		}
-		s.recordFailedAnswerDelivery(ctx, tenantID, sa.OwnerID, "search", searchAppID, "", requestID, question, capture.answer.String(), reason)
+		s.recordFailedAnswerDelivery(ctx, tenantID, attributionID, "search", searchAppID, "", requestID, question, capture.answer.String(), reason)
 		return reportedStreamFailure(httperr.New(502, 50265, "ragflow search app stream failed"))
 	}
-	searchEvent := knowledgeEvent(tenantID, sa.OwnerID, "search", searchAppID, "", requestID, question, capture.answer.String(), int64(capture.citations), int64(len([]rune(question))), capture.tokensOut, time.Since(startedAt).Milliseconds())
+	searchEvent := knowledgeEvent(tenantID, attributionID, "search", searchAppID, "", requestID, question, capture.answer.String(), int64(capture.citations), int64(len([]rune(question))), capture.tokensOut, time.Since(startedAt).Milliseconds())
 	s.attachAnswerabilityClaim(searchEvent, capture.answer.String(), capture.reference)
 	applyReferenceMetrics(searchEvent, capture.reference)
 	s.recordKnowledgeEvent(ctx, searchEvent)
-	s.recordAnswerDeliveryWithPushdown(ctx, tenantID, sa.OwnerID, "search", searchAppID, "", requestID, question, capture.answer.String(), citationsFromProviderReferences(capture.reference), streamPushdown, nil)
-	s.MeterSearchCompletion(ctx, tenantID, sa.OwnerID, requestID, int64(len([]rune(question))))
+	s.recordAnswerDeliveryWithPushdown(ctx, tenantID, attributionID, "search", searchAppID, "", requestID, question, capture.answer.String(), citationsFromProviderReferences(capture.reference), streamPushdown, nil)
+	s.MeterSearchCompletion(ctx, tenantID, attributionID, requestID, int64(len([]rune(question))))
 	return nil
 }
 

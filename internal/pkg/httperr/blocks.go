@@ -64,6 +64,18 @@ var Blocks = []Block{
 		Doc:     "doc/specification/16_判定、审批与发布的责任边界规范.md",
 	},
 	{
+		Min: 41300, Max: 41399,
+		Owner:   "data-scope",
+		Purpose: "DataScope second-layer authorization: policy state, grant lifecycle, approval/exception refusals and unprovable evidence (doc/develop/450)",
+		Doc:     "internal/pkg/httperr/data_scope.go",
+	},
+	{
+		Min: 41400, Max: 41499,
+		Owner:   "attachment-ticket",
+		Purpose: "G2 temporary attachment tickets: upload/extraction validation, one-time consume and idempotent replay conflicts, orphan compensation (doc/develop/448 §3.2)",
+		Doc:     "internal/pkg/httperr/attachment.go",
+	},
+	{
 		Min: 42000, Max: 42999,
 		Owner:   "gateway",
 		Purpose: "upstream/gateway conditions and quota: 422xx upstream failure, 429xx rate and allowance",

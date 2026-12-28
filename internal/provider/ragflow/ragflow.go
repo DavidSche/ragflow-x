@@ -805,6 +805,12 @@ type UploadedFile struct {
 	CreatedBy    string  `json:"created_by,omitempty"`
 	Content      string  `json:"content,omitempty"`
 	UploadTicket string  `json:"upload_ticket,omitempty"`
+	// G2 attachment extraction state and digest let the client display the
+	// seven-state send matrix and bind a partial-extraction confirmation to the
+	// authoritative extraction result.
+	ExtractionState   string `json:"extraction_state,omitempty"`
+	ExtractionDigest  string `json:"extraction_digest,omitempty"`
+	ExtractionVersion string `json:"extraction_version,omitempty"`
 }
 
 // Session is a conversation under a chat assistant.
@@ -813,6 +819,7 @@ type Session struct {
 	ChatID     string                   `json:"chat_id"`
 	Name       string                   `json:"name"`
 	UserID     string                   `json:"user_id,omitempty"`
+	Source     string                   `json:"source,omitempty"`
 	Messages   []Message                `json:"messages,omitempty"`
 	Reference  []map[string]interface{} `json:"reference,omitempty"`
 	CreateTime int64                    `json:"create_time,omitempty"`

@@ -724,16 +724,19 @@ type contract struct {
 	Tag         string
 	Params      []param
 	Request     string
-	Success     []success
-	Errors      []failure
-	Permission  string
-	Security    []string
-	Envelope    string
-	PageType    string
-	PageItem    string
-	Payloads    []payload // synthesised response structs for gin.H payloads
-	Requests    []payload // synthesised request structs for anonymous `var req struct{…}`
-	Patches     []patch   // the call-site rewrites this operation needs
+	// RequestFormFile is the multipart/form-data file field name a handler reads
+	// through FormFile; it supersedes the JSON Request body for the annotation.
+	RequestFormFile string
+	Success         []success
+	Errors          []failure
+	Permission      string
+	Security        []string
+	Envelope        string
+	PageType        string
+	PageItem        string
+	Payloads        []payload // synthesised response structs for gin.H payloads
+	Requests        []payload // synthesised request structs for anonymous `var req struct{…}`
+	Patches         []patch   // the call-site rewrites this operation needs
 }
 
 // patch is one in-place rewrite: a byte range in a file and its replacement.
@@ -1010,6 +1013,7 @@ func (an *analyzer) describe(method, specPath, handlerName string) (contract, []
 	c.Success = found.success
 	c.Params = withPathParams(specPath, found.params)
 	c.Request = found.request
+	c.RequestFormFile = found.formFile
 	c.Errors = dedupeFailures(found.errs)
 
 	// The envelope must carry a type a client can generate. That is the one fact this
@@ -1090,6 +1094,7 @@ func (an *analyzer) describe(method, specPath, handlerName string) (contract, []
 type scanResult struct {
 	params      []param
 	request     string
+	formFile    string // multipart/form-data file field name read by the handler
 	success     []success
 	errs        []failure
 	contentType string   // the literal value of a `c.Header("Content-Type", …)` call
@@ -1229,6 +1234,14 @@ func (an *analyzer) scan(unit *funcUnit, depth int, visited map[*funcUnit]bool) 
 			an.scanContext(unit, call, sel.Sel.Name, addParam, addSuccess, &res)
 			return true
 		}
+		if sel.Sel.Name == "FormFile" && an.isGinRequest(sel.X) {
+			field := litString(an, call, 0)
+			if field == "" {
+				field = "file"
+			}
+			res.formFile = field
+			return true
+		}
 		if recv, ok := sel.X.(*ast.Ident); ok && isReceiverName(unit, recv.Name) && depth < 3 {
 			// `h.decision(…)` and `s.validateRole(…)` are the same shape: a method on this
 			// function's own receiver. Looking only in an.methods missed every service->service
@@ -1290,6 +1303,9 @@ func mergeInto(dst *scanResult, src scanResult, addParam func(param), addSuccess
 		// The body is often bound in a `*Handler` helper (`h.decision`) or in a plain
 		// function the route merely delegates to; the route's own frame binds nothing.
 		dst.request = src.request
+	}
+	if dst.formFile == "" {
+		dst.formFile = src.formFile
 	}
 	for _, p := range src.params {
 		addParam(p)
@@ -1628,6 +1644,16 @@ func (an *analyzer) scanContext(unit *funcUnit, call *ast.CallExpr, name string,
 			}
 			addParam(param{Name: n, In: "query", Type: "string", Required: false, Desc: desc})
 		}
+	case "PostForm", "DefaultPostForm":
+		if n := litString(an, call, 0); n != "" {
+			desc := "表单字段 " + n
+			if name == "DefaultPostForm" {
+				if d := litString(an, call, 1); d != "" {
+					desc += "（默认 " + d + "）"
+				}
+			}
+			addParam(param{Name: n, In: "formData", Type: "string", Required: false, Desc: desc})
+		}
 	case "DefaultQuery":
 		if n := litString(an, call, 0); n != "" {
 			desc := "查询参数 " + n
@@ -1710,7 +1736,9 @@ func describeText(c contract, doc string) string {
 	default:
 		add("只要求登录，没有额外的 RBAC 规则")
 	}
-	if c.Request != "" {
+	if c.RequestFormFile != "" {
+		add("请求体为 multipart/form-data，文件字段名 " + c.RequestFormFile)
+	} else if c.Request != "" {
 		add("请求体类型 " + c.Request)
 	} else if isWrite(c.Method) {
 		add("本接口不接受请求体，服务端会忽略请求体内容")
@@ -1913,6 +1941,17 @@ func (an *analyzer) isGinContext(id *ast.Ident) bool {
 	}
 	obj := named.Obj()
 	return obj.Pkg() != nil && obj.Pkg().Path() == "github.com/gin-gonic/gin" && obj.Name() == "Context"
+}
+
+// isGinRequest recognises the `c.Request` selector of a gin context, the receiver
+// multipart file reads (FormFile) are called on.
+func (an *analyzer) isGinRequest(expr ast.Expr) bool {
+	sel, ok := expr.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Request" {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && an.isGinContext(id)
 }
 
 func (an *analyzer) isServiceCall(sel *ast.SelectorExpr) bool {
@@ -2362,17 +2401,28 @@ func annotation(c contract) string {
 	for _, scheme := range c.Security {
 		fmt.Fprintf(&b, "// @Security %s\n", scheme)
 	}
+	if c.RequestFormFile != "" {
+		// A multipart upload is not a JSON body: emitting `@Param body body object` here told
+		// every client to send JSON and described the file route as accepting no body. The
+		// file param must come before any non-file formData param: swag picks the content
+		// type of a formData param from the content already present, so a field emitted
+		// first would get its own application/x-www-form-urlencoded body.
+		fmt.Fprintf(&b, "// @Accept mpfd\n")
+		fmt.Fprintf(&b, "// @Param %s formData file true \"上传文件（multipart/form-data 字段 %s）\"\n", c.RequestFormFile, c.RequestFormFile)
+	}
 	for _, p := range c.Params {
 		fmt.Fprintf(&b, "// @Param %s %s %s %t %q\n", p.Name, p.In, p.Type, p.Required, p.Desc)
 	}
-	if c.Request != "" {
-		// Without @Accept swag labels an inline `object` body text/plain, which no client
-		// can bind and no gate can read (a real $ref only survives by accident).
-		fmt.Fprintf(&b, "// @Accept json\n")
-		fmt.Fprintf(&b, "// @Param body body %s true \"请求体（%s）\"\n", c.Request, c.Request)
-	} else if isWrite(c.Method) {
-		fmt.Fprintf(&b, "// @Accept json\n")
-		fmt.Fprintf(&b, "// @Param body body object false %q\n", "本接口不接受请求体")
+	if c.RequestFormFile == "" {
+		if c.Request != "" {
+			// Without @Accept swag labels an inline `object` body text/plain, which no client
+			// can bind and no gate can read (a real $ref only survives by accident).
+			fmt.Fprintf(&b, "// @Accept json\n")
+			fmt.Fprintf(&b, "// @Param body body %s true \"请求体（%s）\"\n", c.Request, c.Request)
+		} else if isWrite(c.Method) {
+			fmt.Fprintf(&b, "// @Accept json\n")
+			fmt.Fprintf(&b, "// @Param body body object false %q\n", "本接口不接受请求体")
+		}
 	}
 	for _, s := range c.Success {
 		switch s.Kind {

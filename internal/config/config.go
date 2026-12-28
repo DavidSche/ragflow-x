@@ -23,6 +23,7 @@ type Config struct {
 	Usage               Usage               `yaml:"usage"`
 	Alerting            Alerting            `yaml:"alerting"`
 	AuditAnchor         AuditAnchor         `yaml:"audit_anchor"`
+	DataScope           DataScope           `yaml:"data_scope"`
 	Retention           Retention           `yaml:"retention"`
 	Connector           Connector           `yaml:"connector"`
 	Approval            Approval            `yaml:"approval"`
@@ -452,6 +453,20 @@ type AuditAnchor struct {
 	ExportDir string `yaml:"export_dir"`
 }
 
+// DataScope configures the DS-32 assistant-relation verification lifecycle and
+// the DS-26/DS-31 expired-grant cleanup cadence. RelationMaxVerifySec caps how
+// long live verification is trusted; the reconcile job re-reads upstream before
+// that cap and fails closed when RAGFlow cannot be read or parsed. The fact
+// cleanup job removes expired grant rows and writes one audit event per purge;
+// evaluation already rejects expired grants before cleanup runs.
+type DataScope struct {
+	RelationReconcileEnabled     bool `yaml:"relation_reconcile_enabled"`
+	RelationReconcileIntervalSec int  `yaml:"relation_reconcile_interval_sec"`
+	RelationMaxVerifySec         int  `yaml:"relation_max_verify_sec"`
+	FactCleanupEnabled           bool `yaml:"fact_cleanup_enabled"`
+	FactCleanupIntervalSec       int  `yaml:"fact_cleanup_interval_sec"`
+}
+
 type ConversationRouting struct {
 	Mode                string      `yaml:"mode"`
 	ConfidenceThreshold float64     `yaml:"confidence_threshold"`
@@ -712,6 +727,13 @@ func defaults() *Config {
 			IntervalSec: 3600,
 			ExportDir:   "",
 		},
+		DataScope: DataScope{
+			RelationReconcileEnabled:     true,
+			RelationReconcileIntervalSec: 3600,
+			RelationMaxVerifySec:         30 * 24 * 3600,
+			FactCleanupEnabled:           true,
+			FactCleanupIntervalSec:       3600,
+		},
 		Retention: Retention{
 			Enabled: false, AuditDays: 365, UsageDays: 180, FeedbackDays: 180, JobDays: 90, IntervalSec: 86400,
 			ReportDays: 90, ReportEvidenceDays: 90, ReportArtifactDays: 30, ReportEventDays: 7, ReportCleanupHoldDays: 7,
@@ -895,6 +917,11 @@ func applyEnv(cfg *Config) {
 	setBool(&cfg.AuditAnchor.Enabled, "RGX_AUDIT_ANCHOR_ENABLED")
 	setInt(&cfg.AuditAnchor.IntervalSec, "RGX_AUDIT_ANCHOR_INTERVAL_SEC")
 	setStr(&cfg.AuditAnchor.ExportDir, "RGX_AUDIT_ANCHOR_EXPORT_DIR")
+	setBool(&cfg.DataScope.RelationReconcileEnabled, "RGX_DATA_SCOPE_RELATION_RECONCILE_ENABLED")
+	setInt(&cfg.DataScope.RelationReconcileIntervalSec, "RGX_DATA_SCOPE_RELATION_RECONCILE_INTERVAL_SEC")
+	setInt(&cfg.DataScope.RelationMaxVerifySec, "RGX_DATA_SCOPE_RELATION_MAX_VERIFY_SEC")
+	setBool(&cfg.DataScope.FactCleanupEnabled, "RGX_DATA_SCOPE_FACT_CLEANUP_ENABLED")
+	setInt(&cfg.DataScope.FactCleanupIntervalSec, "RGX_DATA_SCOPE_FACT_CLEANUP_INTERVAL_SEC")
 	setBool(&cfg.Retention.Enabled, "RGX_RETENTION_ENABLED")
 	setInt(&cfg.Retention.AuditDays, "RGX_RETENTION_AUDIT_DAYS")
 	setInt(&cfg.Retention.UsageDays, "RGX_RETENTION_USAGE_DAYS")

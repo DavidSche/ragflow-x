@@ -260,6 +260,20 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		protected.DELETE("/datasets/:id/documents/:docId/chunks", h.DeleteDocumentChunks)
 		protected.PATCH("/datasets/:id/documents/:docId/chunks", h.SetDocumentChunksAvailable)
 		protected.GET("/dashboard", h.Dashboard)
+		// DataScope (doc/450 §3.2): every write route submits a shared approval and
+		// the DataScope approval executor applies the matching service entry. The
+		// handlers bind and authorize only; no policy rule is duplicated here.
+		protected.POST("/data-scope/activation-requests", h.RequestDataScopeActivation)
+		protected.POST("/data-scope/grant-requests", h.RequestDataScopeGrant)
+		protected.POST("/data-scope/grants/:id/revoke-requests", h.RequestDataScopeRevoke)
+		protected.POST("/data-scope/capability-requests", h.RequestDataScopeCapability)
+		protected.POST("/data-scope/passthrough-exception-requests", h.RequestDataScopePassthroughException)
+		protected.POST("/data-scope/emergency-exception-requests", h.RequestDataScopeEmergencyException)
+		protected.POST("/data-scope/policy-input-changes", h.NotifyDataScopePolicyInputChanged)
+		protected.POST("/data-scope/purge-expired", h.PurgeExpiredDataScopeFacts)
+		protected.GET("/data-scope/decisions/:requestId/explanation", h.ExplainDataScopeDecision)
+		protected.PUT("/data-scope/mode", h.ChangeDataScopeMode)
+		protected.GET("/data-scope/diagnostics", h.GetDataScopeDiagnostics)
 		protected.GET("/knowledge-ops", h.KnowledgeOpsSummary)
 		protected.GET("/knowledge-ops/top-queries", h.KnowledgeOpsTopQueries)
 		protected.GET("/knowledge-ops/answer-quality", h.KnowledgeOpsAnswerQuality)

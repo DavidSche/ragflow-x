@@ -63,6 +63,7 @@ interface TopQuery {
   failed_count: number;
   citation_missing_count: number;
   avg_latency_ms: number;
+  content_redacted?: boolean;
 }
 
 interface CostAttribution {
@@ -102,6 +103,8 @@ interface KnowledgeEvent {
   reviewed_at?: string;
   feedback_rating?: string;
   feedback_attribution?: string;
+  /** True when the account lacks knowledge-ops:read-content and only receives a policy summary. */
+  content_redacted?: boolean;
   /** Decoded server-side from `answerability_json` (doc/301 T12). */
   answerability?: AnswerabilityClaim | null;
 }
@@ -428,6 +431,12 @@ export const KnowledgeOpsBoard = () => {
         </div>
       </header>
 
+      {topQueries.some((item) => item.content_redacted) || events.some((event) => event.content_redacted) ? (
+        <div className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          {t("knowledgeOps.content_redacted_notice")}
+        </div>
+      ) : null}
+
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {loading
           ? Array.from({ length: 6 }).map((_, index) => <Skeleton key={index} className="h-24 rounded" />)
@@ -456,7 +465,14 @@ export const KnowledgeOpsBoard = () => {
               topQueries.map((item) => (
                 <div key={`${item.question}-${item.last_asked_at}`} className="rounded border p-3">
                   <div className="flex items-start justify-between gap-3">
-                    <p className="line-clamp-2 text-sm">{item.question}</p>
+                    <div className="min-w-0">
+                      <p className="line-clamp-2 text-sm">{item.question}</p>
+                      {item.content_redacted ? (
+                        <span className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+                          {t("knowledgeOps.content_redacted_badge")}
+                        </span>
+                      ) : null}
+                    </div>
                     <span className="shrink-0 rounded bg-muted px-2 py-0.5 text-xs">
                       {t("knowledgeOps.requests", { count: compact(item.requests) })}
                     </span>
@@ -621,16 +637,23 @@ export const KnowledgeOpsBoard = () => {
                     {event.answer_excerpt ? (
                       <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{event.answer_excerpt}</p>
                     ) : null}
+                    {event.content_redacted ? (
+                      <span className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+                        {t("knowledgeOps.content_redacted_badge")}
+                      </span>
+                    ) : null}
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      variant={localizationEventId === event.id ? "default" : "outline"}
-                      onClick={() => setLocalizationEventId(event.id)}
-                    >
-                      {t("knowledgeOps.localization_locate")}
-                    </Button>
-                    {canManage ? (
+                    {event.content_redacted ? null : (
+                      <Button
+                        size="sm"
+                        variant={localizationEventId === event.id ? "default" : "outline"}
+                        onClick={() => setLocalizationEventId(event.id)}
+                      >
+                        {t("knowledgeOps.localization_locate")}
+                      </Button>
+                    )}
+                    {canManage && !event.content_redacted ? (
                       <>
                         <Button
                           size="sm"

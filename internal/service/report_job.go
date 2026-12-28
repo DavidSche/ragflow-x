@@ -144,6 +144,13 @@ func (s *Service) CreateReport(
 	if err != nil {
 		return nil, err
 	}
+	datasetRefs := make([]string, 0, len(datasets))
+	for _, dataset := range datasets {
+		datasetRefs = append(datasetRefs, dataset.DatasetID)
+	}
+	if err := s.enforceBusinessDatasetDataScope(ctx, tenantID, actorID, datasetRefs); err != nil {
+		return nil, err
+	}
 	templateRow, err := s.resolveReportTemplate(ctx, tenantID, req.TemplateKey, req.TemplateVersion)
 	if err != nil {
 		return nil, err
@@ -487,6 +494,37 @@ func (s *Service) freezeReportDatasets(
 		return "", err
 	}
 	return string(encoded), nil
+}
+
+// enforceReportRevisionDataScope rechecks every frozen dataset binding of a
+// report revision against the caller's current DataScope policy. A binding
+// payload that cannot be parsed while DataScope is active fails closed as
+// evidence_unverifiable instead of silently skipping the check.
+func (s *Service) enforceReportRevisionDataScope(
+	ctx context.Context, actorID, tenantID string, revision *model.ReportRevision,
+) error {
+	state, err := s.dataScopeBusinessActive(ctx, tenantID)
+	if err != nil || state == nil || revision == nil {
+		return err
+	}
+	bindings, err := parseReportDatasetBindings(revision.DatasetsJSON)
+	if err != nil {
+		return httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable, "report dataset bindings cannot be verified for data-scope access")
+	}
+	refs := make([]string, 0, len(bindings))
+	for _, binding := range bindings {
+		ref := strings.TrimSpace(binding.DatasetID)
+		if ref == "" {
+			ref = strings.TrimSpace(binding.EngineDatasetID)
+		}
+		if ref != "" {
+			refs = append(refs, ref)
+		}
+	}
+	if len(refs) == 0 {
+		return httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable, "report revision has no verifiable dataset bindings")
+	}
+	return s.enforceBusinessDatasetDataScope(ctx, tenantID, actorID, refs)
 }
 
 func normalizeReportDatasets(input []CapabilityCheckDataset) ([]CapabilityCheckDataset, error) {

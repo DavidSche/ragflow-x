@@ -145,11 +145,15 @@ def schema_kind(schema):
     return None
 
 
+FORM_BODY_MEDIA = ("multipart/form-data", "application/x-www-form-urlencoded")
+
+
 def body_documented(op):
     body = op.get("requestBody") or {}
     content = body.get("content") or {}
     for media, spec in content.items():
-        if "json" not in media:
+        base = media.split(";")[0].strip().lower()
+        if "json" not in base and base not in FORM_BODY_MEDIA:
             continue
         if schema_kind(spec.get("schema")) in ("ref", "object", "array"):
             return True
@@ -540,6 +544,18 @@ def selftest():
         spec["paths"]["/api/v1/selftest-nobody"] = {"post": dict(ANNOTATED_OP, operationId="SelftestNoBody")}
         p = save(spec, "spec-new-nobody.json")
         ok("写操作缺 requestBody → 拒绝", run_check_quiet(p, baseline_path) == 1)
+
+        # ⑥a a multipart/form-data body with an object schema is a real contract
+        spec = json.loads(json.dumps(base))
+        spec["paths"]["/api/v1/selftest-multipart"] = {
+            "post": dict(ANNOTATED_OP, operationId="SelftestMultipart",
+                         requestBody={"required": True, "content": {
+                             "multipart/form-data": {"schema": {
+                                 "type": "object",
+                                 "properties": {"file": {"type": "string", "format": "binary"}},
+                                 "required": ["file"]}}}})}
+        p = save(spec, "spec-new-multipart.json")
+        ok("multipart/form-data 对象请求体 → 通过", run_check_quiet(p, baseline_path) == 0)
 
         # ⑦ --write-baseline must not be usable as a silencer
         spec = json.loads(json.dumps(base))

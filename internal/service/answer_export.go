@@ -331,6 +331,13 @@ func (s *Service) processQueuedExport(
 ) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
+	if err := s.enforceExportJobDataScope(ctx, job.RequestedBy, job.TenantID, job); err != nil {
+		_ = s.Store.UpdateExportJob(ctx, job.TenantID, job.ID, map[string]interface{}{
+			"status": model.ExportJobFailed, "error_code": "export_render_failed", "completed_at": time.Now().UTC(),
+		})
+		s.emitExportFailure(ctx, job, "export_render_failed", err)
+		return
+	}
 	if err := s.Store.UpdateExportJob(ctx, job.TenantID, job.ID, map[string]interface{}{"status": model.ExportJobRunning}); err != nil {
 		logger.Warn("async export state update failed", "export_job_id", job.ID, "error", err)
 		s.emitExportFailure(ctx, job, "export_state_update_failed", err)
@@ -941,6 +948,9 @@ func (s *Service) OpenExportArtifact(ctx context.Context, actorID, tenantID, art
 	}
 	if job.RequestedBy != actorID {
 		return nil, httperr.Forbidden("export artifact belongs to another principal")
+	}
+	if err := s.enforceExportJobDataScope(ctx, actorID, tenantID, job); err != nil {
+		return nil, err
 	}
 	if time.Now().UTC().After(artifact.ExpiresAt) {
 		_ = s.Store.UpdateExportJob(ctx, tenantID, job.ID, map[string]interface{}{"status": model.ExportJobExpired})

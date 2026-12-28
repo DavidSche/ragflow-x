@@ -42,6 +42,7 @@ interface QualitySampleItem {
   assigned_at?: string;
   eval_set_id?: string;
   eval_case_id?: string;
+  content_redacted?: boolean;
 }
 
 interface UserOption {
@@ -400,6 +401,11 @@ export const QualitySamplingCard = () => {
                       {item.answer_excerpt ? (
                         <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.answer_excerpt}</p>
                       ) : null}
+                      {item.content_redacted ? (
+                        <span className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+                          {t("knowledgeOps.content_redacted_badge")}
+                        </span>
+                      ) : null}
                       {item.eval_case_id ? (
                         <p className="mt-1 text-xs text-emerald-700">
                           {t("knowledgeOps.sampling_linked_eval_case")}: {item.eval_case_id}
@@ -412,7 +418,7 @@ export const QualitySamplingCard = () => {
                             <Button
                               size="sm"
                               variant="outline"
-                              disabled={busy === item.id}
+                              disabled={busy === item.id || Boolean(item.content_redacted)}
                               onClick={() => void review(item, "passed")}
                             >
                               {t("knowledgeOps.sampling_mark_passed")}
@@ -450,7 +456,7 @@ export const QualitySamplingCard = () => {
                             <Button
                               size="sm"
                               variant="destructive"
-                              disabled={busy === item.id}
+                              disabled={busy === item.id || Boolean(item.content_redacted)}
                               onClick={() =>
                                 void review(item, "issue", draft.attribution, draft.note)
                               }
@@ -484,7 +490,7 @@ export const QualitySamplingCard = () => {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                disabled={busy === item.id}
+                                disabled={busy === item.id || Boolean(item.content_redacted)}
                                 onClick={() => void convert(item)}
                               >
                                 {t("knowledgeOps.sampling_convert")}

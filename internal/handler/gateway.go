@@ -30,7 +30,7 @@ import (
 // to the classic model-route provider. Streaming is passed through as SSE with
 // metering and audit.
 func (h *Handler) GatewayChat(c *gin.Context) {
-	ctx := c.Request.Context()
+	ctx := withDataScopeRiskCapture(c, c.Request.Context())
 	requestID := c.GetString("request_id")
 	raw := c.GetHeader("Authorization")
 	if len(raw) > 7 && raw[:7] == "Bearer " {
@@ -134,7 +134,7 @@ func (h *Handler) GatewayChat(c *gin.Context) {
 // GatewaySearchApp exposes a controlled Search App execution path for API
 // keys. It applies the same production controls as /v1/chat/completions.
 func (h *Handler) GatewaySearchApp(c *gin.Context) {
-	ctx := c.Request.Context()
+	ctx := withDataScopeRiskCapture(c, c.Request.Context())
 	requestID := c.GetString("request_id")
 	key, err := h.resolveGatewayKey(c, requestID)
 	if err != nil {
@@ -602,6 +602,7 @@ func (h *Handler) gatewayChatApp(c *gin.Context, ctx context.Context, key *model
 		// `report_context` refusal must be a real 400, not a frame inside a 200 stream.
 		streamWriter := newDeferredStreamWriter(c.Writer)
 		var captured bytes.Buffer
+		ctx = service.WithAttachmentRequestMeta(ctx, service.AttachmentRequestMeta{IdempotencyKey: c.GetHeader("Idempotency-Key"), AgentRunID: c.GetHeader("X-Agent-Run-ID")})
 		_, _, err := h.Service.StreamChatAppCompletion(ctx, key, chatID, sessionID, body, io.MultiWriter(streamWriter, &captured), requestID)
 		if err != nil {
 			if !streamWriter.Committed() {
@@ -639,6 +640,7 @@ func (h *Handler) gatewayChatApp(c *gin.Context, ctx context.Context, key *model
 		settlement.settledByService()
 		return
 	}
+	ctx = service.WithAttachmentRequestMeta(ctx, service.AttachmentRequestMeta{IdempotencyKey: c.GetHeader("Idempotency-Key"), AgentRunID: c.GetHeader("X-Agent-Run-ID")})
 	res, err := h.Service.ChatAppCompletion(ctx, key, chatID, sessionID, body, requestID)
 	if err != nil {
 		h.Service.FailGatewayIdempotency(ctx, idempotencyState, requestID, err.Error())

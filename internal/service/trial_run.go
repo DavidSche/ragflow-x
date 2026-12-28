@@ -191,6 +191,9 @@ func (s *Service) CreateTrialRun(ctx context.Context, tenantID, actorID string, 
 	if len(datasetIDs) == 0 {
 		return nil, httperr.New(409, 40943, "assistant has no datasets bound")
 	}
+	if err := s.enforceAssistantDataScopeByID(ctx, tenantID, actorID, assistantID); err != nil {
+		return nil, err
+	}
 	payload, err := parseTemplatePayload(asset.PayloadJSON)
 	if err != nil {
 		return nil, err
@@ -309,6 +312,19 @@ func (s *Service) executeTrialRun(run *model.TrialRun, evalSetID string, cases [
 	snapshot := TrialAuthoringSnapshot{}
 	if err := json.Unmarshal([]byte(run.AuthoringSnapshot), &snapshot); err != nil {
 		s.finishTrialRun(ctx, run, model.TrialRunFailed, "snapshot_unreadable", nil, nil)
+		return
+	}
+	// A queued run may execute after the actor's DataScope policy changed or
+	// the assistant relation drifted. Recheck before retrieval and fail closed:
+	// a trial that cannot verify the actor's scope must never retrieve.
+	if err := s.enforceAssistantDataScopeByID(ctx, run.TenantID, run.Actor, run.AssistantID); err != nil {
+		logger.Warn("trial run data-scope recheck denied", "run_id", run.ID, "error", err)
+		s.finishTrialRun(ctx, run, model.TrialRunFailed, "data_scope_denied", nil, nil)
+		return
+	}
+	if err := s.enforceBusinessDatasetDataScope(ctx, run.TenantID, run.Actor, snapshot.DatasetIDs); err != nil {
+		logger.Warn("trial run dataset data-scope recheck denied", "run_id", run.ID, "error", err)
+		s.finishTrialRun(ctx, run, model.TrialRunFailed, "data_scope_denied", nil, nil)
 		return
 	}
 	cancel := make(chan struct{})
