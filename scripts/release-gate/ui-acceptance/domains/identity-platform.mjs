@@ -453,7 +453,9 @@ export const cases = [
   makeShowCase("teams", { domain: "identity-platform", show: { missingId: true, markers: ["团队管理", "暂无团队"] } }),
   makeListCase("api-keys", {
     domain: "identity-platform",
-    list: { titles: ["API 密钥"], api: "/api/v1/keys", emptyText: "暂无数据", markers: ["当前没有任何记录"] },
+    // The empty-state copy only renders when the list is empty; a populated
+    // list is judged by the API/table oracle instead of an empty marker.
+    list: { titles: ["API 密钥"], api: "/api/v1/keys", emptyText: "暂无数据" },
   }),
   makeCreateCase("api-keys", {
     domain: "identity-platform",

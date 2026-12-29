@@ -22,6 +22,8 @@ func (s *store) CreateMeteringIntentIfAbsent(ctx context.Context, m *model.Meter
 		// belongs to the tenant.
 		return false, errors.New("metering intent requires tenant and request id")
 	}
+	// DS-21: fail closed when the caller did not state provenance.
+	m.AttributionSource = model.NormalizeAttributionSource(m.AttributionSource)
 	res := s.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(m)
 	return res.RowsAffected > 0, res.Error
 }

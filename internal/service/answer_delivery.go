@@ -24,24 +24,27 @@ type AnswerDeliveryInput struct {
 	AssistantID        string
 	AssistantReleaseID string
 	PrincipalID        string
-	Question           string
-	Model              string
-	RequestID          string
-	TraceID            string
-	Channel            string
-	AnswerStatus       string
-	CompletionReason   string
-	LifecycleState     string
-	ReasonCode         string
-	UserMessage        string
-	AdminReason        string
-	Summary            string
-	Content            string
-	Citations          []model.AnswerCitation
-	Artifacts          []model.AnswerArtifact
-	Execution          []map[string]interface{}
-	Limitations        []string
-	Actions            []map[string]interface{}
+	// AttributionSource is actor | owner_legacy for PrincipalID (DS-21). An
+	// empty value fails closed to owner_legacy in the projection.
+	AttributionSource string
+	Question          string
+	Model             string
+	RequestID         string
+	TraceID           string
+	Channel           string
+	AnswerStatus      string
+	CompletionReason  string
+	LifecycleState    string
+	ReasonCode        string
+	UserMessage       string
+	AdminReason       string
+	Summary           string
+	Content           string
+	Citations         []model.AnswerCitation
+	Artifacts         []model.AnswerArtifact
+	Execution         []map[string]interface{}
+	Limitations       []string
+	Actions           []map[string]interface{}
 	// Pushdown carries the retrieval-layer metadata_condition evidence
 	// (doc/123 §7); nil means the scenario has no pushdown channel.
 	Pushdown *pushdownEvidence
@@ -314,7 +317,7 @@ func (s *Service) FinalizeAnswerDelivery(ctx context.Context, input AnswerDelive
 		return nil, err
 	}
 	projection, err := s.createDefaultAuthorizationProjection(
-		ctx, input.TenantID, input.ProjectID, snapshot.ID, input.PrincipalID, input.AssistantID, input.Channel, snapshot.CitationsJSON, input.Pushdown, input.Routing,
+		ctx, input.TenantID, input.ProjectID, snapshot.ID, input.PrincipalID, input.AssistantID, input.Channel, snapshot.CitationsJSON, input.Pushdown, input.Routing, input.AttributionSource,
 	)
 	if err != nil {
 		return nil, err
@@ -487,16 +490,16 @@ func (s *Service) dataScopeProjectionPolicyInputs(
 }
 
 func (s *Service) createDefaultAuthorizationProjection(
-	ctx context.Context, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON string, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence,
+	ctx context.Context, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON string, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence, attributionSource string,
 ) (*model.AuthorizationProjection, error) {
-	return s.buildAuthorizationProjection(ctx, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON, pushdown, routing)
+	return s.buildAuthorizationProjection(ctx, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON, pushdown, routing, attributionSource)
 }
 
 func (s *Service) buildAuthorizationProjection(
-	ctx context.Context, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON string, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence,
+	ctx context.Context, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON string, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence, attributionSource string,
 ) (*model.AuthorizationProjection, error) {
 	now := time.Now().UTC()
-	projection, err := s.computeAuthorizationProjection(ctx, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON, pushdown, routing, now)
+	projection, err := s.computeAuthorizationProjection(ctx, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON, pushdown, routing, attributionSource, now)
 	if err != nil {
 		return nil, err
 	}
@@ -510,7 +513,7 @@ func (s *Service) buildAuthorizationProjection(
 // persisting it. It seals the DS-29 time boundary and all participating policy
 // facts into policy_input_hash; any unreadable or unknown fact refuses to seal.
 func (s *Service) computeAuthorizationProjection(
-	ctx context.Context, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON string, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence, now time.Time,
+	ctx context.Context, tenantID, projectID, snapshotID, principalID, assistantID, channel, citationsJSON string, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence, attributionSource string, now time.Time,
 ) (*model.AuthorizationProjection, error) {
 	now = now.UTC()
 	channel = normalizeAnswerChannel(channel)
@@ -573,7 +576,8 @@ func (s *Service) computeAuthorizationProjection(
 	}
 	return &model.AuthorizationProjection{
 		TenantID: tenantID, ProjectID: projectID, AnswerSnapshotID: snapshotID,
-		PrincipalID: principalID, Channel: channel, PolicyVersion: model.AnswerPolicyVersion,
+		PrincipalID: principalID, AttributionSource: model.NormalizeAttributionSource(attributionSource),
+		Channel: channel, PolicyVersion: model.AnswerPolicyVersion,
 		PolicyRevision: policyRevision, PolicySchemaVersion: model.DataScopePolicySchemaVersion,
 		PolicyEvaluatedAt: now, PolicyValidUntil: &validUntil,
 		PolicyInputHash:  sha256Hex(string(policyData)),
@@ -659,8 +663,14 @@ func (s *Service) ensureAuthorizationProjection(
 		}
 	}
 	now := time.Now().UTC()
+	// A read paths projection belongs to the reader (the actor); a blank
+	// principal cannot prove that and fails closed to owner_legacy (DS-21).
+	projectionSource := model.AttributionSourceActor
+	if strings.TrimSpace(principalID) == "" {
+		projectionSource = model.AttributionSourceOwnerLegacy
+	}
 	fresh, err := s.computeAuthorizationProjection(
-		ctx, tenantID, snapshot.ProjectID, snapshotID, principalID, assistantID, channel, snapshot.CitationsJSON, nil, nil, now,
+		ctx, tenantID, snapshot.ProjectID, snapshotID, principalID, assistantID, channel, snapshot.CitationsJSON, nil, nil, projectionSource, now,
 	)
 	if err != nil {
 		return nil, err
@@ -682,7 +692,7 @@ func (s *Service) ensureAuthorizationProjection(
 }
 
 func (s *Service) recordAnswerDelivery(ctx context.Context, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer string, citations []model.AnswerCitation) {
-	s.recordAnswerDeliveryWithPushdown(ctx, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer, citations, nil, nil)
+	s.recordAnswerDeliveryWithPushdown(ctx, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer, citations, nil, nil, model.AttributionSourceActor)
 }
 
 // deliveryProjectID derives the project binding of a chat/search answer from
@@ -713,7 +723,7 @@ func (s *Service) deliveryProjectID(ctx context.Context, tenantID string, citati
 // recordAnswerDeliveryWithPushdown records answer delivery with the
 // retrieval-layer pushdown evidence for the projection (doc/123 §8.4) and the
 // grading-routing evidence beside it (doc/develop/419 row 11).
-func (s *Service) recordAnswerDeliveryWithPushdown(ctx context.Context, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer string, citations []model.AnswerCitation, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence) {
+func (s *Service) recordAnswerDeliveryWithPushdown(ctx context.Context, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer string, citations []model.AnswerCitation, pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence, attributionSource ...string) {
 	answer = visibleRAGFlowAnswer(answer)
 	if answer == "" {
 		return
@@ -727,7 +737,8 @@ func (s *Service) recordAnswerDeliveryWithPushdown(ctx context.Context, tenantID
 	}
 	input := AnswerDeliveryInput{
 		TenantID: tenantID, ProjectID: s.deliveryProjectID(ctx, tenantID, citations), SessionID: sessionID,
-		AssistantID: assistantID, PrincipalID: principalID, Question: question,
+		AssistantID: assistantID, PrincipalID: principalID,
+		AttributionSource: resolveAttributionSource(attributionSource), Question: question,
 		Model: appType + "-" + assistantID, RequestID: requestID,
 		AnswerStatus: status, CompletionReason: model.CompletionReasonNormal,
 		ReasonCode: "ANSWER_DELIVERED", UserMessage: question, Summary: truncateKnowledgeText(answer, 256),
@@ -745,7 +756,7 @@ func (s *Service) recordAnswerDeliveryWithPushdown(ctx context.Context, tenantID
 	}
 }
 
-func (s *Service) recordFailedAnswerDelivery(ctx context.Context, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer, reason string) {
+func (s *Service) recordFailedAnswerDelivery(ctx context.Context, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer, reason string, attributionSource ...string) {
 	answer = visibleRAGFlowAnswer(answer)
 	if sessionID == "" {
 		sessionID = "request-" + requestID
@@ -760,7 +771,8 @@ func (s *Service) recordFailedAnswerDelivery(ctx context.Context, tenantID, prin
 	}
 	_, err := s.FinalizeAnswerDelivery(ctx, AnswerDeliveryInput{
 		TenantID: tenantID, SessionID: sessionID, AssistantID: assistantID,
-		PrincipalID: principalID, Question: question, Model: appType + "-" + assistantID,
+		PrincipalID: principalID, AttributionSource: resolveAttributionSource(attributionSource),
+		Question: question, Model: appType + "-" + assistantID,
 		RequestID: requestID, AnswerStatus: status,
 		CompletionReason: completionReason,
 		ReasonCode:       reasonCode, AdminReason: reason, UserMessage: question, Content: answer,

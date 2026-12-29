@@ -73,9 +73,11 @@ func (s *Service) ListRecentCrossAppSessions(ctx context.Context, actorID, query
 	if err != nil {
 		return nil, err
 	}
-	// The DataScope app/dataset sets are pushed into SQL before LIMIT, so hidden
-	// apps can no longer consume the recent-session scan window (C-22).
+	// Both the actor narrowing (C-16) and the DataScope app/dataset sets (C-22)
+	// are pushed into SQL before LIMIT, so other users' events and hidden apps
+	// can no longer consume or leak through the recent-session scan window.
 	events, _, err := s.Store.ListKnowledgeOpsEvents(ctx, ac.user.TenantID, false, 1, recentSessionScanSize, repository.KnowledgeOpsFilter{
+		UserID: actorID,
 		Search: strings.TrimSpace(query),
 	}, knowledgeOpsScopes(scope)...)
 	if err != nil {

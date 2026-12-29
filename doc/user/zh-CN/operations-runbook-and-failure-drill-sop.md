@@ -1,7 +1,7 @@
 # 运维 Runbook 与故障演练 SOP
 
 > 日期：2026-12-22\
-> 适用版本：RAGFlow-X v0.7.7（迁移 v231 起；v0.2.0 起的升级路径见第 16 节，167 起的每次迁移见 `internal/db/migrate.go` 的版本表）
+> 适用版本：RAGFlow-X v0.7.7（迁移 v232 起；v0.2.0 起的升级路径见第 16 节，167 起的每次迁移见 `internal/db/migrate.go` 的版本表）
 > 状态：SOP 已发布；真实环境演练记录仍为空，必须按第 13 节证据模板归档后才可宣布运维验收完成。
 > 说明：文中 `doc/NNN` 为对应设计记录的编号，用作出处。
 
@@ -100,7 +100,7 @@
 
 ### 升级后
 
-1. 确认迁移版本与预期一致：v0.7.7 应为 **231**（166 及之前的每一步见 §16.2，167–218 的每次变更与回滚影响见
+1. 确认迁移版本与预期一致：v0.7.7 应为 **232**（166 及之前的每一步见 §16.2，167–218 的每次变更与回滚影响见
    `internal/db/migrate.go` 的版本表）。
 2. 执行第 3 节健康检查。
 3. 用真实 API Key 分别 smoke Chat、Search App、Agent 的授权、拒绝和配额路径。
@@ -334,7 +334,7 @@ trace_id：
 | 代码与测试回归 | Done | `go vet ./...`、`go test -count=1 -shuffle=on ./...`、`npx tsc --noEmit`、`npm test`（56 files / 281 tests）、`npm run build`、Playwright E2E（10 tests） |
 | 六类导航视图 | Implemented | `web/src/lib/navigationRoles.ts`、内置角色目录测试与前端权限回归 |
 | 通知手动重试 | Done | Service/Router 单测与前端类型测试 |
-| 成本归因 | Implemented | Cost Metric cost 字段、v85 迁移、过滤测试与前端明细测试 |
+| 成本归因 | Implemented | Cost Metric cost 字段、v85 迁移、过滤测试与前端明细测试；v232 迁移标记历史 owner 归因（`attribution_source=owner_legacy`），按用户指标与筛选排除存量 |
 | 反馈坏例闭环 | Implemented | request_id 契约、v86 迁移、KnowledgeOps 自动挂接、EvalCase 来源链路与服务/前端回归 |
 | Gateway E2E | Pending | 待真实环境证据 |
 | 上游引擎 Contract Drill | Done（v1.0.0，2026-11-10） | P1 provider 缝契约 4/4 + `--full` 串行套件 5 passed / 0 failed / 0 skipped；`> 1.0.0` 仍要求复验 |

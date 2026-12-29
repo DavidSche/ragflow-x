@@ -108,6 +108,7 @@ func knowledgeOpsContains(values []string, target string) bool {
 type KnowledgeOpsFilter struct {
 	AppType      string
 	AppID        string
+	UserID       string
 	Status       string
 	ReviewStatus string
 	Search       string
@@ -141,6 +142,9 @@ func (s *store) UpsertKnowledgeOpsEvent(ctx context.Context, event *model.Knowle
 	if event.ReviewStatus == "" {
 		event.ReviewStatus = model.KnowledgeOpsReviewOpen
 	}
+	// DS-21: an unmarked write is treated as legacy owner attribution rather
+	// than silently promoted to the acting caller.
+	event.AttributionSource = model.NormalizeAttributionSource(event.AttributionSource)
 	// Honour a caller-supplied timestamp: the ops event carries when the turn
 	// happened, and stamping it with wall clock on write silently rewrites that
 	// ordering input (it made every event seeded in one tick look simultaneous).
@@ -180,23 +184,25 @@ func knowledgeOpsDateRange(dateFrom, dateTo string) (time.Time, time.Time, bool)
 func (s *store) KnowledgeOpsSummary(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string, scopes ...KnowledgeOpsDataScope) (*model.KnowledgeOpsSummary, error) {
 	scope := knowledgeOpsScopeOf(scopes)
 	var row struct {
-		Total      int64   `gorm:"column:total_turns"`
-		Users      int64   `gorm:"column:active_users"`
-		Sessions   int64   `gorm:"column:active_sessions"`
-		Completed  int64   `gorm:"column:completed"`
-		NoAnswer   int64   `gorm:"column:no_answer"`
-		Failed     int64   `gorm:"column:failed"`
-		Citations  int64   `gorm:"column:with_citations"`
-		TokensIn   int64   `gorm:"column:tokens_in"`
-		TokensOut  int64   `gorm:"column:tokens_out"`
-		Latency    float64 `gorm:"column:avg_latency_ms"`
-		Resolution float64 `gorm:"column:avg_resolution_duration_ms"`
-		AvgTopSim  float64 `gorm:"column:avg_top_similarity"`
+		Total        int64   `gorm:"column:total_turns"`
+		Users        int64   `gorm:"column:active_users"`
+		Sessions     int64   `gorm:"column:active_sessions"`
+		LegacyOwners int64   `gorm:"column:legacy_owner_turns"`
+		Completed    int64   `gorm:"column:completed"`
+		NoAnswer     int64   `gorm:"column:no_answer"`
+		Failed       int64   `gorm:"column:failed"`
+		Citations    int64   `gorm:"column:with_citations"`
+		TokensIn     int64   `gorm:"column:tokens_in"`
+		TokensOut    int64   `gorm:"column:tokens_out"`
+		Latency      float64 `gorm:"column:avg_latency_ms"`
+		Resolution   float64 `gorm:"column:avg_resolution_duration_ms"`
+		AvgTopSim    float64 `gorm:"column:avg_top_similarity"`
 	}
 	q := s.WithContext(ctx).Model(&model.KnowledgeOpsEvent{}).Select(`
 		COUNT(*) AS total_turns,
-		COUNT(DISTINCT user_id) AS active_users,
+		COUNT(DISTINCT CASE WHEN attribution_source = ? THEN user_id END) AS active_users,
 		COUNT(DISTINCT CASE WHEN session_id <> '' THEN session_id END) AS active_sessions,
+		SUM(CASE WHEN attribution_source = ? THEN 0 ELSE 1 END) AS legacy_owner_turns,
 		SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS completed,
 		SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS no_answer,
 		SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS failed,
@@ -206,7 +212,8 @@ func (s *store) KnowledgeOpsSummary(ctx context.Context, tenantID string, scopeA
 		,COALESCE(AVG(duration_ms), 0) AS avg_latency_ms
 		,COALESCE(AVG(resolution_duration_ms), 0) AS avg_resolution_duration_ms
 		,COALESCE(AVG(CASE WHEN top_similarity > 0 THEN top_similarity END), 0) AS avg_top_similarity
-	`, model.KnowledgeOpsCompleted, model.KnowledgeOpsNoAnswer, model.KnowledgeOpsFailed)
+	`, model.AttributionSourceActor, model.AttributionSourceActor,
+		model.KnowledgeOpsCompleted, model.KnowledgeOpsNoAnswer, model.KnowledgeOpsFailed)
 	if !scopeAll {
 		q = q.Where("tenant_id = ?", tenantID)
 	}
@@ -224,7 +231,8 @@ func (s *store) KnowledgeOpsSummary(ctx context.Context, tenantID string, scopeA
 	}
 	summary := &model.KnowledgeOpsSummary{
 		TotalTurns: row.Total, ActiveUsers: row.Users, ActiveSessions: row.Sessions,
-		Completed: row.Completed, NoAnswer: row.NoAnswer, Failed: row.Failed,
+		LegacyOwnerTurns: row.LegacyOwners,
+		Completed:        row.Completed, NoAnswer: row.NoAnswer, Failed: row.Failed,
 		WithCitations: row.Citations, TokensIn: row.TokensIn, TokensOut: row.TokensOut,
 		AvgLatencyMs:       row.Latency,
 		AvgResolutionHours: row.Resolution / 3600000,
@@ -344,6 +352,11 @@ func (s *store) ListKnowledgeOpsEvents(ctx context.Context, tenantID string, sco
 	if filter.AppID != "" {
 		q = q.Where("app_id = ?", filter.AppID)
 	}
+	if filter.UserID != "" {
+		// Per-user reads only count actor-attributed rows; legacy owner rows are
+		// marked and excluded instead of being attributed to that user (DS-21).
+		q = q.Where("user_id = ? AND attribution_source = ?", filter.UserID, model.AttributionSourceActor)
+	}
 	if filter.Status != "" {
 		q = q.Where("status = ?", filter.Status)
 	}
@@ -458,6 +471,9 @@ func (s *store) ReviewKnowledgeOpsEvent(ctx context.Context, tenantID, eventID s
 	lookupQ = knowledgeOpsEventScopeQuery(lookupQ, scope, "")
 	var event model.KnowledgeOpsEvent
 	if err := lookupQ.Select("created_at").First(&event).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, nil
+		}
 		return false, err
 	}
 	q := s.WithContext(ctx).Model(&model.KnowledgeOpsEvent{}).Where("id = ?", eventID)

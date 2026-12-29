@@ -304,6 +304,19 @@ func validateApprovalDatasetCreate(_ context.Context, _ *Service, approval *mode
 	return nil
 }
 
+// validateApprovalAgentCreatePayload mirrors the CreateAgent validation so an
+// agent approval cannot accept a payload the create endpoint itself would
+// reject with a different code.
+func validateApprovalAgentCreatePayload(title string, dsl map[string]any) error {
+	if _, err := normalizeDisplayName(title, "agent title is required", 40087); err != nil {
+		return err
+	}
+	if len(dsl) == 0 {
+		return httperr.BadRequest(40088, "agent dsl is required")
+	}
+	return nil
+}
+
 func validateApprovalAgentCreate(_ context.Context, _ *Service, approval *model.Approval) error {
 	payload, err := approvalPayload(approval)
 	if err != nil {
@@ -311,10 +324,7 @@ func validateApprovalAgentCreate(_ context.Context, _ *Service, approval *model.
 	}
 	title, _ := payload["title"].(string)
 	dsl, _ := payload["dsl"].(map[string]any)
-	if strings.TrimSpace(title) == "" || len(dsl) == 0 {
-		return httperr.BadRequest(40091, "agent title and dsl are required")
-	}
-	return nil
+	return validateApprovalAgentCreatePayload(title, dsl)
 }
 
 func validateApprovalAgentAction(ctx context.Context, svc *Service, approval *model.Approval) error {

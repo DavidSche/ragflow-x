@@ -477,7 +477,7 @@ func defaultSystemSettingsSnapshot() map[string]interface{} {
 			"security": map[string]interface{}{
 				"allowed_origins":                 []interface{}{},
 				"allowed_methods":                 []interface{}{"GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"},
-				"allowed_headers":                 []interface{}{"Content-Type", "Authorization", "X-Request-Id"},
+				"allowed_headers":                 []interface{}{"Content-Type", "Authorization", "X-Request-Id", "Idempotency-Key", "X-Agent-Run-ID"},
 				"allow_credentials":               true,
 				"max_age_sec":                     600,
 				"hsts_enabled":                    false,

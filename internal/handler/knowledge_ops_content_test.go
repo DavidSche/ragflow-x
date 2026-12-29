@@ -79,6 +79,13 @@ func TestKnowledgeOpsContentPermissionSplitHTTP(t *testing.T) {
 	// Full-body operations fail closed for the operator.
 	qoExpectError(t, env.do(t, http.MethodGet, "/api/v1/knowledge-ops/events/"+event.ID+"/localization", nil, operatorToken),
 		http.StatusForbidden, 403, "knowledge ops content permission required")
+	// An event outside the caller's visible scope, or one that does not exist,
+	// resolves to the not-found contract rather than a database server error.
+	if err := env.svc.ReviewKnowledgeOpsEvent(ctx, env.tenantID, "does-not-exist", false,
+		repository.KnowledgeOpsReview{Status: model.KnowledgeOpsReviewResolved}, env.adminID); err == nil ||
+		!strings.Contains(err.Error(), "knowledge ops event not found") {
+		t.Fatalf("missing knowledge-ops event review error = %v, want not-found contract", err)
+	}
 	if err := env.svc.ReviewKnowledgeOpsEvent(ctx, env.tenantID, event.ID, false,
 		repository.KnowledgeOpsReview{Status: model.KnowledgeOpsReviewResolved}, env.operatorID); err == nil {
 		t.Fatal("operator review of a knowledge-ops event must be refused")

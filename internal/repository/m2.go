@@ -963,6 +963,7 @@ func upsertUsageTx(tx *gorm.DB, u *model.QuotaUsage) error {
 }
 
 func (s *store) UpsertUsage(ctx context.Context, u *model.QuotaUsage) error {
+	u.AttributionSource = model.NormalizeAttributionSource(u.AttributionSource)
 	return s.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return upsertUsageTx(tx, u)
 	})
@@ -976,6 +977,7 @@ func (s *store) RecordUsage(ctx context.Context, u *model.QuotaUsage) (bool, err
 	if u.RequestID == "" {
 		return false, errors.New("request_id is required for idempotent metering")
 	}
+	u.AttributionSource = model.NormalizeAttributionSource(u.AttributionSource)
 	var metered bool
 	err := s.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&model.MeterRequest{
@@ -1403,6 +1405,7 @@ func (s *store) RecordCostMetric(ctx context.Context, m *model.CostMetric) (bool
 	if m.RequestID == "" {
 		return false, errors.New("request_id is required for cost metering")
 	}
+	m.AttributionSource = model.NormalizeAttributionSource(m.AttributionSource)
 	if m.ID == "" {
 		m.ID = id.New()
 	}
@@ -1428,7 +1431,8 @@ func (s *store) ListCostMetrics(ctx context.Context, tenantID string, scopeAll b
 		q = q.Where("tenant_id = ?", filter.TenantID)
 	}
 	if filter.UserID != "" {
-		q = q.Where("user_id = ?", filter.UserID)
+		// Per-user usage reads only count actor-attributed rows (DS-21).
+		q = q.Where("user_id = ? AND attribution_source = ?", filter.UserID, model.AttributionSourceActor)
 	}
 	if filter.KeyID != "" {
 		q = q.Where("key_id = ?", filter.KeyID)

@@ -567,6 +567,12 @@ func TestAttachmentLeaseHeartbeatLostAndExpiredRecovery(t *testing.T) {
 	if err != nil || lostRow == nil || lostRow.State != model.AttachmentConsumeStateInProgress {
 		t.Fatalf("fenced owner must not change request state: %+v err=%v", lostRow, err)
 	}
+	lostGuard.Fail(ctx, "late_failure")
+	lostRow, err = svc.Store.GetAttachmentConsumeRequest(ctx, lostGuard.ConsumeID)
+	if err != nil || lostRow == nil || lostRow.State != model.AttachmentConsumeStateInProgress ||
+		lostRow.LeaseOwner != "someone-else" || lostRow.FailureCode != "" {
+		t.Fatalf("fenced Fail must not overwrite the current lease holder or failure: %+v err=%v", lostRow, err)
+	}
 
 	// An expired lease is failed by maintenance (never re-run) and the same key
 	// reports previously failed.
@@ -578,6 +584,13 @@ func TestAttachmentLeaseHeartbeatLostAndExpiredRecovery(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if err := svc.MaintainAttachmentState(ctx); err != nil {
+		t.Fatal(err)
+	}
+	activeRow, err := svc.Store.GetAttachmentConsumeRequest(ctx, expiredGuard.ConsumeID)
+	if err != nil || activeRow == nil || activeRow.State != model.AttachmentConsumeStateInProgress {
+		t.Fatalf("maintenance must not fail a request whose lease is still valid: %+v err=%v", activeRow, err)
 	}
 	expiredGuard.stopLeaseHeartbeat()
 	if err := gdb.Model(&model.AttachmentConsumeRequest{}).

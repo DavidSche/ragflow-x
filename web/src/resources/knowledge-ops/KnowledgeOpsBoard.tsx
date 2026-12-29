@@ -37,6 +37,8 @@ interface Summary {
   total_turns: number;
   active_users: number;
   active_sessions: number;
+  /** Turns written before the actor-attribution fix; kept in totals, excluded from per-user metrics. */
+  legacy_owner_turns?: number;
   completed: number;
   no_answer: number;
   failed: number;
@@ -88,6 +90,8 @@ interface KnowledgeEvent {
   app_type: string;
   app_id: string;
   session_id?: string;
+  /** actor | owner_legacy (doc/445 C-19 / DS-21). */
+  attribution_source?: string;
   question: string;
   answer_excerpt?: string;
   status: string;
@@ -147,6 +151,7 @@ const emptySummary: Summary = {
   total_turns: 0,
   active_users: 0,
   active_sessions: 0,
+  legacy_owner_turns: 0,
   completed: 0,
   no_answer: 0,
   failed: 0,
@@ -398,7 +403,13 @@ export const KnowledgeOpsBoard = () => {
   const attributionCount = (category: string) => summary.attribution_summary?.[category] ?? 0;
   const cards = [
     { label: t("knowledgeOps.total_turns"), value: compact(summary.total_turns), hint: t("knowledgeOps.sessions_hint", { sessions: summary.active_sessions }) },
-    { label: t("knowledgeOps.active_users"), value: compact(summary.active_users), hint: t("knowledgeOps.active_users_hint") },
+    {
+      label: t("knowledgeOps.active_users"),
+      value: compact(summary.active_users),
+      hint: summary.legacy_owner_turns
+        ? t("knowledgeOps.legacy_owner_hint", { count: compact(summary.legacy_owner_turns) })
+        : t("knowledgeOps.active_users_hint"),
+    },
     { label: t("knowledgeOps.citation_rate"), value: percent(summary.citation_rate), hint: t("knowledgeOps.with_citations_hint", { count: compact(summary.with_citations) }) },
     { label: t("knowledgeOps.satisfaction"), value: percent(summary.satisfaction_rate), hint: t("knowledgeOps.satisfaction_hint", { positive: summary.positive, negative: summary.negative }) },
     { label: t("knowledgeOps.no_answer_rate"), value: percent(summary.no_answer_rate), hint: t("knowledgeOps.no_answer_hint", { count: compact(summary.no_answer) }) },
@@ -434,6 +445,12 @@ export const KnowledgeOpsBoard = () => {
       {topQueries.some((item) => item.content_redacted) || events.some((event) => event.content_redacted) ? (
         <div className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
           {t("knowledgeOps.content_redacted_notice")}
+        </div>
+      ) : null}
+
+      {summary.legacy_owner_turns ? (
+        <div className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          {t("knowledgeOps.legacy_owner_notice", { count: compact(summary.legacy_owner_turns) })}
         </div>
       ) : null}
 
@@ -623,6 +640,11 @@ export const KnowledgeOpsBoard = () => {
                       <span className={event.status === "failed" ? "text-destructive" : "text-amber-600"}>
                         {t(`knowledgeOps.${statusLabelKey[event.status] ?? "status_completed"}`)}
                       </span>
+                      {event.attribution_source === "owner_legacy" ? (
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+                          {t("knowledgeOps.legacy_owner_badge")}
+                        </span>
+                      ) : null}
                       {event.feedback_rating === "negative" ? (
                         <span className="rounded bg-primary/10 px-1.5 py-0.5 text-primary">
                           {t(`knowledgeOps.attribution_${event.feedback_attribution || "unclassified"}`)}

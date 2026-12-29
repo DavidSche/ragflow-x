@@ -78,6 +78,9 @@ func (s *Service) GatewayMetering(ctx context.Context, intent *model.MeteringInt
 	if intent.EstimationPolicyVersion == "" {
 		intent.EstimationPolicyVersion = "v1"
 	}
+	// DS-21: provenance is explicit; an unmarked intent is legacy owner
+	// attribution rather than actor attribution.
+	intent.AttributionSource = model.NormalizeAttributionSource(intent.AttributionSource)
 	intent.State = model.MeteringPending
 	intent.CreatedAt, intent.UpdatedAt = now, now
 

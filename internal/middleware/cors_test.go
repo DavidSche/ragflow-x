@@ -61,7 +61,7 @@ func TestCORSDeniesUnknownOrigin(t *testing.T) {
 //     `Idempotency-Key` would reject the preflight the gateway itself requires.
 func TestCORSPreflightExposesContractHeaders(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	// Deliberately a stale tenant configuration: no Idempotency-Key anywhere.
+	// Deliberately a stale tenant configuration: no contract headers anywhere.
 	cfg := config.Security{
 		AllowedOrigins: []string{"https://app.example.com"},
 		AllowedHeaders: []string{"Content-Type", "Authorization", "X-Request-Id"},
@@ -73,7 +73,7 @@ func TestCORSPreflightExposesContractHeaders(t *testing.T) {
 	req := httptest.NewRequest(http.MethodOptions, "/v1/chat/completions", nil)
 	req.Header.Set("Origin", "https://app.example.com")
 	req.Header.Set("Access-Control-Request-Method", "POST")
-	req.Header.Set("Access-Control-Request-Headers", "authorization,idempotency-key")
+	req.Header.Set("Access-Control-Request-Headers", "authorization,idempotency-key,x-agent-run-id")
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 
@@ -81,8 +81,10 @@ func TestCORSPreflightExposesContractHeaders(t *testing.T) {
 		t.Fatalf("expected 204 for preflight, got %d", w.Code)
 	}
 	allowHeaders := w.Header().Get("Access-Control-Allow-Headers")
-	if !strings.Contains(strings.ToLower(allowHeaders), "idempotency-key") {
-		t.Fatalf("Allow-Headers %q must contain Idempotency-Key even when the tenant setting omits it", allowHeaders)
+	for _, required := range []string{"idempotency-key", "x-agent-run-id"} {
+		if !strings.Contains(strings.ToLower(allowHeaders), required) {
+			t.Fatalf("Allow-Headers %q must contain %s even when the tenant setting omits it", allowHeaders, required)
+		}
 	}
 	// The tenant's own entries survive the union.
 	for _, kept := range cfg.AllowedHeaders {
@@ -106,7 +108,7 @@ func TestCORSDoesNotDuplicateContractHeaders(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cfg := config.Security{
 		AllowedOrigins: []string{"https://app.example.com"},
-		AllowedHeaders: []string{"Content-Type", "idempotency-key"},
+		AllowedHeaders: []string{"Content-Type", "idempotency-key", "x-agent-run-id"},
 	}
 	r := gin.New()
 	r.Use(CORS(cfg))
@@ -121,7 +123,10 @@ func TestCORSDoesNotDuplicateContractHeaders(t *testing.T) {
 	if strings.Count(allowHeaders, "idempotency-key") != 1 {
 		t.Fatalf("Allow-Headers %q repeated Idempotency-Key", allowHeaders)
 	}
-	if len(cfg.AllowedHeaders) != 2 {
+	if strings.Count(allowHeaders, "x-agent-run-id") != 1 {
+		t.Fatalf("Allow-Headers %q repeated X-Agent-Run-ID", allowHeaders)
+	}
+	if len(cfg.AllowedHeaders) != 3 {
 		t.Fatalf("CORS mutated the caller's config slice: %v", cfg.AllowedHeaders)
 	}
 }

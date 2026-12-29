@@ -6,25 +6,25 @@
     {
       "id": "approvals-feature-off",
       "case": "resource.approvals.list",
-      "reason": "4.151 工作区未开启审批特性（/auth/me approval_enabled=false），App.tsx 条件不注册该资源；开启审批的部署需运行审批专用用例",
+      "reason": "审批特性关闭的部署不注册 approvals 资源（App.tsx 仅在 approvalsEnabled=true 时注册）；4.151 已开启审批，本规则在该部署不生效，并由 resource.approvals.* 实时用例覆盖列表、缺失 ID 回退与创建表单",
       "owner": "ragflow-x frontend QA"
     },
     {
       "id": "approval-policies-feature-off",
       "case": "resource.approval-policies.list",
-      "reason": "与 approvals 同一特性开关，4.151 默认关闭；资源注册与路由由路由契约测试覆盖",
+      "reason": "审批特性关闭的部署不注册 approval-policies 资源；4.151 已开启审批，本规则在该部署不生效，并由 resource.approval-policies.list 实时用例覆盖",
       "owner": "ragflow-x frontend QA"
     },
     {
       "id": "approvals-show-feature-off",
       "case": "resource.approvals.show",
-      "reason": "审批特性关闭时不注册 approvals 资源",
+      "reason": "审批特性关闭的部署不注册 approvals show 路由；4.151 已开启审批，本规则在该部署不生效，并由 resource.approvals.show 实时用例断言 404 回退与列表重定向",
       "owner": "ragflow-x frontend QA"
     },
     {
       "id": "approvals-create-feature-off",
       "case": "resource.approvals.create",
-      "reason": "审批特性关闭时不注册 approvals 资源",
+      "reason": "审批特性关闭的部署不注册 approvals create 路由；4.151 已开启审批，本规则在该部署不生效，并由 resource.approvals.create 实时用例覆盖表单字段与提交入口",
       "owner": "ragflow-x frontend QA"
     }
   ],
@@ -62,7 +62,7 @@
       "effect": "OPEN_DIALOG",
       "reason": "对应 list 用例已断言页面渲染、数据与入口存在；这些创建入口打开的是写表单，提交/取消回读属于 doc 440 阶段 2 CRUD 覆盖，本轮未点击",
       "owner": "ragflow-x frontend QA",
-      "page": "^resource\\.(tenants|users|roles|projects|datasets|agents|connectors|search-apps|assistant-releases|memories|api-keys|chats|release-governance|model-providers)\\.list$"
+      "page": "^resource\\.(tenants|users|roles|projects|datasets|agents|connectors|search-apps|assistant-releases|memories|api-keys|chats|release-governance|approval-policies|model-providers)\\.list$"
     },
     {
       "id": "control-edit-dialog-triggers",
@@ -80,7 +80,7 @@
       "effect": "API_MUTATE",
       "reason": "破坏性/跨租户写操作，按 doc 440 §4.3 不在共享 151 环境自动点击；列入 manual/backup-window 清单",
       "owner": "ragflow-x frontend QA",
-      "page": "^resource\\.(tenants|users|datasets|model-providers)\\.list$"
+      "page": "^resource\\.(tenants|users|datasets|model-providers|api-keys|connectors|agents|report-center)\\.list$"
     },
     {
       "id": "control-dataset-view-docs",
@@ -241,6 +241,150 @@
       "name": "^调整保留期$",
       "effect": "API_MUTATE",
       "reason": "报告中心列表用例断言了报告数据与筛选入口；保留期调整涉及全局设置，按 doc 440 §4.3 列入 manual/backup-window 清单",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.report-center\\.list$"
+    },
+    {
+      "id": "control-ra-add-filter",
+      "role": "^button$",
+      "name": "^添加筛选$",
+      "effect": "DOM_CHANGE",
+      "reason": "react-admin 内置筛选栏开关（ra.action.add_filter），只展开筛选表单不写数据；列表用例已断言数据与筛选控件",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\."
+    },
+    {
+      "id": "control-ra-remove-filter",
+      "role": "^button$",
+      "name": "^移除筛选$",
+      "effect": "DOM_CHANGE",
+      "reason": "react-admin 内置筛选栏关闭（ra.action.remove_filter），只收起筛选表单不写数据",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\."
+    },
+    {
+      "id": "control-approvals-create-navigate",
+      "role": "^button$",
+      "name": "^新建$",
+      "effect": "NAVIGATE",
+      "reason": "审批中心列表用例断言了列表数据与新建入口；点击新建进入独立发起审批路由，表单本身由 resource.approvals.create 用例覆盖",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.approvals\\.list$"
+    },
+    {
+      "id": "control-approvals-export",
+      "role": "^button$",
+      "name": "^导出审批记录$",
+      "effect": "DOWNLOAD",
+      "reason": "审批中心列表用例断言了导出入口存在；导出会按当前筛选读取 /approvals/export，属于 doc 440 阶段 2 操作覆盖，本轮未点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.approvals\\.list$"
+    },
+    {
+      "id": "control-approvals-delegation",
+      "role": "^button$",
+      "name": "^委托审批$",
+      "effect": "OPEN_DIALOG",
+      "reason": "审批中心列表用例断言了委托审批入口存在；委托记录弹窗的读取与撤回属于阶段 2 行内操作覆盖，本轮未点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.approvals\\.list$"
+    },
+    {
+      "id": "control-approval-policy-recommended",
+      "role": "^button$",
+      "name": "^使用推荐策略$",
+      "effect": "OPEN_DIALOG",
+      "reason": "审批策略列表用例断言了空态与推荐策略入口；点击后打开预填写的策略表单，保存回读属于阶段 2 CRUD 覆盖，本轮未保存",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.approval-policies\\.list$"
+    },
+    {
+      "id": "control-connector-preview",
+      "role": "^button$",
+      "name": "^预览变更$",
+      "effect": "API_READ",
+      "reason": "连接器列表用例断言了行操作入口；预览变更向 /connectors/:id/preview 发 POST 计算待办摘要，属于阶段 2 行内操作覆盖，本轮未点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.connectors\\.list$"
+    },
+    {
+      "id": "control-connector-lifecycle",
+      "role": "^button$",
+      "name": "^(立即同步|禁用|启用)$",
+      "effect": "API_MUTATE",
+      "reason": "连接器列表用例断言了行操作入口；同步/启停会提交连接器写操作，按 doc 440 §4.3 不在共享 151 环境自动点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.connectors\\.list$"
+    },
+    {
+      "id": "control-agent-view",
+      "role": "^button$",
+      "name": "^查看智能体$",
+      "effect": "NAVIGATE",
+      "reason": "智能体列表用例断言了行数据与查看入口；行内跳转到详情路由属于阶段 2 行内操作覆盖，本轮未点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.agents\\.list$"
+    },
+    {
+      "id": "control-route-governance",
+      "role": "^button$",
+      "name": "^路由治理$",
+      "effect": "OPEN_DIALOG",
+      "reason": "助手列表用例断言了行数据与路由治理入口；打开路由治理弹窗属于阶段 2 行内操作覆盖，本轮未点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.(agents|chats)\\.list$"
+    },
+    {
+      "id": "control-agent-publish-toggle",
+      "role": "^button$",
+      "name": "^(发布|下线)$",
+      "effect": "API_MUTATE",
+      "reason": "智能体列表行内发布开关会直接 POST /agents/:id/publish 并反转 release，按 doc 440 §4.3 不在共享 151 环境自动点击；发布/下线生命周期由详情页与后端测试覆盖",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.agents\\.list$"
+    },
+    {
+      "id": "control-knowledge-ops-locate",
+      "role": "^button$",
+      "name": "^定位$",
+      "effect": "DOM_CHANGE",
+      "reason": "知识运营列表用例断言了事件与定位入口；点击定位选中反馈事件并展开定位卡片属于阶段 2 行内操作覆盖，本轮未点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.knowledge-ops\\.list$"
+    },
+    {
+      "id": "control-knowledge-ops-review",
+      "role": "^button$",
+      "name": "^(转评测|标记修复|忽略)$",
+      "effect": "API_MUTATE",
+      "reason": "知识运营列表用例断言了事件与审核入口；事件级转评测/标记修复/忽略会写 review 与 to-eval-case，按 doc 440 §4.3 不在共享 151 环境自动点击，写入路径由 React 测试与后端测试覆盖",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.knowledge-ops\\.list$"
+    },
+    {
+      "id": "control-conversation-targets",
+      "role": "^button$",
+      "name": "^选择目标应用：",
+      "effect": "API_READ",
+      "reason": "会话中心列表用例断言了目标应用列表渲染；点击目标应用会切换当前会话并重新读取历史/探测权限，属于阶段 2 行内操作覆盖，本轮未点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.conversation-center\\.list$"
+    },
+    {
+      "id": "control-report-title",
+      "role": "^button$",
+      "name": "^查看报告详情：",
+      "effect": "OPEN_DIALOG",
+      "reason": "报告中心列表用例断言了报告标题与行数据；点击标题打开报告详情抽屉属于阶段 2 行内操作覆盖，本轮未点击",
+      "owner": "ragflow-x frontend QA",
+      "page": "^resource\\.report-center\\.list$"
+    },
+    {
+      "id": "control-report-read",
+      "role": "^button$",
+      "name": "^阅读$",
+      "effect": "OPEN_DIALOG",
+      "reason": "报告中心列表用例断言了报告数据与阅读入口；点击阅读打开报告阅读器抽屉的读取属于阶段 2 行内操作覆盖，本轮未点击",
       "owner": "ragflow-x frontend QA",
       "page": "^resource\\.report-center\\.list$"
     },

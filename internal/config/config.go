@@ -684,7 +684,7 @@ func defaults() *Config {
 			// header the preflight does not allow (doc/301 §5.10 GW-1c). Keep this list
 			// in sync with middleware.ContractHeaders — this default is what a fresh
 			// install (and the settings snapshot) starts from.
-			AllowedHeaders:        []string{"Content-Type", "Authorization", "X-Request-Id", "Idempotency-Key"},
+			AllowedHeaders:        []string{"Content-Type", "Authorization", "X-Request-Id", "Idempotency-Key", "X-Agent-Run-ID"},
 			AllowCredentials:      true,
 			MaxAgeSec:             600,
 			HSTSMaxAgeSec:         31536000,

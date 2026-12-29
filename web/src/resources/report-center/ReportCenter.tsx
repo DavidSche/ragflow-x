@@ -236,6 +236,7 @@ export function ReportCenter() {
             type="button"
             className="truncate text-left font-medium hover:underline"
             title={row.title}
+            aria-label={t("reportCenter.open_detail", { title: row.title })}
             onClick={() => setDetailRow(row)}
           >
             {row.title}

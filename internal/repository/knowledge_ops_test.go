@@ -15,7 +15,7 @@ func TestKnowledgeOpsSummaryTopQueriesAndReview(t *testing.T) {
 	mk := func(requestID, question, status string, citations int, rating, comment string) {
 		t.Helper()
 		event := &model.KnowledgeOpsEvent{
-			RequestID: requestID, TenantID: "t1", UserID: "u1", AppType: "chat",
+			RequestID: requestID, TenantID: "t1", UserID: "u1", AttributionSource: model.AttributionSourceActor, AppType: "chat",
 			AppID: "chat-1", SessionID: "session-1", Question: question,
 			AnswerExcerpt: "answer", Status: status, CitationsCount: citations,
 			DurationMs: int64(len(requestID)*100 + 100),

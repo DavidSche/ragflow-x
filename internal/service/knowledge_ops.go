@@ -261,7 +261,8 @@ func knowledgeEvent(
 	}
 	event := &model.KnowledgeOpsEvent{
 		RequestID: requestID, TenantID: tenantID, UserID: userID,
-		AppType: appType, AppID: appID, SessionID: sessionID,
+		AttributionSource: model.AttributionSourceActor,
+		AppType:           appType, AppID: appID, SessionID: sessionID,
 		Question:       truncateKnowledgeText(question, 2048),
 		QuestionHash:   normalizeKnowledgeQuestion(question),
 		AnswerExcerpt:  truncateKnowledgeText(answer, 1024),
@@ -272,6 +273,27 @@ func knowledgeEvent(
 		event.DurationMs = durationMs[0]
 	}
 	return event
+}
+
+// withAttributionSource overrides the event provenance for paths that cannot
+// prove the user id is the acting caller (the search app's actor-less owner
+// fallback, DS-21). It fails closed through NormalizeAttributionSource.
+func withAttributionSource(event *model.KnowledgeOpsEvent, source string) *model.KnowledgeOpsEvent {
+	if event == nil {
+		return nil
+	}
+	event.AttributionSource = model.NormalizeAttributionSource(source)
+	return event
+}
+
+// resolveAttributionSource reads an optional provenance argument for internal
+// delivery helpers. An omitted argument fails closed to owner_legacy so an
+// un-updated write path can never be mistaken for actor attribution (DS-21).
+func resolveAttributionSource(values []string) string {
+	if len(values) == 0 {
+		return model.AttributionSourceOwnerLegacy
+	}
+	return model.NormalizeAttributionSource(values[0])
 }
 
 // maxReferenceSimilarity returns the highest retrieval similarity observed in
@@ -298,6 +320,7 @@ func (s *Service) recordKnowledgeEvent(ctx context.Context, event *model.Knowled
 	if event == nil {
 		return
 	}
+	event.AttributionSource = model.NormalizeAttributionSource(event.AttributionSource)
 	if err := s.Store.UpsertKnowledgeOpsEvent(ctx, event); err != nil {
 		// Observation must never break a completion. Failures are visible in logs.
 		logger.Warn("knowledge ops event write failed", "request_id", event.RequestID, "error", err)

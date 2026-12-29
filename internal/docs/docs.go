@@ -1236,6 +1236,10 @@ const docTemplate = `{
                     "artifact_visibility": {
                         "type": "string"
                     },
+                    "attribution_source": {
+                        "description": "AttributionSource marks whether PrincipalID is the acting caller (actor)\nor a pre-DS-21 resource-owner principal (owner_legacy). Projections are\nimmutable evidence: historical rows keep their recorded principal and are\nmarked, never rewritten.",
+                        "type": "string"
+                    },
                     "channel": {
                         "type": "string"
                     },
@@ -2096,6 +2100,10 @@ const docTemplate = `{
             },
             "github_com_ragflow-x_ragflow-x_internal_model.CostMetric": {
                 "properties": {
+                    "attribution_source": {
+                        "description": "AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21).",
+                        "type": "string"
+                    },
                     "chat_id": {
                         "type": "string"
                     },
@@ -4604,6 +4612,10 @@ const docTemplate = `{
                     "failure_rate": {
                         "type": "number"
                     },
+                    "legacy_owner_turns": {
+                        "description": "LegacyOwnerTurns counts turns marked owner_legacy (pre-DS-21 search/agent\nrows). They stay in the totals but are excluded from ActiveUsers and any\nper-user metric so old owner attribution cannot distort user behavior.",
+                        "type": "integer"
+                    },
                     "negative": {
                         "type": "integer"
                     },
@@ -5167,6 +5179,10 @@ const docTemplate = `{
                     "attempts": {
                         "description": "Attempts counts write attempts across the first try and every recovery\npass, so \"kept failing\" and \"failed once, recovered\" read differently.",
                         "type": "integer"
+                    },
+                    "attribution_source": {
+                        "description": "AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21). The\nledgers inherit it so a recovered intent books the same provenance.",
+                        "type": "string"
                     },
                     "chat_id": {
                         "type": "string"
@@ -5974,6 +5990,10 @@ const docTemplate = `{
             },
             "github_com_ragflow-x_ragflow-x_internal_model.QuotaUsage": {
                 "properties": {
+                    "attribution_source": {
+                        "description": "AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21).",
+                        "type": "string"
+                    },
                     "created_at": {
                         "type": "string"
                     },
@@ -14457,6 +14477,10 @@ const docTemplate = `{
                     },
                     "app_type": {
                         "description": "chat | search | agent",
+                        "type": "string"
+                    },
+                    "attribution_source": {
+                        "description": "AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21): rows\nwritten before the actor-attribution fix stay marked owner_legacy and are\nexcluded from per-user metrics rather than disguised as actor attribution.",
                         "type": "string"
                     },
                     "citation_audit_reason": {

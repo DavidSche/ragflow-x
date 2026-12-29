@@ -36,19 +36,19 @@ func TestListRecentCrossAppSessionsGroupsAndOrdersByTenant(t *testing.T) {
 
 	now := time.Now().UTC()
 	events := []model.KnowledgeOpsEvent{
-		{RequestID: "chat-turn-1", TenantID: tenant.ID, UserID: actor.ID, AppType: "chat", AppID: chat.ID,
+		{RequestID: "chat-turn-1", TenantID: tenant.ID, UserID: actor.ID, AttributionSource: model.AttributionSourceActor, AppType: "chat", AppID: chat.ID,
 			SessionID: "session-1", Question: "合同条款", Status: model.KnowledgeOpsCompleted,
 			CreatedAt: now.Add(-2 * time.Hour), UpdatedAt: now.Add(-2 * time.Hour)},
-		{RequestID: "chat-turn-2", TenantID: tenant.ID, UserID: actor.ID, AppType: "chat", AppID: chat.ID,
+		{RequestID: "chat-turn-2", TenantID: tenant.ID, UserID: actor.ID, AttributionSource: model.AttributionSourceActor, AppType: "chat", AppID: chat.ID,
 			SessionID: "session-1", Question: "合同期限", Status: model.KnowledgeOpsCompleted,
 			CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour)},
-		{RequestID: "agent-turn-1", TenantID: tenant.ID, UserID: actor.ID, AppType: "agent", AppID: agent.ID,
+		{RequestID: "agent-turn-1", TenantID: tenant.ID, UserID: actor.ID, AttributionSource: model.AttributionSourceActor, AppType: "agent", AppID: agent.ID,
 			SessionID: "agent-session-1", Question: "发起审批", Status: model.KnowledgeOpsCompleted,
 			CreatedAt: now.Add(-30 * time.Minute), UpdatedAt: now.Add(-30 * time.Minute)},
-		{RequestID: "search-turn-1", TenantID: tenant.ID, UserID: actor.ID, AppType: "search", AppID: searchApp.ID,
+		{RequestID: "search-turn-1", TenantID: tenant.ID, UserID: actor.ID, AttributionSource: model.AttributionSourceActor, AppType: "search", AppID: searchApp.ID,
 			Question: "检索政策", Status: model.KnowledgeOpsCompleted,
 			CreatedAt: now.Add(-10 * time.Minute), UpdatedAt: now.Add(-10 * time.Minute)},
-		{RequestID: "other-tenant-turn", TenantID: "other-tenant", UserID: actor.ID, AppType: "chat", AppID: "foreign-chat",
+		{RequestID: "other-tenant-turn", TenantID: "other-tenant", UserID: actor.ID, AttributionSource: model.AttributionSourceActor, AppType: "chat", AppID: "foreign-chat",
 			SessionID: "foreign-session", Question: "外部租户", Status: model.KnowledgeOpsCompleted,
 			CreatedAt: now, UpdatedAt: now},
 	}

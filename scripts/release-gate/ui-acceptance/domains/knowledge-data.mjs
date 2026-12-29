@@ -39,7 +39,12 @@ export const cases = [
   }),
   makeShowCase("connectors", {
     domain: "knowledge-data",
-    show: { missingId: true, markers: ["数据源连接器", "暂无连接器"] },
+    show: {
+      missingId: true,
+      markers: ["数据源连接器"],
+      redirectHash: "#/connectors",
+      missingApi: "/api/v1/connectors/__ui_accept_missing__",
+    },
   }),
   makeListCase("tasks", {
     domain: "knowledge-data",

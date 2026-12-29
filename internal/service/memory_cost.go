@@ -26,7 +26,8 @@ func (s *Service) recordMemoryDispatchCostMetric(
 	}
 	_, err := s.Store.RecordCostMetric(ctx, &model.CostMetric{
 		RequestID: "memory:" + operation.ID, TenantID: operation.TenantID,
-		UserID: operation.UserID, Date: time.Now().UTC().Format("2006-01-02"),
+		UserID: operation.UserID, AttributionSource: model.AttributionSourceActor,
+		Date:  time.Now().UTC().Format("2006-01-02"),
 		Model: "ragflow-memory", Scenario: "memory",
 		ProjectID: operation.ProjectID, XAssistantID: operation.AssistantID,
 		TokensIn:  estimateMemoryDispatchTokens(payload.UserInput),

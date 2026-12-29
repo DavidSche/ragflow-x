@@ -135,7 +135,8 @@ func (s *Service) recordCompilationCostMetric(ctx context.Context, run *model.Co
 	now := time.Now().UTC()
 	_, err := s.Store.RecordCostMetric(ctx, &model.CostMetric{
 		RequestID: compilationCostMetricRequestID(run.ID), TenantID: run.TenantID,
-		UserID: run.RequestedBy, KeyID: snapshot.QuotaKey, Date: now.Format("2006-01-02"),
+		UserID: run.RequestedBy, AttributionSource: model.AttributionSourceActor,
+		KeyID: snapshot.QuotaKey, Date: now.Format("2006-01-02"),
 		Model: "ragflow-compilation", Scenario: "compilation",
 		ProjectID: run.ProjectID, XDatasetID: run.DatasetID, XProfileID: run.ProfileID,
 		XRunID: run.ID, TokensIn: snapshot.Estimated, TokensOut: 0,

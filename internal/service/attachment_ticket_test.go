@@ -2,12 +2,17 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/notify"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
@@ -141,6 +146,137 @@ func TestAttachmentConsumeReplaysIdempotentSuccessAndSupportsAgentRunReuse(t *te
 	}
 }
 
+func TestAttachmentEvidenceSourceUsesTicketActorNotUpstreamCreator(t *testing.T) {
+	row := &model.AttachmentTicket{
+		TicketID: "ticket-src-1", TenantID: "tenant-1", ActorID: "actor-x",
+		Purpose: model.AttachmentPurposeChat, AppID: "chat-1", FileID: "file-1",
+		FileMetaJSON: `{"name":"a.txt","created_by":"ragflow-upstream-user","session_id":"session-1"}`,
+		ExpiresAt:    time.Now().UTC().Add(time.Hour),
+	}
+	src := attachmentEvidenceSource(row, "signed-ticket", AttachmentConsumeInput{
+		AppID: "chat-1", SessionID: "session-1",
+	})
+	if src.CreatedBy != "actor-x" {
+		t.Fatalf("evidence owner = %q, want the X actor %q", src.CreatedBy, "actor-x")
+	}
+}
+
+func TestAttachmentAgentRunClaimsAndBoundaries(t *testing.T) {
+	ctx := context.Background()
+	svc, gdb := newAttachmentPhase2Service(t)
+	tenant, err := svc.CreateTenant(ctx, "TenantA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agentA, err := svc.CreateAgent(ctx, tenant.ID, "agent-a", map[string]interface{}{"x": 1}, false, "agent_canvas")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agentB, err := svc.CreateAgent(ctx, tenant.ID, "agent-b", map[string]interface{}{"x": 1}, false, "agent_canvas")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat, err := svc.CreateChat(ctx, tenant.ID, "chat", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := svc.RAGFlow.CreateChatSession(ctx, chat.ID, "agent-run-session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	uploaded, err := svc.UploadAgentFile(ctx, tenant.ID, agentA.ID, "user-1", "agent-run.txt", []byte("agent run body"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	payloadSegment := strings.SplitN(uploaded.UploadTicket, ".", 2)[0]
+	payload, err := base64.RawURLEncoding.DecodeString(payloadSegment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var claims map[string]interface{}
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		t.Fatal(err)
+	}
+	for key := range claims {
+		lower := strings.ToLower(key)
+		if strings.Contains(lower, "run") || lower == "ar" {
+			t.Fatalf("upload ticket claims must not carry agent run fields, found %q in %v", key, claims)
+		}
+	}
+	if claims["p"] != model.AttachmentPurposeAgent || claims["a"] != agentA.ID {
+		t.Fatalf("unexpected agent ticket claims: %v", claims)
+	}
+
+	files := []map[string]interface{}{{"upload_ticket": uploaded.UploadTicket}}
+	consume := func(key, run, actor, app, purpose, sessionID string) (*AttachmentConsumeGuard, error) {
+		return svc.BeginAttachmentConsume(WithAttachmentRequestMeta(ctx, AttachmentRequestMeta{IdempotencyKey: key, AgentRunID: run}), AttachmentConsumeInput{
+			TenantID: tenant.ID, ActorID: actor, Purpose: purpose, AppID: app, SessionID: sessionID, Question: "same question", Files: files,
+		})
+	}
+	first, err := consume("run-key-1", "run-1", "user-1", agentA.ID, model.AttachmentPurposeAgent, session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Complete(ctx, map[string]interface{}{"step": 1}); err != nil {
+		t.Fatal(err)
+	}
+	firstRequest, err := svc.Store.GetAttachmentConsumeRequest(ctx, first.ConsumeID)
+	if err != nil || firstRequest == nil || firstRequest.AgentRunID != "run-1" {
+		t.Fatalf("agent run must be recorded on the consume request: %+v err=%v", firstRequest, err)
+	}
+	firstTicket, err := svc.Store.GetAttachmentTicketByFile(ctx, tenant.ID, model.AttachmentPurposeAgent, uploaded.ID)
+	if err != nil || firstTicket == nil || firstTicket.State != model.AttachmentTicketStateConsumed || firstTicket.ConsumeRequestID != first.ConsumeID {
+		t.Fatalf("ticket not consumed by the first request: %+v err=%v", firstTicket, err)
+	}
+
+	sameRun, err := consume("run-key-2", "run-1", "user-1", agentA.ID, model.AttachmentPurposeAgent, session.ID)
+	if err != nil {
+		t.Fatalf("same run should reuse the ticket with a new key: %v", err)
+	}
+	if sameRun.Replayed || sameRun.ConsumeID == first.ConsumeID {
+		t.Fatalf("same-run reuse must be a fresh request, got %+v", sameRun)
+	}
+	if err := sameRun.Complete(ctx, map[string]interface{}{"step": 2}); err != nil {
+		t.Fatal(err)
+	}
+
+	var consumeCount int64
+	countConsumes := func() int64 {
+		t.Helper()
+		if err := gdb.Model(&model.AttachmentConsumeRequest{}).Where("tenant_id = ?", tenant.ID).Count(&consumeCount).Error; err != nil {
+			t.Fatal(err)
+		}
+		return consumeCount
+	}
+	if got := countConsumes(); got != 2 {
+		t.Fatalf("expected 2 successful consume requests, got %d", got)
+	}
+
+	rejections := []struct {
+		name      string
+		key       string
+		run       string
+		actor     string
+		app       string
+		purpose   string
+		sessionID string
+	}{
+		{"cross-run", "run-key-3", "run-2", "user-1", agentA.ID, model.AttachmentPurposeAgent, session.ID},
+		{"cross-user", "run-key-4", "run-1", "user-2", agentA.ID, model.AttachmentPurposeAgent, session.ID},
+		{"cross-session", "run-key-5", "run-1", "user-1", agentA.ID, model.AttachmentPurposeAgent, "other-session"},
+		{"cross-app", "run-key-6", "run-1", "user-1", agentB.ID, model.AttachmentPurposeAgent, session.ID},
+		{"cross-purpose", "run-key-7", "run-1", "user-1", chat.ID, model.AttachmentPurposeChat, session.ID},
+	}
+	for _, tc := range rejections {
+		if _, err := consume(tc.key, tc.run, tc.actor, tc.app, tc.purpose, tc.sessionID); err == nil {
+			t.Fatalf("%s ticket reuse must be rejected", tc.name)
+		}
+		if got := countConsumes(); got != 2 {
+			t.Fatalf("%s rejection must not create a consume request, got %d", tc.name, got)
+		}
+	}
+}
+
 func TestAttachmentConsumeRejectsCrossUserAndCrossSessionAndFailedRetry(t *testing.T) {
 	ctx := context.Background()
 	svc := newAuthzSvc(t)
@@ -195,6 +331,108 @@ func TestAttachmentConsumeRejectsCrossUserAndCrossSessionAndFailedRetry(t *testi
 		AppID: chat.ID, SessionID: s1.ID, Question: "q", Files: files,
 	}); err == nil {
 		t.Fatal("retry must require a fresh upload and ticket")
+	}
+}
+
+type failingTicketAndOrphanStore struct {
+	repository.Store
+}
+
+func (s *failingTicketAndOrphanStore) CreateAttachmentTicket(context.Context, *model.AttachmentTicket) error {
+	return errors.New("ticket store unavailable")
+}
+
+func (s *failingTicketAndOrphanStore) CreateAttachmentOrphanCleanup(context.Context, *model.AttachmentOrphanCleanup) error {
+	return errors.New("orphan cleanup store unavailable")
+}
+
+func waitAttachmentAlert(t *testing.T, events <-chan notify.Event, wantType string) notify.Event {
+	t.Helper()
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case event := <-events:
+			if event.Type == wantType {
+				return event
+			}
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s alert", wantType)
+		}
+	}
+}
+
+func TestAttachmentOrphanCompensationFailureEmitsAlert(t *testing.T) {
+	ctx := context.Background()
+	svc, tenantID, chatID := newUploadTestService(t)
+	svc.DataDir = t.TempDir()
+	events := make(chan notify.Event, 4)
+	hub := notify.NewHubWithNotifiers([]notify.Notifier{testNotifierFunc(func(_ context.Context, event notify.Event) error {
+		events <- event
+		return nil
+	})}, 0)
+	hub.SetSink(svc)
+	notify.Set(hub)
+	t.Cleanup(func() {
+		hub.Shutdown()
+		notify.Set(nil)
+	})
+
+	baseStore := svc.Store
+	svc.Store = &failingTicketAndOrphanStore{Store: baseStore}
+	_, err := svc.UploadChatFile(ctx, AttachmentUploadInput{
+		TenantID: tenantID, ActorID: "user-1", ChatID: chatID,
+		Filename: "orphan-alert.txt", Content: []byte("orphan alert body"),
+	})
+	if err == nil {
+		t.Fatal("expected ticket persistence failure")
+	} else if he, ok := err.(*httperr.Error); !ok || he.Status != 500 || he.Code != httperr.CodeAttachmentTicketPersistenceFailed {
+		t.Fatalf("expected 500 persistence error, got %#v", err)
+	}
+	spoolEntries, err := os.ReadDir(attachmentSpoolDir(svc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spoolEntries) == 0 {
+		t.Fatal("ticket and orphan row failure must still persist the spool record")
+	}
+	event := waitAttachmentAlert(t, events, "attachment_orphan_unconfirmed")
+	if event.TenantID != tenantID || event.Resource != "attachment_orphan" || event.Severity != "error" ||
+		event.Fields["tenant_id"] != tenantID || event.Fields["file_id"] == "" ||
+		event.Fields["spool_persisted"] != "true" || event.Fields["row_persisted"] != "false" {
+		t.Fatalf("unexpected orphan alert: %+v", event)
+	}
+	alerts, total, listErr := svc.ListAlerts(ctx, tenantID, false, 1, 20, repository.AlertFilter{Type: "attachment_orphan_unconfirmed"})
+	if listErr != nil || total != 1 || len(alerts) != 1 || alerts[0].ResourceID != event.ResourceID {
+		t.Fatalf("orphan alert was not persisted: alerts=%+v total=%d err=%v", alerts, total, listErr)
+	}
+
+	// A spool failure is also unconfirmed even when the orphan row is durable.
+	svc.Store = baseStore
+	blockedDataDir := filepath.Join(t.TempDir(), "not-a-directory")
+	if err := os.WriteFile(blockedDataDir, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc.DataDir = blockedDataDir
+	svc.compensateOrphanUpload(ctx, &ragflow.UploadedFile{ID: "file-spool-failed"}, AttachmentUploadInput{
+		TenantID: tenantID, ActorID: "user-1", ChatID: chatID,
+	}, model.AttachmentPurposeChat, errors.New("ticket db unavailable"))
+	spoolFailed := waitAttachmentAlert(t, events, "attachment_orphan_unconfirmed")
+	if spoolFailed.Fields["spool_persisted"] != "false" || spoolFailed.Fields["row_persisted"] != "true" ||
+		spoolFailed.Fields["file_id"] != "file-spool-failed" || spoolFailed.Fields["tenant_id"] != tenantID {
+		t.Fatalf("unexpected spool-failure alert: %+v", spoolFailed)
+	}
+	orphans, err := baseStore.ListAttachmentOrphanCleanup(ctx, model.AttachmentOrphanStatePending, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, orphan := range orphans {
+		if orphan.FileID == "file-spool-failed" && orphan.SpoolPath == "" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("spool-failed orphan row missing: %+v", orphans)
 	}
 }
 

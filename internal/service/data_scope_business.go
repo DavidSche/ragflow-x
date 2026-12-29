@@ -63,7 +63,10 @@ func (s *Service) dataScopeSubjects(ctx context.Context, tenantID, actorID strin
 		return nil, err
 	}
 	for _, role := range roles {
-		if role.ID != "" {
+		// A quarantined/disabled role is no longer an active DataScope subject:
+		// its grants must stop applying to later business requests (DS-08). RBAC
+		// resolution keeps its own documented quarantine boundary.
+		if role.ID != "" && !roleDisabled(&role) {
 			subjects = append(subjects, DataScopeSubjectRef{Type: model.DataScopeSubjectRole, ID: role.ID})
 		}
 	}

@@ -131,11 +131,16 @@ type AnswerEvent struct {
 func (AnswerEvent) TableName() string { return "rgx_answer_event" }
 
 type AuthorizationProjection struct {
-	ID                   string     `gorm:"column:id;primaryKey;size:32" json:"id"`
-	TenantID             string     `gorm:"column:tenant_id;size:32;not null;index" json:"tenant_id"`
-	ProjectID            string     `gorm:"column:project_id;size:32;index" json:"project_id"`
-	AnswerSnapshotID     string     `gorm:"column:answer_snapshot_id;size:32;not null;index:idx_authz_snapshot_principal,priority:1" json:"answer_snapshot_id"`
-	PrincipalID          string     `gorm:"column:principal_id;size:32;not null;index:idx_authz_snapshot_principal,priority:2" json:"principal_id"`
+	ID               string `gorm:"column:id;primaryKey;size:32" json:"id"`
+	TenantID         string `gorm:"column:tenant_id;size:32;not null;index" json:"tenant_id"`
+	ProjectID        string `gorm:"column:project_id;size:32;index" json:"project_id"`
+	AnswerSnapshotID string `gorm:"column:answer_snapshot_id;size:32;not null;index:idx_authz_snapshot_principal,priority:1" json:"answer_snapshot_id"`
+	PrincipalID      string `gorm:"column:principal_id;size:32;not null;index:idx_authz_snapshot_principal,priority:2" json:"principal_id"`
+	// AttributionSource marks whether PrincipalID is the acting caller (actor)
+	// or a pre-DS-21 resource-owner principal (owner_legacy). Projections are
+	// immutable evidence: historical rows keep their recorded principal and are
+	// marked, never rewritten.
+	AttributionSource    string     `gorm:"column:attribution_source;size:16;not null;default:owner_legacy" json:"attribution_source"`
 	Channel              string     `gorm:"column:channel;size:32;not null;index:idx_authz_snapshot_principal,priority:3" json:"channel"`
 	PolicyVersion        string     `gorm:"column:policy_version;size:32;not null" json:"policy_version"`
 	PolicyRevision       int64      `gorm:"column:policy_revision;not null;default:0" json:"policy_revision"`

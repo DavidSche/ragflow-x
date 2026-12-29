@@ -477,7 +477,7 @@ func TestDataScopeAuthorizationProjectionIncludesPolicyAndDecisionSummary(t *tes
 	ctx := context.Background()
 	projectionHash := func(citations string) string {
 		t.Helper()
-		projection, err := svc.buildAuthorizationProjection(ctx, tenantID, "", id.New(), actorID, "", "web", citations, nil, nil)
+		projection, err := svc.buildAuthorizationProjection(ctx, tenantID, "", id.New(), actorID, "", "web", citations, nil, nil, model.AttributionSourceActor)
 		if err != nil {
 			t.Fatalf("build projection: %v", err)
 		}

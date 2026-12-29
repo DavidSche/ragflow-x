@@ -47,7 +47,10 @@ type MeteringIntent struct {
 	TenantID  string `gorm:"column:tenant_id;size:32;not null;index:idx_metering_intent_tenant" json:"tenant_id"`
 	RequestID string `gorm:"column:request_id;size:64;not null;uniqueIndex" json:"request_id"`
 	UserID    string `gorm:"column:user_id;size:32;not null" json:"user_id"`
-	KeyID     string `gorm:"column:key_id;size:32" json:"key_id"`
+	// AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21). The
+	// ledgers inherit it so a recovered intent books the same provenance.
+	AttributionSource string `gorm:"column:attribution_source;size:16;not null;default:owner_legacy" json:"attribution_source"`
+	KeyID             string `gorm:"column:key_id;size:32" json:"key_id"`
 	// Date is the metering day, fixed when the intent is prepared: a recovery at
 	// 00:05 must book the request to the day it was served, not to today.
 	Date     string `gorm:"column:date;size:10;not null" json:"date"`
@@ -81,7 +84,8 @@ func (MeteringIntent) TableName() string { return "rgx_metering_intent" }
 // decides what a request costs.
 func (m *MeteringIntent) UsageRecord() *QuotaUsage {
 	return &QuotaUsage{
-		TenantID: m.TenantID, UserID: m.UserID, KeyID: m.KeyID, RequestID: m.RequestID,
+		TenantID: m.TenantID, UserID: m.UserID, AttributionSource: m.AttributionSource,
+		KeyID: m.KeyID, RequestID: m.RequestID,
 		Date: m.Date, TokensIn: m.TokensIn, TokensOut: m.TokensOut, Requests: m.Requests,
 		Estimated: m.Estimated, EstimationPolicyVersion: m.EstimationPolicyVersion,
 	}
@@ -90,7 +94,8 @@ func (m *MeteringIntent) UsageRecord() *QuotaUsage {
 // CostRecord renders the per-request detail row this intent owes.
 func (m *MeteringIntent) CostRecord() *CostMetric {
 	return &CostMetric{
-		TenantID: m.TenantID, UserID: m.UserID, KeyID: m.KeyID, RequestID: m.RequestID,
+		TenantID: m.TenantID, UserID: m.UserID, AttributionSource: m.AttributionSource,
+		KeyID: m.KeyID, RequestID: m.RequestID,
 		Date: m.Date, ChatID: m.ChatID, Model: m.Model, Scenario: m.Scenario, SessionID: m.SessionID,
 		TokensIn: m.TokensIn, TokensOut: m.TokensOut,
 		EstimatedCost: m.EstimatedCost, Estimated: m.Estimated,

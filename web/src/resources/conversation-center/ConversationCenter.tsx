@@ -2686,6 +2686,9 @@ export function ConversationCenter({
                         target?.id === entry.target.id &&
                         target?.kind === entry.target.kind
                       }
+                      aria-label={t("conversationCenter.target_option_label", {
+                        name: entry.displayName,
+                      })}
                       className={`w-full rounded px-2 py-2.5 text-left text-sm hover:bg-muted ${target?.id === entry.target.id && target?.kind === entry.target.kind ? "bg-muted" : ""}`}
                       onClick={() => void chooseValidatedTarget(entry.target)}
                     >
@@ -2714,6 +2717,9 @@ export function ConversationCenter({
                   aria-current={
                     target?.id === item.id && target?.kind === item.kind
                   }
+                  aria-label={t("conversationCenter.target_option_label", {
+                    name: item.name,
+                  })}
                   className={`w-full rounded px-2 py-2.5 text-left hover:bg-muted ${target?.id === item.id && target?.kind === item.kind ? "bg-muted" : ""}`}
                   onClick={() => void chooseValidatedTarget(item)}
                 >

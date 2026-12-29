@@ -135,13 +135,3 @@ func validateAttachmentTicketClaimsState(claims *agentAttachmentClaims, row *mod
 	}
 	return nil
 }
-
-// attachmentTicketCreatedBy extracts the uploaded file creator stored in FileMetaJSON.
-func attachmentTicketCreatedBy(r *model.AttachmentTicket) string {
-	var meta map[string]interface{}
-	if err := json.Unmarshal([]byte(r.FileMetaJSON), &meta); err != nil {
-		return ""
-	}
-	value, _ := meta["created_by"].(string)
-	return value
-}

@@ -247,7 +247,7 @@ func (s *Service) ChatAppCompletion(ctx context.Context, key *model.APIKey, chat
 		})
 		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
 		s.recordKnowledgeEvent(ctx, knowledgeEvent(key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
-		s.recordFailedAnswerDelivery(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, "", err.Error())
+		s.recordFailedAnswerDelivery(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, "", err.Error(), model.AttributionSourceActor)
 		return nil, httperr.New(502, 50230, "ragflow chat completion failed")
 	}
 	for index := range resp.Choices {
@@ -279,7 +279,7 @@ func (s *Service) ChatAppCompletion(ctx context.Context, key *model.APIKey, chat
 	applyReferenceMetrics(turnEvent, resp.Reference)
 	s.recordKnowledgeEvent(ctx, turnEvent)
 	citations := citationsFromProviderReferences(resp.Reference)
-	s.recordAnswerDeliveryWithPushdown(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, answer, citations, pushdown, routing)
+	s.recordAnswerDeliveryWithPushdown(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, answer, citations, pushdown, routing, model.AttributionSourceActor)
 	s.bumpChatCount(ctx, chatID)
 	s.FinalizeGatewayQuotaWithBucket(ctx, key, requestID, tIn+tOut)
 	result := &ChatCompletionResult{Status: 200, Body: body}
@@ -449,7 +449,7 @@ func (s *Service) StreamChatAppCompletion(ctx context.Context, key *model.APIKey
 	applyReferenceMetrics(streamEvent, capture.reference)
 	s.recordKnowledgeEvent(ctx, streamEvent)
 	citations := citationsFromProviderReferences(capture.reference)
-	s.recordAnswerDeliveryWithPushdown(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, capture.answer.String(), citations, pushdown, routing)
+	s.recordAnswerDeliveryWithPushdown(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, capture.answer.String(), citations, pushdown, routing, model.AttributionSourceActor)
 	s.bumpChatCount(ctx, chatID)
 	s.FinalizeGatewayQuotaWithBucket(ctx, key, requestID, tIn+tOut)
 	attachmentGuard.BindCitationSources(citations)
@@ -499,7 +499,7 @@ func (s *Service) failChatAppStream(ctx context.Context, key *model.APIKey, chat
 		Resource: "chat", Type: "provider_error", ResourceID: chatID, Detail: detail,
 	})
 	s.recordKnowledgeEvent(ctx, knowledgeEvent(key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, "", 0, capture.tokensIn, capture.tokensOut, time.Since(startedAt).Milliseconds()))
-	s.recordFailedAnswerDelivery(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, capture.answer.String(), detail)
+	s.recordFailedAnswerDelivery(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, capture.answer.String(), detail, model.AttributionSourceActor)
 	failure := httperr.New(502, 50231, "ragflow stream chat completion failed")
 	if capture.sawError {
 		return reportedStreamFailure(failure)
@@ -535,7 +535,8 @@ func describeStreamError(raw any) string {
 // request whose books failed is recoverable instead of a rotated-away log line.
 func (s *Service) meterChat(ctx context.Context, key *model.APIKey, chatID, modelName, sessionID string, tIn, tOut int64, requestID string) {
 	s.GatewayMetering(ctx, &model.MeteringIntent{
-		TenantID: key.TenantID, UserID: key.UserID, KeyID: key.ID, RequestID: requestID,
+		TenantID: key.TenantID, UserID: key.UserID, AttributionSource: model.AttributionSourceActor,
+		KeyID: key.ID, RequestID: requestID,
 		Date: time.Now().UTC().Format("2006-01-02"), TokensIn: tIn, TokensOut: tOut, Requests: 1,
 		ChatID: chatID, Model: modelName, Scenario: "chat", SessionID: sessionID,
 		EstimatedCost: (float64(tIn) + float64(tOut)) / 1000 * s.EstimatedCostPer1K,

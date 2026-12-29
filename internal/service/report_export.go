@@ -629,6 +629,11 @@ func (s *Service) OpenReportArtifact(ctx context.Context, actorID, tenantID, rep
 	if revision == nil {
 		return nil, errReportRevisionNotFound(revisionNo)
 	}
+	// Download is a fresh data-access decision, never a replay of export time:
+	// a revoked DataScope grant must block an already rendered artifact too.
+	if err := s.enforceReportRevisionDataScope(ctx, actorID, tenantID, revision); err != nil {
+		return nil, err
+	}
 	artifact, err := s.Store.ReportExportArtifact(ctx, tenantID, artifactID)
 	if err != nil {
 		return nil, err

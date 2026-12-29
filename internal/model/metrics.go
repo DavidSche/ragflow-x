@@ -57,9 +57,11 @@ func (Task) TableName() string { return "rgx_task" }
 // QuotaUsage is a daily per (tenant,user,key) aggregated usage row used for
 // metering and usage reconciliation.
 type QuotaUsage struct {
-	ID                      string    `gorm:"column:id;primaryKey;size:32" json:"id"`
-	TenantID                string    `gorm:"column:tenant_id;size:32;not null;uniqueIndex:idx_usage_scope;index" json:"tenant_id"`
-	UserID                  string    `gorm:"column:user_id;size:32;uniqueIndex:idx_usage_scope;index" json:"user_id"`
+	ID       string `gorm:"column:id;primaryKey;size:32" json:"id"`
+	TenantID string `gorm:"column:tenant_id;size:32;not null;uniqueIndex:idx_usage_scope;index" json:"tenant_id"`
+	UserID   string `gorm:"column:user_id;size:32;uniqueIndex:idx_usage_scope;index" json:"user_id"`
+	// AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21).
+	AttributionSource       string    `gorm:"column:attribution_source;size:16;not null;default:owner_legacy;index" json:"attribution_source"`
 	KeyID                   string    `gorm:"column:key_id;size:32;uniqueIndex:idx_usage_scope;index" json:"key_id"`
 	RequestID               string    `gorm:"column:request_id;size:64;index" json:"request_id"`
 	Date                    string    `gorm:"column:date;size:10;not null;uniqueIndex:idx_usage_scope;index" json:"date"`
@@ -189,10 +191,12 @@ func (QuotaReservation) TableName() string { return "rgx_quota_reservation" }
 // daily aggregate so per-model/scenario/session attribution can be computed
 // without polluting the daily aggregation key.
 type CostMetric struct {
-	ID                      string    `gorm:"column:id;primaryKey;size:32" json:"id"`
-	RequestID               string    `gorm:"column:request_id;size:64;not null;uniqueIndex:idx_cost_metric_request" json:"request_id"`
-	TenantID                string    `gorm:"column:tenant_id;size:32;not null;index" json:"tenant_id"`
-	UserID                  string    `gorm:"column:user_id;size:32;not null;index" json:"user_id"`
+	ID        string `gorm:"column:id;primaryKey;size:32" json:"id"`
+	RequestID string `gorm:"column:request_id;size:64;not null;uniqueIndex:idx_cost_metric_request" json:"request_id"`
+	TenantID  string `gorm:"column:tenant_id;size:32;not null;index" json:"tenant_id"`
+	UserID    string `gorm:"column:user_id;size:32;not null;index" json:"user_id"`
+	// AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21).
+	AttributionSource       string    `gorm:"column:attribution_source;size:16;not null;default:owner_legacy;index" json:"attribution_source"`
 	KeyID                   string    `gorm:"column:key_id;size:64;index" json:"key_id"`
 	Date                    string    `gorm:"column:date;size:10;not null;index" json:"date"`
 	Model                   string    `gorm:"column:model;size:128;index" json:"model"`

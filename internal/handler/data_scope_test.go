@@ -238,3 +238,88 @@ func TestDataScopeModeAndDiagnosticsHandlers(t *testing.T) {
 		t.Fatalf("exit restricted body = %+v", stateResp)
 	}
 }
+
+// ScenarioID: SC-DS-15
+// A platform governance role holding explicit governance.read and read:data-scope
+// may read the metadata-only DataScope governance surface for a tenant, while a
+// business read of that tenant's dataset is still independently refused by the
+// DataScope layer (41316). Platform governance is not a DataScope bypass even
+// when the role also holds the business RBAC permission read:chat.
+func TestDataScopePlatformGovernanceRoleReadsGovernanceSurfaceButNotBusinessData(t *testing.T) {
+	env := setupTestEnv(t)
+	ctx := context.Background()
+	operator, err := env.svc.CreateUser(ctx, model.PlatformTenantID, model.RolePlatformAdmin, service.CreateUserRequest{
+		Username: "ds15-governor", Password: "password123", Role: model.RolePlatformAdmin,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	role, err := env.svc.CreateRole(ctx, env.platformID, model.RolePlatformAdmin, service.CreateRoleRequest{
+		Name: "data-scope governance reader", Scope: model.RoleScopePlatform,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.SetRolePermissions(ctx, env.platformID, model.RolePlatformAdmin, role.ID, []service.PermissionSpec{
+		{Action: "governance.read", Resource: "tenant", Effect: model.PermissionEffectAllow},
+		{Action: "read", Resource: "data-scope", Effect: model.PermissionEffectAllow},
+		{Action: "read", Resource: "chat", Effect: model.PermissionEffectAllow},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.Store.AssignUserRole(ctx, operator.ID, role.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.Store.RemoveUserRole(ctx, operator.ID, model.RolePlatformAdmin); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.Store.CreateDataScopeState(ctx, &model.DataScopeState{
+		TenantID: env.tenantID, PolicyVersion: 1, PolicySchemaVersion: model.DataScopePolicySchemaVersion,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.Store.CreateDatasetLink(ctx, &model.DatasetLink{
+		ID: "ds15-link", TenantID: env.tenantID, RAGFlowDatasetID: "rag-ds15", Name: "ds15-kb",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := dataScopeCall(t, env.h, http.MethodGet, "/api/v1/data-scope/diagnostics",
+		``, operator.ID, env.tenantID, env.h.GetDataScopeDiagnostics)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("governance diagnostics status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	var diag struct {
+		Code int `json:"code"`
+		Data struct {
+			NoBusinessContent bool `json:"no_business_content"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &diag); err != nil {
+		t.Fatal(err)
+	}
+	if diag.Code != 0 || !diag.Data.NoBusinessContent {
+		t.Fatalf("governance diagnostics = %+v", diag)
+	}
+	rec = dataScopeCall(t, env.h, http.MethodGet, "/api/v1/data-scope/unresolved-assistants",
+		``, operator.ID, env.tenantID, env.h.ListDataScopeUnresolvedAssistants)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("governance unresolved status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec = dataScopeCall(t, env.h, http.MethodGet,
+		"/api/v1/chats/chunk?dataset=rag-ds15&doc=doc-1&chunk=chunk-1",
+		``, operator.ID, env.tenantID, env.h.ChatChunk)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("business read status = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+	var businessBody struct {
+		Code int `json:"code"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &businessBody); err != nil {
+		t.Fatal(err)
+	}
+	if businessBody.Code != 41316 {
+		t.Fatalf("business read code = %d, want 41316; body=%s", businessBody.Code, rec.Body.String())
+	}
+}

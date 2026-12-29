@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/notify"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/logger"
@@ -225,14 +226,36 @@ func (s *Service) compensateOrphanUpload(ctx context.Context, uploaded *ragflow.
 		State: model.AttachmentOrphanStatePending, SpoolPath: spoolPath,
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if spoolPath == "" {
+	spoolPersisted := spoolPath != ""
+	if !spoolPersisted {
 		logger.Error("attachment orphan spool persistence failed; upstream cleanup trace is DB-only",
 			"file_id", uploaded.ID, "tenant_id", in.TenantID, "purpose", purpose)
 	}
-	if err := s.Store.CreateAttachmentOrphanCleanup(ctx, orphan); err != nil {
+	rowErr := s.Store.CreateAttachmentOrphanCleanup(ctx, orphan)
+	rowPersisted := rowErr == nil
+	if !rowPersisted {
 		logger.Error("attachment orphan cleanup row persistence failed; manual upstream cleanup required",
-			"file_id", uploaded.ID, "tenant_id", in.TenantID, "purpose", purpose, "spool_path", spoolPath, "error", err)
+			"file_id", uploaded.ID, "tenant_id", in.TenantID, "purpose", purpose, "spool_path", spoolPath, "error", rowErr)
 	}
+	if spoolPersisted && rowPersisted {
+		return
+	}
+	causeText := cause.Error()
+	if rowErr != nil {
+		causeText = causeText + "; orphan row: " + rowErr.Error()
+	}
+	notify.Emit(ctx, notify.Event{
+		Title: "attachment orphan cleanup trace is unconfirmed", Severity: "error",
+		TenantID: in.TenantID, Resource: "attachment_orphan", Type: "attachment_orphan_unconfirmed",
+		ResourceID: uploaded.ID, ObjectType: "temporary_attachment", Action: "compensate",
+		Detail:     causeText + "|" + uploaded.ID + "|" + in.TenantID,
+		OccurredAt: now,
+		Fields: map[string]string{
+			"file_id": uploaded.ID, "tenant_id": in.TenantID, "actor_id": in.ActorID,
+			"purpose": purpose, "app_id": appID, "spool_persisted": fmt.Sprintf("%t", spoolPersisted),
+			"row_persisted": fmt.Sprintf("%t", rowPersisted), "cause": causeText,
+		},
+	})
 }
 
 // AttachmentConsumeInput is the server-side input to one attachment-bearing
@@ -594,8 +617,11 @@ func attachmentEvidenceSource(row *model.AttachmentTicket, ticket string, in Att
 	src := DataScopeTurnEvidenceSource{
 		Kind: TurnEvidenceSourceAttachment, FileID: row.FileID,
 		TicketDigest: turnEvidenceHashHex(ticket),
-		CreatedBy:    attachmentTicketCreatedBy(row),
-		AssistantID:  in.AppID, SessionID: in.SessionID, Status: "consumed",
+		// The evidence owner is the X actor that owns the ticket, never the
+		// upstream RAGFlow file creator id stored in FileMetaJSON (which is a
+		// different identity namespace and made every continuation fail 41314).
+		CreatedBy:   row.ActorID,
+		AssistantID: in.AppID, SessionID: in.SessionID, Status: "consumed",
 	}
 	if name, ok := meta["name"].(string); ok {
 		src.Filename = name

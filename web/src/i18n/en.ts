@@ -324,6 +324,9 @@ const enMessages = {
     total_turns: "Total turns",
     active_users: "Active users",
     active_users_hint: "Counted as distinct users",
+    legacy_owner_notice: "%{count} historical search/Agent turns were attributed to the resource owner and cannot be backfilled to the real caller. They are marked as legacy owner attribution and excluded from per-user metrics; totals keep them, so per-user figures remain reference-only.",
+    legacy_owner_hint: "Distinct actors (excludes %{count} legacy owner-attributed turns)",
+    legacy_owner_badge: "Legacy owner attribution",
     sessions_hint: "%{sessions} sessions",
     citation_rate: "Citation rate",
     with_citations_hint: "%{count} with citations",
@@ -721,6 +724,7 @@ const enMessages = {
       // 每个对话框右上角的关闭按钮报给读屏器的名字。原来写死英文 `Close`，
       // 中文界面对读屏器宣称的是英文（2026-11-18 实测 dialog.tsx / sheet.tsx）。
       close: "Close",
+      clear: "Clear",
     },
     navigation: {
       ...((ra.ra?.navigation as Record<string, string>) ?? {}),
@@ -1236,6 +1240,7 @@ const enMessages = {
     example_3: "Check an order exception",
     example_4: "Analyze a production quality issue",
     select_target: "Select a target app",
+    target_option_label: "Select target app: %{name}",
     agent_requires_context:
       "Open an existing Agent session from the sidebar first.",
     agent_new_denied:
@@ -4552,6 +4557,7 @@ publish_queue_order_document_name: "By document name",
     restore_fail: "Restore failed.",
     restored: "Restored.",
     undo_hint: "“%{title}” was deleted and can be restored within 7 days.",
+    open_detail: "Open report detail: %{title}",
     detail_title: "Report detail",
     detail_fail: "Could not load the report detail.",
     detail_revision: "Current revision",

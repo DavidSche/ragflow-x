@@ -2,28 +2,49 @@
 import { openRoute, mainText, normalizeText } from "../harness.mjs";
 import { makeListCase, makeShowCase, makeCreateCase, primaryPath } from "../resource-cases.mjs";
 
-function approvalPlaceholder(id, conditional) {
-  return {
-    id,
-    domain: "governance-release",
-    session: "admin",
-    conditional,
-    async run() {
-      return {
-        facts: { approvalEnabled: true },
-        failures: [
-          `${id}: approvals feature is enabled on this deployment, so the feature-off exemption no longer applies and this suite has no live approval assertion; remove the exemption only together with real coverage`,
-        ],
-      };
-    },
-  };
-}
-
 export const cases = [
-  approvalPlaceholder("resource.approvals.list", "approvalsEnabled"),
-  approvalPlaceholder("resource.approvals.show", "approvalsEnabled"),
-  approvalPlaceholder("resource.approvals.create", "approvalsEnabled"),
-  approvalPlaceholder("resource.approval-policies.list", "approvalsEnabled"),
+  makeListCase("approvals", {
+    domain: "governance-release",
+    conditional: "approvalsEnabled",
+    list: {
+      titles: ["审批中心"],
+      api: "/api/v1/approvals",
+      countCheck: true,
+      rowFields: ["request_no", "title"],
+      emptyText: "暂无审批单",
+      markers: ["待我审批", "我发起的", "全部"],
+    },
+  }),
+  makeShowCase("approvals", {
+    domain: "governance-release",
+    conditional: "approvalsEnabled",
+    show: {
+      missingId: true,
+      markers: ["审批中心"],
+      redirectHash: "#/approvals",
+      missingApi: "/api/v1/approvals/__ui_accept_missing__",
+    },
+  }),
+  makeCreateCase("approvals", {
+    domain: "governance-release",
+    conditional: "approvalsEnabled",
+    create: {
+      fields: ["对象类型", "动作", "审批对象", "标题", "申请原因", "申请载荷"],
+      submitMarkers: ["提交审批"],
+    },
+  }),
+  makeListCase("approval-policies", {
+    domain: "governance-release",
+    conditional: "approvalsEnabled",
+    list: {
+      titles: ["审批策略"],
+      api: "/api/v1/approval-policies",
+      countCheck: true,
+      rowFields: ["object_type", "action"],
+      emptyText: "暂无审批策略",
+      markers: ["新建审批策略", "使用推荐策略"],
+    },
+  }),
   makeListCase("release-governance", {
     domain: "governance-release",
     list: {

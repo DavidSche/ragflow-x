@@ -12259,6 +12259,13 @@ export type components = {
             answer_snapshot_id?: string;
             answer_visibility?: string;
             artifact_visibility?: string;
+            /**
+             * @description AttributionSource marks whether PrincipalID is the acting caller (actor)
+             *     or a pre-DS-21 resource-owner principal (owner_legacy). Projections are
+             *     immutable evidence: historical rows keep their recorded principal and are
+             *     marked, never rewritten.
+             */
+            attribution_source?: string;
             channel?: string;
             citation_visibility?: string;
             content_visibility?: string;
@@ -12661,6 +12668,8 @@ export type components = {
             user_id?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.CostMetric": {
+            /** @description AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21). */
+            attribution_source?: string;
             chat_id?: string;
             created_at?: string;
             dataset_ids?: string;
@@ -13726,6 +13735,12 @@ export type components = {
             cost_attribution?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.KnowledgeOpsCostAttribution"][];
             failed?: number;
             failure_rate?: number;
+            /**
+             * @description LegacyOwnerTurns counts turns marked owner_legacy (pre-DS-21 search/agent
+             *     rows). They stay in the totals but are excluded from ActiveUsers and any
+             *     per-user metric so old owner attribution cannot distort user behavior.
+             */
+            legacy_owner_turns?: number;
             negative?: number;
             no_answer?: number;
             no_answer_rate?: number;
@@ -13922,6 +13937,11 @@ export type components = {
              *     pass, so "kept failing" and "failed once, recovered" read differently.
              */
             attempts?: number;
+            /**
+             * @description AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21). The
+             *     ledgers inherit it so a recovered intent books the same provenance.
+             */
+            attribution_source?: string;
             chat_id?: string;
             created_at?: string;
             /**
@@ -14216,6 +14236,8 @@ export type components = {
             updated_at?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_model.QuotaUsage": {
+            /** @description AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21). */
+            attribution_source?: string;
             created_at?: string;
             date?: string;
             estimated?: boolean;
@@ -17670,6 +17692,12 @@ export type components = {
             app_id?: string;
             /** @description chat | search | agent */
             app_type?: string;
+            /**
+             * @description AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21): rows
+             *     written before the actor-attribution fix stay marked owner_legacy and are
+             *     excluded from per-user metrics rather than disguised as actor attribution.
+             */
+            attribution_source?: string;
             citation_audit_reason?: string;
             citation_audit_run_id?: string;
             /**

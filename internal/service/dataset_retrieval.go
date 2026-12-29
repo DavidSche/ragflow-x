@@ -134,7 +134,8 @@ func (s *Service) TestDatasetRetrieval(
 
 	event := &model.KnowledgeOpsEvent{
 		RequestID: id.New(), TenantID: found.TenantID, UserID: actorID,
-		AppType: KnowledgeOpsAppTypeRetrievalTest, AppID: found.ID,
+		AttributionSource: model.AttributionSourceActor,
+		AppType:           KnowledgeOpsAppTypeRetrievalTest, AppID: found.ID,
 		Question:     truncateKnowledgeText(question, 2048),
 		QuestionHash: normalizeKnowledgeQuestion(question),
 	}

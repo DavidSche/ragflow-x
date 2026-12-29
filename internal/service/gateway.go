@@ -372,7 +372,8 @@ func (s *Service) AuthorizeGatewayAgentTarget(ctx context.Context, key *model.AP
 // whose failures only reached a log line (doc/304 §4 E146/E147).
 func (s *Service) meterGatewayModelRoute(ctx context.Context, key *model.APIKey, modelName, scenario string, tIn, tOut int64, requestID string, estimated bool) {
 	s.GatewayMetering(ctx, &model.MeteringIntent{
-		TenantID: key.TenantID, UserID: key.UserID, KeyID: key.ID, RequestID: requestID,
+		TenantID: key.TenantID, UserID: key.UserID, AttributionSource: model.AttributionSourceActor,
+		KeyID: key.ID, RequestID: requestID,
 		Date: time.Now().UTC().Format("2006-01-02"), TokensIn: tIn, TokensOut: tOut, Requests: 1,
 		Model: modelName, Scenario: scenario,
 		EstimatedCost: (float64(tIn) + float64(tOut)) / 1000 * s.EstimatedCostPer1K,

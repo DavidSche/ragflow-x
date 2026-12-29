@@ -47,8 +47,8 @@ func runMigration222(t *testing.T, gdb *gorm.DB) error {
 
 func assertMigrationV222QualityOpsSchema(t *testing.T, gdb *gorm.DB, dialect string) {
 	t.Helper()
-	if LatestMigrationVersion() != 231 {
-		t.Fatalf("%s latest migration = %d, want 231", dialect, LatestMigrationVersion())
+	if LatestMigrationVersion() != 232 {
+		t.Fatalf("%s latest migration = %d, want 232", dialect, LatestMigrationVersion())
 	}
 	for _, table := range []any{
 		&model.QualitySampleBatch{}, &model.QualitySampleItem{},

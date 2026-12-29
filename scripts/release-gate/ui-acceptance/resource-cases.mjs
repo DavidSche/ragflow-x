@@ -62,6 +62,7 @@ export function makeListCase(name, spec) {
   return {
     id: `resource.${name}.list`,
     domain: spec.domain,
+    conditional: spec.conditional,
     session: "admin",
     route: `/${name}`,
     screenshot: ["datasets", "tenants", "knowledge-freshness", "asset-governance"].includes(name),
@@ -130,6 +131,7 @@ export function makeCreateCase(name, spec) {
   return {
     id: `resource.${name}.create`,
     domain: spec.domain,
+    conditional: spec.conditional,
     session: "admin",
     route: `/${name}/create`,
     async run(ctx, session) {
@@ -170,6 +172,7 @@ export function makeShowCase(name, spec) {
   return {
     id: `resource.${name}.show`,
     domain: spec.domain,
+    conditional: spec.conditional,
     session: "admin",
     allowHttpErrors: show.allowAllHttpErrors || show.missingId ? true : undefined,
     // A missing-id show case deliberately opens a record that does not exist:
@@ -200,6 +203,18 @@ export function makeShowCase(name, spec) {
       const anyMarkers = show.anyMarkers ?? [];
       if (anyMarkers.length && !anyMarkers.some((marker) => text.includes(marker))) {
         failures.push(`show page missing any of [${anyMarkers.join(", ")}] on ${routePath}`);
+      }
+      if (show.missingId && show.redirectHash && !String(facts.hash).startsWith(show.redirectHash)) {
+        failures.push(`missing-id show did not redirect to ${show.redirectHash} on ${routePath}: ${facts.hash}`);
+      }
+      if (show.missingId && show.missingApi) {
+        const expectedStatus = show.missingStatus ?? 404;
+        const seen = findResponses(
+          session,
+          (record) => record.method === "GET" && record.path === show.missingApi && record.status === expectedStatus,
+        );
+        facts.missingApi = `${show.missingApi} ${seen.length ? expectedStatus : "not observed"}`;
+        if (!seen.length) failures.push(`missing-id show did not observe ${expectedStatus} GET ${show.missingApi}`);
       }
       if (show.fixture && !show.allowAllHttpErrors) {
         if (!show.markers?.length) failures.push(`fixture show spec ${name} has no markers`);

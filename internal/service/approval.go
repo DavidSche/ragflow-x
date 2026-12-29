@@ -953,8 +953,8 @@ func (s *Service) resolveApprovalTarget(ctx context.Context, tenantID, actorID s
 			}
 			title, _ := req.Payload["title"].(string)
 			dsl, _ := req.Payload["dsl"].(map[string]any)
-			if strings.TrimSpace(title) == "" || len(dsl) == 0 {
-				return nil, nil, nil, httperr.BadRequest(40091, "agent title and dsl are required")
+			if err := validateApprovalAgentCreatePayload(title, dsl); err != nil {
+				return nil, nil, nil, err
 			}
 			req.ObjectID = "new:" + title
 			attrs["agent_title"] = title

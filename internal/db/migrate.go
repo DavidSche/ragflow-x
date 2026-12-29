@@ -4629,6 +4629,13 @@ var migrations = []Migration{
 			return applyDataScopePreActivationWindowMigration(tx)
 		},
 	},
+	{
+		Version: 232,
+		Name:    "attribution_source_legacy_owner_marking",
+		Migrate: func(tx *gorm.DB) error {
+			return applyAttributionSourceMigration(tx)
+		},
+	},
 }
 
 // applyApprovalObjectIDWidthMigration widens rgx_approval.object_id from

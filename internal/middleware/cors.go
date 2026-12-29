@@ -17,9 +17,10 @@ import (
 // (`handler/gateway.go`), and `security.allowed_headers` is a database-overridable
 // `string_list` setting: a tenant whose stored value predates this release would keep
 // getting preflights rejected, and the browser would report it as a CORS failure
-// rather than a missing key. The union is written in code so the contract cannot be
-// configured away.
-var ContractHeaders = []string{"Idempotency-Key"}
+// rather than a missing key. `X-Agent-Run-ID` is the Agent Run attachment context
+// header (doc/develop/448 §3.2 G2-DS-04) with the same tenant-override hazard. The
+// union is written in code so the contract cannot be configured away.
+var ContractHeaders = []string{"Idempotency-Key", "X-Agent-Run-ID"}
 
 // ExposedHeaders are the response headers a browser page is allowed to *read*.
 //

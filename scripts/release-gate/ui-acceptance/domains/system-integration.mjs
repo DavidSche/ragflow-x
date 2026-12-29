@@ -7,7 +7,8 @@ export const cases = [
     list: {
       titles: ["报告中心"],
       api: "/api/v1/reports",
-      markers: ["近 14 天质量趋势", "报告保留期", "还没有报告"],
+      markers: ["近 14 天质量趋势", "报告保留期"],
+      emptyText: "还没有报告",
     },
   }),
   makeListCase("system", {

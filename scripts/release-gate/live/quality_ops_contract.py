@@ -13,8 +13,12 @@ Exercises the v222 knowledge-ops quality surface on a real deployment:
   * authz + error contracts: missing bearer token, business user denial, and
     the 400/40090 / 404 application codes with their exact messages.
 
-The suite creates its own disposable tenant (a tenant_admin and a business
-user), and deletes it in `finally`.
+The suite creates its own disposable tenant (a tenant_admin, a business user, and
+a custom knowledge-ops governance reader role/user delegated by the platform
+admin), and deletes all of it in `finally`. The governance reader is what makes
+the tenant-wide weekly report reachable: the fail-closed gate requires an
+explicit `governance.read` on `tenant`, so the tenant_admin alone must receive
+403 `weekly quality report requires governance.read on tenant`.
 
 Seeding and cleanup (optional `RGX_APP_POSTGRES_DSN`):
 
@@ -313,10 +317,14 @@ def main() -> int:
     tenant_id = ""
     tenant_admin_id = ""
     business_user_id = ""
+    governance_role_id = ""
+    governance_user_id = ""
     ta = ""
     ta_refresh = ""
     bu = ""
     bu_refresh = ""
+    gv = ""
+    gv_refresh = ""
     seeded = conn is not None
     seeded_event_ids: list[str] = []
     seeded_event_a = ""
@@ -375,6 +383,62 @@ def main() -> int:
             f"HTTP {st} id={business_user_id}",
         )
 
+        governance_role_name = f"qo-gov-role-{STAMP}"
+        st, body = call(
+            "POST",
+            "/api/v1/roles",
+            {
+                "name": governance_role_name,
+                "scope": "tenant",
+                "description": "temporary quality-ops governance reader for contract probe",
+            },
+            admin_token,
+        )
+        governance_role_id = ((body.get("data") or {}) if isinstance(body, dict) else {}).get("id") or ""
+        record(
+            "setup.create-governance-role",
+            st == 200 and body.get("code") == 0 and bool(governance_role_id),
+            f"HTTP {st} id={governance_role_id}",
+        )
+
+        st, body = call(
+            "PUT",
+            f"/api/v1/roles/{governance_role_id}/permissions",
+            {
+                "permissions": [
+                    {"action": "read", "resource": "knowledge-ops", "effect": "allow"},
+                    {"action": "manage", "resource": "knowledge-ops", "effect": "allow"},
+                    {"action": "governance.read", "resource": "tenant", "effect": "allow"},
+                ]
+            },
+            admin_token,
+        )
+        record(
+            "setup.grant-governance-permissions",
+            st == 200 and body.get("code") == 0,
+            f"HTTP {st} code={body.get('code') if isinstance(body, dict) else None}",
+        )
+
+        governance_name = f"qo-gov-{STAMP}"
+        st, body = call(
+            "POST",
+            "/api/v1/users",
+            {
+                "username": governance_name,
+                "password": user_pw,
+                "role": governance_role_id,
+                "tenant_id": tenant_id,
+                "email": f"{governance_name}@example.invalid",
+            },
+            admin_token,
+        )
+        governance_user_id = ((body.get("data") or {}) if isinstance(body, dict) else {}).get("id") or ""
+        record(
+            "setup.create-governance-user",
+            st == 200 and body.get("code") == 0 and bool(governance_user_id),
+            f"HTTP {st} id={governance_user_id}",
+        )
+
         if conn is not None:
             try:
                 seeded_event_ids = seed_events(conn, tenant_id, tenant_admin_id, STAMP)
@@ -395,12 +459,20 @@ def main() -> int:
                 "deployment database; sampling-lifecycle and localization-on-event cells stay unchecked",
             )
 
-        if not (tenant_id and tenant_admin_id and business_user_id):
-            record("setup.disposable-tenant-ready", False, "cannot continue without the disposable tenant/users")
+        if not (
+            tenant_id and tenant_admin_id and business_user_id
+            and governance_role_id and governance_user_id
+        ):
+            record(
+                "setup.disposable-tenant-ready",
+                False,
+                "cannot continue without the disposable tenant/users and governance reader",
+            )
             return finish(seeded)
 
         ta, ta_refresh = login(admin_name, user_pw)
         bu, bu_refresh = login(business_name, user_pw)
+        gv, gv_refresh = login(governance_name, user_pw)
 
         # -- sampling run / batches / items ---------------------------------
         if seeded:
@@ -472,6 +544,7 @@ def main() -> int:
         if seeded:
             sample_item_a = sample_items[0].get("id") if len(sample_items) > 0 else ""
             sample_item_b = sample_items[1].get("id") if len(sample_items) > 1 else ""
+            sample_item_c = sample_items[2].get("id") if len(sample_items) > 2 else ""
             sample_event_b = sample_items[1].get("event_id") if len(sample_items) > 1 else ""
             item_a = sample_items[0].get("event_id") if len(sample_items) > 0 else ""
             # Prefer the ledger event recorded on the sample item; fall back to the
@@ -607,33 +680,44 @@ def main() -> int:
             f"HTTP {st} code={code} message={msg!r}",
         )
 
-        st, body = call(
-            "POST",
-            "/api/v1/knowledge-ops/samples/items/v222missingitem/review",
-            {"status": "bogus", "attribution": "", "note": ""},
-            ta,
-        )
-        code, msg = app_error(body)
-        record(
-            "samples.review-invalid-status",
-            st == 400 and code == 40090 and msg == "review status must be passed or issue",
-            f"HTTP {st} code={code} message={msg!r}",
-        )
+        if seeded:
+            # Validation happens after the item lookup, so the invalid-input
+            # cells need a real reviewable item; invalid input mutates nothing,
+            # so the third sampled item serves both negative cases.
+            st, body = call(
+                "POST",
+                f"/api/v1/knowledge-ops/samples/items/{sample_item_c}/review",
+                {"status": "bogus", "attribution": "", "note": ""},
+                ta,
+            )
+            code, msg = app_error(body)
+            record(
+                "samples.review-invalid-status",
+                st == 400 and code == 40090 and msg == "review status must be passed or issue",
+                f"HTTP {st} item={sample_item_c} code={code} message={msg!r}",
+            )
 
-        st, body = call(
-            "POST",
-            "/api/v1/knowledge-ops/samples/items/v222missingitem/review",
-            {"status": "issue", "attribution": "bogus", "note": ""},
-            ta,
-        )
-        code, msg = app_error(body)
-        record(
-            "samples.review-invalid-attribution",
-            st == 400
-            and code == 40090
-            and msg == "issue attribution must be knowledge, retrieval or generation",
-            f"HTTP {st} code={code} message={msg!r}",
-        )
+            st, body = call(
+                "POST",
+                f"/api/v1/knowledge-ops/samples/items/{sample_item_c}/review",
+                {"status": "issue", "attribution": "bogus", "note": ""},
+                ta,
+            )
+            code, msg = app_error(body)
+            record(
+                "samples.review-invalid-attribution",
+                st == 400
+                and code == 40090
+                and msg == "issue attribution must be knowledge, retrieval or generation",
+                f"HTTP {st} item={sample_item_c} code={code} message={msg!r}",
+            )
+        else:
+            for name in ("samples.review-invalid-status", "samples.review-invalid-attribution"):
+                gap(
+                    name,
+                    "RGX_APP_POSTGRES_DSN is not set: invalid review input is checked after "
+                    "the item lookup, so no reviewable item exists to reach the 40090 contract",
+                )
 
         st, body = call(
             "POST",
@@ -717,9 +801,31 @@ def main() -> int:
         )
 
         # -- weekly reports --------------------------------------------------
+        # The tenant_admin has knowledge-ops permissions but no explicit
+        # tenant-wide governance read, so the tenant-wide weekly report must
+        # fail closed before the governance-delegated reader succeeds.
+        st, body = call("GET", "/api/v1/knowledge-ops/weekly-reports?page=1&page_size=20", token=ta)
+        code, msg = app_error(body)
+        record(
+            "weekly.tenant-admin-denied-list",
+            st == 403
+            and code == 403
+            and msg == "weekly quality report requires governance.read on tenant",
+            f"HTTP {st} code={code} message={msg!r}",
+        )
+        st, body = call("POST", "/api/v1/knowledge-ops/weekly-reports/generate", {}, ta)
+        code, msg = app_error(body)
+        record(
+            "weekly.tenant-admin-denied-generate",
+            st == 403
+            and code == 403
+            and msg == "weekly quality report requires governance.read on tenant",
+            f"HTTP {st} code={code} message={msg!r}",
+        )
+
         report_id = ""
         if seeded:
-            st, body = call("POST", "/api/v1/knowledge-ops/weekly-reports/generate", {}, ta)
+            st, body = call("POST", "/api/v1/knowledge-ops/weekly-reports/generate", {}, gv)
             data = (body.get("data") or {}) if isinstance(body, dict) else {}
             report = data.get("report") or {}
             report_id = report.get("id") or ""
@@ -753,7 +859,7 @@ def main() -> int:
                 present = isinstance(content, dict) and forbidden in content
                 record(f"weekly.no-collapsed-{forbidden}", not present, f"present={present}")
 
-            st, body = call("POST", "/api/v1/knowledge-ops/weekly-reports/generate", {}, ta)
+            st, body = call("POST", "/api/v1/knowledge-ops/weekly-reports/generate", {}, gv)
             data = (body.get("data") or {}) if isinstance(body, dict) else {}
             report2 = data.get("report") or {}
             record(
@@ -765,7 +871,7 @@ def main() -> int:
                 f"HTTP {st} v={report2.get('version')} created={data.get('created')}",
             )
 
-            st, body = call("GET", f"/api/v1/knowledge-ops/weekly-reports/{report_id}", token=ta)
+            st, body = call("GET", f"/api/v1/knowledge-ops/weekly-reports/{report_id}", token=gv)
             gotten = (body.get("data") or {}) if isinstance(body, dict) else {}
             record(
                 "weekly.get",
@@ -788,7 +894,7 @@ def main() -> int:
                     "RGX_APP_POSTGRES_DSN is not set: weekly generation is skipped so no report is left behind",
                 )
 
-        st, body = call("GET", "/api/v1/knowledge-ops/weekly-reports?page=1&page_size=20", token=ta)
+        st, body = call("GET", "/api/v1/knowledge-ops/weekly-reports?page=1&page_size=20", token=gv)
         page = (body.get("data") or {}) if isinstance(body, dict) else {}
         ids = [r.get("id") for r in (page.get("items") or [])]
         reports_ok = (report_id in ids) if seeded else (not ids and page.get("total") == 0)
@@ -798,7 +904,7 @@ def main() -> int:
             f"HTTP {st} total={page.get('total')} has_report={report_id in ids}",
         )
 
-        st, body = call("GET", "/api/v1/knowledge-ops/weekly-reports/v222missingreport", token=ta)
+        st, body = call("GET", "/api/v1/knowledge-ops/weekly-reports/v222missingreport", token=gv)
         code, msg = app_error(body)
         record(
             "weekly.get-unknown",
@@ -954,18 +1060,23 @@ def main() -> int:
             )
 
     finally:
-        for refresh in (bu_refresh, ta_refresh, admin_refresh):
+        for refresh in (gv_refresh, bu_refresh, ta_refresh, admin_refresh):
             if refresh:
                 try:
                     call("POST", "/api/v1/auth/logout", {"refresh_token": refresh})
                 except Exception:  # noqa: BLE001
                     pass
-        for user_id in (business_user_id, tenant_admin_id):
+        for user_id in (governance_user_id, business_user_id, tenant_admin_id):
             if user_id:
                 try:
                     call("DELETE", f"/api/v1/users/{user_id}", token=admin_token)
                 except Exception:  # noqa: BLE001
                     pass
+        if governance_role_id:
+            try:
+                call("DELETE", f"/api/v1/roles/{governance_role_id}", token=admin_token)
+            except Exception:  # noqa: BLE001
+                pass
         if tenant_id:
             try:
                 call("DELETE", f"/api/v1/tenants/{tenant_id}?force=true", token=admin_token)

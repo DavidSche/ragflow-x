@@ -1,6 +1,6 @@
 # RAGFlow-X User Guide
 
-> Applies to: RAGFlow-X v0.7.7 (schema migration v231 and later) | Updated: 2026-12-22
+> Applies to: RAGFlow-X v0.7.7 (schema migration v232 and later) | Updated: 2026-12-22
 
 This guide covers administrator and business-user workflows in RAGFlow-X. The
 product closes the gap between enterprise production requirements and RAGFlow's
@@ -477,6 +477,8 @@ titles, summaries, durations, and statuses without exposing raw tool arguments.
 ## Knowledge operations
 
 Open `/knowledge-ops` to review turns, badcases, feedback attribution and quality operations. On any event row click **Locate** (or enter an event ID in the feedback localization card) to open the read-only **feedback localization view**: it shows the deterministic attribution (knowledge / retrieval / generation / unclassified) with each supporting signal, cited chunks with document, chunk, locator and content hash, retrieval decisions (top similarity, retrieval pushdown, sensitivity routing), citation audit findings, the governance trace, and the evidence binding of a linked evaluation case. Missing snapshots, unrecorded retrieval projections and unlinked evaluation cases are labelled explicitly, never shown as 0% or "normal"; the view never reads the full answer body.
+
+**Historical owner attribution:** search-app and Agent events/metering written before the actor-attribution fix record the resource owner as the caller and cannot be backfilled to the real caller. Those stock rows are marked `owner_legacy`, are **excluded from active users and per-user usage detail**, remain in total turns/cost only, and are flagged on the board and event rows. Per-user figures therefore never treat historical owner rows as real user behavior; all newly written calls are attributed to the actual calling actor.
 
 ## Asset governance
 

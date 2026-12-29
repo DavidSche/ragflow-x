@@ -54,7 +54,6 @@ export const RESOURCE_SPECS = {
       titles: ["API 密钥"],
       api: "/api/v1/keys",
       emptyText: "暂无数据",
-      markers: ["当前没有任何记录"],
     },
     create: {
       fields: ["密钥名称", "月度Token额度", "IP 白名单"],
@@ -132,7 +131,12 @@ export const RESOURCE_SPECS = {
       api: "/api/v1/connectors",
       emptyText: "暂无连接器",
     },
-    show: { missingId: true, markers: ["数据源连接器", "暂无连接器"] },
+    show: {
+      missingId: true,
+      markers: ["数据源连接器"],
+      redirectHash: "#/connectors",
+      missingApi: "/api/v1/connectors/__ui_accept_missing__",
+    },
   },
   tasks: {
     domain: "knowledge-data",
@@ -264,14 +268,36 @@ export const RESOURCE_SPECS = {
   approvals: {
     domain: "governance-release",
     conditional: "approvalsEnabled",
-    list: {},
-    show: { missingId: true },
-    create: {},
+    list: {
+      titles: ["审批中心"],
+      api: "/api/v1/approvals",
+      countCheck: true,
+      rowFields: ["request_no", "title"],
+      emptyText: "暂无审批单",
+      markers: ["待我审批", "我发起的", "全部"],
+    },
+    show: {
+      missingId: true,
+      markers: ["审批中心"],
+      redirectHash: "#/approvals",
+      missingApi: "/api/v1/approvals/__ui_accept_missing__",
+    },
+    create: {
+      fields: ["对象类型", "动作", "审批对象", "标题", "申请原因", "申请载荷"],
+      submitMarkers: ["提交审批"],
+    },
   },
   "approval-policies": {
     domain: "governance-release",
     conditional: "approvalsEnabled",
-    list: {},
+    list: {
+      titles: ["审批策略"],
+      api: "/api/v1/approval-policies",
+      countCheck: true,
+      rowFields: ["object_type", "action"],
+      emptyText: "暂无审批策略",
+      markers: ["新建审批策略", "使用推荐策略"],
+    },
   },
   "release-governance": {
     domain: "governance-release",
@@ -315,7 +341,8 @@ export const RESOURCE_SPECS = {
     list: {
       titles: ["报告中心"],
       api: "/api/v1/reports",
-      markers: ["近 14 天质量趋势", "报告保留期", "还没有报告"],
+      markers: ["近 14 天质量趋势", "报告保留期"],
+      emptyText: "还没有报告",
     },
   },
 

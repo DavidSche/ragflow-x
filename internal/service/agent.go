@@ -866,8 +866,8 @@ func (s *Service) AgentChatCompletion(ctx context.Context, tenantID, agentID, us
 	resp, err := s.RAGFlow.AgentChatCompletion(ctx, ragflow.CompletionRequest{ChatID: agentID, SessionID: sessionID, Messages: messages, Files: files})
 	if err != nil {
 		attachmentGuard.Fail(ctx, "agent_completion_failed")
-		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
-		s.recordFailedAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, "", err.Error())
+		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, userID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
+		s.recordFailedAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, "", err.Error(), model.AttributionSourceActor)
 		if gone := s.agentChatGone(ctx, agentID, err); gone != nil {
 			return nil, gone
 		}
@@ -883,7 +883,7 @@ func (s *Service) AgentChatCompletion(ctx context.Context, tenantID, agentID, us
 		attachmentGuard.Fail(ctx, "agent_empty_response")
 		return nil, httperr.New(502, 50289, "ragflow agent completion returned no content")
 	}
-	s.meterAgentCompletion(ctx, tenantID, a.OwnerID, requestID, resp)
+	s.meterAgentCompletion(ctx, tenantID, userID, requestID, resp)
 	answer, citations := "", int64(0)
 	if resp != nil && len(resp.Choices) > 0 {
 		answer = resp.Choices[0].Message.Content
@@ -894,7 +894,7 @@ func (s *Service) AgentChatCompletion(ctx context.Context, tenantID, agentID, us
 	}
 	s.recordCitationReferences(ctx, tenantID, agentID, sessionID, requestID, resp.Reference)
 	citations = citationCountFromMaps(resp.Reference)
-	agentEvent := knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, answer, citations, tokensIn, tokensOut, time.Since(startedAt).Milliseconds())
+	agentEvent := knowledgeEvent(tenantID, userID, "agent", agentID, sessionID, requestID, question, answer, citations, tokensIn, tokensOut, time.Since(startedAt).Milliseconds())
 	// doc/301 T12: an agent turn is a turn. Without the claim the conversation
 	// centre would show "not recorded" for every agent answer, which reads as a
 	// measurement gap rather than as the scope boundary it would actually be.
@@ -1009,8 +1009,8 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 	ctx = bookCtx
 	if err != nil {
 		attachmentGuard.Fail(ctx, "agent_stream_failed")
-		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
-		s.recordFailedAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), err.Error())
+		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, userID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
+		s.recordFailedAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), err.Error(), model.AttributionSourceActor)
 		// A pre-stream failure is a refusal, not a broken stream: map it here so
 		// the handler answers a status instead of letting a raw provider error
 		// fall through to its generic 500 branch. The streaming op declares 50278
@@ -1022,12 +1022,12 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 	}
 	if capture.sawError {
 		attachmentGuard.Fail(ctx, "agent_stream_upstream_error")
-		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
+		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, userID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
 		reason := errUpstreamStreamError.Error()
 		if capture.streamError != "" {
 			reason = capture.streamError
 		}
-		s.recordFailedAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), reason)
+		s.recordFailedAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), reason, model.AttributionSourceActor)
 		// The upstream error frame is already on the wire: fail the request so the
 		// audit/idempotency bookkeeping matches reality, but mark the failure as
 		// already reported so the handler does not append a second frame
@@ -1037,12 +1037,12 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 		}
 		return reportedStreamFailure(httperr.New(502, 50289, "ragflow agent completion failed"))
 	}
-	streamAgentEvent := knowledgeEvent(tenantID, a.OwnerID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), int64(capture.citations), capture.tokensIn, capture.tokensOut, time.Since(startedAt).Milliseconds())
+	streamAgentEvent := knowledgeEvent(tenantID, userID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), int64(capture.citations), capture.tokensIn, capture.tokensOut, time.Since(startedAt).Milliseconds())
 	s.attachAnswerabilityClaim(streamAgentEvent, capture.answer.String(), capture.reference)
 	s.recordKnowledgeEvent(ctx, streamAgentEvent)
 	answerCitations := citationsFromProviderReferences(capture.reference)
 	s.recordAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), answerCitations)
-	s.meterAgentCompletion(ctx, tenantID, a.OwnerID, requestID, &ragflow.CompletionResponse{Usage: &ragflow.CompletionUsage{PromptTokens: capture.tokensIn, CompletionTokens: capture.tokensOut}})
+	s.meterAgentCompletion(ctx, tenantID, userID, requestID, &ragflow.CompletionResponse{Usage: &ragflow.CompletionUsage{PromptTokens: capture.tokensIn, CompletionTokens: capture.tokensOut}})
 	attachmentGuard.BindCitationSources(answerCitations)
 	if err := attachmentGuard.Complete(ctx, attachmentStreamReplay{Status: 200, ContentType: "text/event-stream", Body: tee.Bytes()}); err != nil {
 		return err
@@ -1059,8 +1059,9 @@ func (s *Service) meterAgentCompletion(ctx context.Context, tenantID, userID, re
 		requestID = id.New()
 	}
 	s.GatewayMetering(ctx, &model.MeteringIntent{
-		TenantID: tenantID, UserID: userID, RequestID: requestID,
-		Date: time.Now().UTC().Format("2006-01-02"), TokensIn: tIn, TokensOut: tOut, Requests: 1,
+		TenantID: tenantID, UserID: userID, AttributionSource: model.AttributionSourceActor,
+		RequestID: requestID,
+		Date:      time.Now().UTC().Format("2006-01-02"), TokensIn: tIn, TokensOut: tOut, Requests: 1,
 		Model: "agent", Scenario: "agent",
 		EstimatedCost: (float64(tIn) + float64(tOut)) / 1000 * s.EstimatedCostPer1K,
 		Estimated:     tIn+tOut == 0,

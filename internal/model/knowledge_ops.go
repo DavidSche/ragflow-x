@@ -6,18 +6,22 @@ import "time"
 // question, answer state, citation evidence and usage required by the
 // knowledge-operations board without joining engine-internal tables.
 type KnowledgeOpsEvent struct {
-	ID             string `gorm:"column:id;primaryKey;size:32" json:"id"`
-	RequestID      string `gorm:"column:request_id;size:64;not null;uniqueIndex:uk_knowledge_ops_request" json:"request_id"`
-	TenantID       string `gorm:"column:tenant_id;size:32;not null;index" json:"tenant_id"`
-	UserID         string `gorm:"column:user_id;size:32;not null;index" json:"user_id"`
-	AppType        string `gorm:"column:app_type;size:16;not null;index" json:"app_type"` // chat | search | agent
-	AppID          string `gorm:"column:app_id;size:64;not null;index" json:"app_id"`
-	SessionID      string `gorm:"column:session_id;size:64;index" json:"session_id"`
-	Question       string `gorm:"column:question;type:text" json:"question"`
-	QuestionHash   string `gorm:"column:question_hash;size:64;not null;index" json:"question_hash"`
-	AnswerExcerpt  string `gorm:"column:answer_excerpt;size:1024" json:"answer_excerpt"`
-	Status         string `gorm:"column:status;size:16;not null;index" json:"status"` // completed | no_answer | failed
-	CitationsCount int    `gorm:"column:citations_count;not null;default:0" json:"citations_count"`
+	ID        string `gorm:"column:id;primaryKey;size:32" json:"id"`
+	RequestID string `gorm:"column:request_id;size:64;not null;uniqueIndex:uk_knowledge_ops_request" json:"request_id"`
+	TenantID  string `gorm:"column:tenant_id;size:32;not null;index" json:"tenant_id"`
+	UserID    string `gorm:"column:user_id;size:32;not null;index" json:"user_id"`
+	// AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21): rows
+	// written before the actor-attribution fix stay marked owner_legacy and are
+	// excluded from per-user metrics rather than disguised as actor attribution.
+	AttributionSource string `gorm:"column:attribution_source;size:16;not null;default:owner_legacy;index" json:"attribution_source"`
+	AppType           string `gorm:"column:app_type;size:16;not null;index" json:"app_type"` // chat | search | agent
+	AppID             string `gorm:"column:app_id;size:64;not null;index" json:"app_id"`
+	SessionID         string `gorm:"column:session_id;size:64;index" json:"session_id"`
+	Question          string `gorm:"column:question;type:text" json:"question"`
+	QuestionHash      string `gorm:"column:question_hash;size:64;not null;index" json:"question_hash"`
+	AnswerExcerpt     string `gorm:"column:answer_excerpt;size:1024" json:"answer_excerpt"`
+	Status            string `gorm:"column:status;size:16;not null;index" json:"status"` // completed | no_answer | failed
+	CitationsCount    int    `gorm:"column:citations_count;not null;default:0" json:"citations_count"`
 	// AnswerabilityJSON is the per-turn honesty claim (report §13.2 P0-B):
 	// {answerable, confidence, source, abstain_reason, citation_count, distinct_docs}.
 	// It annotates the turn without rewriting the engine answer.
@@ -86,9 +90,13 @@ const (
 
 // KnowledgeOpsSummary is the aggregate block rendered by the operations board.
 type KnowledgeOpsSummary struct {
-	TotalTurns         int64            `json:"total_turns"`
-	ActiveUsers        int64            `json:"active_users"`
-	ActiveSessions     int64            `json:"active_sessions"`
+	TotalTurns     int64 `json:"total_turns"`
+	ActiveUsers    int64 `json:"active_users"`
+	ActiveSessions int64 `json:"active_sessions"`
+	// LegacyOwnerTurns counts turns marked owner_legacy (pre-DS-21 search/agent
+	// rows). They stay in the totals but are excluded from ActiveUsers and any
+	// per-user metric so old owner attribution cannot distort user behavior.
+	LegacyOwnerTurns   int64            `json:"legacy_owner_turns"`
 	Completed          int64            `json:"completed"`
 	NoAnswer           int64            `json:"no_answer"`
 	Failed             int64            `json:"failed"`
