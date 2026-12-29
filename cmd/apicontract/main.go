@@ -986,7 +986,7 @@ func (an *analyzer) describe(method, specPath, handlerName string) (contract, []
 	c.OperationID = an.allocateID(lowerCamel(handlerName), method)
 	c.Envelope = upperFirst(c.OperationID) + "Envelope"
 
-	found := an.scan(unit, 0, map[*funcUnit]bool{})
+	found := an.scan(unit, 0, map[*funcUnit]int{})
 	if len(found.success) == 0 && found.contentType != "" {
 		// A handler that only streams: the media type is set by header and the body is
 		// written through c.Writer, so there is no response helper to observe.
@@ -1119,18 +1119,35 @@ func (an *analyzer) allocateID(base, method string) string {
 	return candidate
 }
 
+// recordScanVisit records the shallowest depth at which a function is scanned and reports
+// whether this visit can proceed. A callee first reached at the depth boundary is recorded
+// there and cannot expand further; a later, shallower call must still descend to pick up
+// error codes the truncated first visit missed.
+func recordScanVisit(visited map[*funcUnit]int, unit *funcUnit, depth int) bool {
+	if seen, ok := visited[unit]; ok && depth >= seen {
+		return false
+	}
+	visited[unit] = depth
+	return true
+}
+
 // scan records what one function (and, to depth 3, what the functions it calls) returns.
 //
 // `visited` is keyed by the function *value*, never by its name: `h.DeleteRole` and
 // `Service.DeleteRole` are two different functions with one name, and a name-keyed set
 // silently skipped the second — every service-level httperr code vanished from the
 // documentation of any route whose handler and service method shared a name.
-func (an *analyzer) scan(unit *funcUnit, depth int, visited map[*funcUnit]bool) scanResult {
+func (an *analyzer) scan(unit *funcUnit, depth int, visited map[*funcUnit]int) scanResult {
 	var res scanResult
-	if unit == nil || visited[unit] || depth > 3 {
+	// Keep the shallowest depth seen per function: a callee reached first at the depth
+	// boundary cannot expand further, so a later, shallower call must be allowed to
+	// descend and pick up the error codes the first visit could not see.
+	if unit == nil || depth > 3 {
 		return res
 	}
-	visited[unit] = true
+	if !recordScanVisit(visited, unit, depth) {
+		return res
+	}
 	// Descending crosses a package boundary (handler -> service), and every `pkg ==`
 	// comparison below reads `an.info`. Swap it for the walk and put it back on the way
 	// out; the traversal is synchronous, so a save/restore cannot be observed elsewhere.

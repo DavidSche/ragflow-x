@@ -5635,7 +5635,7 @@ func contractListAgentsEnvelope() {}
 // contractCreateAgentEnvelope documents POST /api/v1/agents.
 //
 // @Summary CreateAgent creates an agent owned by the caller's tenant
-// @Description CreateAgent creates an agent owned by the caller's tenant.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentCreatePayload。成功返回 *model.AgentShadow。声明了 15 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、41302(409)、41314(403)、41316(403)、42940(429)、50000(500)、50281(502)、50283(502)（括号内是 HTTP 状态）
+// @Description CreateAgent creates an agent owned by the caller's tenant.。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentCreatePayload。成功返回 *model.AgentShadow。声明了 14 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、41302(409)、41316(403)、42940(429)、50000(500)、50281(502)、50283(502)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID createAgent
 // @Security BearerAuth
@@ -5647,7 +5647,7 @@ func contractListAgentsEnvelope() {}
 // @Success 202 {object} CreateAgentEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400 / 40000 / 40087 / 40088 / 40099 / 41167"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314 / 41316"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41316"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40911 / 41302"
 // @Failure 429 {object} docs.Envelope "错误码 42940"
@@ -5695,7 +5695,7 @@ func contractValidateAgentDSLEnvelope() {}
 // contractDeleteAgentEnvelope documents DELETE /api/v1/agents/{id}.
 //
 // @Summary DeleteAgent deletes an agent
-// @Description DeleteAgent deletes an agent. The platform's ownership row is removed even when the engine answers that the canvas is no longer the caller's to delete (doc/develop/370 §5: the engine says `code 103` for both "missing" and "not yours"). A row whose canvas is gone is a dangling pointer that answers every later call with 50283 and that no endpoint could remove; the audit detail records the engine's sentence when that happens. A delete the engine never answered (transport, timeout, 5xx) still fails and keeps the row.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentResponse。声明了 9 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50283(502)（括号内是 HTTP 状态）
+// @Description DeleteAgent deletes an agent. The platform's ownership row is removed even when the engine answers that the canvas is no longer the caller's to delete (doc/develop/370 §5: the engine says `code 103` for both "missing" and "not yours"). A row whose canvas is gone is a dangling pointer that answers every later call with 50283 and that no endpoint could remove; the audit detail records the engine's sentence when that happens. A delete the engine never answered (transport, timeout, 5xx) still fails and keeps the row.。需要权限 manage:agent（由 accessRules 强制）。成功返回 DeleteAgentResponse。声明了 11 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、41301(403)、41302(409)、42940(429)、50000(500)、50283(502)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID deleteAgent
 // @Security BearerAuth
@@ -5706,8 +5706,9 @@ func contractValidateAgentDSLEnvelope() {}
 // @Success 202 {object} DeleteAgentEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400 / 40000 / 40087 / 40088 / 41167"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41301"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 409 {object} docs.Envelope "错误码 41302"
 // @Failure 429 {object} docs.Envelope "错误码 42940"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 50283"
@@ -5735,7 +5736,7 @@ func contractGetAgentEnvelope() {}
 // contractUpdateAgentEnvelope documents PUT /api/v1/agents/{id}.
 //
 // @Summary UpdateAgent edits an agent (title/dsl/release)
-// @Description UpdateAgent edits an agent (title/dsl/release).。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentUpdatePayload。成功返回 *model.AgentShadow。声明了 14 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、41302(409)、41314(403)、41316(403)、42940(429)、50000(500)、50282(502)（括号内是 HTTP 状态）
+// @Description UpdateAgent edits an agent (title/dsl/release).。需要权限 manage:agent（由 accessRules 强制）。请求体类型 agentUpdatePayload。成功返回 *model.AgentShadow。声明了 13 个业务错误码：40000(400)、40087(400)、40088(400)、40099(400)、40304(403)、40305(403)、40911(409)、41167(400)、41302(409)、41316(403)、42940(429)、50000(500)、50282(502)（括号内是 HTTP 状态）
 // @Tags agent
 // @ID updateAgent
 // @Security BearerAuth
@@ -5748,7 +5749,7 @@ func contractGetAgentEnvelope() {}
 // @Success 202 {object} UpdateAgentEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400 / 40000 / 40087 / 40088 / 40099 / 41167"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314 / 41316"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41316"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40911 / 41302"
 // @Failure 429 {object} docs.Envelope "错误码 42940"
@@ -6150,13 +6151,13 @@ func contractDownloadAnswerExportEnvelope() {}
 // contractGetAnswerSnapshotByRequestEnvelope documents GET /api/v1/answer-snapshots/by-request/{requestId}.
 //
 // @Summary Get Answer Snapshot By Request
-// @Description 需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerSnapshotByRequestResponse。声明了 4 个业务错误码：40000(400)、40134(400)、40305(403)、41314(403)（括号内是 HTTP 状态）
+// @Description 需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerSnapshotByRequestResponse。声明了 3 个业务错误码：40134(400)、40305(403)、41314(403)（括号内是 HTTP 状态）
 // @Tags chat
 // @ID getAnswerSnapshotByRequest
 // @Security BearerAuth
 // @Param requestId path string true "路径参数 requestId"
 // @Success 200 {object} GetAnswerSnapshotByRequestEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000 / 40134"
+// @Failure 400 {object} docs.Envelope "错误码 40134"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305 / 41314"
 // @Router /api/v1/answer-snapshots/by-request/{requestId} [get]
@@ -6197,13 +6198,13 @@ func contractRetryAnswerExportJobEnvelope() {}
 // contractGetAnswerSnapshotEnvelope documents GET /api/v1/answer-snapshots/{snapshotId}.
 //
 // @Summary Get Answer Snapshot
-// @Description 需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerSnapshotResponse。声明了 4 个业务错误码：40000(400)、40134(400)、40305(403)、41314(403)（括号内是 HTTP 状态）
+// @Description 需要权限 read:chat（由 accessRules 强制）。成功返回 GetAnswerSnapshotResponse。声明了 3 个业务错误码：40134(400)、40305(403)、41314(403)（括号内是 HTTP 状态）
 // @Tags chat
 // @ID getAnswerSnapshot
 // @Security BearerAuth
 // @Param snapshotId path string true "路径参数 snapshotId"
 // @Success 200 {object} GetAnswerSnapshotEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000 / 40134"
+// @Failure 400 {object} docs.Envelope "错误码 40134"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305 / 41314"
 // @Router /api/v1/answer-snapshots/{snapshotId} [get]
@@ -6231,7 +6232,7 @@ func contractGetAnswerSnapshotAuditExportEnvelope() {}
 // contractCreateAnswerExportEnvelope documents POST /api/v1/answer-snapshots/{snapshotId}/export.
 //
 // @Summary Create Answer Export
-// @Description 需要权限 read:chat（由 accessRules 强制）。请求体类型 CreateAnswerExportRequest。成功返回 CreateAnswerExportResponse。声明了 5 个业务错误码：40130(400)、40134(400)、40305(403)、40930(409)、41314(403)（括号内是 HTTP 状态）
+// @Description 需要权限 read:chat（由 accessRules 强制）。请求体类型 CreateAnswerExportRequest。成功返回 CreateAnswerExportResponse。声明了 7 个业务错误码：40130(400)、40131(400)、40132(400)、40134(400)、40305(403)、40930(409)、41314(403)（括号内是 HTTP 状态）
 // @Tags chat
 // @ID createAnswerExport
 // @Security BearerAuth
@@ -6239,7 +6240,7 @@ func contractGetAnswerSnapshotAuditExportEnvelope() {}
 // @Accept json
 // @Param body body CreateAnswerExportRequest true "请求体（CreateAnswerExportRequest）"
 // @Success 200 {object} CreateAnswerExportEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40130 / 40134"
+// @Failure 400 {object} docs.Envelope "错误码 40130 / 40131 / 40132 / 40134"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 403 / 40305 / 41314"
 // @Failure 409 {object} docs.Envelope "错误码 40930"
@@ -6293,20 +6294,20 @@ func contractDeleteApprovalDelegationEnvelope() {}
 // contractListApprovalPoliciesEnvelope documents GET /api/v1/approval-policies.
 //
 // @Summary List Approval Policies
-// @Description 需要权限 read:approval-policy（由 accessRules 强制）。成功返回 []model.ApprovalPolicy。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description 需要权限 read:approval-policy（由 accessRules 强制）。成功返回 []model.ApprovalPolicy。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags approval-policy
 // @ID listApprovalPolicies
 // @Security BearerAuth
 // @Success 200 {object} ListApprovalPoliciesEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Router /api/v1/approval-policies [get]
 func contractListApprovalPoliciesEnvelope() {}
 
 // contractSaveApprovalPolicyEnvelope documents POST /api/v1/approval-policies.
 //
 // @Summary Save Approval Policy
-// @Description 需要权限 manage:approval-policy（由 accessRules 强制）。请求体类型 service.ApprovalPolicyRequest。成功返回 *model.ApprovalPolicy。声明了 10 个业务错误码：40000(400)、40080(400)、40081(400)、40082(400)、40083(400)、40084(400)、40102(400)、40305(403)、40910(409)、41130(400)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:approval-policy（由 accessRules 强制）。请求体类型 service.ApprovalPolicyRequest。成功返回 *model.ApprovalPolicy。声明了 11 个业务错误码：40000(400)、40080(400)、40081(400)、40082(400)、40083(400)、40084(400)、40102(400)、40304(403)、40305(403)、40910(409)、41130(400)（括号内是 HTTP 状态）
 // @Tags approval-policy
 // @ID saveApprovalPolicy
 // @Security BearerAuth
@@ -6315,7 +6316,7 @@ func contractListApprovalPoliciesEnvelope() {}
 // @Success 200 {object} SaveApprovalPolicyEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40080 / 40081 / 40082 / 40083 / 40084 / 40102 / 41130"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40910"
 // @Router /api/v1/approval-policies [post]
@@ -6324,7 +6325,7 @@ func contractSaveApprovalPolicyEnvelope() {}
 // contractSaveApprovalPolicyPutEnvelope documents PUT /api/v1/approval-policies/{id}.
 //
 // @Summary Save Approval Policy
-// @Description 需要权限 manage:approval-policy（由 accessRules 强制）。请求体类型 service.ApprovalPolicyRequest。成功返回 *model.ApprovalPolicy。声明了 10 个业务错误码：40000(400)、40080(400)、40081(400)、40082(400)、40083(400)、40084(400)、40102(400)、40305(403)、40910(409)、41130(400)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:approval-policy（由 accessRules 强制）。请求体类型 service.ApprovalPolicyRequest。成功返回 *model.ApprovalPolicy。声明了 11 个业务错误码：40000(400)、40080(400)、40081(400)、40082(400)、40083(400)、40084(400)、40102(400)、40304(403)、40305(403)、40910(409)、41130(400)（括号内是 HTTP 状态）
 // @Tags approval-policy
 // @ID saveApprovalPolicyPut
 // @Security BearerAuth
@@ -6334,7 +6335,7 @@ func contractSaveApprovalPolicyEnvelope() {}
 // @Success 200 {object} SaveApprovalPolicyPutEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40080 / 40081 / 40082 / 40083 / 40084 / 40102 / 41130"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40910"
 // @Router /api/v1/approval-policies/{id} [put]
@@ -6526,7 +6527,7 @@ func contractRejectApprovalEnvelope() {}
 // contractRetryApprovalEnvelope documents POST /api/v1/approvals/{id}/retry.
 //
 // @Summary Retry Approval
-// @Description 需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalActionRequest。成功返回 *model.Approval。声明了 6 个业务错误码：40000(400)、40072(400)、40099(400)、40305(403)、40909(409)、40972(409)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:approval（由 accessRules 强制）。请求体类型 approvalActionRequest。成功返回 *model.Approval。声明了 7 个业务错误码：40000(400)、40072(400)、40099(400)、40305(403)、40909(409)、40972(409)、50000(500)（括号内是 HTTP 状态）
 // @Tags approval
 // @ID retryApproval
 // @Security BearerAuth
@@ -6539,6 +6540,7 @@ func contractRejectApprovalEnvelope() {}
 // @Failure 403 {object} docs.Envelope "错误码 403 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40909 / 40972"
+// @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Router /api/v1/approvals/{id}/retry [post]
 func contractRetryApprovalEnvelope() {}
 
@@ -7212,16 +7214,15 @@ func contractUploadChatFileEnvelope() {}
 // contractChatReferencesEnvelope documents GET /api/v1/chat/{id}/references.
 //
 // @Summary ChatReferences returns the citation evidence (with in-document locator positions) for a chat turn so the forward UI can render the citation drawer and highlight the cited span (P2 citation experience, report §13.5.1)
-// @Description ChatReferences returns the citation evidence (with in-document locator positions) for a chat turn so the forward UI can render the citation drawer and highlight the cited span (P2 citation experience, report §13.5.1). The chat is resolved through the tenant-owned scope; a cross-tenant chat reference leaks nothing because execution is authorized per tenant.。需要权限 execute:chat（由 accessRules 强制）。成功返回 []model.CitationReference。声明了 5 个业务错误码：40000(400)、40304(403)、40305(403)、41314(403)、41316(403)（括号内是 HTTP 状态）
+// @Description ChatReferences returns the citation evidence (with in-document locator positions) for a chat turn so the forward UI can render the citation drawer and highlight the cited span (P2 citation experience, report §13.5.1). The chat is resolved through the tenant-owned scope; a cross-tenant chat reference leaks nothing because execution is authorized per tenant.。需要权限 execute:chat（由 accessRules 强制）。成功返回 []model.CitationReference。声明了 3 个业务错误码：40304(403)、40305(403)、41316(403)（括号内是 HTTP 状态）
 // @Tags chat
 // @ID chatReferences
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Param session_id query string false "查询参数 session_id"
 // @Success 200 {object} ChatReferencesEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314 / 41316"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41316"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/chat/{id}/references [get]
 func contractChatReferencesEnvelope() {}
@@ -7269,7 +7270,7 @@ func contractListChatsEnvelope() {}
 // contractCreateChatEnvelope documents POST /api/v1/chats.
 //
 // @Summary CreateChat creates a chat assistant owned by the caller's tenant
-// @Description CreateChat creates a chat assistant owned by the caller's tenant.。需要权限 manage:chat（由 accessRules 强制）。请求体类型 chatPayload。成功返回 *model.ChatShadow。声明了 11 个业务错误码：40000(400)、40087(400)、40088(400)、40090(400)、40092(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50248(502)（括号内是 HTTP 状态）
+// @Description CreateChat creates a chat assistant owned by the caller's tenant.。需要权限 manage:chat（由 accessRules 强制）。请求体类型 chatPayload。成功返回 *model.ChatShadow。声明了 16 个业务错误码：40000(400)、40087(400)、40088(400)、40090(400)、40092(400)、40095(400)、40304(403)、40305(403)、41140(400)、41167(400)、41302(409)、41316(403)、42940(429)、50000(500)、50242(502)、50248(502)（括号内是 HTTP 状态）
 // @Tags chat
 // @ID createChat
 // @Security BearerAuth
@@ -7279,20 +7280,21 @@ func contractListChatsEnvelope() {}
 // @Param body body chatPayload true "请求体（chatPayload）"
 // @Success 200 {object} CreateChatEnvelope
 // @Success 202 {object} CreateChatEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 400 / 40000 / 40087 / 40088 / 40090 / 40092 / 41167"
+// @Failure 400 {object} docs.Envelope "错误码 400 / 40000 / 40087 / 40088 / 40090 / 40092 / 40095 / 41140 / 41167"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41316"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 409 {object} docs.Envelope "错误码 41302"
 // @Failure 429 {object} docs.Envelope "错误码 42940"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
-// @Failure 502 {object} docs.Envelope "错误码 50248"
+// @Failure 502 {object} docs.Envelope "错误码 50242 / 50248"
 // @Router /api/v1/chats [post]
 func contractCreateChatEnvelope() {}
 
 // contractBatchUpdateChatStatusEnvelope documents POST /api/v1/chats/batch-status.
 //
 // @Summary BatchUpdateChatStatus enables/disables multiple chats
-// @Description BatchUpdateChatStatus enables/disables multiple chats.。需要权限 manage:chat（由 accessRules 强制）。请求体类型 batchChatStatusPayload。成功返回 BatchUpdateChatStatusResponse。声明了 4 个业务错误码：40000(400)、40025(400)、40304(403)、40305(403)（括号内是 HTTP 状态）
+// @Description BatchUpdateChatStatus enables/disables multiple chats.。需要权限 manage:chat（由 accessRules 强制）。请求体类型 batchChatStatusPayload。成功返回 BatchUpdateChatStatusResponse。声明了 6 个业务错误码：40000(400)、40025(400)、40304(403)、40305(403)、41301(403)、41302(409)（括号内是 HTTP 状态）
 // @Tags chat
 // @ID batchUpdateChatStatus
 // @Security BearerAuth
@@ -7301,7 +7303,8 @@ func contractCreateChatEnvelope() {}
 // @Success 200 {object} BatchUpdateChatStatusEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40025"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41301"
+// @Failure 409 {object} docs.Envelope "错误码 41302"
 // @Router /api/v1/chats/batch-status [post]
 func contractBatchUpdateChatStatusEnvelope() {}
 
@@ -7904,7 +7907,7 @@ func contractPreviewConversationContextEnvelope() {}
 // contractListConversationAssistantsEnvelope documents GET /api/v1/conversation/assistants.
 //
 // @Summary ListConversationAssistants returns executable Chat/Agent assistants
-// @Description ListConversationAssistants returns executable Chat/Agent assistants.。需要权限 read:assistant（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ConversationAssistant。声明了 4 个业务错误码：40000(400)、40304(403)、40305(403)、41314(403)（括号内是 HTTP 状态）
+// @Description ListConversationAssistants returns executable Chat/Agent assistants.。需要权限 read:assistant（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ConversationAssistant。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags assistant
 // @ID listConversationAssistants
 // @Security BearerAuth
@@ -7913,9 +7916,8 @@ func contractPreviewConversationContextEnvelope() {}
 // @Param page_size query string false "查询参数 page_size（默认 20）"
 // @Param query query string false "查询参数 query"
 // @Success 200 {object} ListConversationAssistantsEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Router /api/v1/conversation/assistants [get]
 func contractListConversationAssistantsEnvelope() {}
 
@@ -8101,7 +8103,7 @@ func contractDashboardEnvelope() {}
 // contractDeleteDatasetsEnvelope documents DELETE /api/v1/datasets.
 //
 // @Summary DeleteDatasets batch-deletes datasets
-// @Description DeleteDatasets batch-deletes datasets.。需要权限 manage:dataset（由 accessRules 强制）。请求体类型 DeleteDatasetsRequest。成功返回 DeleteDatasetsResponse。声明了 5 个业务错误码：40000(400)、40011(400)、40305(403)、50000(500)、50207(502)（括号内是 HTTP 状态）
+// @Description DeleteDatasets batch-deletes datasets.。需要权限 manage:dataset（由 accessRules 强制）。请求体类型 DeleteDatasetsRequest。成功返回 DeleteDatasetsResponse。声明了 6 个业务错误码：40000(400)、40011(400)、40304(403)、40305(403)、50000(500)、50207(502)（括号内是 HTTP 状态）
 // @Tags dataset
 // @ID deleteDatasets
 // @Security BearerAuth
@@ -8112,7 +8114,7 @@ func contractDashboardEnvelope() {}
 // @Success 200 {object} DeleteDatasetsEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400 / 40000 / 40011"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 50207"
@@ -8195,7 +8197,7 @@ func contractGetDatasetModelOptionsEnvelope() {}
 // contractDeleteDatasetEnvelope documents DELETE /api/v1/datasets/{id}.
 //
 // @Summary DeleteDataset deletes a dataset and its RAGFlow backing knowledge base
-// @Description DeleteDataset deletes a dataset and its RAGFlow backing knowledge base.。需要权限 manage:dataset（由 accessRules 强制）。成功返回 DeleteDatasetResponse。声明了 8 个业务错误码：40000(400)、40087(400)、40088(400)、40305(403)、41167(400)、42940(429)、50000(500)、50207(502)（括号内是 HTTP 状态）
+// @Description DeleteDataset deletes a dataset and its RAGFlow backing knowledge base.。需要权限 manage:dataset（由 accessRules 强制）。成功返回 DeleteDatasetResponse。声明了 11 个业务错误码：40000(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、41301(403)、41302(409)、42940(429)、50000(500)、50207(502)（括号内是 HTTP 状态）
 // @Tags dataset
 // @ID deleteDataset
 // @Security BearerAuth
@@ -8206,8 +8208,9 @@ func contractGetDatasetModelOptionsEnvelope() {}
 // @Success 202 {object} DeleteDatasetEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400 / 40000 / 40087 / 40088 / 41167"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41301"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 409 {object} docs.Envelope "错误码 41302"
 // @Failure 429 {object} docs.Envelope "错误码 42940"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 50207"
@@ -9742,7 +9745,7 @@ func contractCompleteEvaluationRunEnvelope() {}
 // contractExecuteScopedEvaluationRunEnvelope documents POST /api/v1/evaluation-runs/{id}/execute.
 //
 // @Summary execute Scoped Evaluation Run
-// @Description 需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.EvaluationRun。声明了 16 个业务错误码：40072(400)、40073(400)、40077(400)、40120(400)、40147(400)、40148(400)、40985(409)、40989(409)、41195(409)、42263(403)、50000(500)、50278(502)、50280(502)、50281(502)、50282(502)、50300(503)（括号内是 HTTP 状态）
+// @Description 需要权限 execute:release-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.EvaluationRun。声明了 17 个业务错误码：40072(400)、40073(400)、40077(400)、40120(400)、40147(400)、40148(400)、40985(409)、40989(409)、41180(409)、41195(409)、42263(403)、50000(500)、50278(502)、50280(502)、50281(502)、50282(502)、50300(503)（括号内是 HTTP 状态）
 // @Tags release-governance
 // @ID executeScopedEvaluationRun
 // @Security BearerAuth
@@ -9753,7 +9756,7 @@ func contractCompleteEvaluationRunEnvelope() {}
 // @Failure 400 {object} docs.Envelope "错误码 40072 / 40073 / 40077 / 40120 / 40147 / 40148"
 // @Failure 403 {object} docs.Envelope "错误码 403 / 42263"
 // @Failure 404 {object} docs.Envelope "错误码 404"
-// @Failure 409 {object} docs.Envelope "错误码 40985 / 40989 / 41195"
+// @Failure 409 {object} docs.Envelope "错误码 40985 / 40989 / 41180 / 41195"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Failure 502 {object} docs.Envelope "错误码 50278 / 50280 / 50281 / 50282"
 // @Failure 503 {object} docs.Envelope "错误码 50300"
@@ -10399,7 +10402,7 @@ func contractChatCitationAuditFindingsEnvelope() {}
 // contractListCompilationRecoveryEnvelope documents GET /api/v1/knowledge-ops/compilation/recovery.
 //
 // @Summary ListCompilationRecovery exposes the unknown-run governance queue
-// @Description ListCompilationRecovery exposes the unknown-run governance queue.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.CompilationRecoveryQueueItem。声明了 8 个业务错误码：40000(400)、40304(403)、40305(403)、41302(409)、41312(403)、41314(403)、41316(403)、50000(500)（括号内是 HTTP 状态）
+// @Description ListCompilationRecovery exposes the unknown-run governance queue.。需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.CompilationRecoveryQueueItem。声明了 6 个业务错误码：40304(403)、40305(403)、41302(409)、41312(403)、41316(403)、50000(500)（括号内是 HTTP 状态）
 // @Tags knowledge-ops
 // @ID listCompilationRecovery
 // @Security BearerAuth
@@ -10407,9 +10410,8 @@ func contractChatCitationAuditFindingsEnvelope() {}
 // @Param page_size query string false "查询参数 page_size（默认 20）"
 // @Param dataset_id query string false "查询参数 dataset_id"
 // @Success 200 {object} ListCompilationRecoveryEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41312 / 41314 / 41316"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41312 / 41316"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 41302"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
@@ -10548,7 +10550,7 @@ func contractKnowledgeOpsTopQueriesEnvelope() {}
 // contractListTraceRunsEnvelope documents GET /api/v1/knowledge-ops/trace-runs.
 //
 // @Summary List Trace Runs
-// @Description 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.TraceRun。声明了 5 个业务错误码：40000(400)、41302(409)、41312(403)、41314(403)、41316(403)（括号内是 HTTP 状态）
+// @Description 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.TraceRun。声明了 4 个业务错误码：40305(403)、41302(409)、41312(403)、41316(403)（括号内是 HTTP 状态）
 // @Tags knowledge-ops
 // @ID listTraceRuns
 // @Security BearerAuth
@@ -10561,8 +10563,8 @@ func contractKnowledgeOpsTopQueriesEnvelope() {}
 // @Param app_type query string false "查询参数 app_type"
 // @Param status query string false "查询参数 status"
 // @Success 200 {object} ListTraceRunsEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000"
-// @Failure 403 {object} docs.Envelope "错误码 41312 / 41314 / 41316"
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 40305 / 41312 / 41316"
 // @Failure 409 {object} docs.Envelope "错误码 41302"
 // @Router /api/v1/knowledge-ops/trace-runs [get]
 func contractListTraceRunsEnvelope() {}
@@ -10586,14 +10588,15 @@ func contractCreateTraceRunEnvelope() {}
 // contractGetTraceRunEnvelope documents GET /api/v1/knowledge-ops/trace-runs/{id}.
 //
 // @Summary Get Trace Run
-// @Description 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.TraceRun。声明了 6 个业务错误码：40000(400)、40099(400)、41302(409)、41312(403)、41314(403)、41316(403)（括号内是 HTTP 状态）
+// @Description 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.TraceRun。声明了 5 个业务错误码：40099(400)、40305(403)、41302(409)、41312(403)、41316(403)（括号内是 HTTP 状态）
 // @Tags knowledge-ops
 // @ID getTraceRun
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Success 200 {object} GetTraceRunEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000 / 40099"
-// @Failure 403 {object} docs.Envelope "错误码 41312 / 41314 / 41316"
+// @Failure 400 {object} docs.Envelope "错误码 40099"
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 40305 / 41312 / 41316"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 41302"
 // @Router /api/v1/knowledge-ops/trace-runs/{id} [get]
@@ -10820,7 +10823,7 @@ func contractExecuteKnowledgeStrategyEnvelope() {}
 // contractListKnowledgeTasksEnvelope documents GET /api/v1/knowledge-tasks.
 //
 // @Summary List Knowledge Tasks
-// @Description 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.KnowledgeTask
+// @Description 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.KnowledgeTask。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
 // @Tags knowledge-ops
 // @ID listKnowledgeTasks
 // @Security BearerAuth
@@ -10834,6 +10837,8 @@ func contractExecuteKnowledgeStrategyEnvelope() {}
 // @Param search query string false "查询参数 search"
 // @Param overdue query string false "查询参数 overdue"
 // @Success 200 {object} ListKnowledgeTasksEnvelope
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Router /api/v1/knowledge-tasks [get]
 func contractListKnowledgeTasksEnvelope() {}
 
@@ -10857,11 +10862,13 @@ func contractCreateKnowledgeTaskEnvelope() {}
 // contractKnowledgeTaskSummaryEnvelope documents GET /api/v1/knowledge-tasks/summary.
 //
 // @Summary Knowledge Task Summary
-// @Description 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.KnowledgeTaskSummary
+// @Description 需要权限 read:knowledge-ops（由 accessRules 强制）。成功返回 *model.KnowledgeTaskSummary。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
 // @Tags knowledge-ops
 // @ID knowledgeTaskSummary
 // @Security BearerAuth
 // @Success 200 {object} KnowledgeTaskSummaryEnvelope
+// @Failure 401 {object} docs.Envelope "错误码 401"
+// @Failure 403 {object} docs.Envelope "错误码 40305"
 // @Router /api/v1/knowledge-tasks/summary [get]
 func contractKnowledgeTaskSummaryEnvelope() {}
 
@@ -11625,7 +11632,7 @@ func contractListModelProvidersEnvelope() {}
 // contractCreateModelProviderEnvelope documents POST /api/v1/model-providers.
 //
 // @Summary CreateModelProvider supports both the new factory-add (provider_name) and the legacy quick-add (provider_type + name + api_key)
-// @Description CreateModelProvider supports both the new factory-add (provider_name) and the legacy quick-add (provider_type + name + api_key).。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 createModelProviderRequest。成功返回 *model.ModelProvider。声明了 11 个业务错误码：40000(400)、40030(400)、40033(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50204(502)（括号内是 HTTP 状态）
+// @Description CreateModelProvider supports both the new factory-add (provider_name) and the legacy quick-add (provider_type + name + api_key).。需要权限 manage:model-provider（由 accessRules 强制）。请求体类型 createModelProviderRequest。成功返回 *model.ModelProvider。声明了 12 个业务错误码：40000(400)、40030(400)、40033(400)、40034(400)、40087(400)、40088(400)、40304(403)、40305(403)、41167(400)、42940(429)、50000(500)、50204(502)（括号内是 HTTP 状态）
 // @Tags model-provider
 // @ID createModelProvider
 // @Security BearerAuth
@@ -11635,7 +11642,7 @@ func contractListModelProvidersEnvelope() {}
 // @Param body body createModelProviderRequest true "请求体（createModelProviderRequest）"
 // @Success 200 {object} CreateModelProviderEnvelope
 // @Success 202 {object} CreateModelProviderEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000 / 40030 / 40033 / 40087 / 40088 / 41167"
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40030 / 40033 / 40034 / 40087 / 40088 / 41167"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
@@ -12248,7 +12255,7 @@ func contractListProjectsEnvelope() {}
 // contractCreateProjectEnvelope documents POST /api/v1/projects.
 //
 // @Summary CreateProject creates a tenant project
-// @Description CreateProject creates a tenant project.。需要权限 manage:project（由 accessRules 强制）。请求体类型 projectRequest。成功返回 *model.Project。声明了 3 个业务错误码：40000(400)、40305(403)、40911(409)（括号内是 HTTP 状态）
+// @Description CreateProject creates a tenant project.。需要权限 manage:project（由 accessRules 强制）。请求体类型 projectRequest。成功返回 *model.Project。声明了 4 个业务错误码：40000(400)、40304(403)、40305(403)、40911(409)（括号内是 HTTP 状态）
 // @Tags project
 // @ID createProject
 // @Security BearerAuth
@@ -12257,7 +12264,7 @@ func contractListProjectsEnvelope() {}
 // @Success 200 {object} CreateProjectEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 409 {object} docs.Envelope "错误码 40911"
 // @Router /api/v1/projects [post]
 func contractCreateProjectEnvelope() {}
@@ -12265,29 +12272,30 @@ func contractCreateProjectEnvelope() {}
 // contractDeleteProjectEnvelope documents DELETE /api/v1/projects/{id}.
 //
 // @Summary DeleteProject deletes a tenant project
-// @Description DeleteProject deletes a tenant project.。需要权限 manage:project（由 accessRules 强制）。成功返回 DeleteProjectResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description DeleteProject deletes a tenant project.。需要权限 manage:project（由 accessRules 强制）。成功返回 DeleteProjectResponse。声明了 4 个业务错误码：40304(403)、40305(403)、41301(403)、41302(409)（括号内是 HTTP 状态）
 // @Tags project
 // @ID deleteProject
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Success 200 {object} DeleteProjectEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41301"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 409 {object} docs.Envelope "错误码 41302"
 // @Router /api/v1/projects/{id} [delete]
 func contractDeleteProjectEnvelope() {}
 
 // contractGetProjectEnvelope documents GET /api/v1/projects/{id}.
 //
 // @Summary GetProject returns a single tenant project (visible to project members)
-// @Description GetProject returns a single tenant project (visible to project members).。需要权限 read:project（由 accessRules 强制）。成功返回 *model.Project。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description GetProject returns a single tenant project (visible to project members).。需要权限 read:project（由 accessRules 强制）。成功返回 *model.Project。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags project
 // @ID getProject
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Success 200 {object} GetProjectEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/projects/{id} [get]
 func contractGetProjectEnvelope() {}
@@ -12295,7 +12303,7 @@ func contractGetProjectEnvelope() {}
 // contractUpdateProjectEnvelope documents PUT /api/v1/projects/{id}.
 //
 // @Summary UpdateProject updates a tenant project's name and description
-// @Description UpdateProject updates a tenant project's name and description.。需要权限 manage:project（由 accessRules 强制）。请求体类型 projectRequest。成功返回 *model.Project。声明了 3 个业务错误码：40000(400)、40305(403)、40911(409)（括号内是 HTTP 状态）
+// @Description UpdateProject updates a tenant project's name and description.。需要权限 manage:project（由 accessRules 强制）。请求体类型 projectRequest。成功返回 *model.Project。声明了 4 个业务错误码：40000(400)、40304(403)、40305(403)、40911(409)（括号内是 HTTP 状态）
 // @Tags project
 // @ID updateProject
 // @Security BearerAuth
@@ -12305,7 +12313,7 @@ func contractGetProjectEnvelope() {}
 // @Success 200 {object} UpdateProjectEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40911"
 // @Router /api/v1/projects/{id} [put]
@@ -12314,14 +12322,14 @@ func contractUpdateProjectEnvelope() {}
 // contractGetProjectDatasetsEnvelope documents GET /api/v1/projects/{id}/datasets.
 //
 // @Summary GetProjectDatasets lists all tenant datasets with their binding to the project (drives the dataset binding management section)
-// @Description GetProjectDatasets lists all tenant datasets with their binding to the project (drives the dataset binding management section).。需要权限 read:project（由 accessRules 强制）。成功返回 []service.ProjectDatasetView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description GetProjectDatasets lists all tenant datasets with their binding to the project (drives the dataset binding management section).。需要权限 read:project（由 accessRules 强制）。成功返回 []service.ProjectDatasetView。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags project
 // @ID getProjectDatasets
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Success 200 {object} GetProjectDatasetsEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/projects/{id}/datasets [get]
 func contractGetProjectDatasetsEnvelope() {}
@@ -12329,7 +12337,7 @@ func contractGetProjectDatasetsEnvelope() {}
 // contractBindProjectDatasetsEnvelope documents PUT /api/v1/projects/{id}/datasets.
 //
 // @Summary BindProjectDatasets assigns the selected datasets to the project
-// @Description BindProjectDatasets assigns the selected datasets to the project.。需要权限 manage:project（由 accessRules 强制）。请求体类型 projectBindRequest。成功返回 BindProjectDatasetsResponse。声明了 2 个业务错误码：40000(400)、40305(403)（括号内是 HTTP 状态）
+// @Description BindProjectDatasets assigns the selected datasets to the project.。需要权限 manage:project（由 accessRules 强制）。请求体类型 projectBindRequest。成功返回 BindProjectDatasetsResponse。声明了 3 个业务错误码：40000(400)、40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags project
 // @ID bindProjectDatasets
 // @Security BearerAuth
@@ -12339,7 +12347,7 @@ func contractGetProjectDatasetsEnvelope() {}
 // @Success 200 {object} BindProjectDatasetsEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/projects/{id}/datasets [put]
 func contractBindProjectDatasetsEnvelope() {}
@@ -12347,14 +12355,14 @@ func contractBindProjectDatasetsEnvelope() {}
 // contractGetProjectTeamsEnvelope documents GET /api/v1/projects/{id}/teams.
 //
 // @Summary GetProjectTeams lists all tenant teams with their binding to the project
-// @Description GetProjectTeams lists all tenant teams with their binding to the project.。需要权限 read:project（由 accessRules 强制）。成功返回 []service.ProjectTeamView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description GetProjectTeams lists all tenant teams with their binding to the project.。需要权限 read:project（由 accessRules 强制）。成功返回 []service.ProjectTeamView。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags project
 // @ID getProjectTeams
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Success 200 {object} GetProjectTeamsEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/projects/{id}/teams [get]
 func contractGetProjectTeamsEnvelope() {}
@@ -12362,7 +12370,7 @@ func contractGetProjectTeamsEnvelope() {}
 // contractBindProjectTeamsEnvelope documents PUT /api/v1/projects/{id}/teams.
 //
 // @Summary BindProjectTeams replaces the project's bound teams
-// @Description BindProjectTeams replaces the project's bound teams.。需要权限 manage:project（由 accessRules 强制）。请求体类型 projectBindRequest。成功返回 BindProjectTeamsResponse。声明了 2 个业务错误码：40000(400)、40305(403)（括号内是 HTTP 状态）
+// @Description BindProjectTeams replaces the project's bound teams.。需要权限 manage:project（由 accessRules 强制）。请求体类型 projectBindRequest。成功返回 BindProjectTeamsResponse。声明了 3 个业务错误码：40000(400)、40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags project
 // @ID bindProjectTeams
 // @Security BearerAuth
@@ -12372,7 +12380,7 @@ func contractGetProjectTeamsEnvelope() {}
 // @Success 200 {object} BindProjectTeamsEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/projects/{id}/teams [put]
 func contractBindProjectTeamsEnvelope() {}
@@ -12380,14 +12388,14 @@ func contractBindProjectTeamsEnvelope() {}
 // contractListProjectUsersEnvelope documents GET /api/v1/projects/{id}/users.
 //
 // @Summary ListProjectUsers lists project members
-// @Description ListProjectUsers lists project members.。需要权限 read:project（由 accessRules 强制）。成功返回 []model.User。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description ListProjectUsers lists project members.。需要权限 read:project（由 accessRules 强制）。成功返回 []model.User。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags project
 // @ID listProjectUsers
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Success 200 {object} ListProjectUsersEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/projects/{id}/users [get]
 func contractListProjectUsersEnvelope() {}
@@ -12395,7 +12403,7 @@ func contractListProjectUsersEnvelope() {}
 // contractAddProjectUserEnvelope documents POST /api/v1/projects/{id}/users.
 //
 // @Summary AddProjectUser adds a user to a project
-// @Description AddProjectUser adds a user to a project.。需要权限 manage:project（由 accessRules 强制）。请求体类型 AddProjectUserRequest。成功返回 AddProjectUserResponse。声明了 2 个业务错误码：40000(400)、40305(403)（括号内是 HTTP 状态）
+// @Description AddProjectUser adds a user to a project.。需要权限 manage:project（由 accessRules 强制）。请求体类型 AddProjectUserRequest。成功返回 AddProjectUserResponse。声明了 3 个业务错误码：40000(400)、40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags project
 // @ID addProjectUser
 // @Security BearerAuth
@@ -12405,7 +12413,7 @@ func contractListProjectUsersEnvelope() {}
 // @Success 200 {object} AddProjectUserEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/projects/{id}/users [post]
 func contractAddProjectUserEnvelope() {}
@@ -12413,7 +12421,7 @@ func contractAddProjectUserEnvelope() {}
 // contractRemoveProjectUserEnvelope documents DELETE /api/v1/projects/{id}/users/{userId}.
 //
 // @Summary RemoveProjectUser removes a user from a project
-// @Description RemoveProjectUser removes a user from a project.。需要权限 manage:project（由 accessRules 强制）。成功返回 RemoveProjectUserResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description RemoveProjectUser removes a user from a project.。需要权限 manage:project（由 accessRules 强制）。成功返回 RemoveProjectUserResponse。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags project
 // @ID removeProjectUser
 // @Security BearerAuth
@@ -12421,7 +12429,7 @@ func contractAddProjectUserEnvelope() {}
 // @Param userId path string true "路径参数 userId"
 // @Success 200 {object} RemoveProjectUserEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/projects/{id}/users/{userId} [delete]
 func contractRemoveProjectUserEnvelope() {}
@@ -13143,7 +13151,7 @@ func contractCreateReportEnvelope() {}
 // contractDeleteReportEnvelope documents DELETE /api/v1/reports/{id}.
 //
 // @Summary deleteReport closes a report and opens its 7-day recovery window
-// @Description deleteReport closes a report and opens its 7-day recovery window.。需要权限 delete:own:report（由 accessRules 强制）。请求体类型 deleteReportRequest。成功返回 DeleteReportResponse。声明了 6 个业务错误码：40070(400)、40305(403)、41314(403)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）
+// @Description deleteReport closes a report and opens its 7-day recovery window.。需要权限 delete:own:report（由 accessRules 强制）。请求体类型 deleteReportRequest。成功返回 DeleteReportResponse。声明了 7 个业务错误码：40070(400)、40304(403)、40305(403)、41314(403)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）
 // @Tags own:report
 // @ID deleteReport
 // @Security BearerAuth
@@ -13154,7 +13162,7 @@ func contractCreateReportEnvelope() {}
 // @Success 200 {object} DeleteReportEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40070 / 44105"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305 / 41314"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314"
 // @Failure 404 {object} docs.Envelope "错误码 44108 / 44109"
 // @Router /api/v1/reports/{id} [delete]
 func contractDeleteReportEnvelope() {}
@@ -13197,7 +13205,7 @@ func contractPutReportAccessEnvelope() {}
 // contractArchiveReportEnvelope documents POST /api/v1/reports/{id}/archive.
 //
 // @Summary archiveReport puts a finished report away (doc/297 §2)
-// @Description archiveReport puts a finished report away (doc/297 §2). 200 with the detail view: the state changed on a resource that already existed, and the client's next action is to render it — the same answer `restore` gives.。需要权限 delete:own:report（由 accessRules 强制）。请求体类型 archiveReportRequest。成功返回 *service.ReportDetail。声明了 4 个业务错误码：40070(400)、44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）
+// @Description archiveReport puts a finished report away (doc/297 §2). 200 with the detail view: the state changed on a resource that already existed, and the client's next action is to render it — the same answer `restore` gives.。需要权限 delete:own:report（由 accessRules 强制）。请求体类型 archiveReportRequest。成功返回 *service.ReportDetail。声明了 5 个业务错误码：40070(400)、41314(403)、44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）
 // @Tags own:report
 // @ID archiveReport
 // @Security BearerAuth
@@ -13206,7 +13214,7 @@ func contractPutReportAccessEnvelope() {}
 // @Param body body archiveReportRequest true "请求体（archiveReportRequest）"
 // @Success 200 {object} ArchiveReportEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40070"
-// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 41314"
 // @Failure 404 {object} docs.Envelope "错误码 44108 / 44109"
 // @Failure 409 {object} docs.Envelope "错误码 44104"
 // @Router /api/v1/reports/{id}/archive [post]
@@ -13272,7 +13280,7 @@ func contractGetReportFollowUpsEnvelope() {}
 // contractRestoreReportEnvelope documents POST /api/v1/reports/{id}/restore.
 //
 // @Summary restoreReport re-opens a soft-deleted report inside its recovery window (A47)
-// @Description restoreReport re-opens a soft-deleted report inside its recovery window (A47). 200 with the report detail: the restore has already happened by the time this answers, so there is nothing asynchronous to acknowledge. 409/44104 means the window closed (or the row is not deleted), which is a state answer, not a missing route — that is why it is not a 404.。需要权限 delete:own:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportDetail。声明了 5 个业务错误码：40305(403)、41314(403)、44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）
+// @Description restoreReport re-opens a soft-deleted report inside its recovery window (A47). 200 with the report detail: the restore has already happened by the time this answers, so there is nothing asynchronous to acknowledge. 409/44104 means the window closed (or the row is not deleted), which is a state answer, not a missing route — that is why it is not a 404.。需要权限 delete:own:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportDetail。声明了 6 个业务错误码：40304(403)、40305(403)、41314(403)、44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）
 // @Tags own:report
 // @ID restoreReport
 // @Security BearerAuth
@@ -13281,7 +13289,7 @@ func contractGetReportFollowUpsEnvelope() {}
 // @Param body body object false "本接口不接受请求体"
 // @Success 200 {object} RestoreReportEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305 / 41314"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314"
 // @Failure 404 {object} docs.Envelope "错误码 44108 / 44109"
 // @Failure 409 {object} docs.Envelope "错误码 44104"
 // @Router /api/v1/reports/{id}/restore [post]
@@ -13290,7 +13298,7 @@ func contractRestoreReportEnvelope() {}
 // contractListReportRevisionsEnvelope documents GET /api/v1/reports/{id}/revisions.
 //
 // @Summary listReportRevisions answers the report's version history (doc/288 §7.10)
-// @Description listReportRevisions answers the report's version history (doc/288 §7.10). A superseded revision is reachable today only by guessing its number: the detail page resolves `current_revision_id`, and nothing told a client which other numbers exist. That made A41's "historical revisions stay readable" true of the API and false of the product.。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportRevisionsResponse。声明了 3 个业务错误码：40305(403)、41314(403)、44108(404)（括号内是 HTTP 状态）
+// @Description listReportRevisions answers the report's version history (doc/288 §7.10). A superseded revision is reachable today only by guessing its number: the detail page resolves `current_revision_id`, and nothing told a client which other numbers exist. That made A41's "historical revisions stay readable" true of the API and false of the product.。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportRevisionsResponse。声明了 4 个业务错误码：40305(403)、41314(403)、44108(404)、44109(404)（括号内是 HTTP 状态）
 // @Tags report
 // @ID listReportRevisions
 // @Security BearerAuth
@@ -13298,7 +13306,7 @@ func contractRestoreReportEnvelope() {}
 // @Success 200 {object} ListReportRevisionsEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305 / 41314"
-// @Failure 404 {object} docs.Envelope "错误码 44108"
+// @Failure 404 {object} docs.Envelope "错误码 44108 / 44109"
 // @Router /api/v1/reports/{id}/revisions [get]
 func contractListReportRevisionsEnvelope() {}
 
@@ -13325,7 +13333,7 @@ func contractCreateReportRevisionEnvelope() {}
 // contractGetReportRevisionEnvelope documents GET /api/v1/reports/{id}/revisions/{revision}.
 //
 // @Summary getReportRevision reads "second revision of report X" by its number, the historical-run view a client refreshes after reconnecting
-// @Description getReportRevision reads "second revision of report X" by its number, the historical-run view a client refreshes after reconnecting. The report row is carried in the answer (same shape as GET /reports/:id) so a caller paging through a report's revisions never has to fetch the report twice.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportDetail。声明了 4 个业务错误码：40305(403)、41314(403)、44105(400)、44108(404)（括号内是 HTTP 状态）
+// @Description getReportRevision reads "second revision of report X" by its number, the historical-run view a client refreshes after reconnecting. The report row is carried in the answer (same shape as GET /reports/:id) so a caller paging through a report's revisions never has to fetch the report twice.。需要权限 read:report（由 accessRules 强制）。成功返回 *service.ReportDetail。声明了 5 个业务错误码：40305(403)、41314(403)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）
 // @Tags report
 // @ID getReportRevision
 // @Security BearerAuth
@@ -13335,7 +13343,7 @@ func contractCreateReportRevisionEnvelope() {}
 // @Failure 400 {object} docs.Envelope "错误码 44105"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305 / 41314"
-// @Failure 404 {object} docs.Envelope "错误码 44108"
+// @Failure 404 {object} docs.Envelope "错误码 44108 / 44109"
 // @Router /api/v1/reports/{id}/revisions/{revision} [get]
 func contractGetReportRevisionEnvelope() {}
 
@@ -13438,7 +13446,7 @@ func contractGetReportAssuranceRunEnvelope() {}
 // contractPatchReportReviewFindingEnvelope documents PATCH /api/v1/reports/{id}/revisions/{revision}/findings/{findingId}.
 //
 // @Summary patchReportReviewFinding adjudicates one finding (T09)
-// @Description patchReportReviewFinding adjudicates one finding (T09). Owner-only, decided in the service; the handler's job is only to pass the three body fields through.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportReviewFindingView。声明了 5 个业务错误码：44104(409)、44105(400)、44108(404)、44109(404)、44120(404)（括号内是 HTTP 状态）
+// @Description patchReportReviewFinding adjudicates one finding (T09). Owner-only, decided in the service; the handler's job is only to pass the three body fields through.。需要权限 execute:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportReviewFindingView。声明了 6 个业务错误码：41314(403)、44104(409)、44105(400)、44108(404)、44109(404)、44120(404)（括号内是 HTTP 状态）
 // @Tags report
 // @ID patchReportReviewFinding
 // @Security BearerAuth
@@ -13449,6 +13457,7 @@ func contractGetReportAssuranceRunEnvelope() {}
 // @Param body body object false "本接口不接受请求体"
 // @Success 200 {object} PatchReportReviewFindingEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 44105"
+// @Failure 403 {object} docs.Envelope "错误码 41314"
 // @Failure 404 {object} docs.Envelope "错误码 44108 / 44109 / 44120"
 // @Failure 409 {object} docs.Envelope "错误码 44104"
 // @Router /api/v1/reports/{id}/revisions/{revision}/findings/{findingId} [patch]
@@ -13496,7 +13505,7 @@ func contractGetReportReviewEnvelope() {}
 // contractListReportSectionsEnvelope documents GET /api/v1/reports/{id}/revisions/{revision}/sections.
 //
 // @Summary listReportSections is the reading surface: one revision's sections with bodies
-// @Description listReportSections is the reading surface: one revision's sections with bodies. Without it a report could only be read as an exported file, which is why the centre had a drawer with statuses and no text (doc/44 「好用」 gap #4).。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportSectionsResponse。声明了 4 个业务错误码：40305(403)、41314(403)、44105(400)、44108(404)（括号内是 HTTP 状态）
+// @Description listReportSections is the reading surface: one revision's sections with bodies. Without it a report could only be read as an exported file, which is why the centre had a drawer with statuses and no text (doc/44 「好用」 gap #4).。需要权限 read:report（由 accessRules 强制）。成功返回 ListReportSectionsResponse。声明了 5 个业务错误码：40305(403)、41314(403)、44105(400)、44108(404)、44109(404)（括号内是 HTTP 状态）
 // @Tags report
 // @ID listReportSections
 // @Security BearerAuth
@@ -13506,7 +13515,7 @@ func contractGetReportReviewEnvelope() {}
 // @Failure 400 {object} docs.Envelope "错误码 44105"
 // @Failure 401 {object} docs.Envelope "错误码 401"
 // @Failure 403 {object} docs.Envelope "错误码 40305 / 41314"
-// @Failure 404 {object} docs.Envelope "错误码 44108"
+// @Failure 404 {object} docs.Envelope "错误码 44108 / 44109"
 // @Router /api/v1/reports/{id}/revisions/{revision}/sections [get]
 func contractListReportSectionsEnvelope() {}
 
@@ -13560,7 +13569,7 @@ func contractPutReportScheduleEnvelope() {}
 // contractUnarchiveReportEnvelope documents POST /api/v1/reports/{id}/unarchive.
 //
 // @Summary unarchiveReport returns a report to the daily list
-// @Description unarchiveReport returns a report to the daily list. No body: the only thing to say is "not archived any more".。需要权限 delete:own:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportDetail。声明了 3 个业务错误码：44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）
+// @Description unarchiveReport returns a report to the daily list. No body: the only thing to say is "not archived any more".。需要权限 delete:own:report（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ReportDetail。声明了 4 个业务错误码：41314(403)、44104(409)、44108(404)、44109(404)（括号内是 HTTP 状态）
 // @Tags own:report
 // @ID unarchiveReport
 // @Security BearerAuth
@@ -13568,7 +13577,7 @@ func contractPutReportScheduleEnvelope() {}
 // @Accept json
 // @Param body body object false "本接口不接受请求体"
 // @Success 200 {object} UnarchiveReportEnvelope
-// @Failure 403 {object} docs.Envelope "错误码 403"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 41314"
 // @Failure 404 {object} docs.Envelope "错误码 44108 / 44109"
 // @Failure 409 {object} docs.Envelope "错误码 44104"
 // @Router /api/v1/reports/{id}/unarchive [post]
@@ -13950,7 +13959,7 @@ func contractListSearchAppsEnvelope() {}
 // contractCreateSearchAppEnvelope documents POST /api/v1/search-apps.
 //
 // @Summary CreateSearchApp creates a Search App owned by the caller's tenant
-// @Description CreateSearchApp creates a Search App owned by the caller's tenant.。需要权限 manage:search-app（由 accessRules 强制）。请求体类型 searchAppPayload。成功返回 *model.SearchAppShadow。声明了 9 个业务错误码：40000(400)、40092(400)、40093(400)、40099(400)、40304(403)、40305(403)、41141(409)、50248(502)、50263(502)（括号内是 HTTP 状态）
+// @Description CreateSearchApp creates a Search App owned by the caller's tenant.。需要权限 manage:search-app（由 accessRules 强制）。请求体类型 searchAppPayload。成功返回 *model.SearchAppShadow。声明了 11 个业务错误码：40000(400)、40092(400)、40093(400)、40099(400)、40304(403)、40305(403)、41141(409)、41302(409)、41316(403)、50248(502)、50263(502)（括号内是 HTTP 状态）
 // @Tags search-app
 // @ID createSearchApp
 // @Security BearerAuth
@@ -13959,9 +13968,9 @@ func contractListSearchAppsEnvelope() {}
 // @Success 200 {object} CreateSearchAppEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40092 / 40093 / 40099"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41316"
 // @Failure 404 {object} docs.Envelope "错误码 404"
-// @Failure 409 {object} docs.Envelope "错误码 41141"
+// @Failure 409 {object} docs.Envelope "错误码 41141 / 41302"
 // @Failure 502 {object} docs.Envelope "错误码 50248 / 50263"
 // @Router /api/v1/search-apps [post]
 func contractCreateSearchAppEnvelope() {}
@@ -14000,15 +14009,16 @@ func contractSearchAppModelOptionsEnvelope() {}
 // contractDeleteSearchAppEnvelope documents DELETE /api/v1/search-apps/{id}.
 //
 // @Summary DeleteSearchApp deletes a Search App
-// @Description DeleteSearchApp deletes a Search App.。需要权限 manage:search-app（由 accessRules 强制）。成功返回 DeleteSearchAppResponse。声明了 3 个业务错误码：40304(403)、40305(403)、50263(502)（括号内是 HTTP 状态）
+// @Description DeleteSearchApp deletes a Search App.。需要权限 manage:search-app（由 accessRules 强制）。成功返回 DeleteSearchAppResponse。声明了 5 个业务错误码：40304(403)、40305(403)、41301(403)、41302(409)、50263(502)（括号内是 HTTP 状态）
 // @Tags search-app
 // @ID deleteSearchApp
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Success 200 {object} DeleteSearchAppEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41301"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 409 {object} docs.Envelope "错误码 41302"
 // @Failure 502 {object} docs.Envelope "错误码 50263"
 // @Router /api/v1/search-apps/{id} [delete]
 func contractDeleteSearchAppEnvelope() {}
@@ -14034,7 +14044,7 @@ func contractGetSearchAppEnvelope() {}
 // contractUpdateSearchAppEnvelope documents PUT /api/v1/search-apps/{id}.
 //
 // @Summary UpdateSearchApp updates a Search App (name and search_config)
-// @Description UpdateSearchApp updates a Search App (name and search_config).。需要权限 manage:search-app（由 accessRules 强制）。请求体类型 searchAppPayload。成功返回 *model.SearchAppShadow。声明了 10 个业务错误码：40000(400)、40092(400)、40099(400)、40304(403)、40305(403)、41141(409)、41302(409)、41314(403)、41316(403)、50248(502)（括号内是 HTTP 状态）
+// @Description UpdateSearchApp updates a Search App (name and search_config).。需要权限 manage:search-app（由 accessRules 强制）。请求体类型 searchAppPayload。成功返回 *model.SearchAppShadow。声明了 9 个业务错误码：40000(400)、40092(400)、40099(400)、40304(403)、40305(403)、41141(409)、41302(409)、41316(403)、50248(502)（括号内是 HTTP 状态）
 // @Tags search-app
 // @ID updateSearchApp
 // @Security BearerAuth
@@ -14044,7 +14054,7 @@ func contractGetSearchAppEnvelope() {}
 // @Success 200 {object} UpdateSearchAppEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40092 / 40099"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314 / 41316"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41316"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 41141 / 41302"
 // @Failure 502 {object} docs.Envelope "错误码 50248"
@@ -14753,13 +14763,13 @@ func contractUpdateSystemSettingSecretEnvelope() {}
 // contractSetupAdminEnvelope documents POST /api/v1/system/setup/admin.
 //
 // @Summary SetupAdmin creates the first platform admin
-// @Description SetupAdmin creates the first platform admin. It is only effective before the system is initialized.。只要求登录，没有额外的 RBAC 规则。请求体类型 setupAdminRequest。成功返回 SetupAdminResponse。声明了 9 个业务错误码：40000(400)、40001(400)、40002(400)、40020(400)、40022(400)、40023(400)、40024(400)、40026(400)、40901(409)（括号内是 HTTP 状态）
+// @Description SetupAdmin creates the first platform admin. It is only effective before the system is initialized.。只要求登录，没有额外的 RBAC 规则。请求体类型 setupAdminRequest。成功返回 SetupAdminResponse。声明了 4 个业务错误码：40000(400)、40001(400)、40002(400)、40901(409)（括号内是 HTTP 状态）
 // @Tags system
 // @ID setupAdmin
 // @Accept json
 // @Param body body setupAdminRequest true "请求体（setupAdminRequest）"
 // @Success 200 {object} SetupAdminEnvelope
-// @Failure 400 {object} docs.Envelope "错误码 40000 / 40001 / 40002 / 40020 / 40022 / 40023 / 40024 / 40026"
+// @Failure 400 {object} docs.Envelope "错误码 40000 / 40001 / 40002"
 // @Failure 409 {object} docs.Envelope "错误码 40901"
 // @Failure 500 {object} docs.Envelope "错误码 500"
 // @Router /api/v1/system/setup/admin [post]
@@ -14915,7 +14925,7 @@ func contractListTeamsEnvelope() {}
 // contractCreateTeamEnvelope documents POST /api/v1/teams.
 //
 // @Summary CreateTeam creates a tenant team; the owner (if any) becomes team_admin
-// @Description CreateTeam creates a tenant team; the owner (if any) becomes team_admin. When the payload names no owner the caller owns the team: every team must have an owner, otherwise it is invisible to every non-admin list and its name blocks the tenant forever (doc/414 §5.3-1).。需要权限 manage:team（由 accessRules 强制）。请求体类型 teamRequest。成功返回 *model.Team。声明了 4 个业务错误码：40000(400)、40051(400)、40305(403)、40911(409)（括号内是 HTTP 状态）
+// @Description CreateTeam creates a tenant team; the owner (if any) becomes team_admin. When the payload names no owner the caller owns the team: every team must have an owner, otherwise it is invisible to every non-admin list and its name blocks the tenant forever (doc/414 §5.3-1).。需要权限 manage:team（由 accessRules 强制）。请求体类型 teamRequest。成功返回 *model.Team。声明了 7 个业务错误码：40000(400)、40051(400)、40304(403)、40305(403)、40911(409)、41301(403)、41302(409)（括号内是 HTTP 状态）
 // @Tags team
 // @ID createTeam
 // @Security BearerAuth
@@ -14924,37 +14934,39 @@ func contractListTeamsEnvelope() {}
 // @Success 200 {object} CreateTeamEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40051"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41301"
 // @Failure 404 {object} docs.Envelope "错误码 404"
-// @Failure 409 {object} docs.Envelope "错误码 40911"
+// @Failure 409 {object} docs.Envelope "错误码 40911 / 41302"
 // @Router /api/v1/teams [post]
 func contractCreateTeamEnvelope() {}
 
 // contractDeleteTeamEnvelope documents DELETE /api/v1/teams/{id}.
 //
 // @Summary DeleteTeam deletes a tenant team
-// @Description DeleteTeam deletes a tenant team.。需要权限 manage:team（由 accessRules 强制）。成功返回 DeleteTeamResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description DeleteTeam deletes a tenant team.。需要权限 manage:team（由 accessRules 强制）。成功返回 DeleteTeamResponse。声明了 4 个业务错误码：40304(403)、40305(403)、41301(403)、41302(409)（括号内是 HTTP 状态）
 // @Tags team
 // @ID deleteTeam
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Success 200 {object} DeleteTeamEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41301"
+// @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 409 {object} docs.Envelope "错误码 41302"
 // @Router /api/v1/teams/{id} [delete]
 func contractDeleteTeamEnvelope() {}
 
 // contractGetTeamEnvelope documents GET /api/v1/teams/{id}.
 //
 // @Summary GetTeam returns a single team with tenant/owner names
-// @Description GetTeam returns a single team with tenant/owner names.。需要权限 read:team（由 accessRules 强制）。成功返回 *service.TeamView。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description GetTeam returns a single team with tenant/owner names.。需要权限 read:team（由 accessRules 强制）。成功返回 *service.TeamView。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags team
 // @ID getTeam
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Success 200 {object} GetTeamEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/teams/{id} [get]
 func contractGetTeamEnvelope() {}
@@ -14962,7 +14974,7 @@ func contractGetTeamEnvelope() {}
 // contractUpdateTeamEnvelope documents PUT /api/v1/teams/{id}.
 //
 // @Summary UpdateTeam updates a tenant team (owner transfer reassigns team_admin)
-// @Description UpdateTeam updates a tenant team (owner transfer reassigns team_admin).。需要权限 manage:team（由 accessRules 强制）。请求体类型 teamRequest。成功返回 *model.Team。声明了 3 个业务错误码：40000(400)、40305(403)、40911(409)（括号内是 HTTP 状态）
+// @Description UpdateTeam updates a tenant team (owner transfer reassigns team_admin).。需要权限 manage:team（由 accessRules 强制）。请求体类型 teamRequest。成功返回 *model.Team。声明了 6 个业务错误码：40000(400)、40304(403)、40305(403)、40911(409)、41301(403)、41302(409)（括号内是 HTTP 状态）
 // @Tags team
 // @ID updateTeam
 // @Security BearerAuth
@@ -14972,23 +14984,23 @@ func contractGetTeamEnvelope() {}
 // @Success 200 {object} UpdateTeamEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41301"
 // @Failure 404 {object} docs.Envelope "错误码 404"
-// @Failure 409 {object} docs.Envelope "错误码 40911"
+// @Failure 409 {object} docs.Envelope "错误码 40911 / 41302"
 // @Router /api/v1/teams/{id} [put]
 func contractUpdateTeamEnvelope() {}
 
 // contractListTeamProjectsEnvelope documents GET /api/v1/teams/{id}/projects.
 //
 // @Summary ListTeamProjects returns the projects authorized to a tenant team
-// @Description ListTeamProjects returns the projects authorized to a tenant team.。需要权限 read:team（由 accessRules 强制）。成功返回 []model.Project。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description ListTeamProjects returns the projects authorized to a tenant team.。需要权限 read:team（由 accessRules 强制）。成功返回 []model.Project。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags team
 // @ID listTeamProjects
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Success 200 {object} ListTeamProjectsEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/teams/{id}/projects [get]
 func contractListTeamProjectsEnvelope() {}
@@ -14996,7 +15008,7 @@ func contractListTeamProjectsEnvelope() {}
 // contractBindTeamProjectsEnvelope documents PUT /api/v1/teams/{id}/projects.
 //
 // @Summary BindTeamProjects replaces the projects authorized to a tenant team
-// @Description BindTeamProjects replaces the projects authorized to a tenant team.。需要权限 manage:team（由 accessRules 强制）。请求体类型 BindTeamProjectsRequest。成功返回 BindTeamProjectsResponse。声明了 3 个业务错误码：40000(400)、40060(400)、40305(403)（括号内是 HTTP 状态）
+// @Description BindTeamProjects replaces the projects authorized to a tenant team.。需要权限 manage:team（由 accessRules 强制）。请求体类型 BindTeamProjectsRequest。成功返回 BindTeamProjectsResponse。声明了 6 个业务错误码：40000(400)、40060(400)、40304(403)、40305(403)、41301(403)、41302(409)（括号内是 HTTP 状态）
 // @Tags team
 // @ID bindTeamProjects
 // @Security BearerAuth
@@ -15006,22 +15018,23 @@ func contractListTeamProjectsEnvelope() {}
 // @Success 200 {object} BindTeamProjectsEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40060"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41301"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 409 {object} docs.Envelope "错误码 41302"
 // @Router /api/v1/teams/{id}/projects [put]
 func contractBindTeamProjectsEnvelope() {}
 
 // contractListTeamUsersEnvelope documents GET /api/v1/teams/{id}/users.
 //
 // @Summary ListTeamUsers lists the members of a team
-// @Description ListTeamUsers lists the members of a team.。需要权限 read:team（由 accessRules 强制）。成功返回 []model.User。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description ListTeamUsers lists the members of a team.。需要权限 read:team（由 accessRules 强制）。成功返回 []model.User。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags team
 // @ID listTeamUsers
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Success 200 {object} ListTeamUsersEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/teams/{id}/users [get]
 func contractListTeamUsersEnvelope() {}
@@ -15029,7 +15042,7 @@ func contractListTeamUsersEnvelope() {}
 // contractAddTeamUserEnvelope documents POST /api/v1/teams/{id}/users.
 //
 // @Summary AddTeamUser binds a user to a team (owner or tenant admin only)
-// @Description AddTeamUser binds a user to a team (owner or tenant admin only).。需要权限 manage:team（由 accessRules 强制）。请求体类型 AddTeamUserRequest。成功返回 AddTeamUserResponse。声明了 2 个业务错误码：40000(400)、40305(403)（括号内是 HTTP 状态）
+// @Description AddTeamUser binds a user to a team (owner or tenant admin only).。需要权限 manage:team（由 accessRules 强制）。请求体类型 AddTeamUserRequest。成功返回 AddTeamUserResponse。声明了 5 个业务错误码：40000(400)、40304(403)、40305(403)、41301(403)、41302(409)（括号内是 HTTP 状态）
 // @Tags team
 // @ID addTeamUser
 // @Security BearerAuth
@@ -15039,15 +15052,16 @@ func contractListTeamUsersEnvelope() {}
 // @Success 200 {object} AddTeamUserEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41301"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 409 {object} docs.Envelope "错误码 41302"
 // @Router /api/v1/teams/{id}/users [post]
 func contractAddTeamUserEnvelope() {}
 
 // contractRemoveTeamUserEnvelope documents DELETE /api/v1/teams/{id}/users/{userId}.
 //
 // @Summary RemoveTeamUser unbinds a user from a team (owner or tenant admin only)
-// @Description RemoveTeamUser unbinds a user from a team (owner or tenant admin only).。需要权限 manage:team（由 accessRules 强制）。成功返回 RemoveTeamUserResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description RemoveTeamUser unbinds a user from a team (owner or tenant admin only).。需要权限 manage:team（由 accessRules 强制）。成功返回 RemoveTeamUserResponse。声明了 4 个业务错误码：40304(403)、40305(403)、41301(403)、41302(409)（括号内是 HTTP 状态）
 // @Tags team
 // @ID removeTeamUser
 // @Security BearerAuth
@@ -15055,8 +15069,9 @@ func contractAddTeamUserEnvelope() {}
 // @Param userId path string true "路径参数 userId"
 // @Success 200 {object} RemoveTeamUserEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41301"
 // @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 409 {object} docs.Envelope "错误码 41302"
 // @Router /api/v1/teams/{id}/users/{userId} [delete]
 func contractRemoveTeamUserEnvelope() {}
 
@@ -15451,7 +15466,7 @@ func contractGetRoutedFactGuardOverviewEnvelope() {}
 // contractExecutePlannedRoutedMixedToolAnswerEnvelope documents POST /api/v1/tool-routing/planned-mixed-tool-answers.
 //
 // @Summary execute Planned Routed Mixed Tool Answer
-// @Description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedMixedToolAnswerResult。声明了 25 个业务错误码：40090(400)、40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40159(400)、40162(400)、40310(403)、40960(409)、40996(409)、40997(409)、40999(409)、41314(403)、41410(400)、41411(400)、41412(400)、41417(400)、41424(409)、41425(409)、41426(409)、50278(502)、50289(502)、50299(502)、50301(502)（括号内是 HTTP 状态）
+// @Description 需要权限 execute:tool-registry（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.RoutedMixedToolAnswerResult。声明了 26 个业务错误码：40090(400)、40120(400)、40121(400)、40122(400)、40123(400)、40131(400)、40159(400)、40162(400)、40310(403)、40960(409)、40996(409)、40997(409)、40999(409)、41193(501)、41314(403)、41410(400)、41411(400)、41412(400)、41417(400)、41424(409)、41425(409)、41426(409)、50278(502)、50289(502)、50299(502)、50301(502)（括号内是 HTTP 状态）
 // @Tags tool-registry
 // @ID executePlannedRoutedMixedToolAnswer
 // @Security BearerAuth
@@ -15462,6 +15477,7 @@ func contractGetRoutedFactGuardOverviewEnvelope() {}
 // @Failure 403 {object} docs.Envelope "错误码 403 / 40310 / 41314"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40960 / 40996 / 40997 / 40999 / 41424 / 41425 / 41426"
+// @Failure 501 {object} docs.Envelope "错误码 41193"
 // @Failure 502 {object} docs.Envelope "错误码 50278 / 50289 / 50299 / 50301"
 // @Router /api/v1/tool-routing/planned-mixed-tool-answers [post]
 func contractExecutePlannedRoutedMixedToolAnswerEnvelope() {}
@@ -15727,7 +15743,7 @@ func contractGatewayBillingReconcileFindingsEnvelope() {}
 // contractRecentCrossAppSessionsEnvelope documents GET /api/v1/workbench/recent-sessions.
 //
 // @Summary Recent Cross App Sessions
-// @Description 需要权限 read:assistant（由 accessRules 强制）。成功返回 []service.RecentConversationSession。声明了 8 个业务错误码：40000(400)、40096(400)、40304(403)、40305(403)、41302(409)、41312(403)、41314(403)、41316(403)（括号内是 HTTP 状态）
+// @Description 需要权限 read:assistant（由 accessRules 强制）。成功返回 []service.RecentConversationSession。声明了 7 个业务错误码：40000(400)、40096(400)、40304(403)、40305(403)、41302(409)、41312(403)、41316(403)（括号内是 HTTP 状态）
 // @Tags assistant
 // @ID recentCrossAppSessions
 // @Security BearerAuth
@@ -15736,7 +15752,7 @@ func contractGatewayBillingReconcileFindingsEnvelope() {}
 // @Success 200 {object} RecentCrossAppSessionsEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40096"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41312 / 41314 / 41316"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41312 / 41316"
 // @Failure 409 {object} docs.Envelope "错误码 41302"
 // @Router /api/v1/workbench/recent-sessions [get]
 func contractRecentCrossAppSessionsEnvelope() {}
