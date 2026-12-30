@@ -1,7 +1,7 @@
 # Operations Runbook and Failure Drill SOP
 
-> Updated: 2026-12-22 | Applies to: RAGFlow-X v0.7.7 (schema migration v232 and later)
-> — v0.7.7 brings the schema through migration 232.
+> Updated: 2026-12-22 | Applies to: RAGFlow-X v0.7.8 (schema migration v232 and later)
+> — v0.7.8 brings the schema through migration 232.
 > Note: `doc/NNN` identifiers are provenance references to the design record behind each procedure.
 
 ## Audience and boundaries
@@ -37,13 +37,13 @@ Do not bypass approvals to modify production data.
 
 1. Announce the maintenance window.
 2. Back up all four domains (ragflow-x database, engine metadata, object storage, configuration/secrets) per the [Backup, restore and upgrade/rollback SOP](./backup-restore-and-upgrade-rollback-sop.md); never proceed with an unverified backup.
-3. Obtain the release artifact: v0.7.7 ships as a **binary archive** (frontend embedded) and as
-   the multi-arch image `ghcr.io/davidsche/ragflow-x:v0.7.7` (a `PUSH_IMAGE=false` release carries
+3. Obtain the release artifact: v0.7.8 ships as a **binary archive** (frontend embedded) and as
+   the multi-arch image `ghcr.io/davidsche/ragflow-x:v0.7.8` (a `PUSH_IMAGE=false` release carries
    the archive only). To run a container from source in staging, use `docker compose up -d --build`
    in `docker/`.
 4. Call `POST /api/v1/system/capabilities/verify` and confirm the engine
    version band and capability state before touching storage.
-5. Apply migrations with the migration account. v0.7.7 brings the schema to
+5. Apply migrations with the migration account. v0.7.8 brings the schema to
    **232**; every step is forward-only and re-runnable (steps through 166 are in the
    migration map below, 167–218 in the version table in `internal/db/migrate.go`).
 6. Start the new version with the runtime account.

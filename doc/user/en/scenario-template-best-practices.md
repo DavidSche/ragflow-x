@@ -1,6 +1,6 @@
 # Scenario Templates: A Hands-On Guide
 
-> Applies to RAGFlow-X v0.7.7｜UI language: English｜Who this is for: workspace admins (`tenant_admin`) and
+> Applies to RAGFlow-X v0.7.8｜UI language: English｜Who this is for: workspace admins (`tenant_admin`) and
 > build teams with the "authoring" permission
 
 This guide only covers **where to click, what you will see, and what to do about it**. It does not explain

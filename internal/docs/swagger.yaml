@@ -520,7 +520,7 @@ components:
         updated_at:
           type: string
         version:
-          0.7.7
+          type: integer
       type: object
     github_com_ragflow-x_ragflow-x_internal_model.ApprovalStep:
       properties:
@@ -26638,7 +26638,7 @@ externalDocs:
 info:
   description: RAGFlow-X backend HTTP API, gateway and control-plane endpoints.
   title: RAGFlow-X API
-  version: 1.0.0
+  version: 0.7.8
 openapi: 3.1.0
 paths:
   /:

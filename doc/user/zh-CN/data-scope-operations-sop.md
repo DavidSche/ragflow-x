@@ -1,6 +1,6 @@
 # DataScope 运行模式、受限模式与诊断 SOP
 
-> 适用版本：RAGFlow-X v0.7.7（迁移 v232 起）｜ 更新日期：2026-12-28｜ 角色：`platform_admin` / `tenant_admin`
+> 适用版本：RAGFlow-X v0.7.8（迁移 v232 起）｜ 更新日期：2026-12-28｜ 角色：`platform_admin` / `tenant_admin`
 
 ## 1. 目的与边界
 

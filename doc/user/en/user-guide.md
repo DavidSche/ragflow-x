@@ -1,6 +1,6 @@
 # RAGFlow-X User Guide
 
-> Applies to: RAGFlow-X v0.7.7 (schema migration v232 and later) | Updated: 2026-12-22
+> Applies to: RAGFlow-X v0.7.8 (schema migration v232 and later) | Updated: 2026-12-22
 
 This guide covers administrator and business-user workflows in RAGFlow-X. The
 product closes the gap between enterprise production requirements and RAGFlow's

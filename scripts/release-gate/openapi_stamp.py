@@ -84,10 +84,18 @@ def stamp_json(text, version, path):
 
 
 def stamp_yaml(text, version, path):
-    out, n = re.subn(r"(?m)^(\s*version:\s*).*$", lambda m: m.group(1) + version, text, count=1)
+    # swag emits aliases/schemas before info in YAML, and model schemas carry their own
+    # `version` property. Anchor on the top-level `info:` block so only info.version is
+    # rewritten (previously the first schema property was clobbered to the product version).
+    block = re.search(r"(?m)^(info:[ \t]*\r?\n(?:[ \t]+[^\r\n]*(?:\r?\n|$))*)", text)
+    if not block:
+        raise ValueError("%s has no info block" % path)
+    body = block.group(1)
+    out_body, n = re.subn(r"(?m)^([ \t]+version:[ \t]*)[^\r\n]*",
+                          lambda m: m.group(1) + version, body, count=1)
     if n != 1:
-        raise ValueError("%s: version not rewritten (count=%d)" % (path, n))
-    return out
+        raise ValueError("%s: info.version not rewritten (count=%d)" % (path, n))
+    return text[:block.start()] + out_body + text[block.end():]
 
 
 def stamp_go(text, version, path):
@@ -176,6 +184,15 @@ def selftest():
     before = tuple(read(d, n) for n in FILES)
     apply(d, d, "stamp")
     cases.append(("a second stamp is a no-op", tuple(read(d, n) for n in FILES) == before))
+
+    yaml_shaped = "components:\n  schemas:\n    Thing:\n      properties:\n        version:\n          type: string\ninfo:\n  title: x\n  version: 1.0.0\npaths: {}\n"
+    d = stage(announced, dict(good, **{"swagger.yaml": yaml_shaped}))
+    ok = apply(d, d, "stamp") == 0
+    stamped = read(d, "swagger.yaml")
+    cases.append(("yaml stamps info.version without touching schema properties",
+                  ok and "          type: string\n" in stamped
+                  and "info:\n  title: x\n  version: 0.7.0\n" in stamped
+                  and "        version: 0.7.0" not in stamped))
 
     d = stage(announced, good)
     cases.append(("--check on unstamped artifacts is refused (1)", apply(d, d, "check") == 1))
