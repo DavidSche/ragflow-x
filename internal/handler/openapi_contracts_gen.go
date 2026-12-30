@@ -7622,7 +7622,7 @@ func contractTestConnectorEnvelope() {}
 // contractDeleteConnectorEnvelope documents DELETE /api/v1/connectors/{id}.
 //
 // @Summary Delete Connector
-// @Description 需要权限 manage:connector（由 accessRules 强制）。成功返回 DeleteConnectorResponse。声明了 5 个业务错误码：40304(403)、40305(403)、40330(404)、40339(409)、50000(500)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:connector（由 accessRules 强制）。成功返回 DeleteConnectorResponse。声明了 6 个业务错误码：40304(403)、40305(403)、40330(404)、40339(409)、41314(403)、50000(500)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID deleteConnector
 // @Security BearerAuth
@@ -7631,7 +7631,7 @@ func contractTestConnectorEnvelope() {}
 // @Success 200 {object} DeleteConnectorEnvelope
 // @Success 202 {object} DeleteConnectorEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314"
 // @Failure 404 {object} docs.Envelope "错误码 40330"
 // @Failure 409 {object} docs.Envelope "错误码 40339"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
@@ -7641,7 +7641,7 @@ func contractDeleteConnectorEnvelope() {}
 // contractGetConnectorEnvelope documents GET /api/v1/connectors/{id}.
 //
 // @Summary Get Connector
-// @Description 需要权限 read:connector（由 accessRules 强制）。成功返回 *model.Connector。声明了 3 个业务错误码：40304(403)、40305(403)、40330(404)（括号内是 HTTP 状态）
+// @Description 需要权限 read:connector（由 accessRules 强制）。成功返回 *model.Connector。声明了 4 个业务错误码：40304(403)、40305(403)、40330(404)、41314(403)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID getConnector
 // @Security BearerAuth
@@ -7651,7 +7651,7 @@ func contractDeleteConnectorEnvelope() {}
 // @Success 200 {object} GetConnectorEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314"
 // @Failure 404 {object} docs.Envelope "错误码 40330"
 // @Router /api/v1/connectors/{id} [get]
 func contractGetConnectorEnvelope() {}
@@ -7659,7 +7659,7 @@ func contractGetConnectorEnvelope() {}
 // contractUpdateConnectorEnvelope documents PUT /api/v1/connectors/{id}.
 //
 // @Summary Update Connector
-// @Description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 18 个业务错误码：40000(400)、40060(400)、40304(403)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、40341(400)、40344(400)、40346(409)、40348(400)、40349(409)、41191(409)、50000(500)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:connector（由 accessRules 强制）。请求体类型 connectorPayloadFromRequest。成功返回 *model.Connector。声明了 19 个业务错误码：40000(400)、40060(400)、40304(403)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、40341(400)、40344(400)、40346(409)、40348(400)、40349(409)、41191(409)、41314(403)、50000(500)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID updateConnector
 // @Security BearerAuth
@@ -7670,7 +7670,7 @@ func contractGetConnectorEnvelope() {}
 // @Success 202 {object} UpdateConnectorEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40060 / 40331 / 40333 / 40335 / 40338 / 40341 / 40344 / 40348"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314"
 // @Failure 404 {object} docs.Envelope "错误码 40330"
 // @Failure 409 {object} docs.Envelope "错误码 40346 / 40349 / 41191"
 // @Failure 500 {object} docs.Envelope "错误码 40340 / 50000"
@@ -7681,7 +7681,7 @@ func contractUpdateConnectorEnvelope() {}
 // contractSetConnectorEnabledEnvelope documents POST /api/v1/connectors/{id}/disable.
 //
 // @Summary SetConnectorEnabled handles both POST /enable and POST /disable; the router registers the shared handler under both paths
-// @Description SetConnectorEnabled handles both POST /enable and POST /disable; the router registers the shared handler under both paths.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SetConnectorEnabledResponse。声明了 5 个业务错误码：40304(403)、40305(403)、40330(404)、40333(400)、50000(500)（括号内是 HTTP 状态）
+// @Description SetConnectorEnabled handles both POST /enable and POST /disable; the router registers the shared handler under both paths.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SetConnectorEnabledResponse。声明了 6 个业务错误码：40304(403)、40305(403)、40330(404)、40333(400)、41314(403)、50000(500)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID setConnectorEnabled
 // @Security BearerAuth
@@ -7692,7 +7692,7 @@ func contractUpdateConnectorEnvelope() {}
 // @Success 202 {object} SetConnectorEnabledEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40333"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314"
 // @Failure 404 {object} docs.Envelope "错误码 40330"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Router /api/v1/connectors/{id}/disable [post]
@@ -7701,7 +7701,7 @@ func contractSetConnectorEnabledEnvelope() {}
 // contractSetConnectorEnabledPostEnvelope documents POST /api/v1/connectors/{id}/enable.
 //
 // @Summary SetConnectorEnabled handles both POST /enable and POST /disable; the router registers the shared handler under both paths
-// @Description SetConnectorEnabled handles both POST /enable and POST /disable; the router registers the shared handler under both paths.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SetConnectorEnabledResponse。声明了 5 个业务错误码：40304(403)、40305(403)、40330(404)、40333(400)、50000(500)（括号内是 HTTP 状态）
+// @Description SetConnectorEnabled handles both POST /enable and POST /disable; the router registers the shared handler under both paths.。需要权限 manage:connector（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 SetConnectorEnabledResponse。声明了 6 个业务错误码：40304(403)、40305(403)、40330(404)、40333(400)、41314(403)、50000(500)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID setConnectorEnabledPost
 // @Security BearerAuth
@@ -7712,7 +7712,7 @@ func contractSetConnectorEnabledEnvelope() {}
 // @Success 202 {object} SetConnectorEnabledPostEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40333"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314"
 // @Failure 404 {object} docs.Envelope "错误码 40330"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Router /api/v1/connectors/{id}/enable [post]
@@ -7743,7 +7743,7 @@ func contractPreviewConnectorEnvelope() {}
 // contractListConnectorRunsEnvelope documents GET /api/v1/connectors/{id}/runs.
 //
 // @Summary List Connector Runs
-// @Description 需要权限 read:connector（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ConnectorRun。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
+// @Description 需要权限 read:connector（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ConnectorRun。声明了 4 个业务错误码：40304(403)、40305(403)、40330(404)、41314(403)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID listConnectorRuns
 // @Security BearerAuth
@@ -7755,14 +7755,15 @@ func contractPreviewConnectorEnvelope() {}
 // @Success 200 {object} ListConnectorRunsEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314"
+// @Failure 404 {object} docs.Envelope "错误码 40330"
 // @Router /api/v1/connectors/{id}/runs [get]
 func contractListConnectorRunsEnvelope() {}
 
 // contractGetConnectorRunEnvelope documents GET /api/v1/connectors/{id}/runs/{runID}.
 //
 // @Summary GetConnectorRun returns one run row (doc/225 §7.2 run detail)
-// @Description GetConnectorRun returns one run row (doc/225 §7.2 run detail).。需要权限 read:connector（由 accessRules 强制）。成功返回 struct{*model.ConnectorRun; Detail map[string]any "json:\"detail\""}。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
+// @Description GetConnectorRun returns one run row (doc/225 §7.2 run detail).。需要权限 read:connector（由 accessRules 强制）。成功返回 struct{*model.ConnectorRun; Detail map[string]any "json:\"detail\""}。声明了 4 个业务错误码：40304(403)、40305(403)、40330(404)、41314(403)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID getConnectorRun
 // @Security BearerAuth
@@ -7773,15 +7774,15 @@ func contractListConnectorRunsEnvelope() {}
 // @Success 200 {object} GetConnectorRunEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
-// @Failure 404 {object} docs.Envelope "错误码 404"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314"
+// @Failure 404 {object} docs.Envelope "错误码 404 / 40330"
 // @Router /api/v1/connectors/{id}/runs/{runID} [get]
 func contractGetConnectorRunEnvelope() {}
 
 // contractSetConnectorScheduleEnvelope documents PUT /api/v1/connectors/{id}/schedule.
 //
 // @Summary SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule)
-// @Description SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 15 个业务错误码：40000(400)、40304(403)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、40346(409)、40348(400)、40349(409)、41191(409)、50000(500)（括号内是 HTTP 状态）
+// @Description SetConnectorSchedule changes the period or switches between manual/interval/ daily without touching the source spec (doc/225 §7.2 PUT /schedule).。需要权限 manage:connector（由 accessRules 强制）。请求体类型 SetConnectorScheduleRequest。成功返回 *model.Connector。声明了 16 个业务错误码：40000(400)、40304(403)、40305(403)、40330(404)、40331(400)、40332(502)、40333(400)、40335(400)、40338(400)、40340(500)、40346(409)、40348(400)、40349(409)、41191(409)、41314(403)、50000(500)（括号内是 HTTP 状态）
 // @Tags connector
 // @ID setConnectorSchedule
 // @Security BearerAuth
@@ -7792,7 +7793,7 @@ func contractGetConnectorRunEnvelope() {}
 // @Success 202 {object} SetConnectorScheduleEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40331 / 40333 / 40335 / 40338 / 40348"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41314"
 // @Failure 404 {object} docs.Envelope "错误码 40330"
 // @Failure 409 {object} docs.Envelope "错误码 40346 / 40349 / 41191"
 // @Failure 500 {object} docs.Envelope "错误码 40340 / 50000"
@@ -7845,7 +7846,7 @@ func contractTestConnectorByIDEnvelope() {}
 // contractListConversationContextDecisionsEnvelope documents GET /api/v1/conversation-context/decisions.
 //
 // @Summary list Conversation Context Decisions
-// @Description 需要权限 read:context-decision（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ContextDecision。声明了 1 个业务错误码：41314(403)（括号内是 HTTP 状态）
+// @Description 需要权限 read:context-decision（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ContextDecision
 // @Tags context-decision
 // @ID listConversationContextDecisions
 // @Security BearerAuth
@@ -7857,7 +7858,6 @@ func contractTestConnectorByIDEnvelope() {}
 // @Param request_kind query string false "查询参数 request_kind"
 // @Param decision query string false "查询参数 decision"
 // @Success 200 {object} ListConversationContextDecisionsEnvelope
-// @Failure 403 {object} docs.Envelope "错误码 41314"
 // @Router /api/v1/conversation-context/decisions [get]
 func contractListConversationContextDecisionsEnvelope() {}
 
@@ -7892,7 +7892,7 @@ func contractGetConversationContextDecisionEnvelope() {}
 // contractPreviewConversationContextEnvelope documents POST /api/v1/conversation-context/preview.
 //
 // @Summary preview Conversation Context
-// @Description 需要权限 read:context-decision（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ConversationContextPreview。声明了 2 个业务错误码：40130(400)、41314(403)（括号内是 HTTP 状态）
+// @Description 需要权限 read:context-decision（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.ConversationContextPreview。声明了 3 个业务错误码：40130(400)、40960(409)、41314(403)（括号内是 HTTP 状态）
 // @Tags context-decision
 // @ID previewConversationContext
 // @Security BearerAuth
@@ -7901,6 +7901,7 @@ func contractGetConversationContextDecisionEnvelope() {}
 // @Success 200 {object} PreviewConversationContextEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40130"
 // @Failure 403 {object} docs.Envelope "错误码 41314"
+// @Failure 409 {object} docs.Envelope "错误码 40960"
 // @Router /api/v1/conversation-context/preview [post]
 func contractPreviewConversationContextEnvelope() {}
 
@@ -8124,7 +8125,7 @@ func contractDeleteDatasetsEnvelope() {}
 // contractListAllDatasetsEnvelope documents GET /api/v1/datasets.
 //
 // @Summary ListAllDatasets lists datasets across tenants for platform admins
-// @Description ListAllDatasets lists datasets across tenants for platform admins.。需要权限 read:dataset（由 accessRules 强制）。成功返回 []service.DatasetSummary。声明了 6 个业务错误码：40304(403)、40305(403)、41301(403)、41304(409)、41314(403)、41316(403)（括号内是 HTTP 状态）
+// @Description ListAllDatasets lists datasets across tenants for platform admins.。需要权限 read:dataset（由 accessRules 强制）。成功返回 []service.DatasetSummary。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags dataset
 // @ID listAllDatasets
 // @Security BearerAuth
@@ -8136,8 +8137,7 @@ func contractDeleteDatasetsEnvelope() {}
 // @Success 200 {object} ListAllDatasetsEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41301 / 41314 / 41316"
-// @Failure 409 {object} docs.Envelope "错误码 41304"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Router /api/v1/datasets [get]
 func contractListAllDatasetsEnvelope() {}
 
@@ -8220,7 +8220,7 @@ func contractDeleteDatasetEnvelope() {}
 // contractGetDatasetEnvelope documents GET /api/v1/datasets/{id}.
 //
 // @Summary GetDataset returns a single dataset bound to the authenticated tenant
-// @Description GetDataset returns a single dataset bound to the authenticated tenant.。需要权限 read:dataset（由 accessRules 强制）。成功返回 *service.DatasetSummary。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
+// @Description GetDataset returns a single dataset bound to the authenticated tenant.。需要权限 read:dataset（由 accessRules 强制）。成功返回 *service.DatasetSummary。声明了 3 个业务错误码：40304(403)、40305(403)、41316(403)（括号内是 HTTP 状态）
 // @Tags dataset
 // @ID getDataset
 // @Security BearerAuth
@@ -8230,7 +8230,7 @@ func contractDeleteDatasetEnvelope() {}
 // @Success 200 {object} GetDatasetEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41316"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/datasets/{id} [get]
 func contractGetDatasetEnvelope() {}
@@ -8262,7 +8262,7 @@ func contractUpdateDatasetEnvelope() {}
 // contractListArtifactProjectionsEnvelope documents GET /api/v1/datasets/{id}/artifacts.
 //
 // @Summary list Artifact Projections
-// @Description 需要权限 read:compilation（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ArtifactProjection
+// @Description 需要权限 read:compilation（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ArtifactProjection。声明了 1 个业务错误码：41314(403)（括号内是 HTTP 状态）
 // @Tags compilation
 // @ID listArtifactProjections
 // @Security BearerAuth
@@ -8271,6 +8271,7 @@ func contractUpdateDatasetEnvelope() {}
 // @Param page_size query string false "查询参数 page_size（默认 20）"
 // @Param run_id query string false "查询参数 run_id"
 // @Success 200 {object} ListArtifactProjectionsEnvelope
+// @Failure 403 {object} docs.Envelope "错误码 41314"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/datasets/{id}/artifacts [get]
 func contractListArtifactProjectionsEnvelope() {}
@@ -8278,7 +8279,7 @@ func contractListArtifactProjectionsEnvelope() {}
 // contractReconcileCompilationRunsEnvelope documents POST /api/v1/datasets/{id}/compilation/reconcile.
 //
 // @Summary reconcile Compilation Runs
-// @Description 需要权限 execute:compilation（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 []model.CompilationRun。声明了 1 个业务错误码：50000(500)（括号内是 HTTP 状态）
+// @Description 需要权限 execute:compilation（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 []model.CompilationRun。声明了 2 个业务错误码：41314(403)、50000(500)（括号内是 HTTP 状态）
 // @Tags compilation
 // @ID reconcileCompilationRuns
 // @Security BearerAuth
@@ -8286,6 +8287,7 @@ func contractListArtifactProjectionsEnvelope() {}
 // @Accept json
 // @Param body body object false "本接口不接受请求体"
 // @Success 202 {object} ReconcileCompilationRunsEnvelope
+// @Failure 403 {object} docs.Envelope "错误码 41314"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 500 {object} docs.Envelope "错误码 50000"
 // @Router /api/v1/datasets/{id}/compilation/reconcile [post]
@@ -8294,7 +8296,7 @@ func contractReconcileCompilationRunsEnvelope() {}
 // contractListCompilationRunsEnvelope documents GET /api/v1/datasets/{id}/compilation/runs.
 //
 // @Summary list Compilation Runs
-// @Description 需要权限 read:compilation（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.CompilationRun
+// @Description 需要权限 read:compilation（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.CompilationRun。声明了 1 个业务错误码：41314(403)（括号内是 HTTP 状态）
 // @Tags compilation
 // @ID listCompilationRuns
 // @Security BearerAuth
@@ -8304,6 +8306,7 @@ func contractReconcileCompilationRunsEnvelope() {}
 // @Param profile_id query string false "查询参数 profile_id"
 // @Param state query string false "查询参数 state"
 // @Success 200 {object} ListCompilationRunsEnvelope
+// @Failure 403 {object} docs.Envelope "错误码 41314"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/datasets/{id}/compilation/runs [get]
 func contractListCompilationRunsEnvelope() {}
@@ -8536,7 +8539,7 @@ func contractDeleteDocumentChunksEnvelope() {}
 // contractListDocumentChunksEnvelope documents GET /api/v1/datasets/{id}/documents/{docId}/chunks.
 //
 // @Summary ListDocumentChunks returns a document's parsed chunks for verification
-// @Description ListDocumentChunks returns a document's parsed chunks for verification.。需要权限 read:document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ChunkSummary。声明了 4 个业务错误码：40304(403)、40305(403)、41316(403)、50210(502)（括号内是 HTTP 状态）
+// @Description ListDocumentChunks returns a document's parsed chunks for verification.。需要权限 read:document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ChunkSummary。声明了 3 个业务错误码：40304(403)、40305(403)、50210(502)（括号内是 HTTP 状态）
 // @Tags document
 // @ID listDocumentChunks
 // @Security BearerAuth
@@ -8549,7 +8552,7 @@ func contractDeleteDocumentChunksEnvelope() {}
 // @Success 200 {object} ListDocumentChunksEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41316"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 502 {object} docs.Envelope "错误码 50210"
 // @Router /api/v1/datasets/{id}/documents/{docId}/chunks [get]
@@ -8631,27 +8634,28 @@ func contractUpdateDocumentChunkEnvelope() {}
 // contractDeleteDocumentGovernanceEnvelope documents DELETE /api/v1/datasets/{id}/documents/{docId}/governance.
 //
 // @Summary DeleteDocumentGovernance handles DELETE /api/v1/datasets/:id/documents/:docId/governance
-// @Description DeleteDocumentGovernance handles DELETE /api/v1/datasets/:id/documents/:docId/governance.。需要权限 manage:document-governance（由 accessRules 强制）。成功返回 DeleteDocumentGovernanceResponse。声明了 1 个业务错误码：40321(403)（括号内是 HTTP 状态）
+// @Description DeleteDocumentGovernance handles DELETE /api/v1/datasets/:id/documents/:docId/governance.。需要权限 manage:document-governance（由 accessRules 强制）。成功返回 DeleteDocumentGovernanceResponse。声明了 2 个业务错误码：40321(403)、41314(403)（括号内是 HTTP 状态）
 // @Tags document-governance
 // @ID deleteDocumentGovernance
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Param docId path string true "路径参数 docId"
 // @Success 200 {object} DeleteDocumentGovernanceEnvelope
-// @Failure 403 {object} docs.Envelope "错误码 40321"
+// @Failure 403 {object} docs.Envelope "错误码 40321 / 41314"
 // @Router /api/v1/datasets/{id}/documents/{docId}/governance [delete]
 func contractDeleteDocumentGovernanceEnvelope() {}
 
 // contractGetDocumentGovernanceEnvelope documents GET /api/v1/datasets/{id}/documents/{docId}/governance.
 //
 // @Summary GetDocumentGovernance handles GET /api/v1/datasets/:id/documents/:docId/governance
-// @Description GetDocumentGovernance handles GET /api/v1/datasets/:id/documents/:docId/governance.。需要权限 read:document-governance（由 accessRules 强制）。成功返回 *model.DocumentGovernance。声明了 1 个业务错误码：40421(404)（括号内是 HTTP 状态）
+// @Description GetDocumentGovernance handles GET /api/v1/datasets/:id/documents/:docId/governance.。需要权限 read:document-governance（由 accessRules 强制）。成功返回 *model.DocumentGovernance。声明了 2 个业务错误码：40421(404)、41314(403)（括号内是 HTTP 状态）
 // @Tags document-governance
 // @ID getDocumentGovernance
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Param docId path string true "路径参数 docId"
 // @Success 200 {object} GetDocumentGovernanceEnvelope
+// @Failure 403 {object} docs.Envelope "错误码 41314"
 // @Failure 404 {object} docs.Envelope "错误码 40421"
 // @Router /api/v1/datasets/{id}/documents/{docId}/governance [get]
 func contractGetDocumentGovernanceEnvelope() {}
@@ -8659,7 +8663,7 @@ func contractGetDocumentGovernanceEnvelope() {}
 // contractSetDocumentGovernanceEnvelope documents PUT /api/v1/datasets/{id}/documents/{docId}/governance.
 //
 // @Summary SetDocumentGovernance handles PUT /api/v1/datasets/:id/documents/:docId/governance (T2 文档级治理标注; doc/224 §2.1 结构性新建顶点)
-// @Description SetDocumentGovernance handles PUT /api/v1/datasets/:id/documents/:docId/governance (T2 文档级治理标注; doc/224 §2.1 结构性新建顶点)。需要权限 manage:document-governance（由 accessRules 强制）。请求体类型 service.DocumentGovernanceInput。成功返回 *model.DocumentGovernance。声明了 6 个业务错误码：40000(400)、40121(400)、40122(400)、40123(400)、40124(400)、40125(400)（括号内是 HTTP 状态）
+// @Description SetDocumentGovernance handles PUT /api/v1/datasets/:id/documents/:docId/governance (T2 文档级治理标注; doc/224 §2.1 结构性新建顶点)。需要权限 manage:document-governance（由 accessRules 强制）。请求体类型 service.DocumentGovernanceInput。成功返回 *model.DocumentGovernance。声明了 7 个业务错误码：40000(400)、40121(400)、40122(400)、40123(400)、40124(400)、40125(400)、41314(403)（括号内是 HTTP 状态）
 // @Tags document-governance
 // @ID setDocumentGovernance
 // @Security BearerAuth
@@ -8669,6 +8673,7 @@ func contractGetDocumentGovernanceEnvelope() {}
 // @Param body body service.DocumentGovernanceInput true "请求体（service.DocumentGovernanceInput）"
 // @Success 200 {object} SetDocumentGovernanceEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40000 / 40121 / 40122 / 40123 / 40124 / 40125"
+// @Failure 403 {object} docs.Envelope "错误码 41314"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/datasets/{id}/documents/{docId}/governance [put]
 func contractSetDocumentGovernanceEnvelope() {}
@@ -8676,7 +8681,7 @@ func contractSetDocumentGovernanceEnvelope() {}
 // contractApproveDocumentGovernanceEnvelope documents POST /api/v1/datasets/{id}/documents/{docId}/governance/{decision}.
 //
 // @Summary ApproveDocumentGovernance handles POST /api/v1/datasets/:id/documents/:docId/governance/:decision where :decision ∈ {approve, reject}
-// @Description ApproveDocumentGovernance handles POST /api/v1/datasets/:id/documents/:docId/governance/:decision where :decision ∈ {approve, reject}.。需要权限 manage:document-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.DocumentGovernance。声明了 2 个业务错误码：40321(403)、40921(409)（括号内是 HTTP 状态）
+// @Description ApproveDocumentGovernance handles POST /api/v1/datasets/:id/documents/:docId/governance/:decision where :decision ∈ {approve, reject}.。需要权限 manage:document-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *model.DocumentGovernance。声明了 3 个业务错误码：40321(403)、40921(409)、41314(403)（括号内是 HTTP 状态）
 // @Tags document-governance
 // @ID approveDocumentGovernance
 // @Security BearerAuth
@@ -8686,7 +8691,7 @@ func contractSetDocumentGovernanceEnvelope() {}
 // @Accept json
 // @Param body body object false "本接口不接受请求体"
 // @Success 200 {object} ApproveDocumentGovernanceEnvelope
-// @Failure 403 {object} docs.Envelope "错误码 40321"
+// @Failure 403 {object} docs.Envelope "错误码 40321 / 41314"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 409 {object} docs.Envelope "错误码 40921"
 // @Router /api/v1/datasets/{id}/documents/{docId}/governance/{decision} [post]
@@ -8720,7 +8725,7 @@ func contractUpdateDocumentMetadataEnvelope() {}
 // contractListDocumentParseAttemptsEnvelope documents GET /api/v1/datasets/{id}/documents/{docId}/parse-attempts.
 //
 // @Summary list Document Parse Attempts
-// @Description 需要权限 read:document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ParseAttempt。声明了 1 个业务错误码：50202(502)（括号内是 HTTP 状态）
+// @Description 需要权限 read:document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ParseAttempt。声明了 2 个业务错误码：41314(403)、50202(502)（括号内是 HTTP 状态）
 // @Tags document
 // @ID listDocumentParseAttempts
 // @Security BearerAuth
@@ -8729,6 +8734,7 @@ func contractUpdateDocumentMetadataEnvelope() {}
 // @Param page query string false "查询参数 page（默认 1）"
 // @Param page_size query string false "查询参数 page_size（默认 20）"
 // @Success 200 {object} ListDocumentParseAttemptsEnvelope
+// @Failure 403 {object} docs.Envelope "错误码 41314"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 502 {object} docs.Envelope "错误码 50202"
 // @Router /api/v1/datasets/{id}/documents/{docId}/parse-attempts [get]
@@ -8737,13 +8743,14 @@ func contractListDocumentParseAttemptsEnvelope() {}
 // contractGetLatestDocumentParseQualityReportEnvelope documents GET /api/v1/datasets/{id}/documents/{docId}/parse-quality-report.
 //
 // @Summary get Latest Document Parse Quality Report
-// @Description 需要权限 read:document（由 accessRules 强制）。成功返回 *model.ParseQualityReport。声明了 1 个业务错误码：50202(502)（括号内是 HTTP 状态）
+// @Description 需要权限 read:document（由 accessRules 强制）。成功返回 *model.ParseQualityReport。声明了 2 个业务错误码：41314(403)、50202(502)（括号内是 HTTP 状态）
 // @Tags document
 // @ID getLatestDocumentParseQualityReport
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Param docId path string true "路径参数 docId"
 // @Success 200 {object} GetLatestDocumentParseQualityReportEnvelope
+// @Failure 403 {object} docs.Envelope "错误码 41314"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 502 {object} docs.Envelope "错误码 50202"
 // @Router /api/v1/datasets/{id}/documents/{docId}/parse-quality-report [get]
@@ -8752,7 +8759,7 @@ func contractGetLatestDocumentParseQualityReportEnvelope() {}
 // contractListDocumentParseQualityReportsEnvelope documents GET /api/v1/datasets/{id}/documents/{docId}/parse-quality-reports.
 //
 // @Summary list Document Parse Quality Reports
-// @Description 需要权限 read:document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ParseQualityReport。声明了 1 个业务错误码：50202(502)（括号内是 HTTP 状态）
+// @Description 需要权限 read:document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ParseQualityReport。声明了 2 个业务错误码：41314(403)、50202(502)（括号内是 HTTP 状态）
 // @Tags document
 // @ID listDocumentParseQualityReports
 // @Security BearerAuth
@@ -8761,6 +8768,7 @@ func contractGetLatestDocumentParseQualityReportEnvelope() {}
 // @Param page query string false "查询参数 page（默认 1）"
 // @Param page_size query string false "查询参数 page_size（默认 20）"
 // @Success 200 {object} ListDocumentParseQualityReportsEnvelope
+// @Failure 403 {object} docs.Envelope "错误码 41314"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 502 {object} docs.Envelope "错误码 50202"
 // @Router /api/v1/datasets/{id}/documents/{docId}/parse-quality-reports [get]
@@ -8769,7 +8777,7 @@ func contractListDocumentParseQualityReportsEnvelope() {}
 // contractPreviewDocumentEnvelope documents GET /api/v1/datasets/{id}/documents/{docId}/preview.
 //
 // @Summary PreviewDocument streams a document's raw file so the original can be shown alongside its parsed chunks
-// @Description PreviewDocument streams a document's raw file so the original can be shown alongside its parsed chunks.。需要权限 read:document（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 3 个业务错误码：40304(403)、40305(403)、41316(403)（括号内是 HTTP 状态）
+// @Description PreviewDocument streams a document's raw file so the original can be shown alongside its parsed chunks.。需要权限 read:document（由 accessRules 强制）。成功返回原始字节，媒体类型 。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）
 // @Tags document
 // @ID previewDocument
 // @Security BearerAuth
@@ -8781,7 +8789,7 @@ func contractListDocumentParseQualityReportsEnvelope() {}
 // @Success 200 {string} string "原始字节；媒体类型即载荷："
 // @Failure 400 {object} docs.Envelope "错误码 400"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305 / 41316"
+// @Failure 403 {object} docs.Envelope "错误码 403 / 40304 / 40305"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/datasets/{id}/documents/{docId}/preview [get]
 func contractPreviewDocumentEnvelope() {}
@@ -8789,7 +8797,7 @@ func contractPreviewDocumentEnvelope() {}
 // contractAutoProjectGovernanceEnvelope documents POST /api/v1/datasets/{id}/governance/auto-project.
 //
 // @Summary AutoProjectGovernance handles POST /api/v1/datasets/:id/governance/auto-project
-// @Description AutoProjectGovernance handles POST /api/v1/datasets/:id/governance/auto-project. governor only (execute:document-governance).。需要权限 execute:document-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.GovernanceAutoProjectionResult。声明了 7 个业务错误码：40121(400)、40122(400)、40123(400)、40124(400)、40125(400)、50202(502)、50209(502)（括号内是 HTTP 状态）
+// @Description AutoProjectGovernance handles POST /api/v1/datasets/:id/governance/auto-project. governor only (execute:document-governance).。需要权限 execute:document-governance（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.GovernanceAutoProjectionResult。声明了 8 个业务错误码：40121(400)、40122(400)、40123(400)、40124(400)、40125(400)、41314(403)、50202(502)、50209(502)（括号内是 HTTP 状态）
 // @Tags document-governance
 // @ID autoProjectGovernance
 // @Security BearerAuth
@@ -8798,6 +8806,7 @@ func contractPreviewDocumentEnvelope() {}
 // @Param body body object false "本接口不接受请求体"
 // @Success 200 {object} AutoProjectGovernanceEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40121 / 40122 / 40123 / 40124 / 40125"
+// @Failure 403 {object} docs.Envelope "错误码 41314"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 502 {object} docs.Envelope "错误码 50202 / 50209"
 // @Router /api/v1/datasets/{id}/governance/auto-project [post]
@@ -8956,7 +8965,7 @@ func contractApplyDatasetParseProfileEnvelope() {}
 // contractListDatasetParseQualityReportsEnvelope documents GET /api/v1/datasets/{id}/parse-quality-reports.
 //
 // @Summary list Dataset Parse Quality Reports
-// @Description 需要权限 read:document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ParseQualityReport。声明了 1 个业务错误码：50202(502)（括号内是 HTTP 状态）
+// @Description 需要权限 read:document（由 accessRules 强制）。成功返回分页载荷，items 元素类型 model.ParseQualityReport。声明了 2 个业务错误码：41314(403)、50202(502)（括号内是 HTTP 状态）
 // @Tags document
 // @ID listDatasetParseQualityReports
 // @Security BearerAuth
@@ -8964,6 +8973,7 @@ func contractApplyDatasetParseProfileEnvelope() {}
 // @Param page query string false "查询参数 page（默认 1）"
 // @Param page_size query string false "查询参数 page_size（默认 20）"
 // @Success 200 {object} ListDatasetParseQualityReportsEnvelope
+// @Failure 403 {object} docs.Envelope "错误码 41314"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Failure 502 {object} docs.Envelope "错误码 50202"
 // @Router /api/v1/datasets/{id}/parse-quality-reports [get]
@@ -9578,14 +9588,14 @@ func contractDeleteEvalSetEnvelope() {}
 // contractGetEvalSetEnvelope documents GET /api/v1/eval-sets/{id}.
 //
 // @Summary get Eval Set
-// @Description 需要权限 read:eval-set（由 accessRules 强制）。成功返回 GetEvalSetResponse。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description 需要权限 read:eval-set（由 accessRules 强制）。成功返回 GetEvalSetResponse。声明了 3 个业务错误码：40305(403)、41314(403)、41316(403)（括号内是 HTTP 状态）
 // @Tags eval-set
 // @ID getEvalSet
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Success 200 {object} GetEvalSetEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 40305 / 41314 / 41316"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/eval-sets/{id} [get]
 func contractGetEvalSetEnvelope() {}
@@ -10956,12 +10966,13 @@ func contractDeleteLogicalDocumentEnvelope() {}
 // contractGetLogicalDocumentEnvelope documents GET /api/v1/logical-documents/{id}.
 //
 // @Summary get Logical Document
-// @Description 需要权限 read:logical-document（由 accessRules 强制）。成功返回 *model.LogicalDocument
+// @Description 需要权限 read:logical-document（由 accessRules 强制）。成功返回 *model.LogicalDocument。声明了 1 个业务错误码：41314(403)（括号内是 HTTP 状态）
 // @Tags logical-document
 // @ID getLogicalDocument
 // @Security BearerAuth
 // @Param id path string true "路径参数 id"
 // @Success 200 {object} GetLogicalDocumentEnvelope
+// @Failure 403 {object} docs.Envelope "错误码 41314"
 // @Failure 404 {object} docs.Envelope "错误码 404"
 // @Router /api/v1/logical-documents/{id} [get]
 func contractGetLogicalDocumentEnvelope() {}
@@ -12081,14 +12092,14 @@ func contractListEnterpriseModelRoutePinsEnvelope() {}
 // contractOnboardingReadinessEnvelope documents GET /api/v1/onboarding/readiness.
 //
 // @Summary onboardingReadiness exposes the derived four-milestone readiness projection (doc/228 §3.1 T7.1′)
-// @Description onboardingReadiness exposes the derived four-milestone readiness projection (doc/228 §3.1 T7.1′). Read-only and tenant-local.。需要权限 read:scenario-template（由 accessRules 强制）。成功返回 *service.OnboardingReadiness。声明了 1 个业务错误码：40305(403)（括号内是 HTTP 状态）
+// @Description onboardingReadiness exposes the derived four-milestone readiness projection (doc/228 §3.1 T7.1′). Read-only and tenant-local.。需要权限 read:scenario-template（由 accessRules 强制）。成功返回 *service.OnboardingReadiness。声明了 2 个业务错误码：40305(403)、41314(403)（括号内是 HTTP 状态）
 // @Tags scenario-template
 // @ID onboardingReadiness
 // @Security BearerAuth
 // @Param assistant_id query string false "查询参数 assistant_id"
 // @Success 200 {object} OnboardingReadinessEnvelope
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 40305 / 41314"
 // @Router /api/v1/onboarding/readiness [get]
 func contractOnboardingReadinessEnvelope() {}
 
