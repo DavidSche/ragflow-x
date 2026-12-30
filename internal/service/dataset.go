@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -150,7 +151,14 @@ func (s *Service) defaultEmbeddingModel(ctx context.Context) string {
 // ListDatasets returns all datasets bound to a tenant, joined with live
 // document counts where available.
 // ListDatasets results are memoized briefly so hot paths do not hit RAGFlow.
-func (s *Service) ListDatasets(ctx context.Context, tenantID string, filter repository.DatasetFilter) ([]DatasetSummary, error) {
+func (s *Service) ListDatasets(ctx context.Context, tenantID string, filter repository.DatasetFilter, actorIDs ...string) ([]DatasetSummary, error) {
+	if actorID := knowledgeOpsActorID(actorIDs); actorID != "" {
+		restrictedFilter, err := s.restrictCurrentDatasetFilterForActor(ctx, tenantID, actorID, filter)
+		if err != nil {
+			return nil, err
+		}
+		filter = restrictedFilter
+	}
 	load := func(ctx context.Context) ([]DatasetSummary, error) {
 		links, err := s.Store.ListByTenant(ctx, tenantID, filter)
 		if err != nil {
@@ -173,7 +181,14 @@ func (s *Service) ListDatasets(ctx context.Context, tenantID string, filter repo
 // ListDatasetsForScope is the Resolver-backed governance read path. Unlike the
 // current-workspace cache, governance results are loaded per request so filters
 // and explicit tenant boundaries cannot leak across callers.
-func (s *Service) ListDatasetsForScope(ctx context.Context, scope TenantScope, filter repository.DatasetFilter) ([]DatasetSummary, error) {
+func (s *Service) ListDatasetsForScope(ctx context.Context, scope TenantScope, filter repository.DatasetFilter, actorIDs ...string) ([]DatasetSummary, error) {
+	if actorID := knowledgeOpsActorID(actorIDs); actorID != "" {
+		restrictedFilter, err := s.restrictDatasetScopeFilterForActor(ctx, scope, actorID, filter)
+		if err != nil {
+			return nil, err
+		}
+		filter = restrictedFilter
+	}
 	links, err := s.Store.ListDatasetLinksForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), filter)
 	if err != nil {
 		return nil, err
@@ -224,14 +239,21 @@ func (s *Service) GetDataset(ctx context.Context, tenantID, datasetID string) (*
 }
 
 // GetDatasetForScope reads a dataset only when its owning tenant is authorized
-// by the resolved governance scope.
-func (s *Service) GetDatasetForScope(ctx context.Context, scope TenantScope, datasetID string) (*DatasetSummary, error) {
+// by the resolved governance scope. Current-tenant reads additionally enforce
+// the actor's dataset DataScope, so a direct id lookup cannot bypass the
+// filtered dataset list.
+func (s *Service) GetDatasetForScope(ctx context.Context, scope TenantScope, actorID, datasetID string) (*DatasetSummary, error) {
 	found, err := s.Store.GetDatasetLinkForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), datasetID)
 	if err != nil {
 		return nil, err
 	}
 	if found == nil {
 		return nil, httperr.NotFound("dataset not found")
+	}
+	if scope.Kind == TenantScopeCurrent {
+		if err := s.enforceBusinessDatasetDataScope(ctx, found.TenantID, actorID, []string{found.ID}); err != nil {
+			return nil, err
+		}
 	}
 	tenantName := ""
 	if tenants, err := s.Store.ListAllTenants(ctx); err == nil {
@@ -413,7 +435,14 @@ func (s *Service) DeleteDataset(ctx context.Context, tenantID, datasetID string,
 }
 
 // ListAllDatasets returns all datasets across tenants, used by platform admins.
-func (s *Service) ListAllDatasets(ctx context.Context, filter repository.DatasetFilter) ([]DatasetSummary, error) {
+func (s *Service) ListAllDatasets(ctx context.Context, filter repository.DatasetFilter, actorIDs ...string) ([]DatasetSummary, error) {
+	if actorID := knowledgeOpsActorID(actorIDs); actorID != "" {
+		restrictedFilter, err := s.restrictAllDatasetFilterForActor(ctx, actorID, filter)
+		if err != nil {
+			return nil, err
+		}
+		filter = restrictedFilter
+	}
 	load := func(ctx context.Context) ([]DatasetSummary, error) {
 		links, err := s.Store.ListAllDatasetLinks(ctx, filter)
 		if err != nil {
@@ -432,7 +461,25 @@ func (s *Service) ListAllDatasets(ctx context.Context, filter repository.Dataset
 	if filter.IsActive() {
 		return load(ctx)
 	}
-	return s.cacheDatasets(ctx, "all", load)
+	// The cross-tenant cache key must move with every tenant's DataScope policy
+	// version too (C-09): a policy change anywhere changes how the handler
+	// filters the shared rows, and reusing the previous entry would serve a
+	// pre-change snapshot under the new policy. A state read failure bypasses
+	// the cache rather than falling back to an unversioned key.
+	key := "all"
+	states, stateErr := s.Store.ListDataScopeStates(ctx)
+	if stateErr != nil {
+		return load(ctx)
+	}
+	if len(states) > 0 {
+		parts := make([]string, 0, len(states))
+		for _, state := range states {
+			parts = append(parts, state.TenantID+"="+strconv.FormatInt(state.PolicyVersion, 10)+":"+state.PolicySchemaVersion)
+		}
+		sort.Strings(parts)
+		key += ":ds-" + strings.Join(parts, ",")
+	}
+	return s.cacheDatasets(ctx, key, load)
 }
 
 // DeleteDatasets deletes multiple datasets for a tenant.
@@ -463,13 +510,14 @@ func (s *Service) DeleteDatasets(ctx context.Context, tenantID string, ids []str
 const datasetExportLimit = 10000
 
 // ExportDatasets renders the dataset list as CSV.
-func (s *Service) ExportDatasets(ctx context.Context, tenantID string, scopeAll bool) ([]byte, error) {
+func (s *Service) ExportDatasets(ctx context.Context, tenantID string, scopeAll bool, actorIDs ...string) ([]byte, error) {
+	actorID := knowledgeOpsActorID(actorIDs)
 	var list []DatasetSummary
 	var err error
 	if scopeAll {
-		list, err = s.ListAllDatasets(ctx, repository.DatasetFilter{})
+		list, err = s.ListAllDatasets(ctx, repository.DatasetFilter{}, actorID)
 	} else {
-		list, err = s.ListDatasets(ctx, tenantID, repository.DatasetFilter{})
+		list, err = s.ListDatasets(ctx, tenantID, repository.DatasetFilter{}, actorID)
 	}
 	if err != nil {
 		return nil, err
@@ -482,8 +530,8 @@ func (s *Service) ExportDatasets(ctx context.Context, tenantID string, scopeAll 
 
 // ExportDatasetsForScope renders only datasets visible through the resolved
 // governance scope.
-func (s *Service) ExportDatasetsForScope(ctx context.Context, scope TenantScope) (int64, []byte, error) {
-	return s.exportDatasetsForScope(ctx, scope, "")
+func (s *Service) ExportDatasetsForScope(ctx context.Context, scope TenantScope, actorIDs ...string) (int64, []byte, error) {
+	return s.exportDatasetsForScope(ctx, scope, knowledgeOpsActorID(actorIDs))
 }
 
 // ExportDatasetsForActor renders the governance-visible datasets that the
@@ -495,8 +543,12 @@ func (s *Service) ExportDatasetsForActor(ctx context.Context, scope TenantScope,
 }
 
 func (s *Service) exportDatasetsForScope(ctx context.Context, scope TenantScope, actorID string) (int64, []byte, error) {
+	filter, err := s.restrictDatasetScopeFilterForActor(ctx, scope, actorID, repository.DatasetFilter{})
+	if err != nil {
+		return 0, nil, err
+	}
 	links, total, err := s.Store.ListDatasetLinksForScopePage(
-		ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), repository.DatasetFilter{}, 1, datasetExportLimit,
+		ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), filter, 1, datasetExportLimit,
 	)
 	if err != nil {
 		return 0, nil, err
@@ -511,12 +563,6 @@ func (s *Service) exportDatasetsForScope(ctx context.Context, scope TenantScope,
 		}
 	}
 	list := composeDatasetSummaries(links, tenantName, s.datasetCounts(ctx))
-	if actorID != "" {
-		list, err = s.FilterDatasetsForActor(ctx, actorID, list)
-		if err != nil {
-			return 0, nil, err
-		}
-	}
 	data, err := datasetCSV(list)
 	if err != nil {
 		return 0, nil, err
@@ -636,8 +682,8 @@ func (s *Service) ListDocumentsForUser(ctx context.Context, tenantID, datasetID,
 }
 
 // ListDocumentsForScope lists a dataset's documents for governance reads.
-func (s *Service) ListDocumentsForScope(ctx context.Context, scope TenantScope, datasetID string) ([]DocumentSummary, error) {
-	dataset, err := s.GetDatasetForScope(ctx, scope, datasetID)
+func (s *Service) ListDocumentsForScope(ctx context.Context, scope TenantScope, actorID, datasetID string) ([]DocumentSummary, error) {
+	dataset, err := s.GetDatasetForScope(ctx, scope, actorID, datasetID)
 	if err != nil {
 		return nil, err
 	}
@@ -654,14 +700,9 @@ func (s *Service) ListDocumentsForScope(ctx context.Context, scope TenantScope, 
 
 // ListDocumentChunksForScope returns parsed chunks for a governed dataset read.
 func (s *Service) ListDocumentChunksForScope(ctx context.Context, scope TenantScope, actorID, datasetID, documentID string, page, pageSize int) ([]ChunkSummary, int64, error) {
-	dataset, err := s.GetDatasetForScope(ctx, scope, datasetID)
+	dataset, err := s.GetDatasetForScope(ctx, scope, actorID, datasetID)
 	if err != nil {
 		return nil, 0, err
-	}
-	if scope.Kind == TenantScopeCurrent {
-		if err := s.enforceBusinessDatasetDataScope(ctx, dataset.TenantID, actorID, []string{dataset.ID}); err != nil {
-			return nil, 0, err
-		}
 	}
 	chunks, total, err := s.RAGFlow.ListDocumentChunks(ctx, dataset.RAGFlowDatasetID, documentID, page, pageSize)
 	if err != nil {
@@ -676,14 +717,8 @@ func (s *Service) ListDocumentChunksForScope(ctx context.Context, scope TenantSc
 
 // GetDocumentContentForScope returns document bytes for a governed read.
 func (s *Service) GetDocumentContentForScope(ctx context.Context, scope TenantScope, actorID, datasetID, documentID string) ([]byte, string, error) {
-	dataset, err := s.GetDatasetForScope(ctx, scope, datasetID)
-	if err != nil {
+	if _, err := s.GetDatasetForScope(ctx, scope, actorID, datasetID); err != nil {
 		return nil, "", err
-	}
-	if scope.Kind == TenantScopeCurrent {
-		if err := s.enforceBusinessDatasetDataScope(ctx, dataset.TenantID, actorID, []string{dataset.ID}); err != nil {
-			return nil, "", err
-		}
 	}
 	return s.RAGFlow.GetDocumentContent(ctx, documentID)
 }
@@ -1002,8 +1037,8 @@ func (s *Service) GetDatasetConfig(ctx context.Context, tenantID, datasetID stri
 }
 
 // GetDatasetConfigForScope reads dataset configuration for governance views.
-func (s *Service) GetDatasetConfigForScope(ctx context.Context, scope TenantScope, datasetID string) (*ragflow.DatasetConfig, error) {
-	dataset, err := s.GetDatasetForScope(ctx, scope, datasetID)
+func (s *Service) GetDatasetConfigForScope(ctx context.Context, scope TenantScope, actorID, datasetID string) (*ragflow.DatasetConfig, error) {
+	dataset, err := s.GetDatasetForScope(ctx, scope, actorID, datasetID)
 	if err != nil {
 		return nil, err
 	}

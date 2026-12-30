@@ -165,6 +165,9 @@ func (s *Service) CreateTrialRun(ctx context.Context, tenantID, actorID string, 
 		if existing.ScenarioTemplateID != templateID || existing.AssistantID != assistantID {
 			return nil, httperr.New(409, 40941, "idempotency_key already used by a different trial run")
 		}
+		if err := s.enforceTrialRunDataScope(ctx, tenantID, actorID, existing); err != nil {
+			return nil, err
+		}
 		return s.trialRunView(ctx, existing, true)
 	}
 
@@ -261,8 +264,12 @@ func (s *Service) CreateTrialRun(ctx context.Context, tenantID, actorID string, 
 		Status: model.TrialRunQueued, CreatedAt: now, UpdatedAt: now, Actor: actorID,
 	}
 	if err := s.Store.CreateTrialRun(ctx, run); err != nil {
-		// Lost an idempotency race: return the winner instead of a 500.
+		// Lost an idempotency race: return the winner instead of a 500, but only
+		// after proving the winner is still inside the caller's DataScope.
 		if current, getErr := s.Store.GetTrialRunByIdempotencyKey(ctx, tenantID, key); getErr == nil && current != nil {
+			if scopeErr := s.enforceTrialRunDataScope(ctx, tenantID, actorID, current); scopeErr != nil {
+				return nil, scopeErr
+			}
 			return s.trialRunView(ctx, current, true)
 		}
 		return nil, err
@@ -544,8 +551,44 @@ func buildTrialSummary(results []model.TrialCaseResult) TrialRunSummary {
 	return summary
 }
 
-// GetTrialRun returns one run with its immutable case rows.
-func (s *Service) GetTrialRun(ctx context.Context, tenantID, runID string) (*TrialRunView, error) {
+// enforceTrialRunDataScope rechecks the stored run's assistant and every
+// snapshot dataset for the reading actor. Trial runs persist question text and
+// evidence excerpts, so reading or replaying a run must fail closed after a
+// grant revocation even though the row itself is immutable.
+func (s *Service) enforceTrialRunDataScope(ctx context.Context, tenantID, actorID string, run *model.TrialRun) error {
+	if strings.TrimSpace(actorID) == "" || run == nil {
+		return nil
+	}
+	if err := s.enforceAssistantDataScopeByID(ctx, tenantID, actorID, run.AssistantID); err != nil {
+		return err
+	}
+	datasetIDs := make([]string, 0, 4)
+	snapshot := TrialAuthoringSnapshot{}
+	if err := json.Unmarshal([]byte(run.AuthoringSnapshot), &snapshot); err == nil {
+		datasetIDs = append(datasetIDs, snapshot.DatasetIDs...)
+	}
+	if len(datasetIDs) == 0 && strings.TrimSpace(run.DatasetIDs) != "" {
+		if err := json.Unmarshal([]byte(run.DatasetIDs), &datasetIDs); err != nil {
+			datasetIDs = splitCSV(run.DatasetIDs)
+		}
+	}
+	return s.enforceBusinessDatasetDataScope(ctx, tenantID, actorID, datasetIDs)
+}
+
+func (s *Service) trialRunVisibleToActor(ctx context.Context, tenantID, actorID string, run *model.TrialRun) (bool, error) {
+	err := s.enforceTrialRunDataScope(ctx, tenantID, actorID, run)
+	if err == nil {
+		return true, nil
+	}
+	if dataScopeRefusalError(err) {
+		return false, nil
+	}
+	return false, err
+}
+
+// GetTrialRun returns one run with its immutable case rows. Callers serving an
+// HTTP actor pass actorIDs so DataScope is re-evaluated on every read.
+func (s *Service) GetTrialRun(ctx context.Context, tenantID, runID string, actorIDs ...string) (*TrialRunView, error) {
 	if tenantID == "" {
 		return nil, httperr.BadRequest(40121, "a concrete tenant is required for a trial run")
 	}
@@ -556,28 +599,73 @@ func (s *Service) GetTrialRun(ctx context.Context, tenantID, runID string) (*Tri
 	if run == nil {
 		return nil, httperr.NotFound("trial run not found")
 	}
+	if err := s.enforceTrialRunDataScope(ctx, tenantID, knowledgeOpsActorID(actorIDs), run); err != nil {
+		return nil, err
+	}
 	return s.trialRunView(ctx, run, true)
 }
 
-// ListTrialRuns lists runs for one template or assistant, newest first.
-func (s *Service) ListTrialRuns(ctx context.Context, tenantID string, in TrialRunInput) ([]TrialRunView, error) {
+// ListTrialRuns lists runs for one template or assistant, newest first. When
+// DataScope is active, hidden runs are removed before the 20-row response cap
+// so they neither leak nor consume visible slots.
+func (s *Service) ListTrialRuns(ctx context.Context, tenantID string, in TrialRunInput, actorIDs ...string) ([]TrialRunView, error) {
 	if tenantID == "" {
 		return nil, httperr.BadRequest(40121, "a concrete tenant is required for a trial run")
 	}
-	runs, err := s.Store.ListTrialRuns(ctx, tenantID, repository.TrialRunFilter{
+	actorID := knowledgeOpsActorID(actorIDs)
+	filter := repository.TrialRunFilter{
 		ScenarioTemplateID: strings.TrimSpace(in.ScenarioTemplateID),
 		AssistantID:        strings.TrimSpace(in.AssistantID),
-	}, 20)
+	}
+	const listLimit = 20
+	const scanBatch = 50
+	state, err := s.dataScopeBusinessActive(ctx, tenantID)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]TrialRunView, 0, len(runs))
-	for i := range runs {
-		view, err := s.trialRunView(ctx, &runs[i], false)
+	if actorID == "" || state == nil {
+		runs, err := s.Store.ListTrialRuns(ctx, tenantID, filter, listLimit)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, *view)
+		out := make([]TrialRunView, 0, len(runs))
+		for i := range runs {
+			view, err := s.trialRunView(ctx, &runs[i], false)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, *view)
+		}
+		return out, nil
+	}
+	out := make([]TrialRunView, 0, listLimit)
+	for offset := 0; len(out) < listLimit; {
+		filter.Offset = offset
+		runs, err := s.Store.ListTrialRuns(ctx, tenantID, filter, scanBatch)
+		if err != nil {
+			return nil, err
+		}
+		for i := range runs {
+			visible, err := s.trialRunVisibleToActor(ctx, tenantID, actorID, &runs[i])
+			if err != nil {
+				return nil, err
+			}
+			if !visible {
+				continue
+			}
+			view, err := s.trialRunView(ctx, &runs[i], false)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, *view)
+			if len(out) == listLimit {
+				break
+			}
+		}
+		if len(runs) < scanBatch {
+			break
+		}
+		offset += len(runs)
 	}
 	return out, nil
 }
@@ -585,7 +673,7 @@ func (s *Service) ListTrialRuns(ctx context.Context, tenantID string, in TrialRu
 // CancelTrialRun stops a queued/running run between cases. Terminal runs are
 // returned unchanged (cancel is idempotent, never rewrites history).
 func (s *Service) CancelTrialRun(ctx context.Context, tenantID, actorID, runID string) (*TrialRunView, error) {
-	view, err := s.GetTrialRun(ctx, tenantID, runID)
+	view, err := s.GetTrialRun(ctx, tenantID, runID, actorID)
 	if err != nil {
 		return nil, err
 	}
@@ -611,7 +699,7 @@ func (s *Service) CancelTrialRun(ctx context.Context, tenantID, actorID, runID s
 		_ = s.Store.UpdateTrialRun(ctx, run)
 		s.recordTrialAudit(ctx, run, "trial_run.cancel", "SUCCESS")
 	}
-	return s.GetTrialRun(ctx, tenantID, runID)
+	return s.GetTrialRun(ctx, tenantID, runID, actorID)
 }
 
 // FailInterruptedTrialRuns terminalizes runs orphaned by a restart; they are

@@ -38,12 +38,16 @@ func (s *Service) ListChats(ctx context.Context, tenantID string, scopeAll bool,
 
 // ListChatsForScope is the Resolver-backed governance read path. It preserves
 // tenant attribution and never grants cross-tenant mutation rights.
-func (s *Service) ListChatsForScope(ctx context.Context, scope TenantScope, filter repository.ChatFilter, page, pageSize int) ([]model.ChatShadow, int64, error) {
+func (s *Service) ListChatsForScope(ctx context.Context, scope TenantScope, filter repository.ChatFilter, page, pageSize int, actorIDs ...string) ([]model.ChatShadow, int64, error) {
 	if page < 1 {
 		page = 1
 	}
 	if pageSize < 1 || pageSize > 200 {
 		pageSize = 20
+	}
+	filter, _, err := s.restrictChatScopeFilterForActor(ctx, scope, knowledgeOpsActorID(actorIDs), filter)
+	if err != nil {
+		return nil, 0, err
 	}
 	return s.Store.ListChatShadowsForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), filter, page, pageSize)
 }
@@ -62,13 +66,16 @@ func (s *Service) GetChat(ctx context.Context, tenantID, chatID string, scopeAll
 
 // GetChatForScope reads a chat assistant only when it belongs to the resolved
 // tenant scope.
-func (s *Service) GetChatForScope(ctx context.Context, scope TenantScope, chatID string) (*model.ChatShadow, error) {
+func (s *Service) GetChatForScope(ctx context.Context, scope TenantScope, chatID string, actorIDs ...string) (*model.ChatShadow, error) {
 	cs, err := s.Store.GetChatShadowForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), chatID)
 	if err != nil {
 		return nil, err
 	}
 	if cs == nil {
 		return nil, httperr.NotFound("chat not found")
+	}
+	if err := s.enforceCurrentScopeTargetDataScope(ctx, scope, knowledgeOpsActorID(actorIDs), "chat", cs.ID); err != nil {
+		return nil, err
 	}
 	return cs, nil
 }
@@ -109,8 +116,8 @@ func (s *Service) GetChatConfig(ctx context.Context, tenantID, chatID string, sc
 
 // GetChatConfigForScope returns live configuration for a governance read. The
 // caller must still go through the current-workspace update endpoint to edit it.
-func (s *Service) GetChatConfigForScope(ctx context.Context, scope TenantScope, chatID string) (*ChatConfig, error) {
-	cs, err := s.GetChatForScope(ctx, scope, chatID)
+func (s *Service) GetChatConfigForScope(ctx context.Context, scope TenantScope, chatID string, actorIDs ...string) (*ChatConfig, error) {
+	cs, err := s.GetChatForScope(ctx, scope, chatID, actorIDs...)
 	if err != nil {
 		return nil, err
 	}
@@ -427,13 +434,16 @@ func (s *Service) markSessionAttachmentCleanup(ctx context.Context, tenantID, ch
 }
 
 // ListChatSessions lists the sessions of an owned chat assistant.
-func (s *Service) ListChatSessions(ctx context.Context, tenantID, chatID string, scopeAll bool, opts ragflow.SessionListOptions) ([]ragflow.Session, error) {
+func (s *Service) ListChatSessions(ctx context.Context, tenantID, chatID string, scopeAll bool, opts ragflow.SessionListOptions, actorIDs ...string) ([]ragflow.Session, error) {
 	cs, err := s.getOwnedChat(ctx, tenantID, chatID, scopeAll)
 	if err != nil {
 		return nil, err
 	}
 	if cs == nil {
 		return nil, httperr.NotFound("chat not found")
+	}
+	if err := s.enforceOwnedTargetActor(ctx, tenantID, "chat", chatID, actorIDs...); err != nil {
+		return nil, err
 	}
 	sessions, err := s.RAGFlow.ListChatSessions(ctx, chatID, opts)
 	if err != nil {
@@ -443,13 +453,16 @@ func (s *Service) ListChatSessions(ctx context.Context, tenantID, chatID string,
 }
 
 // GetChatSession returns an owned chat's session with messages.
-func (s *Service) GetChatSession(ctx context.Context, tenantID, chatID, sessionID string, scopeAll bool) (*ragflow.Session, error) {
+func (s *Service) GetChatSession(ctx context.Context, tenantID, chatID, sessionID string, scopeAll bool, actorIDs ...string) (*ragflow.Session, error) {
 	cs, err := s.getOwnedChat(ctx, tenantID, chatID, scopeAll)
 	if err != nil {
 		return nil, err
 	}
 	if cs == nil {
 		return nil, httperr.NotFound("chat not found")
+	}
+	if err := s.enforceOwnedTargetActor(ctx, tenantID, "chat", chatID, actorIDs...); err != nil {
+		return nil, err
 	}
 	sess, err := s.RAGFlow.GetChatSession(ctx, chatID, sessionID)
 	if err != nil {
@@ -462,8 +475,8 @@ func (s *Service) GetChatSession(ctx context.Context, tenantID, chatID, sessionI
 }
 
 // ListChatSessionMessages returns an owned chat session as bounded pages.
-func (s *Service) ListChatSessionMessages(ctx context.Context, tenantID, chatID, sessionID string, scopeAll bool, opts ragflow.SessionMessagePageOptions) ([]SessionMessage, string, error) {
-	if _, err := s.GetChatSession(ctx, tenantID, chatID, sessionID, scopeAll); err != nil {
+func (s *Service) ListChatSessionMessages(ctx context.Context, tenantID, chatID, sessionID string, scopeAll bool, opts ragflow.SessionMessagePageOptions, actorIDs ...string) ([]SessionMessage, string, error) {
+	if _, err := s.GetChatSession(ctx, tenantID, chatID, sessionID, scopeAll, actorIDs...); err != nil {
 		return nil, "", err
 	}
 	items, next, err := s.RAGFlow.ListChatSessionMessages(ctx, chatID, sessionID, opts)
@@ -474,13 +487,16 @@ func (s *Service) ListChatSessionMessages(ctx context.Context, tenantID, chatID,
 }
 
 // CreateChatSession creates a session on an owned chat assistant.
-func (s *Service) CreateChatSession(ctx context.Context, tenantID, chatID, name string, scopeAll bool) (*ragflow.Session, error) {
+func (s *Service) CreateChatSession(ctx context.Context, tenantID, chatID, name string, scopeAll bool, actorIDs ...string) (*ragflow.Session, error) {
 	cs, err := s.getOwnedChat(ctx, tenantID, chatID, scopeAll)
 	if err != nil {
 		return nil, err
 	}
 	if cs == nil {
 		return nil, httperr.NotFound("chat not found")
+	}
+	if err := s.enforceOwnedTargetActor(ctx, tenantID, "chat", chatID, actorIDs...); err != nil {
+		return nil, err
 	}
 	sess, err := s.RAGFlow.CreateChatSession(ctx, chatID, name)
 	if err != nil {
@@ -490,13 +506,16 @@ func (s *Service) CreateChatSession(ctx context.Context, tenantID, chatID, name 
 }
 
 // DeleteChatSessions deletes sessions of an owned chat assistant.
-func (s *Service) DeleteChatSessions(ctx context.Context, tenantID, chatID string, sessionIDs []string, scopeAll bool) error {
+func (s *Service) DeleteChatSessions(ctx context.Context, tenantID, chatID string, sessionIDs []string, scopeAll bool, actorIDs ...string) error {
 	cs, err := s.getOwnedChat(ctx, tenantID, chatID, scopeAll)
 	if err != nil {
 		return err
 	}
 	if cs == nil {
 		return httperr.NotFound("chat not found")
+	}
+	if err := s.enforceOwnedTargetActor(ctx, tenantID, "chat", chatID, actorIDs...); err != nil {
+		return err
 	}
 	// Read each session before deleting it: upstream removes only the file ids
 	// that are actually stored on the session's messages, and removing the
@@ -515,6 +534,17 @@ func (s *Service) DeleteChatSessions(ctx context.Context, tenantID, chatID strin
 		s.markSessionAttachmentCleanup(ctx, cs.TenantID, chatID, sessionID, evidence[sessionID], "chat_session_deleted")
 	}
 	return nil
+}
+
+// enforceOwnedTargetActor applies DataScope to a tenant-owned business target
+// when the caller supplied an actor. Omitting actorIDs keeps internal/system
+// callers on their previous behavior; HTTP handlers always pass the user id.
+func (s *Service) enforceOwnedTargetActor(ctx context.Context, tenantID, resource, targetID string, actorIDs ...string) error {
+	if len(actorIDs) == 0 {
+		return nil
+	}
+	_, err := s.enforceBusinessTargetByID(ctx, tenantID, knowledgeOpsActorID(actorIDs), resource, targetID)
+	return err
 }
 
 // getOwnedChat resolves a chat shadow scoped to the caller's tenant (unless
@@ -722,13 +752,16 @@ func chatAuthoringToProvider(a ChatAuthoring) ragflow.UpdateChatRequest {
 }
 
 // UpdateChatSession renames a session of an owned chat assistant.
-func (s *Service) UpdateChatSession(ctx context.Context, tenantID, chatID, sessionID, name string, scopeAll bool) (*ragflow.Session, error) {
+func (s *Service) UpdateChatSession(ctx context.Context, tenantID, chatID, sessionID, name string, scopeAll bool, actorIDs ...string) (*ragflow.Session, error) {
 	cs, err := s.getOwnedChat(ctx, tenantID, chatID, scopeAll)
 	if err != nil {
 		return nil, err
 	}
 	if cs == nil {
 		return nil, httperr.NotFound("chat not found")
+	}
+	if err := s.enforceOwnedTargetActor(ctx, tenantID, "chat", chatID, actorIDs...); err != nil {
+		return nil, err
 	}
 	sess, err := s.RAGFlow.UpdateChatSession(ctx, chatID, sessionID, name)
 	if err != nil {
@@ -909,13 +942,16 @@ func (s *Service) validateOwnedDatasets(ctx context.Context, tenantID string, da
 	if err != nil {
 		return httperr.New(502, 50248, "无法校验数据集归属")
 	}
+	ownedIDs := make([]string, 0, len(owned))
+	for _, d := range owned {
+		if d.ID != "" {
+			ownedIDs = append(ownedIDs, d.ID)
+		}
+	}
 	claimedOther := map[string]bool{} // engine ids linked by ANY other tenant.
-	if allLinks, lerr := s.Store.ListDatasetLinksForScope(ctx, true, nil, repository.DatasetFilter{}); lerr == nil {
-		for _, l := range allLinks {
-			if l.RAGFlowDatasetID == "" || l.TenantID == tenantID {
-				continue
-			}
-			claimedOther[l.RAGFlowDatasetID] = true
+	if claimedIDs, lerr := s.Store.ListClaimedRAGFlowDatasetIDs(ctx, ownedIDs, tenantID); lerr == nil {
+		for _, datasetID := range claimedIDs {
+			claimedOther[datasetID] = true
 		}
 	}
 	has := map[string]bool{}

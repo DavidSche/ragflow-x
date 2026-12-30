@@ -21,7 +21,8 @@ func getDatasetFreshness(c *gin.Context) {
 		return
 	}
 	tenantID := scope.CurrentTenantID()
-	item, err := handlerFrom(c).Service.GetDatasetFreshness(c.Request.Context(), tenantID, c.Param("id"))
+	userID := c.GetString(middleware.ContextUserID)
+	item, err := handlerFrom(c).Service.GetDatasetFreshness(c.Request.Context(), tenantID, c.Param("id"), userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -35,6 +36,7 @@ func listDatasetFreshnessSources(c *gin.Context) {
 		return
 	}
 	tenantID := scope.CurrentTenantID()
+	userID := c.GetString(middleware.ContextUserID)
 	page, pageSize := pageParams(c)
 	filter := service.FreshnessSourceFilter{
 		SyncHealth:  c.Query("sync_health"),
@@ -44,7 +46,7 @@ func listDatasetFreshnessSources(c *gin.Context) {
 		PageSize:    pageSize,
 	}
 	items, total, err := handlerFrom(c).Service.ListDatasetFreshnessSources(
-		c.Request.Context(), tenantID, c.Param("id"), filter,
+		c.Request.Context(), tenantID, c.Param("id"), filter, userID,
 	)
 	if err != nil {
 		response.Err(c, err)
@@ -54,8 +56,13 @@ func listDatasetFreshnessSources(c *gin.Context) {
 }
 
 func getKnowledgeFreshnessOverview(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
-	item, err := handlerFrom(c).Service.GetKnowledgeFreshnessOverview(c.Request.Context(), tenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "dataset")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
+	userID := c.GetString(middleware.ContextUserID)
+	item, err := handlerFrom(c).Service.GetKnowledgeFreshnessOverview(c.Request.Context(), tenantID, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -120,7 +127,8 @@ func getDatasetFreshnessPolicy(c *gin.Context) {
 		return
 	}
 	tenantID := scope.CurrentTenantID()
-	view, err := handlerFrom(c).Service.GetDatasetFreshnessPolicy(c.Request.Context(), tenantID, c.Param("id"))
+	userID := c.GetString(middleware.ContextUserID)
+	view, err := handlerFrom(c).Service.GetDatasetFreshnessPolicy(c.Request.Context(), tenantID, c.Param("id"), userID)
 	if err != nil {
 		response.Err(c, err)
 		return

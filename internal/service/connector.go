@@ -438,8 +438,19 @@ func validateConnectorSchedule(kind string, value int) error {
 }
 
 // ListConnectors returns a page of connector bindings for the scope.
-func (s *Service) ListConnectors(ctx context.Context, scopeAll bool, tenantIDs []string, status, datasetID string, page, pageSize int) ([]model.Connector, int64, error) {
-	list, total, err := s.Store.ListConnectorsForScope(ctx, scopeAll, tenantIDs, status, datasetID, page, pageSize)
+func (s *Service) ListConnectors(ctx context.Context, scopeAll bool, tenantIDs []string, status, datasetID string, page, pageSize int, actorIDs ...string) ([]model.Connector, int64, error) {
+	actorID := knowledgeOpsActorID(actorIDs)
+	datasetIDs, restricted, err := s.connectorDatasetScopeForActor(ctx, scopeAll, tenantIDs, actorID)
+	if err != nil {
+		return nil, 0, err
+	}
+	var list []model.Connector
+	var total int64
+	if restricted {
+		list, total, err = s.Store.ListConnectorsForScope(ctx, scopeAll, tenantIDs, status, datasetID, page, pageSize, datasetIDs...)
+	} else {
+		list, total, err = s.Store.ListConnectorsForScope(ctx, scopeAll, tenantIDs, status, datasetID, page, pageSize)
+	}
 	if err == nil {
 		obs.Get().SetConnectorActiveConnectors(total)
 	}
@@ -447,12 +458,23 @@ func (s *Service) ListConnectors(ctx context.Context, scopeAll bool, tenantIDs [
 }
 
 // ListConnectorRuns returns a page of run history for the scope.
-func (s *Service) ListConnectorRuns(ctx context.Context, scopeAll bool, tenantIDs []string, connectorID string, page, pageSize int) ([]model.ConnectorRun, int64, error) {
+func (s *Service) ListConnectorRuns(ctx context.Context, scopeAll bool, tenantIDs []string, connectorID string, page, pageSize int, actorIDs ...string) ([]model.ConnectorRun, int64, error) {
+	if actorID := knowledgeOpsActorID(actorIDs); actorID != "" {
+		c, err := s.Store.GetConnectorForScope(ctx, scopeAll, tenantIDs, connectorID)
+		if err != nil {
+			return nil, 0, err
+		}
+		if c != nil {
+			if err := s.enforceConnectorReadableByActor(ctx, c, actorID); err != nil {
+				return nil, 0, err
+			}
+		}
+	}
 	return s.Store.ListConnectorRunsForScope(ctx, scopeAll, tenantIDs, connectorID, page, pageSize)
 }
 
 // GetConnectorRun returns one run row scoped to the caller's connectors.
-func (s *Service) GetConnectorRun(ctx context.Context, scopeAll bool, tenantIDs []string, connectorID, runID string) (*model.ConnectorRun, error) {
+func (s *Service) GetConnectorRun(ctx context.Context, scopeAll bool, tenantIDs []string, connectorID, runID string, actorIDs ...string) (*model.ConnectorRun, error) {
 	run, err := s.Store.GetConnectorRunForScope(ctx, scopeAll, tenantIDs, connectorID, runID)
 	if err != nil {
 		return nil, httperr.NotFound("connector run not found")
@@ -460,17 +482,31 @@ func (s *Service) GetConnectorRun(ctx context.Context, scopeAll bool, tenantIDs 
 	if run == nil {
 		return nil, httperr.NotFound("connector run not found")
 	}
+	if actorID := knowledgeOpsActorID(actorIDs); actorID != "" {
+		c, cerr := s.Store.GetConnectorForScope(ctx, scopeAll, tenantIDs, connectorID)
+		if cerr != nil {
+			return nil, cerr
+		}
+		if c != nil {
+			if err := s.enforceConnectorReadableByActor(ctx, c, actorID); err != nil {
+				return nil, err
+			}
+		}
+	}
 	return run, nil
 }
 
 // GetConnectorForScope returns one connector with credentials sealed.
-func (s *Service) GetConnectorForScope(ctx context.Context, scopeAll bool, tenantIDs []string, id string) (*model.Connector, error) {
+func (s *Service) GetConnectorForScope(ctx context.Context, scopeAll bool, tenantIDs []string, id string, actorIDs ...string) (*model.Connector, error) {
 	c, err := s.Store.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
 	if err != nil {
 		return nil, err
 	}
 	if c == nil {
 		return nil, httperr.New(404, 40330, errConnectorNotFound)
+	}
+	if err := s.enforceConnectorReadableByActor(ctx, c, actorIDs...); err != nil {
+		return nil, err
 	}
 	return c, nil
 }
@@ -513,7 +549,7 @@ func (s *Service) TestConnector(ctx context.Context, in ConnectorTestInput) erro
 // TestConnectorByID probes a persisted connector with its sealed credential
 // (doc/225 §7.2: POST /connectors/:id/test is read-only).
 func (s *Service) TestConnectorByID(ctx context.Context, scopeAll bool, tenantIDs []string, id, actorID string) (*ConnectorHealth, error) {
-	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
+	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id, actorID)
 	if err != nil {
 		return nil, err
 	}
@@ -3217,8 +3253,8 @@ type SourceMappingInput struct {
 // ListConnectorMappings returns the mappings of one binding, newest numbering
 // included: a client that cannot see `mapping_version` cannot tell a saved edit
 // from a rejected one.
-func (s *Service) ListConnectorMappings(ctx context.Context, scopeAll bool, tenantIDs []string, id string) ([]model.SourceMapping, error) {
-	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
+func (s *Service) ListConnectorMappings(ctx context.Context, scopeAll bool, tenantIDs []string, id string, actorIDs ...string) ([]model.SourceMapping, error) {
+	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id, actorIDs...)
 	if err != nil {
 		return nil, err
 	}

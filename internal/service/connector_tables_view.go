@@ -82,8 +82,8 @@ type ConnectorTableOverview struct {
 // keeps the endpoint's existing contract: an unreachable source is a 502, an
 // undiscoverable provider a 400 — this is a read of the source, so it fails the same
 // way the wizard's list does.
-func (s *Service) ConnectorTablesOverview(ctx context.Context, scopeAll bool, tenantIDs []string, id string) (*ConnectorTableOverview, error) {
-	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
+func (s *Service) ConnectorTablesOverview(ctx context.Context, scopeAll bool, tenantIDs []string, id string, actorIDs ...string) (*ConnectorTableOverview, error) {
+	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id, actorIDs...)
 	if err != nil {
 		return nil, err
 	}

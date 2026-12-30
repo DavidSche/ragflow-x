@@ -209,8 +209,8 @@ func (s *Service) TestDatasetRetrieval(
 // GetDatasetGraphForScope returns the read-only knowledge graph for one
 // dataset (C6). The graph itself is produced by the engine's compilation
 // pipeline; this panel only renders it, so no knowledge-ops event is recorded.
-func (s *Service) GetDatasetGraphForScope(ctx context.Context, scope TenantScope, datasetID string) (*ragflow.DatasetKnowledgeGraph, error) {
-	dataset, err := s.GetDatasetForScope(ctx, scope, datasetID)
+func (s *Service) GetDatasetGraphForScope(ctx context.Context, scope TenantScope, actorID, datasetID string) (*ragflow.DatasetKnowledgeGraph, error) {
+	dataset, err := s.GetDatasetForScope(ctx, scope, actorID, datasetID)
 	if err != nil {
 		return nil, err
 	}

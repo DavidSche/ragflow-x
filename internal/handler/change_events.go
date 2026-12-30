@@ -31,6 +31,7 @@ func listDatasetChangeEvents(c *gin.Context) {
 		return
 	}
 	tenantID := scope.CurrentTenantID()
+	userID := c.GetString(middleware.ContextUserID)
 	// `limit`, not page/page_size: this is a newest-first window over a churning table, and
 	// a page number would promise a stable ordering the queue does not have. The response
 	// says `truncated` instead, so "there is more" is visible without a total count that
@@ -41,7 +42,7 @@ func listDatasetChangeEvents(c *gin.Context) {
 	// rather than hidden in a refusal the console would have to pre-empt.
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "0"))
 	listing, err := handlerFrom(c).Service.ListDatasetChangeEvents(
-		c.Request.Context(), tenantID, c.Param("id"), c.Query("status"), limit,
+		c.Request.Context(), tenantID, c.Param("id"), c.Query("status"), limit, userID,
 	)
 	if err != nil {
 		response.Err(c, err)
@@ -136,10 +137,15 @@ func RegisterChangeEventRoutes(group *gin.RouterGroup) {
 // unvalidated, the way every other listing treats page_size — the answer says `truncated`
 // when it cut the page, so the clamp is visible in the response.
 func listTenantChangeEvents(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "dataset")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
+	userID := c.GetString(middleware.ContextUserID)
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "0"))
 	feed, err := handlerFrom(c).Service.GetTenantChangeEventFeed(
-		c.Request.Context(), tenantID, c.Query("status"), limit,
+		c.Request.Context(), tenantID, c.Query("status"), limit, userID,
 	)
 	if err != nil {
 		response.Err(c, err)
@@ -155,10 +161,15 @@ func listTenantChangeEvents(c *gin.Context) {
 // that produces it), and `limit` is passed through unvalidated like every other listing: the
 // response says which class got cut, so the clamp is visible in the answer.
 func listTenantChangeEventOrphans(c *gin.Context) {
-	tenantID := c.GetString(middleware.ContextTenantID)
+	scope, ok := handlerFrom(c).resolveGovernedReadOrCurrent(c, "dataset")
+	if !ok {
+		return
+	}
+	tenantID := scope.CurrentTenantID()
+	userID := c.GetString(middleware.ContextUserID)
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "0"))
 	listing, err := handlerFrom(c).Service.GetTenantChangeEventOrphans(
-		c.Request.Context(), tenantID, c.Query("kind"), limit,
+		c.Request.Context(), tenantID, c.Query("kind"), limit, userID,
 	)
 	if err != nil {
 		response.Err(c, err)

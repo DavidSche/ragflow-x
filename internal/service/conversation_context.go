@@ -45,10 +45,24 @@ func (s *Service) PreviewConversationContext(
 	if err := s.enforceAssistantDataScopeByID(ctx, tenantID, actorID, input.AssistantID); err != nil {
 		return nil, err
 	}
+	dataScopeInputs, err := s.previewContextDecisionDataScopeInputs(ctx, tenantID, actorID, input.AssistantID)
+	if err != nil {
+		return nil, err
+	}
+	dataScopeActive := dataScopeInputs["data_scope_policy_version"] != "inactive"
 	if existing, err := s.Store.GetContextDecisionByRequest(ctx, tenantID, input.RequestID); err != nil {
 		return nil, err
 	} else if existing != nil {
-		return &ConversationContextPreview{Decision: existing, Reason: contextReason(existing.Decision)}, nil
+		if !s.matchContextDecisionDataScope(ctx, decisionDetailMap(existing), dataScopeInputs) {
+			return nil, httperr.New(409, 40960, "conversation context data-scope decision changed")
+		}
+		if existing.Decision == "memory_allowed" && dataScopeActive {
+			return nil, httperr.New(409, 40960, "conversation context memory source is unverifiable under active data scope")
+		}
+		return &ConversationContextPreview{
+			Decision: existing, MemoryEligible: existing.Decision == "memory_allowed",
+			Reason: contextDecisionReason(existing),
+		}, nil
 	}
 	policies, _, err := s.Store.ListMemoryPolicies(ctx, tenantID, repository.MemoryPolicyFilter{
 		Scope: "user", UserID: actorID, AssistantID: input.AssistantID, State: model.MemoryPolicyActive,
@@ -62,11 +76,15 @@ func (s *Service) PreviewConversationContext(
 	policyGeneration := int64(0)
 	consentVersion := int64(0)
 	if len(policies) > 0 && policies[0].ReadPolicy != "deny" {
-		decision = "memory_allowed"
-		reason = "active_policy"
 		memoryPolicyID = policies[0].ID
 		policyGeneration = policies[0].PolicyGeneration
 		consentVersion = policies[0].ConsentVersion
+		if dataScopeActive {
+			reason = "memory_source_unverifiable"
+		} else {
+			decision = "memory_allowed"
+			reason = "active_policy"
+		}
 	}
 	now := time.Now().UTC()
 	detail := map[string]interface{}{
@@ -77,9 +95,16 @@ func (s *Service) PreviewConversationContext(
 		"search_side_effect":       false,
 		"memory_operation_created": false,
 	}
+	for key, value := range dataScopeInputs {
+		detail[key] = value
+	}
 	rawDetail, _ := json.Marshal(detail)
-	hash := sha256.Sum256([]byte(input.RequestKind + "\x1f" + input.AssistantID + "\x1f" +
-		actorID + "\x1f" + reason))
+	hash := sha256.Sum256([]byte(strings.Join([]string{
+		input.RequestKind, input.AssistantID, actorID, reason,
+		dataScopeInputs["data_scope_policy_version"],
+		dataScopeInputs["data_scope_policy_schema_version"],
+		dataScopeInputs["data_scope_decision_summary"],
+	}, "\x1f")))
 	item := &model.ContextDecision{
 		ID: id.New(), TenantID: tenantID, RequestID: input.RequestID,
 		RequestKind: input.RequestKind, AssistantID: input.AssistantID,
@@ -183,4 +208,12 @@ func contextReason(decision string) string {
 		return "active_policy"
 	}
 	return "no_active_policy"
+}
+
+func contextDecisionReason(decision *model.ContextDecision) string {
+	detail := decisionDetailMap(decision)
+	if reason, _ := detail["reason"].(string); reason != "" {
+		return reason
+	}
+	return contextReason(decision.Decision)
 }

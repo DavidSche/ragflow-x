@@ -67,10 +67,10 @@ func listExecutionSnapshots(c *gin.Context) {
 }
 
 func listEvaluationRuns(c *gin.Context) {
-	tenantID, _ := releaseGovernanceContext(c)
+	tenantID, userID := releaseGovernanceContext(c)
 	page, pageSize := pageParams(c)
 	items, total, err := handlerFrom(c).Service.ListEvaluationRuns(
-		c.Request.Context(), tenantID, evaluationScopeFilter(c), page, pageSize,
+		c.Request.Context(), tenantID, evaluationScopeFilter(c), page, pageSize, userID,
 	)
 	if err != nil {
 		response.Err(c, err)

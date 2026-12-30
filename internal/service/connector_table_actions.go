@@ -135,8 +135,8 @@ type ConnectorTableRetireResult struct {
 // not publish from yet (doc/410 §8.2). Discovery reads the stored spec and
 // credential, so the dialog cannot be used to probe a source the caller cannot
 // already reach.
-func (s *Service) SuggestConnectorTableFor(ctx context.Context, scopeAll bool, tenantIDs []string, id, table string) (*ConnectorSuggestResult, error) {
-	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
+func (s *Service) SuggestConnectorTableFor(ctx context.Context, scopeAll bool, tenantIDs []string, id, table string, actorIDs ...string) (*ConnectorSuggestResult, error) {
+	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id, actorIDs...)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +165,7 @@ func (s *Service) SuggestConnectorTableFor(ctx context.Context, scopeAll bool, t
 // table that is adopted without its identity being proven publishes duplicates for
 // as long as nobody looks.
 func (s *Service) AdoptConnectorTable(ctx context.Context, scopeAll bool, tenantIDs []string, id string, in ConnectorTableAdoptInput) (*model.Connector, *ConnectorTableAdoptResult, error) {
-	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
+	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id, in.ActorID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -400,8 +400,8 @@ func (s *Service) writeConnectorTableSet(ctx context.Context, c *model.Connector
 
 // PreviewConnectorTableRetire sizes a retirement before anyone confirms it
 // (doc/410 §3.4). Read-only: it counts, it does not decide.
-func (s *Service) PreviewConnectorTableRetire(ctx context.Context, scopeAll bool, tenantIDs []string, id string, tables []string) (*ConnectorTableRetirePreview, error) {
-	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
+func (s *Service) PreviewConnectorTableRetire(ctx context.Context, scopeAll bool, tenantIDs []string, id string, tables []string, actorIDs ...string) (*ConnectorTableRetirePreview, error) {
+	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id, actorIDs...)
 	if err != nil {
 		return nil, err
 	}
@@ -434,7 +434,7 @@ func (s *Service) PreviewConnectorTableRetire(ctx context.Context, scopeAll bool
 // republishes — noisy but self-healing. The other order would leave documents
 // nobody will ever update again, with no binding that mentions them.
 func (s *Service) RetireConnectorTables(ctx context.Context, scopeAll bool, tenantIDs []string, id string, tables []string, approved bool, actorID string) (*ConnectorTableRetireResult, error) {
-	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
+	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id, actorID)
 	if err != nil {
 		return nil, err
 	}

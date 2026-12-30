@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"errors"
+	"sort"
+	"strings"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"gorm.io/gorm"
@@ -13,6 +15,12 @@ import (
 type AssistantCatalogFilter struct {
 	Kinds []string
 	Query string
+	// TargetIDs restricts the query to explicit visible entries per kind when
+	// RestrictTargets is true. The flag distinguishes "no DataScope
+	// restriction" from "visible set is empty" (an empty restricted set must
+	// return zero rows instead of widening to the whole tenant).
+	TargetIDs       map[string][]string
+	RestrictTargets bool
 }
 
 // AssistantCatalogRepo persists the discovery read model. Governance fields are
@@ -23,6 +31,7 @@ type AssistantCatalogRepo interface {
 	SyncAssistantCatalogBasicFields(ctx context.Context, item *model.AssistantCatalog) error
 	UpdateAssistantGovernanceFields(ctx context.Context, item *model.AssistantCatalog) error
 	ListAssistantCatalogs(ctx context.Context, tenantID string, filter AssistantCatalogFilter, page, pageSize int) ([]model.AssistantCatalog, int64, error)
+	ListAssistantCatalogSelectors(ctx context.Context, tenantID string, filter AssistantCatalogFilter) ([]model.AssistantCatalog, error)
 	DeleteAssistantCatalog(ctx context.Context, tenantID, kind, targetID string) error
 	PruneMissingChatCatalog(ctx context.Context, tenantID string) error
 }
@@ -80,9 +89,7 @@ func (s *store) UpdateAssistantGovernanceFields(ctx context.Context, item *model
 		item.TenantID, item.Kind, item.TargetID).Error
 }
 
-func (s *store) ListAssistantCatalogs(ctx context.Context, tenantID string, filter AssistantCatalogFilter, page, pageSize int) ([]model.AssistantCatalog, int64, error) {
-	var items []model.AssistantCatalog
-	var total int64
+func assistantCatalogQuery(ctx context.Context, s *store, tenantID string, filter AssistantCatalogFilter) (*gorm.DB, bool) {
 	q := s.WithContext(ctx).Model(&model.AssistantCatalog{}).
 		Where("tenant_id = ? AND effective_status = ? AND discoverable = ?", tenantID, model.AssistantEffectiveActive, true)
 	if len(filter.Kinds) > 0 {
@@ -96,12 +103,57 @@ func (s *store) ListAssistantCatalogs(ctx context.Context, tenantID string, filt
 			intents_json LIKE ? ESCAPE '\' OR keywords_json LIKE ? ESCAPE '\'
 		)`, like, like, like, like, like, like)
 	}
+	if filter.RestrictTargets {
+		kinds := make([]string, 0, len(filter.TargetIDs))
+		for kind := range filter.TargetIDs {
+			kinds = append(kinds, kind)
+		}
+		sort.Strings(kinds)
+		clauses := make([]string, 0, len(kinds))
+		args := make([]interface{}, 0, len(kinds)*2)
+		for _, kind := range kinds {
+			ids := filter.TargetIDs[kind]
+			if len(ids) == 0 {
+				continue
+			}
+			clauses = append(clauses, "(kind = ? AND target_id IN ?)")
+			args = append(args, kind, ids)
+		}
+		if len(clauses) == 0 {
+			return q, true
+		}
+		q = q.Where("("+strings.Join(clauses, " OR ")+")", args...)
+	}
+	return q, false
+}
+
+func (s *store) ListAssistantCatalogs(ctx context.Context, tenantID string, filter AssistantCatalogFilter, page, pageSize int) ([]model.AssistantCatalog, int64, error) {
+	var items []model.AssistantCatalog
+	var total int64
+	q, empty := assistantCatalogQuery(ctx, s, tenantID, filter)
+	if empty {
+		return items, 0, nil
+	}
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	offset, limit := paginate(page, pageSize)
 	err := q.Order("updated_at DESC, name ASC").Offset(offset).Limit(limit).Find(&items).Error
 	return items, total, err
+}
+
+// ListAssistantCatalogSelectors projects only kind/target_id for DataScope
+// visibility evaluation before the authoritative filtered catalog query.
+func (s *store) ListAssistantCatalogSelectors(ctx context.Context, tenantID string, filter AssistantCatalogFilter) ([]model.AssistantCatalog, error) {
+	var items []model.AssistantCatalog
+	filter.TargetIDs = nil
+	filter.RestrictTargets = false
+	q, empty := assistantCatalogQuery(ctx, s, tenantID, filter)
+	if empty {
+		return items, nil
+	}
+	err := q.Select("kind", "target_id").Find(&items).Error
+	return items, err
 }
 
 func (s *store) DeleteAssistantCatalog(ctx context.Context, tenantID, kind, targetID string) error {

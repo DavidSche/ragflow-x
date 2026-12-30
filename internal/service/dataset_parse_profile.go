@@ -77,6 +77,15 @@ func (s *Service) GetParseProfile(ctx context.Context, tenantID, datasetID strin
 	return view, nil
 }
 
+// GetParseProfileForScope enforces the resolved governance scope and the
+// actor's dataset DataScope before returning the parse profile.
+func (s *Service) GetParseProfileForScope(ctx context.Context, scope TenantScope, actorID, datasetID string) (*ParseProfileView, error) {
+	if _, err := s.GetDatasetForScope(ctx, scope, actorID, datasetID); err != nil {
+		return nil, err
+	}
+	return s.GetParseProfile(ctx, scope.CurrentTenantID(), datasetID)
+}
+
 // ApplyParseProfile updates chunk_method/parser_config and, when requested,
 // re-parses the existing documents under the new profile.
 func (s *Service) ApplyParseProfile(

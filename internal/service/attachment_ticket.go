@@ -412,6 +412,7 @@ func (s *Service) BeginAttachmentConsume(ctx context.Context, in AttachmentConsu
 		}
 	}
 	requestedSession := strings.TrimSpace(in.SessionID)
+	in.SessionID = requestedSession
 	questionHash := attachmentQuestionHash(in.Question)
 	ticketSetDigest := attachmentTicketSetDigest(in.Files)
 
@@ -621,7 +622,7 @@ func attachmentEvidenceSource(row *model.AttachmentTicket, ticket string, in Att
 		// upstream RAGFlow file creator id stored in FileMetaJSON (which is a
 		// different identity namespace and made every continuation fail 41314).
 		CreatedBy:   row.ActorID,
-		AssistantID: in.AppID, SessionID: in.SessionID, Status: "consumed",
+		AssistantID: in.AppID, SessionID: strings.TrimSpace(in.SessionID), Status: "consumed",
 	}
 	if name, ok := meta["name"].(string); ok {
 		src.Filename = name

@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"strings"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
 )
 
 // Onboarding milestone keys. The frontend maps these to localized copy; the
@@ -36,8 +38,25 @@ type OnboardingReadiness struct {
 
 // OnboardingReadiness derives the four onboarding milestones for one
 // assistant. Cross-tenant reads are not supported: a trial run and its
-// evidence are always workspace-local.
-func (s *Service) OnboardingReadiness(ctx context.Context, tenantID, assistantID string) (*OnboardingReadiness, error) {
+// evidence are always workspace-local. In an active DataScope tenant the
+// caller must see the assistant (and its bound datasets) first, because the
+// projection echoes chat/trial/answer existence and evidence ids.
+func (s *Service) OnboardingReadiness(ctx context.Context, tenantID, assistantID string, actorIDs ...string) (*OnboardingReadiness, error) {
+	if actorID := knowledgeOpsActorID(actorIDs); actorID != "" {
+		state, err := s.dataScopeBusinessActive(ctx, tenantID)
+		if err != nil {
+			return nil, err
+		}
+		if state != nil {
+			if strings.TrimSpace(assistantID) == "" {
+				return nil, httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable,
+					"assistant is required for onboarding readiness in an active data-scope tenant")
+			}
+			if err := s.enforceAssistantDataScopeByID(ctx, tenantID, actorID, assistantID); err != nil {
+				return nil, err
+			}
+		}
+	}
 	out := &OnboardingReadiness{
 		AssistantID: assistantID,
 		Total:       4,

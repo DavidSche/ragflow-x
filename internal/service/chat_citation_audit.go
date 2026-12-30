@@ -164,6 +164,11 @@ func (s *Service) RunChatCitationAudit(ctx context.Context, tenantID, triggeredB
 	if tenantID == "" {
 		return nil, false, httperr.BadRequest(40000, "tenant is required for a citation audit")
 	}
+	if triggeredBy != "" && triggeredBy != SystemTenantID {
+		if err := s.enforceChatCitationAuditAccess(ctx, tenantID, triggeredBy, "manage"); err != nil {
+			return nil, false, err
+		}
+	}
 	settings, err := s.chatCitationAuditSettingsOf(ctx)
 	if err != nil {
 		return nil, false, err
@@ -564,18 +569,41 @@ func (s *Service) SweepChatCitationAudit(ctx context.Context) error {
 	return nil
 }
 
+// enforceChatCitationAuditAccess is the service-layer choke point for the
+// tenant-wide citation audit surfaces. The routes still authorize
+// `knowledge-ops` and governance at the edge; the service repeats both so an
+// internal caller passing an actor cannot bypass them by calling the service
+// directly. Actor-less callers keep the legacy tenant-scoped system contract
+// used by the weekly report and the scheduler.
+func (s *Service) enforceChatCitationAuditAccess(ctx context.Context, tenantID, actorID, action string) error {
+	if err := s.AuthorizeObject(ctx, actorID, action, "knowledge-ops", tenantID, ""); err != nil {
+		return err
+	}
+	return s.RequireChatCitationAuditGovernance(ctx, actorID)
+}
+
 // ChatCitationAuditRuns returns the recent weekly runs for the board.
-func (s *Service) ChatCitationAuditRuns(ctx context.Context, tenantID string, limit int) ([]model.ChatCitationAuditRun, error) {
+func (s *Service) ChatCitationAuditRuns(ctx context.Context, tenantID string, limit int, actorIDs ...string) ([]model.ChatCitationAuditRun, error) {
 	if tenantID == "" {
 		return nil, httperr.BadRequest(40000, "tenant is required")
+	}
+	if actorID := knowledgeOpsActorID(actorIDs); actorID != "" {
+		if err := s.enforceChatCitationAuditAccess(ctx, tenantID, actorID, "read"); err != nil {
+			return nil, err
+		}
 	}
 	return s.Store.ListChatCitationAuditRuns(ctx, tenantID, limit)
 }
 
 // ChatCitationAuditFindings returns one page of a run's citation verdicts.
-func (s *Service) ChatCitationAuditFindings(ctx context.Context, tenantID, runID string, page, pageSize int) ([]model.ChatCitationAuditFinding, int64, error) {
+func (s *Service) ChatCitationAuditFindings(ctx context.Context, tenantID, runID string, page, pageSize int, actorIDs ...string) ([]model.ChatCitationAuditFinding, int64, error) {
 	if tenantID == "" || runID == "" {
 		return nil, 0, httperr.BadRequest(40000, "tenant and run are required")
+	}
+	if actorID := knowledgeOpsActorID(actorIDs); actorID != "" {
+		if err := s.enforceChatCitationAuditAccess(ctx, tenantID, actorID, "read"); err != nil {
+			return nil, 0, err
+		}
 	}
 	return s.Store.ListChatCitationAuditFindings(ctx, tenantID, runID, page, pageSize)
 }

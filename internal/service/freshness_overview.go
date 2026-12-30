@@ -231,7 +231,10 @@ type FreshnessSourceFilter struct {
 }
 
 // GetDatasetFreshness is `GET /api/v1/datasets/:id/freshness`.
-func (s *Service) GetDatasetFreshness(ctx context.Context, tenantID, datasetID string) (*DatasetFreshness, error) {
+func (s *Service) GetDatasetFreshness(ctx context.Context, tenantID, datasetID string, actorIDs ...string) (*DatasetFreshness, error) {
+	if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, knowledgeOpsActorID(actorIDs), datasetID); err != nil {
+		return nil, err
+	}
 	policy, err := s.freshnessPolicyForDataset(ctx, tenantID, datasetID)
 	if err != nil {
 		return nil, err
@@ -285,7 +288,10 @@ func (s *Service) GetDatasetFreshness(ctx context.Context, tenantID, datasetID s
 }
 
 // ListDatasetFreshnessSources is `GET /api/v1/datasets/:id/freshness/sources`.
-func (s *Service) ListDatasetFreshnessSources(ctx context.Context, tenantID, datasetID string, filter FreshnessSourceFilter) ([]FreshnessSourceItem, int64, error) {
+func (s *Service) ListDatasetFreshnessSources(ctx context.Context, tenantID, datasetID string, filter FreshnessSourceFilter, actorIDs ...string) ([]FreshnessSourceItem, int64, error) {
+	if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, knowledgeOpsActorID(actorIDs), datasetID); err != nil {
+		return nil, 0, err
+	}
 	policy, err := s.freshnessPolicyForDataset(ctx, tenantID, datasetID)
 	if err != nil {
 		return nil, 0, err
@@ -367,8 +373,17 @@ type KnowledgeFreshnessOverview struct {
 // GetKnowledgeFreshnessOverview aggregates per dataset. It reads the local dataset
 // links on purpose: asking the engine for the dataset list would make the
 // freshness page fail exactly when the engine is the thing that is stale.
-func (s *Service) GetKnowledgeFreshnessOverview(ctx context.Context, tenantID string) (*KnowledgeFreshnessOverview, error) {
-	links, err := s.Store.ListByTenant(ctx, tenantID, repository.DatasetFilter{})
+func (s *Service) GetKnowledgeFreshnessOverview(ctx context.Context, tenantID string, actorIDs ...string) (*KnowledgeFreshnessOverview, error) {
+	actorID := knowledgeOpsActorID(actorIDs)
+	datasetFilter := repository.DatasetFilter{}
+	if actorID != "" && !s.KnowledgeOpsScopeAll(ctx, actorID) {
+		var err error
+		datasetFilter, err = s.restrictCurrentDatasetFilterForActor(ctx, tenantID, actorID, datasetFilter)
+		if err != nil {
+			return nil, err
+		}
+	}
+	links, err := s.Store.ListByTenant(ctx, tenantID, datasetFilter)
 	if err != nil {
 		return nil, err
 	}

@@ -16,6 +16,12 @@ type ChatFilter struct {
 	OwnerID     string // exact match on owner_id
 	TenantID    string // exact match on tenant_id
 	MinMessages int    // message_count >= value
+	// ShadowIDs restricts the query to an explicit visible set when
+	// RestrictShadowIDs is true. The flag distinguishes "no DataScope
+	// restriction" from "visible set is empty" (an empty restricted set must
+	// return zero rows instead of widening to the whole scope).
+	ShadowIDs         []string
+	RestrictShadowIDs bool
 }
 
 // ChatShadowRepo persists the platform's chat ownership records used to keep
@@ -24,6 +30,7 @@ type ChatShadowRepo interface {
 	UpsertChatShadow(ctx context.Context, s *model.ChatShadow) error
 	ListChatShadows(ctx context.Context, tenantID string, scopeAll bool, filter ChatFilter, page, pageSize int) ([]model.ChatShadow, int64, error)
 	ListChatShadowsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, filter ChatFilter, page, pageSize int) ([]model.ChatShadow, int64, error)
+	ListChatShadowSelectorsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, filter ChatFilter) ([]model.ChatShadow, error)
 	GetChatShadow(ctx context.Context, tenantID, chatID string, scopeAll bool) (*model.ChatShadow, error)
 	GetChatShadowForScope(ctx context.Context, scopeAll bool, tenantIDs []string, chatID string) (*model.ChatShadow, error)
 	DeleteChatShadow(ctx context.Context, chatID string) error
@@ -39,15 +46,12 @@ func (s *store) UpsertChatShadow(ctx context.Context, cs *model.ChatShadow) erro
 	}).Create(cs).Error
 }
 
-func (s *store) ListChatShadows(ctx context.Context, tenantID string, scopeAll bool, filter ChatFilter, page, pageSize int) ([]model.ChatShadow, int64, error) {
-	var list []model.ChatShadow
-	var total int64
-	q := s.WithContext(ctx).Model(&model.ChatShadow{})
-	if !scopeAll {
-		if tenantID == "" {
-			return list, 0, nil
+func applyChatFilter(q *gorm.DB, filter ChatFilter) (*gorm.DB, bool) {
+	if filter.RestrictShadowIDs {
+		if len(filter.ShadowIDs) == 0 {
+			return q, true
 		}
-		q = q.Where("tenant_id = ?", tenantID)
+		q = q.Where("id IN ?", filter.ShadowIDs)
 	}
 	if filter.Name != "" {
 		q = q.Where("name LIKE ? ESCAPE '\\'", likePattern(filter.Name))
@@ -63,6 +67,23 @@ func (s *store) ListChatShadows(ctx context.Context, tenantID string, scopeAll b
 	}
 	if filter.MinMessages > 0 {
 		q = q.Where("message_count >= ?", filter.MinMessages)
+	}
+	return q, false
+}
+
+func (s *store) ListChatShadows(ctx context.Context, tenantID string, scopeAll bool, filter ChatFilter, page, pageSize int) ([]model.ChatShadow, int64, error) {
+	var list []model.ChatShadow
+	var total int64
+	q := s.WithContext(ctx).Model(&model.ChatShadow{})
+	if !scopeAll {
+		if tenantID == "" {
+			return list, 0, nil
+		}
+		q = q.Where("tenant_id = ?", tenantID)
+	}
+	q, empty := applyChatFilter(q, filter)
+	if empty {
+		return list, 0, nil
 	}
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -82,20 +103,9 @@ func (s *store) ListChatShadowsForScope(ctx context.Context, scopeAll bool, tena
 		}
 		q = q.Where("tenant_id IN ?", tenantIDs)
 	}
-	if filter.Name != "" {
-		q = q.Where("name LIKE ? ESCAPE '\\'", likePattern(filter.Name))
-	}
-	if filter.Status != "" {
-		q = q.Where("status = ?", filter.Status)
-	}
-	if filter.OwnerID != "" {
-		q = q.Where("owner_id = ?", filter.OwnerID)
-	}
-	if filter.TenantID != "" {
-		q = q.Where("tenant_id = ?", filter.TenantID)
-	}
-	if filter.MinMessages > 0 {
-		q = q.Where("message_count >= ?", filter.MinMessages)
+	q, empty := applyChatFilter(q, filter)
+	if empty {
+		return list, 0, nil
 	}
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -103,6 +113,25 @@ func (s *store) ListChatShadowsForScope(ctx context.Context, scopeAll bool, tena
 	offset, limit := paginate(page, pageSize)
 	err := q.Order("created_at DESC").Offset(offset).Limit(limit).Find(&list).Error
 	return list, total, err
+}
+
+func (s *store) ListChatShadowSelectorsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, filter ChatFilter) ([]model.ChatShadow, error) {
+	var list []model.ChatShadow
+	q := s.WithContext(ctx).Model(&model.ChatShadow{}).Select("id", "tenant_id")
+	if !scopeAll {
+		if len(tenantIDs) == 0 {
+			return list, nil
+		}
+		q = q.Where("tenant_id IN ?", tenantIDs)
+	}
+	filter.ShadowIDs = nil
+	filter.RestrictShadowIDs = false
+	q, empty := applyChatFilter(q, filter)
+	if empty {
+		return list, nil
+	}
+	err := q.Find(&list).Error
+	return list, err
 }
 
 func (s *store) GetChatShadow(ctx context.Context, tenantID, chatID string, scopeAll bool) (*model.ChatShadow, error) {

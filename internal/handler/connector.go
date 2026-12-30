@@ -184,11 +184,23 @@ func (h *Handler) ListConnectorProvidersMeta(c *gin.Context) {
 
 // ListConnectorMappings lists the object mappings of one binding.
 func (h *Handler) ListConnectorMappings(c *gin.Context) {
-	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "read", "connector"); err != nil {
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(c.Request.Context(), userID, "read", "connector"); err != nil {
 		response.Err(c, err)
 		return
 	}
-	rows, err := h.Service.ListConnectorMappings(c.Request.Context(), true, nil, c.Param("id"))
+	scope, ok := h.resolveGovernanceScope(c, "connector")
+	if !ok {
+		return
+	}
+	if !h.requireSensitiveGovernanceRead(c, scope) {
+		return
+	}
+	var tenantIDs []string
+	if !scope.ScopeAll() {
+		tenantIDs = scope.AllowedTenantIDs
+	}
+	rows, err := h.Service.ListConnectorMappings(c.Request.Context(), scope.ScopeAll(), tenantIDs, c.Param("id"), userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -219,16 +231,28 @@ func (h *Handler) SaveConnectorMapping(c *gin.Context) {
 // wizard can offer the source's own list instead of a text field a human copies
 // table names into.
 func (h *Handler) ListConnectorTables(c *gin.Context) {
-	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "read", "connector"); err != nil {
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(c.Request.Context(), userID, "read", "connector"); err != nil {
 		response.Err(c, err)
 		return
 	}
-	view, err := h.Service.ConnectorTablesOverview(c.Request.Context(), true, nil, c.Param("id"))
+	scope, ok := h.resolveGovernanceScope(c, "connector")
+	if !ok {
+		return
+	}
+	if !h.requireSensitiveGovernanceRead(c, scope) {
+		return
+	}
+	var tenantIDs []string
+	if !scope.ScopeAll() {
+		tenantIDs = scope.AllowedTenantIDs
+	}
+	overview, err := h.Service.ConnectorTablesOverview(c.Request.Context(), scope.ScopeAll(), tenantIDs, c.Param("id"), userID)
 	if err != nil {
 		response.Err(c, err)
 		return
 	}
-	response.OK(c, ConnectorTablesList{Items: view.Items, Missing: view.Missing, PendingNew: view.PendingNew})
+	response.OK(c, ConnectorTablesList{Items: overview.Items, Missing: overview.Missing, PendingNew: overview.PendingNew})
 }
 
 // SuggestConnectorTableFor derives a default mapping for one table the binding does
@@ -236,12 +260,13 @@ func (h *Handler) ListConnectorTables(c *gin.Context) {
 // the adoption dialog cannot be used to probe a source the caller cannot reach
 // through the binding itself.
 func (h *Handler) SuggestConnectorTableFor(c *gin.Context) {
-	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "manage", "connector"); err != nil {
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(c.Request.Context(), userID, "manage", "connector"); err != nil {
 		response.Err(c, err)
 		return
 	}
 	tenantID := c.GetString(middleware.ContextTenantID)
-	result, err := h.Service.SuggestConnectorTableFor(c.Request.Context(), false, []string{tenantID}, c.Param("id"), c.Query("table"))
+	result, err := h.Service.SuggestConnectorTableFor(c.Request.Context(), false, []string{tenantID}, c.Param("id"), c.Query("table"), userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -288,12 +313,13 @@ func (h *Handler) AdoptConnectorTable(c *gin.Context) {
 // (doc/410 §3.4). A GET because it changes nothing: reading how many documents
 // would stop being updated must be possible without deciding to stop updating them.
 func (h *Handler) PreviewConnectorTableRetire(c *gin.Context) {
-	if err := h.Service.Authorize(c.Request.Context(), c.GetString(middleware.ContextUserID), "manage", "connector"); err != nil {
+	userID := c.GetString(middleware.ContextUserID)
+	if err := h.Service.Authorize(c.Request.Context(), userID, "manage", "connector"); err != nil {
 		response.Err(c, err)
 		return
 	}
 	tenantID := c.GetString(middleware.ContextTenantID)
-	preview, err := h.Service.PreviewConnectorTableRetire(c.Request.Context(), false, []string{tenantID}, c.Param("id"), connectorTableQuery(c))
+	preview, err := h.Service.PreviewConnectorTableRetire(c.Request.Context(), false, []string{tenantID}, c.Param("id"), connectorTableQuery(c), userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -523,7 +549,7 @@ func (h *Handler) GetConnector(c *gin.Context) {
 	if !h.requireSensitiveGovernanceRead(c, scope) {
 		return
 	}
-	view, err := h.Service.GetConnectorForScope(c.Request.Context(), scope.ScopeAll(), scope.AllowedTenantIDs, c.Param("id"))
+	view, err := h.Service.GetConnectorForScope(c.Request.Context(), scope.ScopeAll(), scope.AllowedTenantIDs, c.Param("id"), c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -835,7 +861,7 @@ func (h *Handler) SampleConnector(c *gin.Context) {
 	if !ok {
 		return
 	}
-	sample, err := h.Service.SampleConnector(ctx, scope.ScopeAll(), scope.AllowedTenantIDs, c.Param("id"), req.Limit)
+	sample, err := h.Service.SampleConnector(ctx, scope.ScopeAll(), scope.AllowedTenantIDs, c.Param("id"), req.Limit, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -860,7 +886,7 @@ func (h *Handler) ListConnectorRuns(c *gin.Context) {
 	if !scope.ScopeAll() {
 		tenantIDs = scope.AllowedTenantIDs
 	}
-	list, total, err := h.Service.ListConnectorRuns(c.Request.Context(), scope.ScopeAll(), tenantIDs, c.Param("id"), page, pageSize)
+	list, total, err := h.Service.ListConnectorRuns(c.Request.Context(), scope.ScopeAll(), tenantIDs, c.Param("id"), page, pageSize, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -881,7 +907,7 @@ func (h *Handler) GetConnectorRun(c *gin.Context) {
 	if !h.requireSensitiveGovernanceRead(c, scope) {
 		return
 	}
-	run, err := h.Service.GetConnectorRun(c.Request.Context(), scope.ScopeAll(), scope.AllowedTenantIDs, c.Param("id"), c.Param("runID"))
+	run, err := h.Service.GetConnectorRun(c.Request.Context(), scope.ScopeAll(), scope.AllowedTenantIDs, c.Param("id"), c.Param("runID"), c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return

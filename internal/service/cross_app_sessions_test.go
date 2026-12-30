@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
@@ -80,5 +81,57 @@ func TestListRecentCrossAppSessionsRejectsMissingActor(t *testing.T) {
 	svc := newAuthzSvc(t)
 	if _, err := svc.ListRecentCrossAppSessions(context.Background(), "missing-actor", "", 20); err == nil {
 		t.Fatal("missing actor must be rejected")
+	}
+}
+
+// TestListRecentCrossAppSessionsPagesBeyondScanWindow covers C-16: a single
+// busy session must not occupy the scan window and hide an older authorized
+// session; paging also keeps the busy session's turn count complete.
+func TestListRecentCrossAppSessionsPagesBeyondScanWindow(t *testing.T) {
+	ctx := context.Background()
+	svc := newAuthzSvc(t)
+	tenant, err := svc.CreateTenant(ctx, "Recent Paging")
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := svc.CreateUser(ctx, tenant.ID, "", CreateUserRequest{
+		Username: "recent-pager", Password: "secret123", Role: model.RoleOperator,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat, err := svc.CreateChat(ctx, tenant.ID, "Busy Chat", []string{})
+	if err != nil {
+		t.Fatalf("create chat: %v", err)
+	}
+	base := time.Now().UTC().Add(-2 * time.Hour)
+	seed := func(requestID, sessionID, question string, createdAt time.Time) {
+		t.Helper()
+		if err := svc.Store.UpsertKnowledgeOpsEvent(ctx, &model.KnowledgeOpsEvent{
+			RequestID: requestID, TenantID: tenant.ID, UserID: actor.ID,
+			AttributionSource: model.AttributionSourceActor, AppType: "chat", AppID: chat.ID,
+			SessionID: sessionID, Question: question, QuestionHash: "h-" + requestID,
+			Status: model.KnowledgeOpsCompleted, CreatedAt: createdAt, UpdatedAt: createdAt,
+		}); err != nil {
+			t.Fatalf("seed %s: %v", requestID, err)
+		}
+	}
+	seed("older-req", "older-session", "older question", base)
+	for index := 0; index < recentSessionScanSize+1; index++ {
+		seed("busy-"+strconv.Itoa(index), "busy-session", "busy question", base.Add(time.Duration(index+1)*time.Second))
+	}
+
+	sessions, err := svc.ListRecentCrossAppSessions(ctx, actor.ID, "", 20)
+	if err != nil {
+		t.Fatalf("list recent sessions: %v", err)
+	}
+	if len(sessions) != 2 {
+		t.Fatalf("recent sessions = %d, want both busy and older sessions: %+v", len(sessions), sessions)
+	}
+	if sessions[0].ContextID != "busy-session" || sessions[0].TurnCount != int64(recentSessionScanSize+1) {
+		t.Fatalf("busy session aggregate wrong: %+v", sessions[0])
+	}
+	if sessions[1].ContextID != "older-session" || sessions[1].RequestID != "older-req" {
+		t.Fatalf("older authorized session missing after window: %+v", sessions[1])
 	}
 }

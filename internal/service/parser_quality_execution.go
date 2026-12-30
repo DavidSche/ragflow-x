@@ -313,9 +313,12 @@ func (s *Service) executeParserFallbackForDocument(
 	return nil
 }
 
-func (s *Service) assertDatasetDocument(ctx context.Context, tenantID, datasetID, documentID string) (*model.DatasetLink, error) {
+func (s *Service) assertDatasetDocument(ctx context.Context, tenantID, datasetID, documentID string, actorIDs ...string) (*model.DatasetLink, error) {
 	dataset, err := s.resolveDataset(ctx, tenantID, datasetID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, knowledgeOpsActorID(actorIDs), dataset.ID); err != nil {
 		return nil, err
 	}
 	documents, err := s.RAGFlow.ListDocuments(ctx, dataset.RAGFlowDatasetID)
@@ -330,30 +333,33 @@ func (s *Service) assertDatasetDocument(ctx context.Context, tenantID, datasetID
 	return nil, httperr.NotFound("document not found")
 }
 
-func (s *Service) ListDocumentParseAttempts(ctx context.Context, tenantID, datasetID, documentID string, page, pageSize int) ([]model.ParseAttempt, int64, error) {
-	if _, err := s.assertDatasetDocument(ctx, tenantID, datasetID, documentID); err != nil {
+func (s *Service) ListDocumentParseAttempts(ctx context.Context, tenantID, datasetID, documentID string, page, pageSize int, actorIDs ...string) ([]model.ParseAttempt, int64, error) {
+	if _, err := s.assertDatasetDocument(ctx, tenantID, datasetID, documentID, actorIDs...); err != nil {
 		return nil, 0, err
 	}
 	return s.Store.ListParseAttempts(ctx, tenantID, documentID, page, pageSize)
 }
 
-func (s *Service) GetLatestDocumentParseQualityReport(ctx context.Context, tenantID, datasetID, documentID string) (*model.ParseQualityReport, error) {
-	if _, err := s.assertDatasetDocument(ctx, tenantID, datasetID, documentID); err != nil {
+func (s *Service) GetLatestDocumentParseQualityReport(ctx context.Context, tenantID, datasetID, documentID string, actorIDs ...string) (*model.ParseQualityReport, error) {
+	if _, err := s.assertDatasetDocument(ctx, tenantID, datasetID, documentID, actorIDs...); err != nil {
 		return nil, err
 	}
 	return s.LatestParseQualityReport(ctx, tenantID, documentID)
 }
 
-func (s *Service) ListDocumentParseQualityReports(ctx context.Context, tenantID, datasetID, documentID string, page, pageSize int) ([]model.ParseQualityReport, int64, error) {
-	if _, err := s.assertDatasetDocument(ctx, tenantID, datasetID, documentID); err != nil {
+func (s *Service) ListDocumentParseQualityReports(ctx context.Context, tenantID, datasetID, documentID string, page, pageSize int, actorIDs ...string) ([]model.ParseQualityReport, int64, error) {
+	if _, err := s.assertDatasetDocument(ctx, tenantID, datasetID, documentID, actorIDs...); err != nil {
 		return nil, 0, err
 	}
 	return s.Store.ListParseQualityReports(ctx, tenantID, documentID, page, pageSize)
 }
 
-func (s *Service) ListDatasetLatestParseQualityReports(ctx context.Context, tenantID, datasetID string, page, pageSize int) ([]model.ParseQualityReport, int64, error) {
+func (s *Service) ListDatasetLatestParseQualityReports(ctx context.Context, tenantID, datasetID string, page, pageSize int, actorIDs ...string) ([]model.ParseQualityReport, int64, error) {
 	dataset, err := s.resolveDataset(ctx, tenantID, datasetID)
 	if err != nil {
+		return nil, 0, err
+	}
+	if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, knowledgeOpsActorID(actorIDs), dataset.ID); err != nil {
 		return nil, 0, err
 	}
 	documents, err := s.RAGFlow.ListDocuments(ctx, dataset.RAGFlowDatasetID)

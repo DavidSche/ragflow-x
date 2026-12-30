@@ -38,6 +38,7 @@ import (
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
 
 const (
@@ -121,7 +122,7 @@ func tenantChangeEventStatusesForFilter(status string) ([]string, error) {
 // scope (every row carries it) and a caller cannot be shown another tenant's queue by
 // construction rather than by a check.
 func (s *Service) GetTenantChangeEventFeed(
-	ctx context.Context, tenantID, status string, limit int,
+	ctx context.Context, tenantID, status string, limit int, actorIDs ...string,
 ) (*TenantChangeEventFeed, error) {
 	statuses, err := tenantChangeEventStatusesForFilter(status)
 	if err != nil {
@@ -133,17 +134,35 @@ func (s *Service) GetTenantChangeEventFeed(
 	if limit > changeEventListingLimit {
 		limit = changeEventListingLimit
 	}
-
-	// Exact counts first: they are the part that must not be able to truncate.
-	counts, err := s.Store.CountChangeEventsByDataset(ctx, tenantID, model.ChangeEventOpenStatuses())
-	if err != nil {
-		return nil, err
+	actorID := knowledgeOpsActorID(actorIDs)
+	visible := []string(nil)
+	restricted := false
+	if actorID != "" && !s.KnowledgeOpsScopeAll(ctx, actorID) {
+		visible, restricted, err = s.visibleBusinessDatasetIDs(ctx, tenantID, actorID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	feed := &TenantChangeEventFeed{
 		Status:   status,
-		Datasets: make([]ChangeEventDatasetQueue, 0, len(counts)),
+		Datasets: make([]ChangeEventDatasetQueue, 0),
 		Items:    make([]TenantChangeEventItem, 0, limit),
 	}
+	if restricted && len(visible) == 0 {
+		return feed, nil
+	}
+
+	// Exact counts first: they are the part that must not be able to truncate.
+	var counts []repository.ChangeEventDatasetCount
+	if restricted {
+		counts, err = s.Store.CountChangeEventsByDataset(ctx, tenantID, model.ChangeEventOpenStatuses(), visible...)
+	} else {
+		counts, err = s.Store.CountChangeEventsByDataset(ctx, tenantID, model.ChangeEventOpenStatuses())
+	}
+	if err != nil {
+		return nil, err
+	}
+	feed.Datasets = make([]ChangeEventDatasetQueue, 0, len(counts))
 	now := time.Now().UTC()
 	byDataset := make(map[string]*ChangeEventDatasetQueue, len(counts))
 	for _, count := range counts {
@@ -171,7 +190,12 @@ func (s *Service) GetTenantChangeEventFeed(
 		}
 	}
 
-	events, err := s.Store.ListTenantChangeEvents(ctx, tenantID, statuses, limit+1)
+	var events []model.ChangeEvent
+	if restricted {
+		events, err = s.Store.ListTenantChangeEvents(ctx, tenantID, statuses, limit+1, visible...)
+	} else {
+		events, err = s.Store.ListTenantChangeEvents(ctx, tenantID, statuses, limit+1)
+	}
 	if err != nil {
 		return nil, err
 	}

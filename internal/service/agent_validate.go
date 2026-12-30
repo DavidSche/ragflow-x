@@ -148,8 +148,8 @@ func (s *Service) ValidateAgentDSL(ctx context.Context, scope TenantScope, dsl m
 // ValidateStoredAgentDSL validates what the engine currently holds for an agent.
 // It is what the editor calls on open, so a canvas saved before this validator
 // existed still gets flagged without being re-saved.
-func (s *Service) ValidateStoredAgentDSL(ctx context.Context, scope TenantScope, agentID string) (*AgentDslValidation, error) {
-	live, err := s.GetAgentDetailForScope(ctx, scope, agentID)
+func (s *Service) ValidateStoredAgentDSL(ctx context.Context, scope TenantScope, agentID string, actorIDs ...string) (*AgentDslValidation, error) {
+	live, err := s.GetAgentDetailForScope(ctx, scope, agentID, actorIDs...)
 	if err != nil {
 		return nil, err
 	}

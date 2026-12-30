@@ -28,13 +28,14 @@ func listDatasetPublishAttempts(c *gin.Context) {
 		return
 	}
 	tenantID := scope.CurrentTenantID()
+	userID := c.GetString(middleware.ContextUserID)
 	page, pageSize := pageParams(c)
 	filter, ok := publishAttemptFilter(c)
 	if !ok {
 		return
 	}
 	list, err := handlerFrom(c).Service.ListDatasetPublishAttempts(
-		c.Request.Context(), tenantID, c.Param("id"), filter, page, pageSize,
+		c.Request.Context(), tenantID, c.Param("id"), filter, page, pageSize, userID,
 	)
 	if err != nil {
 		response.Err(c, err)

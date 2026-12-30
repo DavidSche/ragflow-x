@@ -66,14 +66,14 @@ type ConnectorSample struct {
 // It follows the same plan a run does — per table for a v2 binding — because the
 // entries worth sampling are the entries a run would publish, not whatever a
 // single flat listing happened to return.
-func (s *Service) SampleConnector(ctx context.Context, scopeAll bool, tenantIDs []string, id string, limit int) (*ConnectorSample, error) {
+func (s *Service) SampleConnector(ctx context.Context, scopeAll bool, tenantIDs []string, id string, limit int, actorIDs ...string) (*ConnectorSample, error) {
 	if limit <= 0 {
 		limit = connectorSampleDefaultItems
 	}
 	if limit > connectorSampleMaxItems {
 		return nil, httperr.BadRequest(40337, "connector sample limit exceeded")
 	}
-	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id)
+	c, err := s.GetConnectorForScope(ctx, scopeAll, tenantIDs, id, actorIDs...)
 	if err != nil {
 		return nil, err
 	}

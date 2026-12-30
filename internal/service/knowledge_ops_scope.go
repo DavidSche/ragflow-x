@@ -59,14 +59,14 @@ func (s *Service) knowledgeOpsDataScopeForActorWithFlag(
 	}
 	scope := &repository.KnowledgeOpsDataScope{Apps: map[string][]string{}}
 
-	links, err := s.Store.ListByTenant(ctx, tenantID, repository.DatasetFilter{})
+	candidates, err := s.Store.ListDatasetLinkSelectorsForScope(ctx, false, []string{tenantID})
 	if err != nil {
 		return nil, err
 	}
-	allowedDatasets := make(map[string]bool, len(links))
-	datasetIDs := make([]string, 0, len(links))
-	for index := range links {
-		link := &links[index]
+	allowedDatasets := make(map[string]bool, len(candidates))
+	datasetIDs := make([]string, 0, len(candidates))
+	for index := range candidates {
+		link := &candidates[index]
 		selectors := map[string]string{model.DataScopeSelectorDataset: link.ID}
 		if link.ProjectID != "" {
 			selectors[model.DataScopeSelectorProject] = link.ProjectID

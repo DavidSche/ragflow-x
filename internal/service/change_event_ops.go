@@ -122,13 +122,17 @@ func changeEventStatusesForFilter(status string) ([]string, error) {
 // (doc/339 §4), so resolving the dataset first is what turns "another workspace's event
 // id" into a 404 rather than into a row.
 func (s *Service) ListDatasetChangeEvents(
-	ctx context.Context, tenantID, datasetID, status string, limit int,
+	ctx context.Context, tenantID, datasetID, status string, limit int, actorIDs ...string,
 ) (*ChangeEventListing, error) {
 	statuses, err := changeEventStatusesForFilter(status)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.resolveDataset(ctx, tenantID, datasetID); err != nil {
+	dataset, err := s.resolveDataset(ctx, tenantID, datasetID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, knowledgeOpsActorID(actorIDs), dataset.ID); err != nil {
 		return nil, err
 	}
 	if limit <= 0 {

@@ -308,8 +308,12 @@ func (s *Service) ListQualitySampleBatches(ctx context.Context, tenantID string,
 }
 
 // GetQualitySampleBatch returns one batch or NotFound.
-func (s *Service) GetQualitySampleBatch(ctx context.Context, tenantID, batchID string) (*model.QualitySampleBatch, error) {
-	batch, err := s.Store.GetQualitySampleBatch(ctx, tenantID, batchID)
+func (s *Service) GetQualitySampleBatch(ctx context.Context, tenantID, batchID string, actorIDs ...string) (*model.QualitySampleBatch, error) {
+	scope, err := s.qualitySampleActorScope(ctx, tenantID, knowledgeOpsActorID(actorIDs))
+	if err != nil {
+		return nil, err
+	}
+	batch, err := s.Store.GetQualitySampleBatch(ctx, tenantID, batchID, knowledgeOpsScopes(scope)...)
 	if err != nil {
 		return nil, err
 	}

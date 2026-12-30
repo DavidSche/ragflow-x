@@ -137,8 +137,11 @@ func (s *Service) FeedbackLocalization(ctx context.Context, tenantID, eventID st
 				view.Citations = citations
 			}
 		}
-		projection, projectionErr := s.Store.GetAuthorizationProjectionAny(ctx, eventTenant, snapshot.ID)
-		if projectionErr != nil && !errors.Is(projectionErr, gorm.ErrRecordNotFound) {
+		// Re-verify the recorded projection summary before exposing it as
+		// evidence: legacy authorization.v1 rows and stale hashes are replaced
+		// by a fresh appended v2 projection (C-13/DS-29).
+		projection, projectionErr := s.reverifyRecordedAuthorizationProjection(ctx, actorID, eventTenant, snapshot)
+		if projectionErr != nil {
 			return nil, projectionErr
 		}
 		if projection != nil && projection.ID != "" {

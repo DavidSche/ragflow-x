@@ -528,9 +528,13 @@ func (s *Service) ListResourceSyncRelinkResourceOptions(ctx context.Context, act
 	var total int64
 	switch resourceType {
 	case model.SyncItemTypeDataset:
-		items, datasetTotal, err := s.Store.ListDatasetLinksForScopePage(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), repository.DatasetFilter{
+		filter, err := s.restrictDatasetScopeFilterForActor(ctx, scope, actorID, repository.DatasetFilter{
 			Name: strings.TrimSpace(search), TenantID: targetTenantID,
-		}, page, pageSize)
+		})
+		if err != nil {
+			return nil, 0, err
+		}
+		items, datasetTotal, err := s.Store.ListDatasetLinksForScopePage(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), filter, page, pageSize)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -539,9 +543,13 @@ func (s *Service) ListResourceSyncRelinkResourceOptions(ctx context.Context, act
 			options = append(options, ResourceSyncRelinkResourceOption{TenantID: item.TenantID, LocalID: item.ID, Name: item.Name})
 		}
 	case model.SyncItemTypeChat:
-		items, chatTotal, err := s.Store.ListChatShadowsForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), repository.ChatFilter{
+		filter, _, err := s.restrictChatScopeFilterForActor(ctx, scope, actorID, repository.ChatFilter{
 			Name: strings.TrimSpace(search), TenantID: targetTenantID,
-		}, page, pageSize)
+		})
+		if err != nil {
+			return nil, 0, err
+		}
+		items, chatTotal, err := s.Store.ListChatShadowsForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), filter, page, pageSize)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -550,9 +558,13 @@ func (s *Service) ListResourceSyncRelinkResourceOptions(ctx context.Context, act
 			options = append(options, ResourceSyncRelinkResourceOption{TenantID: item.TenantID, LocalID: item.ID, Name: item.Name})
 		}
 	case model.SyncItemTypeAgent:
-		items, agentTotal, err := s.Store.ListAgentShadowsForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), repository.AgentFilter{
+		filter, _, err := s.restrictAgentScopeFilterForActor(ctx, scope, actorID, repository.AgentFilter{
 			Title: strings.TrimSpace(search), TenantID: targetTenantID,
-		}, page, pageSize)
+		})
+		if err != nil {
+			return nil, 0, err
+		}
+		items, agentTotal, err := s.Store.ListAgentShadowsForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), filter, page, pageSize)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -561,9 +573,13 @@ func (s *Service) ListResourceSyncRelinkResourceOptions(ctx context.Context, act
 			options = append(options, ResourceSyncRelinkResourceOption{TenantID: item.TenantID, LocalID: item.ID, Name: item.Title})
 		}
 	case model.SyncItemTypeSearchApp:
-		items, appTotal, err := s.Store.ListSearchAppShadowsForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), repository.SearchAppFilter{
+		filter, _, err := s.restrictSearchAppScopeFilterForActor(ctx, scope, actorID, repository.SearchAppFilter{
 			Name: strings.TrimSpace(search), TenantID: targetTenantID,
-		}, page, pageSize)
+		})
+		if err != nil {
+			return nil, 0, err
+		}
+		items, appTotal, err := s.Store.ListSearchAppShadowsForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), filter, page, pageSize)
 		if err != nil {
 			return nil, 0, err
 		}

@@ -206,7 +206,7 @@ func TestGetDatasetGraphForScopeReturnsMockGraph(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	graph, err := svc.GetDatasetGraphForScope(context.Background(), scope, dataset.ID)
+	graph, err := svc.GetDatasetGraphForScope(context.Background(), scope, "", dataset.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestGetDatasetGraphForScopeReturnsMockGraph(t *testing.T) {
 func TestGetDatasetGraphForScopeRequiresDataset(t *testing.T) {
 	svc := newRetrievalTestSvc(t)
 	scope, _ := retrievalTestScope(svc)
-	if _, err := svc.GetDatasetGraphForScope(context.Background(), scope, "missing-dataset"); err == nil {
+	if _, err := svc.GetDatasetGraphForScope(context.Background(), scope, "", "missing-dataset"); err == nil {
 		t.Fatal("expected error for missing dataset")
 	}
 }

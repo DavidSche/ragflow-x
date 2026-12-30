@@ -16,6 +16,7 @@ import (
 // audit event or a decision: they are append-only.
 type DataScopeRepo interface {
 	GetDataScopeState(ctx context.Context, tenantID string) (*model.DataScopeState, error)
+	ListDataScopeStates(ctx context.Context) ([]model.DataScopeState, error)
 	CreateDataScopeState(ctx context.Context, state *model.DataScopeState) error
 	GetDataScopePreActivationWindow(ctx context.Context, tenantID string) (*model.DataScopePreActivationWindow, error)
 	UpsertDataScopePreActivationWindow(ctx context.Context, window *model.DataScopePreActivationWindow) error
@@ -64,6 +65,12 @@ func (s *store) GetDataScopeState(ctx context.Context, tenantID string) (*model.
 		return nil, err
 	}
 	return &row, nil
+}
+
+func (s *store) ListDataScopeStates(ctx context.Context) ([]model.DataScopeState, error) {
+	var rows []model.DataScopeState
+	err := s.WithContext(ctx).Order("tenant_id ASC").Find(&rows).Error
+	return rows, err
 }
 
 func (s *store) CreateDataScopeState(ctx context.Context, state *model.DataScopeState) error {

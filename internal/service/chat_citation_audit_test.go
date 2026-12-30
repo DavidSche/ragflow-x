@@ -33,6 +33,7 @@ type chatAuditFixture struct {
 	svc      *Service
 	gdb      *gorm.DB
 	tenantID string
+	adminID  string
 }
 
 func newChatAuditFixture(t *testing.T, name string) *chatAuditFixture {
@@ -52,11 +53,15 @@ func newChatAuditFixture(t *testing.T, name string) *chatAuditFixture {
 	if err := svc.BootstrapAdmin(ctx, "admin", "admin123"); err != nil {
 		t.Fatal(err)
 	}
+	admin, err := svc.Store.GetUserByUsername(ctx, "admin")
+	if err != nil || admin == nil {
+		t.Fatalf("bootstrap admin missing: %v", err)
+	}
 	tenant, err := svc.CreateTenant(ctx, "引用审计工作区 "+name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &chatAuditFixture{svc: svc, gdb: gdb, tenantID: tenant.ID}
+	return &chatAuditFixture{svc: svc, gdb: gdb, tenantID: tenant.ID, adminID: admin.ID}
 }
 
 // enableChatCitationAudit writes the settings through the real patch path, which
@@ -282,7 +287,7 @@ func TestChatCitationAuditJudgesWritesBackAndIsIdempotent(t *testing.T) {
 		before[table] = fx.countTable(t, table)
 	}
 
-	run, created, err := fx.svc.RunChatCitationAudit(ctx, fx.tenantID, "admin")
+	run, created, err := fx.svc.RunChatCitationAudit(ctx, fx.tenantID, fx.adminID)
 	if err != nil {
 		t.Fatalf("run citation audit: %v", err)
 	}
@@ -361,7 +366,7 @@ func TestChatCitationAuditJudgesWritesBackAndIsIdempotent(t *testing.T) {
 
 	// Idempotency: the unique (tenant, week) row is the guard, so the replay returns
 	// the same run and writes nothing.
-	replay, replayCreated, err := fx.svc.RunChatCitationAudit(ctx, fx.tenantID, "admin")
+	replay, replayCreated, err := fx.svc.RunChatCitationAudit(ctx, fx.tenantID, fx.adminID)
 	if err != nil {
 		t.Fatalf("replay citation audit: %v", err)
 	}
@@ -391,7 +396,7 @@ func TestChatCitationAuditJudgesWritesBackAndIsIdempotent(t *testing.T) {
 func TestChatCitationAuditRefusesWhenDisabledAndLeavesNothing(t *testing.T) {
 	fx := newChatAuditFixture(t, "disabled")
 	ctx := context.Background()
-	_, _, err := fx.svc.RunChatCitationAudit(ctx, fx.tenantID, "admin")
+	_, _, err := fx.svc.RunChatCitationAudit(ctx, fx.tenantID, fx.adminID)
 	if err == nil {
 		t.Fatal("disabled citation audit must refuse")
 	}
@@ -420,7 +425,7 @@ func TestChatCitationAuditSampleIgnoresTurnsWithoutEvidence(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed event: %v", err)
 	}
-	run, created, err := fx.svc.RunChatCitationAudit(ctx, fx.tenantID, "admin")
+	run, created, err := fx.svc.RunChatCitationAudit(ctx, fx.tenantID, fx.adminID)
 	if err != nil || !created {
 		t.Fatalf("run: %v created=%v", err, created)
 	}
@@ -494,7 +499,7 @@ func TestChatCitationAuditFrozenSemanticFlag(t *testing.T) {
 		"knowledge_audit.max_tokens": 1000.0,
 		// deliberately no model
 	})
-	run, created, err := fx.svc.RunChatCitationAudit(ctx, fx.tenantID, "admin")
+	run, created, err := fx.svc.RunChatCitationAudit(ctx, fx.tenantID, fx.adminID)
 	if err != nil || !created {
 		t.Fatalf("run: %v created=%v", err, created)
 	}
@@ -572,7 +577,7 @@ func TestChatCitationAuditSampleExcludesDisposedTurns(t *testing.T) {
 	if turns[0].Answer == "" {
 		t.Fatal("the sample must carry the delivered answer text")
 	}
-	if _, _, err := fx.svc.RunChatCitationAudit(ctx, fx.tenantID, "admin"); err != nil {
+	if _, _, err := fx.svc.RunChatCitationAudit(ctx, fx.tenantID, fx.adminID); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	turns, err = fx.svc.Store.ListChatCitationAuditTurns(ctx, fx.tenantID, from, to, 50)
@@ -606,5 +611,56 @@ func TestChatCitationAuditSettingBounds(t *testing.T) {
 	}
 	if settings.MaxTokens != 0 {
 		t.Fatalf("max tokens = %d, want 0", settings.MaxTokens)
+	}
+}
+
+// TestChatCitationAuditServiceActorAuthorization pins the service choke point:
+// the tenant-wide audit surfaces are governance-only, a tenant admin without
+// governance.read is refused even when calling the service directly, and the
+// actor-less weekly-report path keeps its legacy tenant-scoped contract.
+func TestChatCitationAuditServiceActorAuthorization(t *testing.T) {
+	fx := newChatAuditFixture(t, "actor-auth")
+	ctx := context.Background()
+	fx.enableChatCitationAudit(t, nil)
+
+	tenantAdmin, err := fx.svc.CreateUser(ctx, fx.tenantID, "platform_admin", CreateUserRequest{
+		Username: "audit-tenant-admin", Password: "secret123", Role: model.RoleTenantAdmin,
+	})
+	if err != nil {
+		t.Fatalf("create tenant admin: %v", err)
+	}
+	forbiddenMessage := "chat citation audit requires governance.read on tenant"
+
+	if _, _, err := fx.svc.RunChatCitationAudit(ctx, fx.tenantID, tenantAdmin.ID); err == nil {
+		t.Fatal("tenant admin without governance.read must not trigger the audit")
+	} else if he, ok := err.(*httperr.Error); !ok || he.Status != 403 || he.Message != forbiddenMessage {
+		t.Fatalf("tenant admin trigger refusal = %v", err)
+	}
+
+	run, created, err := fx.svc.RunChatCitationAudit(ctx, fx.tenantID, fx.adminID)
+	if err != nil || !created || run == nil {
+		t.Fatalf("platform admin trigger: run=%v created=%v err=%v", run, created, err)
+	}
+
+	if _, err := fx.svc.ChatCitationAuditRuns(ctx, fx.tenantID, 5, tenantAdmin.ID); err == nil {
+		t.Fatal("tenant admin without governance.read must not list audit runs")
+	} else if he, ok := err.(*httperr.Error); !ok || he.Status != 403 || he.Message != forbiddenMessage {
+		t.Fatalf("tenant admin runs refusal = %v", err)
+	}
+	if _, _, err := fx.svc.ChatCitationAuditFindings(ctx, fx.tenantID, run.ID, 1, 20, tenantAdmin.ID); err == nil {
+		t.Fatal("tenant admin without governance.read must not list audit findings")
+	} else if he, ok := err.(*httperr.Error); !ok || he.Status != 403 || he.Message != forbiddenMessage {
+		t.Fatalf("tenant admin findings refusal = %v", err)
+	}
+
+	if runs, err := fx.svc.ChatCitationAuditRuns(ctx, fx.tenantID, 5, fx.adminID); err != nil || len(runs) == 0 {
+		t.Fatalf("platform admin runs: len=%d err=%v", len(runs), err)
+	}
+	if _, total, err := fx.svc.ChatCitationAuditFindings(ctx, fx.tenantID, run.ID, 1, 20, fx.adminID); err != nil || total < 0 {
+		t.Fatalf("platform admin findings: total=%d err=%v", total, err)
+	}
+	// The weekly quality report calls the read without an actor on purpose.
+	if runs, err := fx.svc.ChatCitationAuditRuns(ctx, fx.tenantID, 5); err != nil || len(runs) == 0 {
+		t.Fatalf("actor-less weekly read: len=%d err=%v", len(runs), err)
 	}
 }

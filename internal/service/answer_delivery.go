@@ -645,6 +645,18 @@ func ensureAnswerSchemaSupported(version string) error {
 func (s *Service) ensureAuthorizationProjection(
 	ctx context.Context, actorID, tenantID, snapshotID, principalID, channel string,
 ) (*model.AuthorizationProjection, error) {
+	return s.ensureAuthorizationProjectionWithSource(ctx, actorID, tenantID, snapshotID, principalID, channel, "", nil, nil)
+}
+
+// ensureAuthorizationProjectionWithSource re-evaluates an authorization
+// projection and appends a replacement when the persisted row is stale,
+// expired, missing its boundary, or an old authorization.v1 row. An explicit
+// attributionSource preserves the recorded identity class on a re-verification
+// read; an empty value derives reader attribution the ordinary way.
+func (s *Service) ensureAuthorizationProjectionWithSource(
+	ctx context.Context, actorID, tenantID, snapshotID, principalID, channel, attributionSource string,
+	pushdown *pushdownEvidence, routing *SensitivityRoutingEvidence,
+) (*model.AuthorizationProjection, error) {
 	snapshot, err := s.Store.GetAnswerSnapshot(ctx, tenantID, snapshotID)
 	if err != nil {
 		return nil, err
@@ -665,12 +677,15 @@ func (s *Service) ensureAuthorizationProjection(
 	now := time.Now().UTC()
 	// A read paths projection belongs to the reader (the actor); a blank
 	// principal cannot prove that and fails closed to owner_legacy (DS-21).
-	projectionSource := model.AttributionSourceActor
-	if strings.TrimSpace(principalID) == "" {
-		projectionSource = model.AttributionSourceOwnerLegacy
+	projectionSource := strings.TrimSpace(attributionSource)
+	if projectionSource == "" {
+		projectionSource = model.AttributionSourceActor
+		if strings.TrimSpace(principalID) == "" {
+			projectionSource = model.AttributionSourceOwnerLegacy
+		}
 	}
 	fresh, err := s.computeAuthorizationProjection(
-		ctx, tenantID, snapshot.ProjectID, snapshotID, principalID, assistantID, channel, snapshot.CitationsJSON, nil, nil, projectionSource, now,
+		ctx, tenantID, s.effectiveSnapshotProjectID(ctx, tenantID, snapshot), snapshotID, principalID, assistantID, channel, snapshot.CitationsJSON, pushdown, routing, projectionSource, now,
 	)
 	if err != nil {
 		return nil, err
@@ -689,6 +704,70 @@ func (s *Service) ensureAuthorizationProjection(
 		return nil, err
 	}
 	return fresh, nil
+}
+
+// reverifyRecordedAuthorizationProjection re-verifies the newest recorded
+// authorization projection before a non-delivery read (audit export, feedback
+// localization) exposes it as evidence (C-13/DS-29). An authorization.v1 row,
+// a missing time boundary, or a summary that no longer matches the current
+// policy input is never returned: the projection is recomputed under the
+// recorded principal, channel and attribution source and appended as an
+// immutable replacement. The legacy row stays as history while the caller
+// receives a trusted authorization.v2 projection.
+func (s *Service) reverifyRecordedAuthorizationProjection(
+	ctx context.Context, actorID, tenantID string, snapshot *model.AnswerSnapshot,
+) (*model.AuthorizationProjection, error) {
+	if snapshot == nil || snapshot.ID == "" {
+		return nil, nil
+	}
+	recorded, err := s.Store.GetAuthorizationProjectionAny(ctx, tenantID, snapshot.ID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if recorded == nil || recorded.ID == "" {
+		return nil, nil
+	}
+	principalID := strings.TrimSpace(recorded.PrincipalID)
+	if principalID == "" {
+		principalID = strings.TrimSpace(actorID)
+	}
+	channel := normalizeAnswerChannel(recorded.Channel)
+	if channel == "" {
+		channel = "web"
+	}
+	pushdown, routing, evidenceErr := recordedAuthorizationProjectionEvidence(recorded)
+	if evidenceErr != nil {
+		return nil, evidenceErr
+	}
+	return s.ensureAuthorizationProjectionWithSource(ctx, actorID, tenantID, snapshot.ID, principalID, channel,
+		model.NormalizeAttributionSource(recorded.AttributionSource), pushdown, routing)
+}
+
+// recordedAuthorizationProjectionEvidence decodes the recorded retrieval and
+// routing evidence so a summary re-verification recomputes the exact policy
+// input the delivery-time projection hashed. Malformed recorded evidence is
+// refused (403/41314) instead of being silently normalised away.
+func recordedAuthorizationProjectionEvidence(recorded *model.AuthorizationProjection) (*pushdownEvidence, *SensitivityRoutingEvidence, error) {
+	var pushdown *pushdownEvidence
+	if raw := strings.TrimSpace(recorded.RetrievalPushdownJSON); raw != "" && raw != "null" {
+		var parsed pushdownEvidence
+		if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+			return nil, nil, projectionBoundaryError("authorization projection retrieval evidence is malformed")
+		}
+		pushdown = &parsed
+	}
+	var routing *SensitivityRoutingEvidence
+	if raw := strings.TrimSpace(recorded.SensitivityRoutingJSON); raw != "" && raw != "null" {
+		var parsed SensitivityRoutingEvidence
+		if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+			return nil, nil, projectionBoundaryError("authorization projection sensitivity routing evidence is malformed")
+		}
+		routing = &parsed
+	}
+	return pushdown, routing, nil
 }
 
 func (s *Service) recordAnswerDelivery(ctx context.Context, tenantID, principalID, appType, assistantID, sessionID, requestID, question, answer string, citations []model.AnswerCitation) {
@@ -718,6 +797,63 @@ func (s *Service) deliveryProjectID(ctx context.Context, tenantID string, citati
 		}
 	}
 	return projectID
+}
+
+// effectiveSnapshotProjectID resolves the project attribution of an immutable
+// answer snapshot at read/export/audit replay time. Stored snapshots cannot be
+// backfilled in place, so a legacy empty ProjectID is derived from the cited
+// datasets without guessing when citations span projects (C-20).
+func (s *Service) effectiveSnapshotProjectID(ctx context.Context, tenantID string, snapshot *model.AnswerSnapshot) string {
+	if snapshot == nil {
+		return ""
+	}
+	if projectID := strings.TrimSpace(snapshot.ProjectID); projectID != "" {
+		return projectID
+	}
+	if strings.TrimSpace(snapshot.CitationsJSON) == "" {
+		return ""
+	}
+	var citations []model.AnswerCitation
+	if err := json.Unmarshal([]byte(snapshot.CitationsJSON), &citations); err != nil {
+		return ""
+	}
+	return s.deliveryProjectID(ctx, tenantID, citations)
+}
+
+// effectiveExportJobProjectID resolves the project attribution of an export job
+// created before the write path stored it, without rewriting the historical
+// job row. Conversation jobs have a synthetic snapshot id, so the captured
+// export snapshot payload is the fallback source.
+func (s *Service) effectiveExportJobProjectID(ctx context.Context, tenantID string, job *model.ExportJob) string {
+	if job == nil {
+		return ""
+	}
+	if projectID := strings.TrimSpace(job.ProjectID); projectID != "" {
+		return projectID
+	}
+	if snapshot, err := s.Store.GetAnswerSnapshot(ctx, tenantID, job.AnswerSnapshotID); err == nil && snapshot != nil {
+		return s.effectiveSnapshotProjectID(ctx, tenantID, snapshot)
+	}
+	exportSnapshot, err := s.Store.GetExportSnapshot(ctx, tenantID, job.ExportSnapshotID)
+	if err != nil || exportSnapshot == nil {
+		return ""
+	}
+	var payload struct {
+		AnswerSnapshots []model.AnswerSnapshot `json:"answer_snapshots"`
+		AnswerSnapshot  *model.AnswerSnapshot  `json:"answer_snapshot"`
+	}
+	if err := json.Unmarshal([]byte(exportSnapshot.PayloadJSON), &payload); err != nil {
+		return ""
+	}
+	for index := range payload.AnswerSnapshots {
+		if projectID := s.effectiveSnapshotProjectID(ctx, tenantID, &payload.AnswerSnapshots[index]); projectID != "" {
+			return projectID
+		}
+	}
+	if payload.AnswerSnapshot != nil {
+		return s.effectiveSnapshotProjectID(ctx, tenantID, payload.AnswerSnapshot)
+	}
+	return ""
 }
 
 // recordAnswerDeliveryWithPushdown records answer delivery with the

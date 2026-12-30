@@ -134,15 +134,28 @@ func (s *Service) SetDocumentGovernance(
 
 // GetDocumentGovernance returns one annotation (nil if absent).
 func (s *Service) GetDocumentGovernance(
-	ctx context.Context, tenantID, datasetID, documentID string,
+	ctx context.Context, tenantID, datasetID, documentID string, actorIDs ...string,
 ) (*model.DocumentGovernance, error) {
+	if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, knowledgeOpsActorID(actorIDs), datasetID); err != nil {
+		return nil, err
+	}
 	return s.Store.GetDocumentGovernance(ctx, tenantID, datasetID, documentID)
 }
 
 // ListDocumentGovernance returns paged annotations.
 func (s *Service) ListDocumentGovernance(
-	ctx context.Context, tenantID string, filter repository.DocumentGovernanceFilter, page, pageSize int,
+	ctx context.Context, tenantID string, filter repository.DocumentGovernanceFilter, page, pageSize int, actorIDs ...string,
 ) ([]model.DocumentGovernance, int64, error) {
+	if visible, active, err := s.visibleBusinessDatasetIDs(ctx, tenantID, knowledgeOpsActorID(actorIDs)); err != nil {
+		return nil, 0, err
+	} else if active {
+		if filter.RestrictToDatasets {
+			filter.DatasetIDs = intersectDatasetIDs(filter.DatasetIDs, visible)
+		} else {
+			filter.DatasetIDs = visible
+			filter.RestrictToDatasets = true
+		}
+	}
 	return s.Store.ListDocumentGovernance(ctx, tenantID, filter, page, pageSize)
 }
 

@@ -19,6 +19,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { FormField, useFieldValidation } from "../../components/FormField";
 import { api, ApiError } from "../../lib/api";
 import { PermissionMatrix, type CatEntry } from "./PermissionMatrix";
+import { RolePermissionHint } from "./RolePermissionHint";
 import { isRoleWritable } from "./role-editability";
 import { RoleLabel } from "@/components/admin/ReferenceLabel";
 
@@ -174,17 +175,11 @@ const PermissionCell = () => {
               </div>
             ) : (
               <div className="space-y-3">
-                {builtin ? (
-                  <div className="rounded border bg-muted p-3 text-sm text-muted-foreground">
-                    {t("roles.builtin_note")}
-                  </div>
-                ) : !writable ? (
-                  <div className="rounded border bg-muted p-3 text-sm text-muted-foreground">
-                    {t("roles.shared_readonly_note")}
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">{t("roles.no_permissions")}</p>
-                )}
+                <RolePermissionHint
+                  builtin={builtin}
+                  writable={writable}
+                  permissionCount={Object.keys(mapState).length}
+                />
                 <PermissionMatrix
                   catalog={catalog}
                   mapState={mapState}

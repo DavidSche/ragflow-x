@@ -145,10 +145,13 @@ func (s *Service) RegisterSourceIdentity(
 }
 
 func (s *Service) ListSourceIdentities(
-	ctx context.Context, tenantID, datasetID string, filter repository.SourceIdentityFilter, page, pageSize int,
+	ctx context.Context, tenantID, datasetID string, filter repository.SourceIdentityFilter, page, pageSize int, actorIDs ...string,
 ) ([]model.SourceIdentityMap, int64, error) {
 	dataset, err := s.resolveDataset(ctx, tenantID, datasetID)
 	if err != nil {
+		return nil, 0, err
+	}
+	if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, knowledgeOpsActorID(actorIDs), dataset.ID); err != nil {
 		return nil, 0, err
 	}
 	return s.Store.ListSourceIdentityMaps(ctx, tenantID, dataset.ID, filter, page, pageSize)
@@ -234,9 +237,12 @@ func (s *Service) DisableSourceIdentity(
 // for a key, or nil when the key is unknown, pending, conflicted or disabled.
 // Returning nil (not an error) for the un-settled states is deliberate — "this
 // source needs a human" is an outcome, not a failure of the lookup.
-func (s *Service) ResolveSourceIdentity(ctx context.Context, tenantID, datasetID, sourceKey string) (*model.SourceIdentityMap, error) {
+func (s *Service) ResolveSourceIdentity(ctx context.Context, tenantID, datasetID, sourceKey string, actorIDs ...string) (*model.SourceIdentityMap, error) {
 	if strings.TrimSpace(sourceKey) == "" {
 		return nil, httperr.BadRequest(40090, "source_key is required")
+	}
+	if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, knowledgeOpsActorID(actorIDs), datasetID); err != nil {
+		return nil, err
 	}
 	row, err := s.Store.GetSourceIdentityMapByKey(ctx, tenantID, datasetID, SourceKeyHash(sourceKey))
 	if err != nil || row == nil {

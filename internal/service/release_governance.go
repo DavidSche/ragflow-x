@@ -520,7 +520,14 @@ func (s *Service) ListExecutionSnapshots(ctx context.Context, tenantID, candidat
 	return s.Store.ListExecutionSnapshots(ctx, tenantID, candidateID, page, pageSize)
 }
 
-func (s *Service) ListEvaluationRuns(ctx context.Context, tenantID string, filter repository.EvaluationScopeFilter, page, pageSize int) ([]model.EvaluationRun, int64, error) {
+func (s *Service) ListEvaluationRuns(ctx context.Context, tenantID string, filter repository.EvaluationScopeFilter, page, pageSize int, actorIDs ...string) ([]model.EvaluationRun, int64, error) {
+	ids, restricted, err := s.evalSetIDsForActor(ctx, tenantID, knowledgeOpsActorID(actorIDs))
+	if err != nil {
+		return nil, 0, err
+	}
+	if restricted {
+		return s.Store.ListEvaluationRuns(ctx, tenantID, filter, page, pageSize, ids...)
+	}
 	return s.Store.ListEvaluationRuns(ctx, tenantID, filter, page, pageSize)
 }
 

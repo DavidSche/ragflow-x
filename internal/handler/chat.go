@@ -78,7 +78,7 @@ func (h *Handler) ListChats(c *gin.Context) {
 	if !ok {
 		return
 	}
-	items, total, err := h.Service.ListChatsForScope(ctx, scope, filter, page, pageSize)
+	items, total, err := h.Service.ListChatsForScope(ctx, scope, filter, page, pageSize, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -152,7 +152,7 @@ func (h *Handler) GetChat(c *gin.Context) {
 	if !ok {
 		return
 	}
-	cs, err := h.Service.GetChatForScope(ctx, scope, c.Param("id"))
+	cs, err := h.Service.GetChatForScope(ctx, scope, c.Param("id"), c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -171,7 +171,7 @@ func (h *Handler) GetChatConfig(c *gin.Context) {
 	if !ok {
 		return
 	}
-	cfg, err := h.Service.GetChatConfigForScope(ctx, scope, c.Param("id"))
+	cfg, err := h.Service.GetChatConfigForScope(ctx, scope, c.Param("id"), c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -275,7 +275,7 @@ func (h *Handler) ListChatSessions(c *gin.Context) {
 	if pageSize > 100 {
 		pageSize = 100
 	}
-	sessions, err := h.Service.ListChatSessions(ctx, tenantID, c.Param("id"), false, ragflow.SessionListOptions{Page: page, PageSize: pageSize, Name: c.Query("name")})
+	sessions, err := h.Service.ListChatSessions(ctx, tenantID, c.Param("id"), false, ragflow.SessionListOptions{Page: page, PageSize: pageSize, Name: c.Query("name")}, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -291,7 +291,7 @@ func (h *Handler) GetChatSession(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	sess, err := h.Service.GetChatSession(ctx, tenantID, c.Param("id"), c.Param("sessionId"), false)
+	sess, err := h.Service.GetChatSession(ctx, tenantID, c.Param("id"), c.Param("sessionId"), false, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -311,7 +311,7 @@ func (h *Handler) ListChatSessionMessages(c *gin.Context) {
 	if err != nil || limit < 1 || limit > 100 {
 		limit = 50
 	}
-	items, next, err := h.Service.ListChatSessionMessages(ctx, tenantID, c.Param("id"), c.Param("sessionId"), false, ragflow.SessionMessagePageOptions{Limit: limit, Cursor: c.Query("cursor")})
+	items, next, err := h.Service.ListChatSessionMessages(ctx, tenantID, c.Param("id"), c.Param("sessionId"), false, ragflow.SessionMessagePageOptions{Limit: limit, Cursor: c.Query("cursor")}, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -334,7 +334,7 @@ func (h *Handler) CreateChatSession(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	sess, err := h.Service.CreateChatSession(ctx, tenantID, c.Param("id"), req.Name, false)
+	sess, err := h.Service.CreateChatSession(ctx, tenantID, c.Param("id"), req.Name, false, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -357,7 +357,7 @@ func (h *Handler) UpdateChatSession(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	sess, err := h.Service.UpdateChatSession(ctx, tenantID, c.Param("id"), c.Param("sessionId"), req.Name, false)
+	sess, err := h.Service.UpdateChatSession(ctx, tenantID, c.Param("id"), c.Param("sessionId"), req.Name, false, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -388,7 +388,7 @@ func (h *Handler) DeleteChatSessions(c *gin.Context) {
 		response.Fail(c, 400, 40000, "ids required")
 		return
 	}
-	if err := h.Service.DeleteChatSessions(ctx, tenantID, c.Param("id"), req.IDs, false); err != nil {
+	if err := h.Service.DeleteChatSessions(ctx, tenantID, c.Param("id"), req.IDs, false, userID); err != nil {
 		response.Err(c, err)
 		return
 	}
@@ -406,7 +406,7 @@ func (h *Handler) DeleteChatSession(c *gin.Context) {
 		return
 	}
 	sessionID := c.Param("sessionId")
-	if err := h.Service.DeleteChatSessions(ctx, tenantID, c.Param("id"), []string{sessionID}, false); err != nil {
+	if err := h.Service.DeleteChatSessions(ctx, tenantID, c.Param("id"), []string{sessionID}, false, userID); err != nil {
 		response.Err(c, err)
 		return
 	}

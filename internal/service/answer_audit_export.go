@@ -68,13 +68,19 @@ func (s *Service) CreateAuditExportForAnswer(ctx context.Context, actorID, tenan
 	_ = run
 	// The audit channel reads the projection regardless of the requesting
 	// principal: the delivery-time projection is evidence, not a visibility
-	// filter for this export.
-	projection, err := s.Store.GetAuthorizationProjection(ctx, tenantID, snapshot.ID, snapshot.TenantID, "web")
-	if err != nil || projection == nil {
-		// Fall back to any projection row for the snapshot.
-		if projection, err = s.Store.GetAuthorizationProjectionAny(ctx, tenantID, snapshot.ID); err != nil || projection == nil {
-			return nil, httperr.New(502, 50200, "authorization projection lookup failed")
+	// filter for this export. The recorded summary is re-verified first so a
+	// legacy authorization.v1 row or stale hash is never exported as trusted
+	// evidence (C-13/DS-29).
+	projection, err := s.reverifyRecordedAuthorizationProjection(ctx, actorID, tenantID, snapshot)
+	if err != nil {
+		var appErr *httperr.Error
+		if errors.As(err, &appErr) {
+			return nil, err
 		}
+		return nil, httperr.New(502, 50200, "authorization projection lookup failed")
+	}
+	if projection == nil {
+		return nil, httperr.New(502, 50200, "authorization projection lookup failed")
 	}
 
 	idempotencyKey := auditExportIdempotencyPrefix + input.IdempotencyKey
@@ -96,6 +102,7 @@ func (s *Service) CreateAuditExportForAnswer(ctx context.Context, actorID, tenan
 		}
 	}
 
+	exportProjectID := s.effectiveSnapshotProjectID(ctx, tenantID, snapshot)
 	payload := map[string]interface{}{
 		"audit_scope":           "full",
 		"exported_at":           time.Now().UTC().Format(time.RFC3339),
@@ -127,7 +134,7 @@ func (s *Service) CreateAuditExportForAnswer(ctx context.Context, actorID, tenan
 		return nil, err
 	}
 	exportSnapshot := &model.ExportSnapshot{
-		TenantID: tenantID, ProjectID: snapshot.ProjectID,
+		TenantID: tenantID, ProjectID: exportProjectID,
 		AnswerSnapshotIDs: `["` + snapshot.ID + `"]`,
 		TemplateID:        template.TemplateID, TemplateVersion: template.Version,
 		PolicyVersion: projection.PolicyVersion, PolicyEvaluatedAt: projection.PolicyEvaluatedAt,
@@ -138,7 +145,7 @@ func (s *Service) CreateAuditExportForAnswer(ctx context.Context, actorID, tenan
 		return nil, err
 	}
 	job := &model.ExportJob{
-		TenantID: tenantID, ProjectID: snapshot.ProjectID,
+		TenantID: tenantID, ProjectID: exportProjectID,
 		ExportSnapshotID: exportSnapshot.ID, AnswerSnapshotID: snapshot.ID,
 		RequestedBy: actorID, Format: model.ExportFormatJSON, Status: model.ExportJobQueued,
 		TemplateVersion: template.Version, PolicyVersion: projection.PolicyVersion,

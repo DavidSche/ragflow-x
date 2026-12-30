@@ -23,7 +23,7 @@ type KnowledgeQualityRepo interface {
 	SaveTenantEvalJudgePolicy(ctx context.Context, row *model.TenantEvalJudgePolicy) error
 	GetEvalCaseBySource(ctx context.Context, tenantID, evalSetID, sourceEventID, sourceSnapshotID string) (*model.EvalCase, error)
 	UpdateEvalCaseConfirmation(ctx context.Context, tenantID, evalCaseID, confirmedBy string, confirmedAt time.Time, expectedAnswer, keywords, citationDocIDs string) (bool, error)
-	CountAnswerBindingStatuses(ctx context.Context, tenantID string) (map[string]int64, error)
+	CountAnswerBindingStatuses(ctx context.Context, tenantID string, scopes ...KnowledgeOpsDataScope) (map[string]int64, error)
 }
 
 func (s *store) CreateAnswerJudgeProtocol(ctx context.Context, row *model.AnswerJudgeProtocol) error {
@@ -141,16 +141,24 @@ func (s *store) UpdateEvalCaseConfirmation(
 	return res.RowsAffected > 0, res.Error
 }
 
-func (s *store) CountAnswerBindingStatuses(ctx context.Context, tenantID string) (map[string]int64, error) {
+func (s *store) CountAnswerBindingStatuses(ctx context.Context, tenantID string, scopes ...KnowledgeOpsDataScope) (map[string]int64, error) {
 	type row struct {
 		BindingStatus string
 		Total         int64
 	}
 	var rows []row
-	err := s.WithContext(ctx).Model(&model.AnswerSnapshot{}).
-		Select("binding_status, COUNT(*) AS total").
-		Where("tenant_id = ?", tenantID).
-		Group("binding_status").Scan(&rows).Error
+	scope := knowledgeOpsScopeOf(scopes)
+	q := s.WithContext(ctx).Model(&model.AnswerSnapshot{}).
+		Select("rgx_answer_snapshot.binding_status AS binding_status, COUNT(*) AS total").
+		Where("rgx_answer_snapshot.tenant_id = ?", tenantID)
+	if scope != nil {
+		if len(scope.AssistantIDs) == 0 {
+			return map[string]int64{}, nil
+		}
+		q = q.Joins("JOIN rgx_answer_run ON rgx_answer_run.id = rgx_answer_snapshot.answer_run_id AND rgx_answer_run.tenant_id = rgx_answer_snapshot.tenant_id").
+			Where("rgx_answer_run.assistant_id IN ?", scope.AssistantIDs)
+	}
+	err := q.Group("rgx_answer_snapshot.binding_status").Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}

@@ -136,12 +136,22 @@ type ChangeEventReconcileReport struct {
 // ReconcileTenantChangeEvents sweeps one tenant's change queue. It performs no writes;
 // a caller cannot ask it to repair, because there is nothing to pass that would.
 func (s *Service) ReconcileTenantChangeEvents(ctx context.Context, tenantID string, limit int) (ChangeEventReconcileReport, error) {
+	return s.reconcileTenantChangeEvents(ctx, tenantID, limit, nil)
+}
+
+// reconcileTenantChangeEvents is the shared tenant sweep. A nil datasetIDs means
+// an unrestricted tenant read; a non-nil slice restricts every repository read to
+// those dataset links (an empty restricted slice returns an empty report).
+func (s *Service) reconcileTenantChangeEvents(ctx context.Context, tenantID string, limit int, datasetIDs []string) (ChangeEventReconcileReport, error) {
 	report := ChangeEventReconcileReport{}
 	if limit <= 0 {
 		limit = 200
 	}
+	if datasetIDs != nil && len(datasetIDs) == 0 {
+		return report, nil
+	}
 
-	published, err := s.Store.ListChangeEventsByStatus(ctx, tenantID, model.ChangeEventPublished, limit)
+	published, err := s.Store.ListChangeEventsByStatus(ctx, tenantID, model.ChangeEventPublished, limit, datasetIDs...)
 	if err != nil {
 		return report, fmt.Errorf("list published change events: %w", err)
 	}
@@ -192,7 +202,7 @@ func (s *Service) ReconcileTenantChangeEvents(ctx context.Context, tenantID stri
 		report.Orphans = append(report.Orphans, stranded)
 	}
 
-	open, err := s.Store.ListOpenChangeEventsByTenant(ctx, tenantID, limit)
+	open, err := s.Store.ListOpenChangeEventsByTenant(ctx, tenantID, limit, datasetIDs...)
 	if err != nil {
 		return report, fmt.Errorf("list open change events: %w", err)
 	}

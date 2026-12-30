@@ -284,6 +284,10 @@ func TestWeeklyQualityReportIdempotentAndNotifiesOnce(t *testing.T) {
 func TestAnswerJudgeDegradedGateAndBlocking(t *testing.T) {
 	ctx := context.Background()
 	svc := newAuthzSvc(t)
+	admin, err := svc.Store.GetUserByUsername(ctx, "admin")
+	if err != nil || admin == nil {
+		t.Fatalf("bootstrap admin missing: %v", err)
+	}
 	tenant, err := svc.CreateTenant(ctx, "Answer Judge Tenant")
 	if err != nil {
 		t.Fatal(err)
@@ -296,7 +300,7 @@ func TestAnswerJudgeDegradedGateAndBlocking(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	protocol, err := svc.CreateAnswerJudgeProtocol(ctx, tenant.ID, "admin", model.AnswerJudgeProtocol{
+	protocol, err := svc.CreateAnswerJudgeProtocol(ctx, tenant.ID, admin.ID, model.AnswerJudgeProtocol{
 		ProtocolVersion: "v1", JudgeMethod: model.JudgeMethodLLMSemanticV1,
 		ModelRoute: "missing-provider@instance", ModelVersion: "judge-model-1",
 		PromptVersion: "prompt-1", PromptHash: "hash-1", OutputSchemaJSON: `{"type":"object"}`,
@@ -304,7 +308,7 @@ func TestAnswerJudgeDegradedGateAndBlocking(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create protocol: %v", err)
 	}
-	calibration, err := svc.CreateAnswerJudgeCalibration(ctx, tenant.ID, "admin", model.AnswerJudgeCalibration{
+	calibration, err := svc.CreateAnswerJudgeCalibration(ctx, tenant.ID, admin.ID, model.AnswerJudgeCalibration{
 		ProtocolID: protocol.ID, CalibrationSetVersion: "cal-1", CalibrationSetHash: "cal-hash-1",
 		SampleCount: 20, Annotators: "qa-team", ConfusionJSON: `{"pass":{}}`, AgreementRate: 0.9,
 	})
@@ -312,7 +316,7 @@ func TestAnswerJudgeDegradedGateAndBlocking(t *testing.T) {
 		t.Fatalf("create calibration: %v", err)
 	}
 	threshold := 0.8
-	policy, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, "admin", model.TenantEvalJudgePolicy{
+	policy, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, admin.ID, model.TenantEvalJudgePolicy{
 		RetrievalRegressionMode:  model.RetrievalRegressionAdvisory,
 		AnswerJudgeCalibrationID: calibration.ID, AnswerJudgeThreshold: &threshold, AnswerJudgeBlocking: true,
 	})
@@ -391,7 +395,7 @@ func TestAnswerJudgeDegradedGateAndBlocking(t *testing.T) {
 	}
 
 	// Turn blocking off: the same degraded run is advisory, still never passed.
-	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, "admin", model.TenantEvalJudgePolicy{
+	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, admin.ID, model.TenantEvalJudgePolicy{
 		RetrievalRegressionMode:  model.RetrievalRegressionAdvisory,
 		AnswerJudgeCalibrationID: calibration.ID, AnswerJudgeThreshold: &threshold, AnswerJudgeBlocking: false,
 	}); err != nil {
@@ -406,7 +410,7 @@ func TestAnswerJudgeDegradedGateAndBlocking(t *testing.T) {
 	}
 
 	// A newer completed run above threshold passes under the blocking policy.
-	policy, err = svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, "admin", model.TenantEvalJudgePolicy{
+	policy, err = svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, admin.ID, model.TenantEvalJudgePolicy{
 		RetrievalRegressionMode:  model.RetrievalRegressionAdvisory,
 		AnswerJudgeCalibrationID: calibration.ID, AnswerJudgeThreshold: &threshold, AnswerJudgeBlocking: true,
 	})
@@ -444,7 +448,7 @@ func TestAnswerJudgeDegradedGateAndBlocking(t *testing.T) {
 	_ = policy
 
 	// Changing the protocol version stales the calibration; the gate degrades to advisory.
-	if _, err := svc.CreateAnswerJudgeProtocol(ctx, tenant.ID, "admin", model.AnswerJudgeProtocol{
+	if _, err := svc.CreateAnswerJudgeProtocol(ctx, tenant.ID, admin.ID, model.AnswerJudgeProtocol{
 		ProtocolVersion: "v2", JudgeMethod: model.JudgeMethodLLMSemanticV1,
 		ModelRoute: "other-provider@instance", ModelVersion: "judge-model-2",
 		PromptVersion: "prompt-2", PromptHash: "hash-2", OutputSchemaJSON: `{"type":"object"}`,

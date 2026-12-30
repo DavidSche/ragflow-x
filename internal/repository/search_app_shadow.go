@@ -15,6 +15,12 @@ type SearchAppFilter struct {
 	Status   string // exact match on status
 	OwnerID  string // exact match on owner_id
 	TenantID string // exact match on tenant_id
+	// ShadowIDs restricts the query to an explicit visible set when
+	// RestrictShadowIDs is true. The flag distinguishes "no DataScope
+	// restriction" from "visible set is empty" (an empty restricted set must
+	// return zero rows instead of widening to the whole scope).
+	ShadowIDs         []string
+	RestrictShadowIDs bool
 }
 
 // SearchAppShadowRepo persists the platform's Search App ownership records used
@@ -24,6 +30,7 @@ type SearchAppShadowRepo interface {
 	SetSearchAppScenarioTemplate(ctx context.Context, tenantID, searchAppID, templateID string, version int64) error
 	ListSearchAppShadows(ctx context.Context, tenantID string, scopeAll bool, filter SearchAppFilter, page, pageSize int) ([]model.SearchAppShadow, int64, error)
 	ListSearchAppShadowsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, filter SearchAppFilter, page, pageSize int) ([]model.SearchAppShadow, int64, error)
+	ListSearchAppShadowSelectorsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, filter SearchAppFilter) ([]model.SearchAppShadow, error)
 	GetSearchAppShadow(ctx context.Context, tenantID, searchAppID string, scopeAll bool) (*model.SearchAppShadow, error)
 	GetSearchAppShadowForScope(ctx context.Context, scopeAll bool, tenantIDs []string, searchAppID string) (*model.SearchAppShadow, error)
 	DeleteSearchAppShadow(ctx context.Context, searchAppID string) error
@@ -48,15 +55,12 @@ func (s *store) SetSearchAppScenarioTemplate(ctx context.Context, tenantID, sear
 		}).Error
 }
 
-func (s *store) ListSearchAppShadows(ctx context.Context, tenantID string, scopeAll bool, filter SearchAppFilter, page, pageSize int) ([]model.SearchAppShadow, int64, error) {
-	var list []model.SearchAppShadow
-	var total int64
-	q := s.WithContext(ctx).Model(&model.SearchAppShadow{})
-	if !scopeAll {
-		if tenantID == "" {
-			return list, 0, nil
+func applySearchAppFilter(q *gorm.DB, filter SearchAppFilter) (*gorm.DB, bool) {
+	if filter.RestrictShadowIDs {
+		if len(filter.ShadowIDs) == 0 {
+			return q, true
 		}
-		q = q.Where("tenant_id = ?", tenantID)
+		q = q.Where("id IN ?", filter.ShadowIDs)
 	}
 	if filter.Name != "" {
 		q = q.Where("name LIKE ? ESCAPE '\\'", likePattern(filter.Name))
@@ -69,6 +73,23 @@ func (s *store) ListSearchAppShadows(ctx context.Context, tenantID string, scope
 	}
 	if filter.TenantID != "" {
 		q = q.Where("tenant_id = ?", filter.TenantID)
+	}
+	return q, false
+}
+
+func (s *store) ListSearchAppShadows(ctx context.Context, tenantID string, scopeAll bool, filter SearchAppFilter, page, pageSize int) ([]model.SearchAppShadow, int64, error) {
+	var list []model.SearchAppShadow
+	var total int64
+	q := s.WithContext(ctx).Model(&model.SearchAppShadow{})
+	if !scopeAll {
+		if tenantID == "" {
+			return list, 0, nil
+		}
+		q = q.Where("tenant_id = ?", tenantID)
+	}
+	q, empty := applySearchAppFilter(q, filter)
+	if empty {
+		return list, 0, nil
 	}
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -88,17 +109,9 @@ func (s *store) ListSearchAppShadowsForScope(ctx context.Context, scopeAll bool,
 		}
 		q = q.Where("tenant_id IN ?", tenantIDs)
 	}
-	if filter.Name != "" {
-		q = q.Where("name LIKE ? ESCAPE '\\'", likePattern(filter.Name))
-	}
-	if filter.Status != "" {
-		q = q.Where("status = ?", filter.Status)
-	}
-	if filter.OwnerID != "" {
-		q = q.Where("owner_id = ?", filter.OwnerID)
-	}
-	if filter.TenantID != "" {
-		q = q.Where("tenant_id = ?", filter.TenantID)
+	q, empty := applySearchAppFilter(q, filter)
+	if empty {
+		return list, 0, nil
 	}
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -106,6 +119,25 @@ func (s *store) ListSearchAppShadowsForScope(ctx context.Context, scopeAll bool,
 	offset, limit := paginate(page, pageSize)
 	err := q.Order("created_at DESC").Offset(offset).Limit(limit).Find(&list).Error
 	return list, total, err
+}
+
+func (s *store) ListSearchAppShadowSelectorsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, filter SearchAppFilter) ([]model.SearchAppShadow, error) {
+	var list []model.SearchAppShadow
+	q := s.WithContext(ctx).Model(&model.SearchAppShadow{}).Select("id", "tenant_id")
+	if !scopeAll {
+		if len(tenantIDs) == 0 {
+			return list, nil
+		}
+		q = q.Where("tenant_id IN ?", tenantIDs)
+	}
+	filter.ShadowIDs = nil
+	filter.RestrictShadowIDs = false
+	q, empty := applySearchAppFilter(q, filter)
+	if empty {
+		return list, nil
+	}
+	err := q.Find(&list).Error
+	return list, err
 }
 
 func (s *store) GetSearchAppShadow(ctx context.Context, tenantID, searchAppID string, scopeAll bool) (*model.SearchAppShadow, error) {

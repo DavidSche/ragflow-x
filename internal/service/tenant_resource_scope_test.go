@@ -123,7 +123,7 @@ func TestWorkspaceResourceGovernanceReadsAreTenantScoped(t *testing.T) {
 	if _, err := svc.GetSearchAppForScope(ctx, specificScope, first.ID+"-app"); err == nil {
 		t.Fatal("search app cross-tenant get must be denied")
 	}
-	if _, err := svc.GetDatasetForScope(ctx, specificScope, first.ID+"-ds"); err == nil {
+	if _, err := svc.GetDatasetForScope(ctx, specificScope, "", first.ID+"-ds"); err == nil {
 		t.Fatal("dataset cross-tenant get must be denied")
 	}
 }

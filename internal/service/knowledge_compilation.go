@@ -620,6 +620,9 @@ func (s *Service) ListCompilationRuns(
 	if dataset == nil {
 		return nil, 0, httperr.NotFound("dataset not found")
 	}
+	if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, userID, dataset.ID); err != nil {
+		return nil, 0, err
+	}
 	if err := s.enforceKnowledgeStrategyTeamAdminProject(ctx, tenantID, userID, dataset.ProjectID); err != nil {
 		return nil, 0, err
 	}
@@ -638,6 +641,9 @@ func (s *Service) ListArtifactProjections(
 	}
 	if dataset == nil {
 		return nil, 0, httperr.NotFound("dataset not found")
+	}
+	if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, userID, dataset.ID); err != nil {
+		return nil, 0, err
 	}
 	if err := s.enforceKnowledgeStrategyTeamAdminProject(ctx, tenantID, userID, dataset.ProjectID); err != nil {
 		return nil, 0, err

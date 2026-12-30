@@ -1864,9 +1864,12 @@ func (s *Service) UpdateEvalSet(ctx context.Context, tenantID, userID, evalSetID
 }
 
 // GetEvalSet returns the suite and all replayable cases.
-func (s *Service) GetEvalSet(ctx context.Context, tenantID, evalSetID string) (*model.EvalSet, []model.EvalCase, error) {
+func (s *Service) GetEvalSet(ctx context.Context, tenantID, evalSetID string, actorIDs ...string) (*model.EvalSet, []model.EvalCase, error) {
 	evalSet, err := s.Store.GetEvalSet(ctx, tenantID, evalSetID)
 	if err != nil || evalSet == nil {
+		return nil, nil, err
+	}
+	if err := s.enforceEvalSetReadableByActor(ctx, tenantID, knowledgeOpsActorID(actorIDs), evalSet); err != nil {
 		return nil, nil, err
 	}
 	cases, err := s.Store.ListEvalCases(ctx, tenantID, evalSetID)
@@ -1877,9 +1880,16 @@ func (s *Service) GetEvalSet(ctx context.Context, tenantID, evalSetID string) (*
 }
 
 // ListEvalSets enforces tenant isolation except explicit platform scope.
-func (s *Service) ListEvalSets(ctx context.Context, tenantID string, scopeAll bool, page, pageSize int, filter repository.GovernanceFilter) ([]model.EvalSet, int64, error) {
+func (s *Service) ListEvalSets(ctx context.Context, tenantID string, scopeAll bool, page, pageSize int, filter repository.GovernanceFilter, actorIDs ...string) ([]model.EvalSet, int64, error) {
 	if scopeAll {
 		return s.Store.ListAllEvalSets(ctx, page, pageSize, filter)
+	}
+	ids, restricted, err := s.evalSetIDsForActor(ctx, tenantID, knowledgeOpsActorID(actorIDs))
+	if err != nil {
+		return nil, 0, err
+	}
+	if restricted {
+		return s.Store.ListEvalSets(ctx, tenantID, page, pageSize, filter, ids...)
 	}
 	return s.Store.ListEvalSets(ctx, tenantID, page, pageSize, filter)
 }
@@ -1989,18 +1999,36 @@ func (s *Service) GovernanceOverview(ctx context.Context, tenantID string) (*Gov
 // recent citation ledger into one stage-3 health contract. It reports the E1
 // dual metrics (registration completeness and runtime risk) side by side and
 // deliberately emits no legacy average_quality_score / low_quality_count.
-func (s *Service) KnowledgeHealth(ctx context.Context, tenantID string) (*KnowledgeHealthSummary, error) {
-	datasets, err := s.Store.ListKnowledgeLifecycle(ctx, tenantID, repository.GovernanceFilter{})
+func (s *Service) KnowledgeHealth(ctx context.Context, tenantID string, actorIDs ...string) (*KnowledgeHealthSummary, error) {
+	actorID := knowledgeOpsActorID(actorIDs)
+	scopeAll := actorID != "" && s.KnowledgeOpsScopeAll(ctx, actorID)
+	scope, err := s.knowledgeOpsDataScopeForActor(ctx, tenantID, actorID, scopeAll)
 	if err != nil {
 		return nil, err
 	}
-	parse, err := s.Store.ParseTaskStatusSummary(ctx, tenantID)
+	datasetFilter := repository.DatasetFilter{}
+	var parseDatasetIDs []string
+	if scope != nil {
+		datasetFilter.RestrictDatasetIDs = true
+		datasetFilter.DatasetIDs = append([]string(nil), scope.DatasetIDs...)
+		parseDatasetIDs = append(parseDatasetIDs, scope.DatasetIDs...)
+	}
+	datasets, err := s.Store.ListByTenant(ctx, tenantID, datasetFilter)
 	if err != nil {
 		return nil, err
+	}
+	var parse model.KnowledgeParseTaskSummary
+	if scope != nil && len(parseDatasetIDs) == 0 {
+		parse = model.KnowledgeParseTaskSummary{}
+	} else {
+		parse, err = s.Store.ParseTaskStatusSummary(ctx, tenantID, parseDatasetIDs...)
+		if err != nil {
+			return nil, err
+		}
 	}
 	to := time.Now().UTC()
 	from := to.AddDate(0, 0, -30).Format("2006-01-02")
-	knowledge, err := s.Store.KnowledgeOpsSummary(ctx, tenantID, false, from, to.Format("2006-01-02"))
+	knowledge, err := s.Store.KnowledgeOpsSummary(ctx, tenantID, false, from, to.Format("2006-01-02"), knowledgeOpsScopes(scope)...)
 	if err != nil {
 		return nil, err
 	}

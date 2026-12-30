@@ -168,13 +168,16 @@ func (s *Service) CreateLogicalDocument(ctx context.Context, tenantID, userID st
 	return document, nil
 }
 
-func (s *Service) GetLogicalDocument(ctx context.Context, tenantID, documentID string) (*model.LogicalDocument, error) {
+func (s *Service) GetLogicalDocument(ctx context.Context, tenantID, documentID string, actorIDs ...string) (*model.LogicalDocument, error) {
 	document, err := s.Store.GetLogicalDocument(ctx, tenantID, documentID)
 	if err != nil {
 		return nil, err
 	}
 	if document == nil {
 		return nil, httperr.NotFound("logical document not found")
+	}
+	if err := s.enforceLogicalDocumentDataScope(ctx, tenantID, knowledgeOpsActorID(actorIDs), document); err != nil {
+		return nil, err
 	}
 	return document, nil
 }
@@ -208,6 +211,16 @@ func (s *Service) ListLogicalDocuments(ctx context.Context, tenantID, userID str
 		}
 		filter.DatasetIDs = datasetIDs
 		filter.RestrictToDatasets = true
+	}
+	if visible, active, err := s.visibleBusinessDatasetIDs(ctx, tenantID, userID); err != nil {
+		return nil, 0, err
+	} else if active {
+		if filter.RestrictToDatasets {
+			filter.DatasetIDs = intersectDatasetIDs(filter.DatasetIDs, visible)
+		} else {
+			filter.DatasetIDs = visible
+			filter.RestrictToDatasets = true
+		}
 	}
 	return s.Store.ListLogicalDocuments(ctx, tenantID, filter, page, pageSize)
 }
@@ -364,8 +377,8 @@ func (s *Service) CreateDocumentVersion(ctx context.Context, tenantID, logicalDo
 	return version, true, nil
 }
 
-func (s *Service) ListDocumentVersions(ctx context.Context, tenantID, logicalDocumentID string, page, pageSize int) ([]model.DocumentVersion, int64, error) {
-	if _, err := s.GetLogicalDocument(ctx, tenantID, logicalDocumentID); err != nil {
+func (s *Service) ListDocumentVersions(ctx context.Context, tenantID, logicalDocumentID string, page, pageSize int, actorIDs ...string) ([]model.DocumentVersion, int64, error) {
+	if _, err := s.GetLogicalDocument(ctx, tenantID, logicalDocumentID, actorIDs...); err != nil {
 		return nil, 0, err
 	}
 	items, total, err := s.Store.ListDocumentVersions(ctx, tenantID, logicalDocumentID, page, pageSize)
@@ -949,8 +962,8 @@ func (s *Service) publishDocumentVersion(
 	}, nil
 }
 
-func (s *Service) ListVersionPublishAttempts(ctx context.Context, tenantID, logicalDocumentID string, page, pageSize int) ([]model.VersionPublishAttempt, int64, error) {
-	if _, err := s.GetLogicalDocument(ctx, tenantID, logicalDocumentID); err != nil {
+func (s *Service) ListVersionPublishAttempts(ctx context.Context, tenantID, logicalDocumentID string, page, pageSize int, actorIDs ...string) ([]model.VersionPublishAttempt, int64, error) {
+	if _, err := s.GetLogicalDocument(ctx, tenantID, logicalDocumentID, actorIDs...); err != nil {
 		return nil, 0, err
 	}
 	return s.Store.ListVersionPublishAttempts(ctx, tenantID, logicalDocumentID, page, pageSize)

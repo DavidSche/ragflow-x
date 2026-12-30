@@ -702,6 +702,96 @@ func (s *Service) enforceBusinessTargetDataScopeWithSubjects(
 	return links, engineIDs, nil
 }
 
+// enforceBusinessDatasetIDDataScope enforces the dataset layer for one known
+// dataset id. An active tenant with an empty dataset reference fails closed
+// instead of treating "no refs" as an empty, allowed target.
+func (s *Service) enforceBusinessDatasetIDDataScope(ctx context.Context, tenantID, actorID, datasetID string) error {
+	actorID = strings.TrimSpace(actorID)
+	if actorID == "" {
+		return nil
+	}
+	state, err := s.dataScopeBusinessActive(ctx, tenantID)
+	if err != nil || state == nil {
+		return err
+	}
+	datasetID = strings.TrimSpace(datasetID)
+	if datasetID == "" {
+		return httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable, "dataset reference cannot be resolved for data-scope verification")
+	}
+	return s.enforceBusinessDatasetDataScope(ctx, tenantID, actorID, []string{datasetID})
+}
+
+// enforceLogicalDocumentDataScope applies the dataset layer to a logical
+// document read. Documents belong to one dataset, so the dataset check is the
+// complete visibility rule; an internal caller without an actor keeps the
+// pre-DataScope behavior.
+func (s *Service) enforceLogicalDocumentDataScope(ctx context.Context, tenantID, actorID string, document *model.LogicalDocument) error {
+	if document == nil {
+		return nil
+	}
+	return s.enforceBusinessDatasetIDDataScope(ctx, tenantID, actorID, document.DatasetID)
+}
+
+// visibleBusinessDatasetIDs returns the dataset links the actor may see in an
+// active DataScope tenant. The boolean reports whether DataScope filtering is
+// active; compatibility mode and actor-less internal calls leave list queries
+// untouched.
+func (s *Service) visibleBusinessDatasetIDs(ctx context.Context, tenantID, actorID string) ([]string, bool, error) {
+	actorID = strings.TrimSpace(actorID)
+	state, err := s.dataScopeBusinessActive(ctx, tenantID)
+	if err != nil || state == nil || actorID == "" {
+		return nil, false, err
+	}
+	subjects, err := s.dataScopeSubjects(ctx, tenantID, actorID)
+	if err != nil {
+		return nil, false, err
+	}
+	candidates, err := s.Store.ListDatasetLinkSelectorsForScope(ctx, false, []string{tenantID})
+	if err != nil {
+		return nil, false, err
+	}
+	visible := make([]string, 0, len(candidates))
+	for index := range candidates {
+		link := &candidates[index]
+		selectors := map[string]string{model.DataScopeSelectorDataset: link.ID}
+		if link.ProjectID != "" {
+			selectors[model.DataScopeSelectorProject] = link.ProjectID
+		}
+		err := s.evaluateDataScopeResource(ctx, tenantID, actorID, subjects,
+			model.DataScopeResourceDataset, link.ID, selectors, "", "")
+		if err == nil {
+			visible = append(visible, link.ID)
+			continue
+		}
+		if dataScopeRefusalError(err) {
+			continue
+		}
+		return nil, false, err
+	}
+	sort.Strings(visible)
+	return visible, true, nil
+}
+
+// intersectDatasetIDs returns the ids present in both slices without duplicates.
+func intersectDatasetIDs(left, right []string) []string {
+	if len(left) == 0 || len(right) == 0 {
+		return []string{}
+	}
+	allowed := make(map[string]bool, len(right))
+	for _, id := range right {
+		allowed[id] = true
+	}
+	out := make([]string, 0, len(left))
+	seen := make(map[string]bool, len(left))
+	for _, id := range left {
+		if allowed[id] && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 // enforceBusinessDatasetDataScope applies the dataset layer to one retrieval
 // entry point (dataset retrieval test, direct preview, export sources).
 func (s *Service) enforceBusinessDatasetDataScope(ctx context.Context, tenantID, actorID string, refs []string) error {
@@ -765,39 +855,45 @@ func (s *Service) enforceBusinessTargetByID(ctx context.Context, tenantID, actor
 // belongs to and enforces its DataScope. It is used by replay/read paths that
 // only persisted the assistant id (conversation context decisions, citations,
 // recent sessions). In compatibility mode (no state row) it is a no-op.
+func (s *Service) resolveAssistantTargetKind(ctx context.Context, tenantID, assistantID string) (string, error) {
+	if strings.TrimSpace(assistantID) == "" {
+		return "", httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable, "assistant relation cannot be resolved for data-scope verification")
+	}
+	chat, err := s.Store.GetChatShadow(ctx, tenantID, assistantID, false)
+	if err != nil {
+		return "", err
+	}
+	if chat != nil {
+		return "chat", nil
+	}
+	search, err := s.Store.GetSearchAppShadow(ctx, tenantID, assistantID, false)
+	if err != nil {
+		return "", err
+	}
+	if search != nil {
+		return "search", nil
+	}
+	agent, err := s.Store.GetAgentShadow(ctx, tenantID, assistantID, false)
+	if err != nil {
+		return "", err
+	}
+	if agent != nil {
+		return "agent", nil
+	}
+	return "", httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable, "assistant relation cannot be resolved for data-scope verification")
+}
+
 func (s *Service) enforceAssistantDataScopeByID(ctx context.Context, tenantID, actorID, assistantID string) error {
 	state, err := s.dataScopeBusinessActive(ctx, tenantID)
 	if err != nil || state == nil {
 		return err
 	}
-	if strings.TrimSpace(assistantID) == "" {
-		return httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable, "assistant relation cannot be resolved for data-scope verification")
-	}
-	chat, err := s.Store.GetChatShadow(ctx, tenantID, assistantID, false)
+	kind, err := s.resolveAssistantTargetKind(ctx, tenantID, assistantID)
 	if err != nil {
 		return err
 	}
-	if chat != nil {
-		_, err = s.enforceBusinessTargetByID(ctx, tenantID, actorID, "chat", assistantID)
-		return err
-	}
-	search, err := s.Store.GetSearchAppShadow(ctx, tenantID, assistantID, false)
-	if err != nil {
-		return err
-	}
-	if search != nil {
-		_, err = s.enforceBusinessTargetByID(ctx, tenantID, actorID, "search", assistantID)
-		return err
-	}
-	agent, err := s.Store.GetAgentShadow(ctx, tenantID, assistantID, false)
-	if err != nil {
-		return err
-	}
-	if agent != nil {
-		_, err = s.enforceBusinessTargetByID(ctx, tenantID, actorID, "agent", assistantID)
-		return err
-	}
-	return httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable, "assistant relation cannot be resolved for data-scope verification")
+	_, err = s.enforceBusinessTargetByID(ctx, tenantID, actorID, kind, assistantID)
+	return err
 }
 
 // FilterDatasetsForActor applies the second authorization layer to a dataset
@@ -809,53 +905,75 @@ func (s *Service) FilterDatasetsForActor(ctx context.Context, actorID string, it
 	if len(items) == 0 {
 		return items, nil
 	}
-	states := map[string]*model.DataScopeState{}
-	subjects := map[string][]DataScopeSubjectRef{}
+	cache := newDatasetVisibilityCache()
 	out := make([]DatasetSummary, 0, len(items))
 	for _, item := range items {
-		st, ok := states[item.TenantID]
-		if !ok {
-			var err error
-			st, err = s.dataScopeBusinessActive(ctx, item.TenantID)
-			if err != nil {
-				return nil, err
-			}
-			states[item.TenantID] = st
-		}
-		if st == nil {
-			out = append(out, item)
-			continue
-		}
-		subj, ok := subjects[item.TenantID]
-		if !ok {
-			var err error
-			subj, err = s.dataScopeSubjects(ctx, item.TenantID, actorID)
-			if err != nil {
-				return nil, err
-			}
-			subjects[item.TenantID] = subj
-		}
-		selectors := map[string]string{model.DataScopeSelectorDataset: item.ID}
 		link, err := s.Store.GetDatasetLink(ctx, item.TenantID, item.ID)
 		if err != nil {
 			return nil, err
 		}
-		if link != nil && link.ProjectID != "" {
-			selectors[model.DataScopeSelectorProject] = link.ProjectID
+		projectID := ""
+		if link != nil {
+			projectID = link.ProjectID
 		}
-		err = s.evaluateDataScopeResource(ctx, item.TenantID, actorID, subj,
-			model.DataScopeResourceDataset, item.ID, selectors, "", "")
-		if err == nil {
+		visible, _, err := cache.datasetVisible(ctx, s, item.TenantID, actorID, item.ID, projectID)
+		if err != nil {
+			return nil, err
+		}
+		if visible {
 			out = append(out, item)
-			continue
 		}
-		code := dataScopeErrorCode(err)
-		if code >= 41300 && code <= 41399 {
-			continue
-		}
-		return nil, err
 	}
 	return out, nil
+}
+
+// scopeRequiresActorFilter reports whether any tenant in the governance scope
+// currently enforces DataScope. Compatibility mode (no state row) leaves list
+// pagination untouched; active mode filters before slicing pagination so hidden
+// rows never consume a page slot or inflate the total.
+func (s *Service) scopeRequiresActorFilter(ctx context.Context, scope TenantScope) (bool, error) {
+	tenantIDs := scope.AllowedTenantIDs
+	if len(tenantIDs) == 0 {
+		if current := scope.CurrentTenantID(); current != "" {
+			tenantIDs = []string{current}
+		}
+	}
+	for _, tenantID := range tenantIDs {
+		state, err := s.dataScopeBusinessActive(ctx, tenantID)
+		if err != nil {
+			return false, err
+		}
+		if state != nil {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// enforceCurrentScopeTargetDataScope applies DataScope to a business entity read
+// in the actor's current workspace. Explicit cross-workspace governance reads
+// keep their Resolver/RBAC contract; write paths keep their existing RBAC gate
+// and are not turned into visibility checks.
+func (s *Service) enforceCurrentScopeTargetDataScope(ctx context.Context, scope TenantScope, actorID, resource, targetID string) error {
+	if scope.Kind != TenantScopeCurrent || strings.TrimSpace(targetID) == "" {
+		return nil
+	}
+	_, err := s.enforceBusinessTargetByID(ctx, scope.CurrentTenantID(), actorID, resource, targetID)
+	return err
+}
+
+// businessTargetVisibleToActor evaluates one row for a list response. A DataScope
+// refusal in the 413xx band hides the row; any other failure aborts the list so
+// an unreadable policy state never silently leaks or hides rows.
+func (s *Service) businessTargetVisibleToActor(ctx context.Context, tenantID, actorID, resource, targetID string) (bool, error) {
+	_, err := s.enforceBusinessTargetByID(ctx, tenantID, actorID, resource, targetID)
+	if err == nil {
+		return true, nil
+	}
+	if dataScopeRefusalError(err) {
+		return false, nil
+	}
+	return false, err
 }
 
 // verifyBusinessTurnContinuation enforces DS-24/DS-30 before a session turn:

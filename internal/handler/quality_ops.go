@@ -212,7 +212,7 @@ func (h *Handler) ListWeeklyQualityReports(c *gin.Context) {
 		return
 	}
 	page, pageSize := pageParams(c)
-	rows, total, err := h.Service.ListWeeklyQualityReports(c.Request.Context(), tenantID, page, pageSize)
+	rows, total, err := h.Service.ListWeeklyQualityReports(c.Request.Context(), tenantID, page, pageSize, actorID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -242,7 +242,7 @@ func (h *Handler) GetWeeklyQualityReport(c *gin.Context) {
 	if !ok {
 		return
 	}
-	report, err := h.Service.GetWeeklyQualityReport(c.Request.Context(), tenantID, c.Param("reportId"))
+	report, err := h.Service.GetWeeklyQualityReport(c.Request.Context(), tenantID, c.Param("reportId"), actorID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -310,7 +310,8 @@ func listAnswerJudgeRuns(c *gin.Context) {
 	}
 	page, pageSize := pageParams(c)
 	rows, total, err := handlerFrom(c).Service.ListAnswerJudgeRuns(c.Request.Context(),
-		c.GetString(middleware.ContextTenantID), c.Query("evaluation_run_id"), page, pageSize)
+		c.GetString(middleware.ContextTenantID), c.Query("evaluation_run_id"), page, pageSize,
+		c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -324,7 +325,7 @@ func getAnswerJudgeRun(c *gin.Context) {
 		return
 	}
 	run, err := handlerFrom(c).Service.GetAnswerJudgeRun(c.Request.Context(),
-		c.GetString(middleware.ContextTenantID), c.Param("runId"))
+		c.GetString(middleware.ContextTenantID), c.Param("runId"), c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return

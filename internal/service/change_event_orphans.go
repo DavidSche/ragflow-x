@@ -116,7 +116,7 @@ func changeEventOrphanKindsForFilter(kind string) ([]string, error) {
 // Read-only and tenant-scoped with no dataset resolver, exactly like the workspace queue
 // read (doc/344 §2.5): the tenant is the scope and every finding carries it.
 func (s *Service) GetTenantChangeEventOrphans(
-	ctx context.Context, tenantID, kind string, limit int,
+	ctx context.Context, tenantID, kind string, limit int, actorIDs ...string,
 ) (*TenantChangeEventOrphanListing, error) {
 	kinds, err := changeEventOrphanKindsForFilter(kind)
 	if err != nil {
@@ -128,11 +128,22 @@ func (s *Service) GetTenantChangeEventOrphans(
 	if limit > changeEventOrphanListingLimit {
 		limit = changeEventOrphanListingLimit
 	}
+	var datasetIDs []string
+	actorID := knowledgeOpsActorID(actorIDs)
+	if actorID != "" && !s.KnowledgeOpsScopeAll(ctx, actorID) {
+		visible, restricted, err := s.visibleBusinessDatasetIDs(ctx, tenantID, actorID)
+		if err != nil {
+			return nil, err
+		}
+		if restricted {
+			datasetIDs = visible
+		}
+	}
 
 	// One derivation, two consumers. Whatever this returns is what the sweep's log would say
 	// about this tenant right now — including the page limit, which is why the truncation
 	// flags travel with the counts instead of being derived again here.
-	report, err := s.ReconcileTenantChangeEvents(ctx, tenantID, limit)
+	report, err := s.reconcileTenantChangeEvents(ctx, tenantID, limit, datasetIDs)
 	if err != nil {
 		return nil, err
 	}

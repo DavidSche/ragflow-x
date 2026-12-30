@@ -15,6 +15,12 @@ type AgentFilter struct {
 	Status   string // exact match on status
 	OwnerID  string // exact match on owner_id
 	TenantID string // exact match on tenant_id
+	// ShadowIDs restricts the query to an explicit visible set when
+	// RestrictShadowIDs is true. The flag distinguishes "no DataScope
+	// restriction" from "visible set is empty" (an empty restricted set must
+	// return zero rows instead of widening to the whole scope).
+	ShadowIDs         []string
+	RestrictShadowIDs bool
 }
 
 // AgentShadowRepo persists the platform's agent ownership records used to keep
@@ -25,6 +31,7 @@ type AgentShadowRepo interface {
 	GetAgentShadowByTitle(ctx context.Context, tenantID, title, excludeID string) (*model.AgentShadow, error)
 	ListAgentShadows(ctx context.Context, tenantID string, scopeAll bool, filter AgentFilter, page, pageSize int) ([]model.AgentShadow, int64, error)
 	ListAgentShadowsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, filter AgentFilter, page, pageSize int) ([]model.AgentShadow, int64, error)
+	ListAgentShadowSelectorsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, filter AgentFilter) ([]model.AgentShadow, error)
 	ListAgentShadowsByTenant(ctx context.Context, tenantID string) ([]model.AgentShadow, error)
 	GetAgentShadow(ctx context.Context, tenantID, agentID string, scopeAll bool) (*model.AgentShadow, error)
 	GetAgentShadowForScope(ctx context.Context, scopeAll bool, tenantIDs []string, agentID string) (*model.AgentShadow, error)
@@ -62,15 +69,12 @@ func (s *store) SetAgentScenarioTemplate(ctx context.Context, tenantID, agentID,
 		}).Error
 }
 
-func (s *store) ListAgentShadows(ctx context.Context, tenantID string, scopeAll bool, filter AgentFilter, page, pageSize int) ([]model.AgentShadow, int64, error) {
-	var list []model.AgentShadow
-	var total int64
-	q := s.WithContext(ctx).Model(&model.AgentShadow{})
-	if !scopeAll {
-		if tenantID == "" {
-			return list, 0, nil
+func applyAgentFilter(q *gorm.DB, filter AgentFilter) (*gorm.DB, bool) {
+	if filter.RestrictShadowIDs {
+		if len(filter.ShadowIDs) == 0 {
+			return q, true
 		}
-		q = q.Where("tenant_id = ?", tenantID)
+		q = q.Where("id IN ?", filter.ShadowIDs)
 	}
 	if filter.Title != "" {
 		q = q.Where("title LIKE ? ESCAPE '\\'", likePattern(filter.Title))
@@ -83,6 +87,23 @@ func (s *store) ListAgentShadows(ctx context.Context, tenantID string, scopeAll 
 	}
 	if filter.TenantID != "" {
 		q = q.Where("tenant_id = ?", filter.TenantID)
+	}
+	return q, false
+}
+
+func (s *store) ListAgentShadows(ctx context.Context, tenantID string, scopeAll bool, filter AgentFilter, page, pageSize int) ([]model.AgentShadow, int64, error) {
+	var list []model.AgentShadow
+	var total int64
+	q := s.WithContext(ctx).Model(&model.AgentShadow{})
+	if !scopeAll {
+		if tenantID == "" {
+			return list, 0, nil
+		}
+		q = q.Where("tenant_id = ?", tenantID)
+	}
+	q, empty := applyAgentFilter(q, filter)
+	if empty {
+		return list, 0, nil
 	}
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -108,17 +129,9 @@ func (s *store) ListAgentShadowsForScope(ctx context.Context, scopeAll bool, ten
 		}
 		q = q.Where("tenant_id IN ?", tenantIDs)
 	}
-	if filter.Title != "" {
-		q = q.Where("title LIKE ? ESCAPE '\\'", likePattern(filter.Title))
-	}
-	if filter.Status != "" {
-		q = q.Where("status = ?", filter.Status)
-	}
-	if filter.OwnerID != "" {
-		q = q.Where("owner_id = ?", filter.OwnerID)
-	}
-	if filter.TenantID != "" {
-		q = q.Where("tenant_id = ?", filter.TenantID)
+	q, empty := applyAgentFilter(q, filter)
+	if empty {
+		return list, 0, nil
 	}
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -126,6 +139,25 @@ func (s *store) ListAgentShadowsForScope(ctx context.Context, scopeAll bool, ten
 	offset, limit := paginate(page, pageSize)
 	err := q.Order("created_at DESC").Offset(offset).Limit(limit).Find(&list).Error
 	return list, total, err
+}
+
+func (s *store) ListAgentShadowSelectorsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, filter AgentFilter) ([]model.AgentShadow, error) {
+	var list []model.AgentShadow
+	q := s.WithContext(ctx).Model(&model.AgentShadow{}).Select("id", "tenant_id")
+	if !scopeAll {
+		if len(tenantIDs) == 0 {
+			return list, nil
+		}
+		q = q.Where("tenant_id IN ?", tenantIDs)
+	}
+	filter.ShadowIDs = nil
+	filter.RestrictShadowIDs = false
+	q, empty := applyAgentFilter(q, filter)
+	if empty {
+		return list, nil
+	}
+	err := q.Find(&list).Error
+	return list, err
 }
 
 func (s *store) GetAgentShadow(ctx context.Context, tenantID, agentID string, scopeAll bool) (*model.AgentShadow, error) {

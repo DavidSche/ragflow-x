@@ -143,8 +143,8 @@ type ChangeEventRepo interface {
 	// paged reads (S6): both questions ("a settled event claims a state nothing
 	// corroborates", "a slot is held by an event the head no longer names") are about the
 	// tenant as a whole, so neither can be asked per source key.
-	ListChangeEventsByStatus(ctx context.Context, tenantID, status string, limit int) ([]model.ChangeEvent, error)
-	ListOpenChangeEventsByTenant(ctx context.Context, tenantID string, limit int) ([]model.ChangeEvent, error)
+	ListChangeEventsByStatus(ctx context.Context, tenantID, status string, limit int, datasetIDs ...string) ([]model.ChangeEvent, error)
+	ListOpenChangeEventsByTenant(ctx context.Context, tenantID string, limit int, datasetIDs ...string) ([]model.ChangeEvent, error)
 	// ListChangeEvents is the operator's dataset-scoped read (newest first), and
 	// RequeueChangeEvent is the one transition no Worker may make: a person handing a
 	// dead letter back to the queue (`failed → pending`). Both exist because a dead
@@ -157,8 +157,8 @@ type ChangeEventRepo interface {
 	// waiting", which is a question about the tenant, and it has to answer it with two
 	// different things at once — one page of rows to look at, and exact counts per dataset
 	// so a truncated page cannot be mistaken for the whole backlog.
-	ListTenantChangeEvents(ctx context.Context, tenantID string, statuses []string, limit int) ([]model.ChangeEvent, error)
-	CountChangeEventsByDataset(ctx context.Context, tenantID string, statuses []string) ([]ChangeEventDatasetCount, error)
+	ListTenantChangeEvents(ctx context.Context, tenantID string, statuses []string, limit int, datasetIDs ...string) ([]model.ChangeEvent, error)
+	CountChangeEventsByDataset(ctx context.Context, tenantID string, statuses []string, datasetIDs ...string) ([]ChangeEventDatasetCount, error)
 
 	// ChangeEventQueueSnapshot is the same aggregate without the dataset predicate or the
 	// tenant predicate: the metrics refresher asks the whole instance "how deep, and how
@@ -561,16 +561,16 @@ func (s *store) GetSourceEventHead(ctx context.Context, tenantID, datasetID, sou
 //
 // The limit is the caller's, and so is the meaning of a full page: the reconciler reports
 // a truncated sweep rather than pretending the first page is the population.
-func (s *store) ListChangeEventsByStatus(ctx context.Context, tenantID, status string, limit int) ([]model.ChangeEvent, error) {
+func (s *store) ListChangeEventsByStatus(ctx context.Context, tenantID, status string, limit int, datasetIDs ...string) ([]model.ChangeEvent, error) {
 	if limit <= 0 {
 		limit = 100
 	}
 	events := make([]model.ChangeEvent, 0, limit)
-	err := s.DB.WithContext(ctx).
-		Where("tenant_id = ? AND status = ?", tenantID, status).
-		Order("observed_at ASC, id ASC").
-		Limit(limit).
-		Find(&events).Error
+	query := s.DB.WithContext(ctx).Where("tenant_id = ? AND status = ?", tenantID, status)
+	if len(datasetIDs) > 0 {
+		query = query.Where("dataset_id IN ?", datasetIDs)
+	}
+	err := query.Order("observed_at ASC, id ASC").Limit(limit).Find(&events).Error
 	if err != nil {
 		return nil, err
 	}
@@ -580,16 +580,16 @@ func (s *store) ListChangeEventsByStatus(ctx context.Context, tenantID, status s
 // ListOpenChangeEventsByTenant returns one page of a tenant's unfinished events, oldest
 // first. Same reason as ListChangeEventsByStatus: the master slot is the per-stream
 // unique index, and a leaked slot is only visible across source keys.
-func (s *store) ListOpenChangeEventsByTenant(ctx context.Context, tenantID string, limit int) ([]model.ChangeEvent, error) {
+func (s *store) ListOpenChangeEventsByTenant(ctx context.Context, tenantID string, limit int, datasetIDs ...string) ([]model.ChangeEvent, error) {
 	if limit <= 0 {
 		limit = 100
 	}
 	events := make([]model.ChangeEvent, 0, limit)
-	err := s.DB.WithContext(ctx).
-		Where("tenant_id = ? AND open_dedupe_key IS NOT NULL", tenantID).
-		Order("observed_at ASC, id ASC").
-		Limit(limit).
-		Find(&events).Error
+	query := s.DB.WithContext(ctx).Where("tenant_id = ? AND open_dedupe_key IS NOT NULL", tenantID)
+	if len(datasetIDs) > 0 {
+		query = query.Where("dataset_id IN ?", datasetIDs)
+	}
+	err := query.Order("observed_at ASC, id ASC").Limit(limit).Find(&events).Error
 	if err != nil {
 		return nil, err
 	}
@@ -640,7 +640,7 @@ func (s *store) ListChangeEvents(ctx context.Context, tenantID, datasetID string
 // history sorts a tenant-sized slice. That is the right trade for P0b: the alternative is a
 // covering index on a table whose insert path is a scan, and the counts below already cap how
 // much of this table any surface may look at.
-func (s *store) ListTenantChangeEvents(ctx context.Context, tenantID string, statuses []string, limit int) ([]model.ChangeEvent, error) {
+func (s *store) ListTenantChangeEvents(ctx context.Context, tenantID string, statuses []string, limit int, datasetIDs ...string) ([]model.ChangeEvent, error) {
 	if limit <= 0 {
 		limit = 100
 	}
@@ -648,6 +648,9 @@ func (s *store) ListTenantChangeEvents(ctx context.Context, tenantID string, sta
 	query := s.DB.WithContext(ctx).Where("tenant_id = ?", tenantID)
 	if len(statuses) > 0 {
 		query = query.Where("status IN ?", statuses)
+	}
+	if len(datasetIDs) > 0 {
+		query = query.Where("dataset_id IN ?", datasetIDs)
 	}
 	err := query.
 		Order("observed_at DESC, id DESC").
@@ -682,12 +685,15 @@ type ChangeEventDatasetCount struct {
 // time.Time and SQLite a string, and the obvious `*time.Time` target would work on exactly
 // one of the two. It goes through `Rows()` rather than GORM's `Scan` into a struct because
 // GORM hands an `interface{}` field its own pointer instead of the driver's value.
-func (s *store) CountChangeEventsByDataset(ctx context.Context, tenantID string, statuses []string) ([]ChangeEventDatasetCount, error) {
+func (s *store) CountChangeEventsByDataset(ctx context.Context, tenantID string, statuses []string, datasetIDs ...string) ([]ChangeEventDatasetCount, error) {
 	query := s.DB.WithContext(ctx).Model(&model.ChangeEvent{}).
 		Select("dataset_id, status, COUNT(*) AS count, MIN(observed_at) AS oldest_observed_at").
 		Where("tenant_id = ?", tenantID)
 	if len(statuses) > 0 {
 		query = query.Where("status IN ?", statuses)
+	}
+	if len(datasetIDs) > 0 {
+		query = query.Where("dataset_id IN ?", datasetIDs)
 	}
 	rows, err := query.Group("dataset_id, status").Rows()
 	if err != nil {

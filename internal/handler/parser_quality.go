@@ -3,6 +3,7 @@ package handler
 import (
 	"github.com/gin-gonic/gin"
 
+	"github.com/ragflow-x/ragflow-x/internal/middleware"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/response"
 )
@@ -13,9 +14,10 @@ func listDocumentParseAttempts(c *gin.Context) {
 		return
 	}
 	tenantID := scope.CurrentTenantID()
+	userID := c.GetString(middleware.ContextUserID)
 	page, pageSize := pageParams(c)
 	items, total, err := handlerFrom(c).Service.ListDocumentParseAttempts(
-		c.Request.Context(), tenantID, c.Param("id"), c.Param("docId"), page, pageSize,
+		c.Request.Context(), tenantID, c.Param("id"), c.Param("docId"), page, pageSize, userID,
 	)
 	if err != nil {
 		response.Err(c, err)
@@ -30,8 +32,9 @@ func getLatestDocumentParseQualityReport(c *gin.Context) {
 		return
 	}
 	tenantID := scope.CurrentTenantID()
+	userID := c.GetString(middleware.ContextUserID)
 	report, err := handlerFrom(c).Service.GetLatestDocumentParseQualityReport(
-		c.Request.Context(), tenantID, c.Param("id"), c.Param("docId"),
+		c.Request.Context(), tenantID, c.Param("id"), c.Param("docId"), userID,
 	)
 	if err != nil {
 		response.Err(c, err)
@@ -50,9 +53,10 @@ func listDocumentParseQualityReports(c *gin.Context) {
 		return
 	}
 	tenantID := scope.CurrentTenantID()
+	userID := c.GetString(middleware.ContextUserID)
 	page, pageSize := pageParams(c)
 	items, total, err := handlerFrom(c).Service.ListDocumentParseQualityReports(
-		c.Request.Context(), tenantID, c.Param("id"), c.Param("docId"), page, pageSize,
+		c.Request.Context(), tenantID, c.Param("id"), c.Param("docId"), page, pageSize, userID,
 	)
 	if err != nil {
 		response.Err(c, err)
@@ -67,9 +71,10 @@ func listDatasetParseQualityReports(c *gin.Context) {
 		return
 	}
 	tenantID := scope.CurrentTenantID()
+	userID := c.GetString(middleware.ContextUserID)
 	page, pageSize := pageParams(c)
 	items, total, err := handlerFrom(c).Service.ListDatasetLatestParseQualityReports(
-		c.Request.Context(), tenantID, c.Param("id"), page, pageSize,
+		c.Request.Context(), tenantID, c.Param("id"), page, pageSize, userID,
 	)
 	if err != nil {
 		response.Err(c, err)

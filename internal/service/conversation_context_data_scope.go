@@ -22,13 +22,10 @@ func (s *Service) contextDecisionDataScopeInputs(
 	if err != nil {
 		return nil, err
 	}
-	inputs := map[string]string{}
 	if state == nil {
-		inputs["data_scope_policy_version"] = "inactive"
-		inputs["data_scope_policy_schema_version"] = ""
-		inputs["data_scope_decision_summary"] = "compatibility"
-		return inputs, nil
+		return inactiveDecisionDataScopeInputs(), nil
 	}
+	inputs := map[string]string{}
 	inputs["data_scope_policy_version"] = strconv.FormatInt(state.PolicyVersion, 10)
 	inputs["data_scope_policy_schema_version"] = state.PolicySchemaVersion
 
@@ -82,6 +79,35 @@ func (s *Service) contextDecisionDataScopeInputs(
 	sort.Strings(parts)
 	inputs["data_scope_decision_summary"] = strings.Join(parts, ",")
 	return inputs, nil
+}
+
+func inactiveDecisionDataScopeInputs() map[string]string {
+	return map[string]string{
+		"data_scope_policy_version":        "inactive",
+		"data_scope_policy_schema_version": "",
+		"data_scope_decision_summary":      "compatibility",
+	}
+}
+
+// previewContextDecisionDataScopeInputs resolves the assistant target kind
+// from the local shadow before capturing the same DataScope inputs the
+// pre-model authorization records. The conversation-context preview endpoint
+// only receives request_kind, so the target kind must be derived here.
+func (s *Service) previewContextDecisionDataScopeInputs(
+	ctx context.Context, tenantID, actorID, assistantID string,
+) (map[string]string, error) {
+	state, err := s.dataScopeBusinessActive(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	if state == nil {
+		return inactiveDecisionDataScopeInputs(), nil
+	}
+	targetKind, err := s.resolveAssistantTargetKind(ctx, tenantID, assistantID)
+	if err != nil {
+		return nil, err
+	}
+	return s.contextDecisionDataScopeInputs(ctx, tenantID, actorID, targetKind, assistantID)
 }
 
 // matchContextDecisionDataScope reports whether a stored decision's DataScope

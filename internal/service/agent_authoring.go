@@ -74,7 +74,7 @@ type AgentAuthoringOptions struct {
 // the same governance-scoped picker the search-app wizard uses
 // (SearchAppDatasetOptions) — one source of truth per resource type, no
 // agent-only variant that could drift.
-func (s *Service) AgentAuthoringOptions(ctx context.Context, scope TenantScope) *AgentAuthoringOptions {
+func (s *Service) AgentAuthoringOptions(ctx context.Context, scope TenantScope, actorIDs ...string) *AgentAuthoringOptions {
 	out := &AgentAuthoringOptions{
 		Datasets:                  []SearchAppDatasetOption{},
 		Memories:                  []AgentMemoryOption{},
@@ -89,7 +89,7 @@ func (s *Service) AgentAuthoringOptions(ctx context.Context, scope TenantScope) 
 		out.Models = models
 	}
 
-	if datasets, err := s.SearchAppDatasetOptions(ctx, scope); err != nil {
+	if datasets, err := s.SearchAppDatasetOptions(ctx, scope, actorIDs...); err != nil {
 		out.DatasetsError = authoringOptionErr(err)
 	} else if datasets != nil {
 		out.Datasets = datasets

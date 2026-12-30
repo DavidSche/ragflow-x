@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -250,39 +251,39 @@ func (s *Service) ListConversationAssistants(ctx context.Context, actorID, tenan
 		}
 		return result, total, nil
 	}
-	// With DataScope active the catalog is filtered against the caller's
-	// current policy before pagination, so COUNT and page slices cannot leak
-	// hidden assistants (C-02).
-	filtered := make([]ConversationAssistant, 0)
-	const scanPage = 100
-	for scan := 1; ; scan++ {
-		items, total, err := s.Store.ListAssistantCatalogs(ctx, tenantID, repository.AssistantCatalogFilter{Query: query, Kinds: kinds}, scan, scanPage)
+	// With DataScope active the catalog is restricted to the caller's current
+	// visible targets before the query runs, so IN filtering, COUNT and page
+	// slices all operate on the visible set and cannot leak hidden assistants
+	// (C-02/C-22).
+	filter := repository.AssistantCatalogFilter{Query: query, Kinds: kinds}
+	selectors, err := s.Store.ListAssistantCatalogSelectors(ctx, tenantID, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	targetIDs := make(map[string][]string)
+	for _, selector := range selectors {
+		visible, err := s.businessTargetVisibleToActor(ctx, tenantID, actorID, selector.Kind, selector.TargetID)
 		if err != nil {
 			return nil, 0, err
 		}
-		for index := range items {
-			item := &items[index]
-			if _, err := s.enforceBusinessTargetByID(ctx, tenantID, actorID, item.Kind, item.TargetID); err != nil {
-				if dataScopeErrorCode(err) != 0 {
-					continue
-				}
-				return nil, 0, err
-			}
-			filtered = append(filtered, *toConversationAssistant(item))
-		}
-		if len(items) == 0 || int64(scan*scanPage) >= total {
-			break
+		if visible {
+			targetIDs[selector.Kind] = append(targetIDs[selector.Kind], selector.TargetID)
 		}
 	}
-	start := (page - 1) * pageSize
-	if start >= len(filtered) {
-		return []ConversationAssistant{}, int64(len(filtered)), nil
+	for kind := range targetIDs {
+		sort.Strings(targetIDs[kind])
 	}
-	end := start + pageSize
-	if end > len(filtered) {
-		end = len(filtered)
+	filter.RestrictTargets = true
+	filter.TargetIDs = targetIDs
+	items, total, err := s.Store.ListAssistantCatalogs(ctx, tenantID, filter, page, pageSize)
+	if err != nil {
+		return nil, 0, err
 	}
-	return filtered[start:end], int64(len(filtered)), nil
+	result := make([]ConversationAssistant, 0, len(items))
+	for index := range items {
+		result = append(result, *toConversationAssistant(&items[index]))
+	}
+	return result, total, nil
 }
 
 // reconcileAssistantCatalogTTL gates the upstream reconciliation behind a

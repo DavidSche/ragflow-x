@@ -77,13 +77,16 @@ const aclDefaultMaxStaleSeconds = 86400
 // missing row is *not* an error: it means the binding never promised an ACL, and
 // the honest reading of that is `restricted` — the behaviour the product already
 // has (dataset members only).
-func (s *Service) GetConnectorACLPolicy(ctx context.Context, tenantID, connectorID string) (*model.ConnectorACLPolicy, error) {
+func (s *Service) GetConnectorACLPolicy(ctx context.Context, tenantID, connectorID string, actorIDs ...string) (*model.ConnectorACLPolicy, error) {
 	connector, err := s.Store.GetConnector(ctx, tenantID, connectorID)
 	if err != nil {
 		return nil, err
 	}
 	if connector == nil {
 		return nil, httperr.NotFound("connector not found")
+	}
+	if err := s.enforceConnectorReadableByActor(ctx, connector, actorIDs...); err != nil {
+		return nil, err
 	}
 	stored, err := s.Store.GetConnectorACLPolicy(ctx, tenantID, connectorID)
 	if err != nil {
@@ -167,9 +170,12 @@ func (s *Service) PutConnectorACLPolicy(
 }
 
 // ListSourceACLProjections is the dataset read the panel uses.
-func (s *Service) ListSourceACLProjections(ctx context.Context, tenantID, datasetID string) ([]model.SourceACLProjection, error) {
+func (s *Service) ListSourceACLProjections(ctx context.Context, tenantID, datasetID string, actorIDs ...string) ([]model.SourceACLProjection, error) {
 	dataset, err := s.resolveDataset(ctx, tenantID, datasetID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, knowledgeOpsActorID(actorIDs), dataset.ID); err != nil {
 		return nil, err
 	}
 	rows, err := s.Store.ListSourceACLProjections(ctx, tenantID, dataset.ID)

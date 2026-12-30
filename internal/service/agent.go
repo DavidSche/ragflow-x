@@ -200,23 +200,38 @@ func (s *Service) ListAgents(ctx context.Context, tenantID string, scopeAll bool
 
 // ListAgentsForScope is the Resolver-backed read path. Cross-tenant listing is
 // a governance view and never turns this scope into a write authorization.
-func (s *Service) ListAgentsForScope(ctx context.Context, scope TenantScope, filter repository.AgentFilter, page, pageSize int) ([]model.AgentShadow, int64, error) {
+func (s *Service) ListAgentsForScope(ctx context.Context, scope TenantScope, filter repository.AgentFilter, page, pageSize int, actorIDs ...string) ([]model.AgentShadow, int64, error) {
 	if page < 1 {
 		page = 1
 	}
 	if pageSize < 1 || pageSize > 200 {
 		pageSize = 20
 	}
+	filter, candidateTotal, err := s.restrictAgentScopeFilterForActor(ctx, scope, knowledgeOpsActorID(actorIDs), filter)
+	if err != nil {
+		return nil, 0, err
+	}
 	items, total, err := s.Store.ListAgentShadowsForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), filter, page, pageSize)
 	if err != nil || len(items) == 0 {
 		return items, total, err
 	}
+	enrichTotal := total
+	if candidateTotal > 0 {
+		enrichTotal = candidateTotal
+	}
+	s.enrichAgentCanvasCategories(ctx, items, enrichTotal)
+	return items, total, nil
+}
 
+// enrichAgentCanvasCategories adds the engine-side canvas category for the
+// returned page. A live engine outage keeps the page and leaves categories
+// empty, preserving the previous read behavior.
+func (s *Service) enrichAgentCanvasCategories(ctx context.Context, items []model.AgentShadow, total int64) {
 	categoryByID := map[string]string{}
 	for pageNumber := 1; len(categoryByID) < int(total) || pageNumber == 1; pageNumber++ {
 		liveAgents, liveTotal, liveErr := s.RAGFlow.ListAgents(ctx, ragflow.ListAgentsFilter{Page: pageNumber, PageSize: 100})
 		if liveErr != nil {
-			return items, total, nil
+			return
 		}
 		for _, live := range liveAgents {
 			category := live.CanvasCategory
@@ -232,7 +247,6 @@ func (s *Service) ListAgentsForScope(ctx context.Context, scope TenantScope, fil
 	for index := range items {
 		items[index].CanvasCategory = categoryByID[items[index].ID]
 	}
-	return items, total, nil
 }
 
 // GetAgent returns an agent shadow the caller may access.
@@ -247,13 +261,16 @@ func (s *Service) GetAgent(ctx context.Context, tenantID, agentID string, scopeA
 	return a, nil
 }
 
-func (s *Service) GetAgentForScope(ctx context.Context, scope TenantScope, agentID string) (*model.AgentShadow, error) {
+func (s *Service) GetAgentForScope(ctx context.Context, scope TenantScope, agentID string, actorIDs ...string) (*model.AgentShadow, error) {
 	agent, err := s.Store.GetAgentShadowForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), agentID)
 	if err != nil {
 		return nil, err
 	}
 	if agent == nil {
 		return nil, httperr.NotFound("agent not found")
+	}
+	if err := s.enforceCurrentScopeTargetDataScope(ctx, scope, knowledgeOpsActorID(actorIDs), "agent", agent.ID); err != nil {
+		return nil, err
 	}
 	return agent, nil
 }
@@ -297,13 +314,16 @@ func agentDetailUpstreamError(err error) error {
 	return httperr.New(502, 50280, "ragflow get agent failed")
 }
 
-func (s *Service) GetAgentDetailForScope(ctx context.Context, scope TenantScope, agentID string) (*ragflow.Agent, error) {
+func (s *Service) GetAgentDetailForScope(ctx context.Context, scope TenantScope, agentID string, actorIDs ...string) (*ragflow.Agent, error) {
 	agent, err := s.Store.GetAgentShadowForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), agentID)
 	if err != nil {
 		return nil, err
 	}
 	if agent == nil {
 		return nil, httperr.NotFound("agent not found")
+	}
+	if err := s.enforceCurrentScopeTargetDataScope(ctx, scope, knowledgeOpsActorID(actorIDs), "agent", agent.ID); err != nil {
+		return nil, err
 	}
 	live, err := s.RAGFlow.GetAgent(ctx, agentID)
 	if err != nil {
@@ -634,13 +654,16 @@ func (s *Service) RollbackAgentVersion(ctx context.Context, tenantID, agentID, v
 }
 
 // ListAgentSessions lists an owned agent's sessions.
-func (s *Service) ListAgentSessions(ctx context.Context, tenantID, agentID string, scopeAll bool, opts ragflow.SessionListOptions) ([]ragflow.AgentSession, int64, error) {
+func (s *Service) ListAgentSessions(ctx context.Context, tenantID, agentID string, scopeAll bool, opts ragflow.SessionListOptions, actorIDs ...string) ([]ragflow.AgentSession, int64, error) {
 	a, err := s.Store.GetAgentShadow(ctx, tenantID, agentID, scopeAll)
 	if err != nil {
 		return nil, 0, err
 	}
 	if a == nil {
 		return nil, 0, httperr.NotFound("agent not found")
+	}
+	if err := s.enforceOwnedTargetActor(ctx, tenantID, "agent", agentID, actorIDs...); err != nil {
+		return nil, 0, err
 	}
 	sessions, total, err := s.RAGFlow.ListAgentSessions(ctx, agentID, opts)
 	if err != nil {
@@ -653,13 +676,16 @@ func (s *Service) ListAgentSessions(ctx context.Context, tenantID, agentID strin
 }
 
 // CreateAgentSession starts a session on an owned agent.
-func (s *Service) CreateAgentSession(ctx context.Context, tenantID, agentID, name string, scopeAll bool) (*ragflow.AgentSession, error) {
+func (s *Service) CreateAgentSession(ctx context.Context, tenantID, agentID, name string, scopeAll bool, actorIDs ...string) (*ragflow.AgentSession, error) {
 	a, err := s.Store.GetAgentShadow(ctx, tenantID, agentID, scopeAll)
 	if err != nil {
 		return nil, err
 	}
 	if a == nil {
 		return nil, httperr.NotFound("agent not found")
+	}
+	if err := s.enforceOwnedTargetActor(ctx, tenantID, "agent", agentID, actorIDs...); err != nil {
+		return nil, err
 	}
 	sess, err := s.RAGFlow.CreateAgentSession(ctx, agentID, name)
 	if err != nil {
@@ -672,13 +698,16 @@ func (s *Service) CreateAgentSession(ctx context.Context, tenantID, agentID, nam
 }
 
 // GetAgentSession returns an owned agent session.
-func (s *Service) GetAgentSession(ctx context.Context, tenantID, agentID, sessionID string, scopeAll bool) (*ragflow.AgentSession, error) {
+func (s *Service) GetAgentSession(ctx context.Context, tenantID, agentID, sessionID string, scopeAll bool, actorIDs ...string) (*ragflow.AgentSession, error) {
 	a, err := s.Store.GetAgentShadow(ctx, tenantID, agentID, scopeAll)
 	if err != nil {
 		return nil, err
 	}
 	if a == nil {
 		return nil, httperr.NotFound("agent not found")
+	}
+	if err := s.enforceOwnedTargetActor(ctx, tenantID, "agent", agentID, actorIDs...); err != nil {
+		return nil, err
 	}
 	sess, err := s.RAGFlow.GetAgentSession(ctx, agentID, sessionID)
 	if err != nil {
@@ -694,8 +723,8 @@ func (s *Service) GetAgentSession(ctx context.Context, tenantID, agentID, sessio
 }
 
 // ListAgentSessionMessages returns an owned agent session as bounded pages.
-func (s *Service) ListAgentSessionMessages(ctx context.Context, tenantID, agentID, sessionID string, scopeAll bool, opts ragflow.SessionMessagePageOptions) ([]SessionMessage, string, error) {
-	if _, err := s.GetAgentSession(ctx, tenantID, agentID, sessionID, scopeAll); err != nil {
+func (s *Service) ListAgentSessionMessages(ctx context.Context, tenantID, agentID, sessionID string, scopeAll bool, opts ragflow.SessionMessagePageOptions, actorIDs ...string) ([]SessionMessage, string, error) {
+	if _, err := s.GetAgentSession(ctx, tenantID, agentID, sessionID, scopeAll, actorIDs...); err != nil {
 		return nil, "", err
 	}
 	items, next, err := s.RAGFlow.ListAgentSessionMessages(ctx, agentID, sessionID, opts)
@@ -709,13 +738,16 @@ func (s *Service) ListAgentSessionMessages(ctx context.Context, tenantID, agentI
 }
 
 // DeleteAgentSession deletes an owned agent session.
-func (s *Service) DeleteAgentSession(ctx context.Context, tenantID, agentID, sessionID string, scopeAll bool) error {
+func (s *Service) DeleteAgentSession(ctx context.Context, tenantID, agentID, sessionID string, scopeAll bool, actorIDs ...string) error {
 	a, err := s.Store.GetAgentShadow(ctx, tenantID, agentID, scopeAll)
 	if err != nil {
 		return err
 	}
 	if a == nil {
 		return httperr.NotFound("agent not found")
+	}
+	if err := s.enforceOwnedTargetActor(ctx, tenantID, "agent", agentID, actorIDs...); err != nil {
+		return err
 	}
 	if err := s.RAGFlow.DeleteAgentSession(ctx, agentID, sessionID); err != nil {
 		if gone := agentUpstreamGone(err, "agent session not found"); gone != nil {

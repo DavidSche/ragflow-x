@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -188,6 +189,15 @@ type DatasetRepo interface {
 	ListByTenant(ctx context.Context, tenantID string, filter DatasetFilter) ([]model.DatasetLink, error)
 	ListDatasetLinksForScope(ctx context.Context, scopeAll bool, tenantIDs []string, filter DatasetFilter) ([]model.DatasetLink, error)
 	ListDatasetLinksForScopePage(ctx context.Context, scopeAll bool, tenantIDs []string, filter DatasetFilter, page, pageSize int) ([]model.DatasetLink, int64, error)
+	// ListDatasetLinkSelectorsForScope and ListAllDatasetLinkSelectors load only
+	// the identity/project columns needed to evaluate DataScope before the
+	// authoritative list query is narrowed by the visible dataset ids.
+	ListDatasetLinkSelectorsForScope(ctx context.Context, scopeAll bool, tenantIDs []string) ([]model.DatasetLink, error)
+	ListAllDatasetLinkSelectors(ctx context.Context) ([]model.DatasetLink, error)
+	// ListClaimedRAGFlowDatasetIDs returns the engine dataset ids already
+	// linked by a tenant other than excludeTenantID. It replaces scanning the
+	// whole link table merely to build the Search App picker's claimed set.
+	ListClaimedRAGFlowDatasetIDs(ctx context.Context, ragflowDatasetIDs []string, excludeTenantID string) ([]string, error)
 	DeleteDatasetLink(ctx context.Context, id string) error
 	ListAllDatasetLinks(ctx context.Context, filter DatasetFilter) ([]model.DatasetLink, error)
 	// ListUnsettledDatasetIDs returns the tenant's datasets that still have work
@@ -587,9 +597,13 @@ func (s *store) GetRAGFlowDatasetLinkForScope(
 	return &d, err
 }
 
-func (s *store) ListByTenant(ctx context.Context, tenantID string, filter DatasetFilter) ([]model.DatasetLink, error) {
-	var links []model.DatasetLink
-	q := s.WithContext(ctx).Where("tenant_id = ?", tenantID)
+func applyDatasetFilter(q *gorm.DB, filter DatasetFilter) (*gorm.DB, bool) {
+	if filter.RestrictDatasetIDs {
+		if len(filter.DatasetIDs) == 0 {
+			return q, true
+		}
+		q = q.Where("id IN ?", filter.DatasetIDs)
+	}
 	if filter.Name != "" {
 		q = q.Where("name LIKE ? ESCAPE '\\'", likePattern(filter.Name))
 	}
@@ -601,6 +615,16 @@ func (s *store) ListByTenant(ctx context.Context, tenantID string, filter Datase
 			t = t.AddDate(0, 0, 1)
 		}
 		q = q.Where("created_at < ?", t)
+	}
+	return q, false
+}
+
+func (s *store) ListByTenant(ctx context.Context, tenantID string, filter DatasetFilter) ([]model.DatasetLink, error) {
+	var links []model.DatasetLink
+	q := s.WithContext(ctx).Where("tenant_id = ?", tenantID)
+	q, empty := applyDatasetFilter(q, filter)
+	if empty {
+		return links, nil
 	}
 	err := q.Find(&links).Error
 	return links, err
@@ -615,23 +639,48 @@ func (s *store) ListDatasetLinksForScope(ctx context.Context, scopeAll bool, ten
 		}
 		q = q.Where("tenant_id IN ?", tenantIDs)
 	}
-	if filter.Name != "" {
-		q = q.Where("name LIKE ? ESCAPE '\\'", likePattern(filter.Name))
-	}
 	if filter.TenantID != "" {
 		q = q.Where("tenant_id = ?", filter.TenantID)
 	}
-	if t, ok := parseFilterDate(filter.CreatedFrom); ok {
-		q = q.Where("created_at >= ?", t)
-	}
-	if t, ok := parseFilterDate(filter.CreatedTo); ok {
-		if filter.CreatedTo != t.Format(time.RFC3339) {
-			t = t.AddDate(0, 0, 1)
-		}
-		q = q.Where("created_at < ?", t)
+	q, empty := applyDatasetFilter(q, filter)
+	if empty {
+		return links, nil
 	}
 	err := q.Find(&links).Error
 	return links, err
+}
+
+func (s *store) ListDatasetLinkSelectorsForScope(ctx context.Context, scopeAll bool, tenantIDs []string) ([]model.DatasetLink, error) {
+	var links []model.DatasetLink
+	q := s.WithContext(ctx).Model(&model.DatasetLink{}).Select("id", "tenant_id", "project_id")
+	if !scopeAll {
+		if len(tenantIDs) == 0 {
+			return links, nil
+		}
+		q = q.Where("tenant_id IN ?", tenantIDs)
+	}
+	err := q.Find(&links).Error
+	return links, err
+}
+
+func (s *store) ListAllDatasetLinkSelectors(ctx context.Context) ([]model.DatasetLink, error) {
+	var links []model.DatasetLink
+	err := s.WithContext(ctx).Model(&model.DatasetLink{}).Select("id", "tenant_id", "project_id").Find(&links).Error
+	return links, err
+}
+
+func (s *store) ListClaimedRAGFlowDatasetIDs(ctx context.Context, ragflowDatasetIDs []string, excludeTenantID string) ([]string, error) {
+	claimed := make([]string, 0)
+	if len(ragflowDatasetIDs) == 0 {
+		return claimed, nil
+	}
+	q := s.WithContext(ctx).Model(&model.DatasetLink{}).
+		Where("ragflow_dataset_id IN ? AND ragflow_dataset_id <> ''", ragflowDatasetIDs)
+	if excludeTenantID = strings.TrimSpace(excludeTenantID); excludeTenantID != "" {
+		q = q.Where("tenant_id <> ?", excludeTenantID)
+	}
+	err := q.Distinct("ragflow_dataset_id").Pluck("ragflow_dataset_id", &claimed).Error
+	return claimed, err
 }
 
 func (s *store) ListDatasetLinksForScopePage(ctx context.Context, scopeAll bool, tenantIDs []string, filter DatasetFilter, page, pageSize int) ([]model.DatasetLink, int64, error) {
@@ -644,20 +693,12 @@ func (s *store) ListDatasetLinksForScopePage(ctx context.Context, scopeAll bool,
 		}
 		q = q.Where("tenant_id IN ?", tenantIDs)
 	}
-	if filter.Name != "" {
-		q = q.Where("name LIKE ? ESCAPE '\\'", likePattern(filter.Name))
-	}
 	if filter.TenantID != "" {
 		q = q.Where("tenant_id = ?", filter.TenantID)
 	}
-	if t, ok := parseFilterDate(filter.CreatedFrom); ok {
-		q = q.Where("created_at >= ?", t)
-	}
-	if t, ok := parseFilterDate(filter.CreatedTo); ok {
-		if filter.CreatedTo != t.Format(time.RFC3339) {
-			t = t.AddDate(0, 0, 1)
-		}
-		q = q.Where("created_at < ?", t)
+	q, empty := applyDatasetFilter(q, filter)
+	if empty {
+		return links, 0, nil
 	}
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -674,20 +715,12 @@ func (s *store) DeleteDatasetLink(ctx context.Context, id string) error {
 func (s *store) ListAllDatasetLinks(ctx context.Context, filter DatasetFilter) ([]model.DatasetLink, error) {
 	var list []model.DatasetLink
 	q := s.WithContext(ctx).Model(&model.DatasetLink{})
-	if filter.Name != "" {
-		q = q.Where("name LIKE ? ESCAPE '\\'", likePattern(filter.Name))
-	}
 	if filter.TenantID != "" {
 		q = q.Where("tenant_id = ?", filter.TenantID)
 	}
-	if t, ok := parseFilterDate(filter.CreatedFrom); ok {
-		q = q.Where("created_at >= ?", t)
-	}
-	if t, ok := parseFilterDate(filter.CreatedTo); ok {
-		if filter.CreatedTo != t.Format(time.RFC3339) {
-			t = t.AddDate(0, 0, 1)
-		}
-		q = q.Where("created_at < ?", t)
+	q, empty := applyDatasetFilter(q, filter)
+	if empty {
+		return list, nil
 	}
 	err := q.Find(&list).Error
 	return list, err

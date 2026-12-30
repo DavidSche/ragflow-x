@@ -276,6 +276,9 @@ func (s *Service) authorizeConversationContextInner(
 		if !s.matchContextDecisionDataScope(ctx, detail, currentInputs) {
 			return existing, httperr.New(409, 40960, "pre-model context data-scope decision changed")
 		}
+		if existing.Decision == "memory_allowed" && currentInputs["data_scope_policy_version"] != "inactive" {
+			return existing, httperr.New(409, 40960, "pre-model memory source is unverifiable under active data scope")
+		}
 		policyID, _ := detail["policy_id"].(string)
 		if existing.Decision == "memory_allowed" && strings.TrimSpace(policyID) != "" {
 			policy, mismatchReason := s.conversationPolicyForPreModel(
@@ -317,6 +320,18 @@ func (s *Service) authorizeConversationContextInner(
 	policy, reason := s.conversationPolicyForPreModel(
 		ctx, tenantID, actorID, input.AssistantID, input.MemoryID,
 	)
+	if reason == "" {
+		state, err := s.dataScopeBusinessActive(ctx, tenantID)
+		if err != nil {
+			return nil, err
+		}
+		if state != nil {
+			// Persistent memory messages carry no per-item dataset attribution, so
+			// an active DataScope tenant cannot prove the source is within scope.
+			// Fail closed until a verified attribution path exists (DS-24).
+			reason = "memory_source_unverifiable"
+		}
+	}
 	decision, err := s.createPreModelDecision(
 		ctx, tenantID, actorID, input, policy, reason, manifestID, manifestHash, manifestStatus,
 	)
@@ -337,6 +352,13 @@ func (s *Service) CollectPreModelMemoryContext(
 	}
 	if err := s.enforceAssistantDataScopeByID(ctx, tenantID, actorID, decision.AssistantID); err != nil {
 		return nil, err
+	}
+	state, err := s.dataScopeBusinessActive(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	if state != nil {
+		return nil, httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable, "memory source attribution is unverifiable under active data scope")
 	}
 	detail := decisionDetailMap(decision)
 	if retrieved, _ := detail["memory_retrieved"].(bool); retrieved {

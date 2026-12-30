@@ -24,12 +24,14 @@ type DocumentGovernanceRepo interface {
 
 // DocumentGovernanceFilter narrows ListDocumentGovernance results.
 type DocumentGovernanceFilter struct {
-	DatasetID      string
-	DocumentID     string
-	Level          string
-	Status         string
-	ApprovalState  string
-	ApprovePending bool // 仅返回待审批（审批工作台用）
+	DatasetID          string
+	DatasetIDs         []string
+	RestrictToDatasets bool
+	DocumentID         string
+	Level              string
+	Status             string
+	ApprovalState      string
+	ApprovePending     bool // 仅返回待审批（审批工作台用）
 }
 
 func (s *store) UpsertDocumentGovernance(ctx context.Context, g *model.DocumentGovernance) error {
@@ -59,6 +61,13 @@ func (s *store) ListDocumentGovernance(
 	q := s.WithContext(ctx).Model(&model.DocumentGovernance{}).Where("tenant_id = ?", tenantID)
 	if filter.DatasetID != "" {
 		q = q.Where("dataset_id = ?", filter.DatasetID)
+	}
+	if filter.RestrictToDatasets {
+		if len(filter.DatasetIDs) == 0 {
+			q = q.Where("1 = 0")
+		} else {
+			q = q.Where("dataset_id IN ?", filter.DatasetIDs)
+		}
 	}
 	if filter.DocumentID != "" {
 		q = q.Where("document_id = ?", filter.DocumentID)

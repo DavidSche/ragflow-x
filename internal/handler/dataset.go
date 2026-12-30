@@ -70,12 +70,7 @@ func (h *Handler) ListDatasets(c *gin.Context) {
 	if !ok {
 		return
 	}
-	items, err := h.Service.ListDatasetsForScope(c.Request.Context(), scope, filter)
-	if err != nil {
-		response.Err(c, err)
-		return
-	}
-	items, err = h.Service.FilterDatasetsForActor(c.Request.Context(), c.GetString(middleware.ContextUserID), items)
+	items, err := h.Service.ListDatasetsForScope(c.Request.Context(), scope, filter, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -100,12 +95,7 @@ func (h *Handler) ListAllDatasets(c *gin.Context) {
 		return
 	}
 	if scope.ScopeAll() {
-		items, err := h.Service.ListAllDatasets(c.Request.Context(), filter)
-		if err != nil {
-			response.Err(c, err)
-			return
-		}
-		items, err = h.Service.FilterDatasetsForActor(c.Request.Context(), c.GetString(middleware.ContextUserID), items)
+		items, err := h.Service.ListAllDatasets(c.Request.Context(), filter, c.GetString(middleware.ContextUserID))
 		if err != nil {
 			response.Err(c, err)
 			return
@@ -113,12 +103,7 @@ func (h *Handler) ListAllDatasets(c *gin.Context) {
 		response.OK(c, items)
 		return
 	}
-	items, err := h.Service.ListDatasetsForScope(c.Request.Context(), scope, filter)
-	if err != nil {
-		response.Err(c, err)
-		return
-	}
-	items, err = h.Service.FilterDatasetsForActor(c.Request.Context(), c.GetString(middleware.ContextUserID), items)
+	items, err := h.Service.ListDatasetsForScope(c.Request.Context(), scope, filter, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -166,7 +151,7 @@ func (h *Handler) GetDatasetGraph(c *gin.Context) {
 	if !ok {
 		return
 	}
-	graph, err := h.Service.GetDatasetGraphForScope(ctx, scope, c.Param("id"))
+	graph, err := h.Service.GetDatasetGraphForScope(ctx, scope, userID, c.Param("id"))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -185,7 +170,7 @@ func (h *Handler) GetDataset(c *gin.Context) {
 	if !ok {
 		return
 	}
-	ds, err := h.Service.GetDatasetForScope(c.Request.Context(), scope, datasetID)
+	ds, err := h.Service.GetDatasetForScope(c.Request.Context(), scope, c.GetString(middleware.ContextUserID), datasetID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -426,7 +411,7 @@ func (h *Handler) ListDocuments(c *gin.Context) {
 	if currentTenantID == actorTenantID {
 		items, err = h.Service.ListDocumentsForUser(c.Request.Context(), currentTenantID, datasetID, c.GetString(middleware.ContextUserID))
 	} else {
-		items, err = h.Service.ListDocumentsForScope(c.Request.Context(), scope, datasetID)
+		items, err = h.Service.ListDocumentsForScope(c.Request.Context(), scope, c.GetString(middleware.ContextUserID), datasetID)
 	}
 	if err != nil {
 		response.Err(c, err)
@@ -1330,7 +1315,7 @@ func (h *Handler) GetDatasetParseProfile(c *gin.Context) {
 	if !ok {
 		return
 	}
-	profile, err := h.Service.GetParseProfile(ctx, scope.CurrentTenantID(), c.Param("id"))
+	profile, err := h.Service.GetParseProfileForScope(ctx, scope, userID, c.Param("id"))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -1386,7 +1371,7 @@ func (h *Handler) GetDatasetConfig(c *gin.Context) {
 	if !ok {
 		return
 	}
-	cfg, err := h.Service.GetDatasetConfigForScope(ctx, scope, datasetID)
+	cfg, err := h.Service.GetDatasetConfigForScope(ctx, scope, userID, datasetID)
 	if err != nil {
 		response.Err(c, err)
 		return

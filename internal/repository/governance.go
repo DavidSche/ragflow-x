@@ -63,7 +63,7 @@ type GovernanceRepo interface {
 	CreateEvalSetWithCases(ctx context.Context, evalSet *model.EvalSet, cases []model.EvalCase) error
 	UpdateEvalSetWithCases(ctx context.Context, evalSet *model.EvalSet, cases []model.EvalCase) error
 	GetEvalSet(ctx context.Context, tenantID, id string) (*model.EvalSet, error)
-	ListEvalSets(ctx context.Context, tenantID string, page, pageSize int, filter GovernanceFilter) ([]model.EvalSet, int64, error)
+	ListEvalSets(ctx context.Context, tenantID string, page, pageSize int, filter GovernanceFilter, evalSetIDs ...string) ([]model.EvalSet, int64, error)
 	ListAllEvalSets(ctx context.Context, page, pageSize int, filter GovernanceFilter) ([]model.EvalSet, int64, error)
 	DeleteEvalSet(ctx context.Context, tenantID, id string) (bool, error)
 	ListEvalCases(ctx context.Context, tenantID, evalSetID string) ([]model.EvalCase, error)
@@ -478,10 +478,16 @@ func (s *store) GetEvalSet(ctx context.Context, tenantID, id string) (*model.Eva
 	return &evalSet, err
 }
 
-func (s *store) ListEvalSets(ctx context.Context, tenantID string, page, pageSize int, filter GovernanceFilter) ([]model.EvalSet, int64, error) {
+func (s *store) ListEvalSets(ctx context.Context, tenantID string, page, pageSize int, filter GovernanceFilter, evalSetIDs ...string) ([]model.EvalSet, int64, error) {
+	if evalSetIDs != nil && len(evalSetIDs) == 0 {
+		return []model.EvalSet{}, 0, nil
+	}
 	var list []model.EvalSet
 	var total int64
 	q := s.WithContext(ctx).Model(&model.EvalSet{})
+	if evalSetIDs != nil {
+		q = q.Where("id IN ?", evalSetIDs)
+	}
 	if tenantID != "" {
 		q = q.Where("tenant_id = ?", tenantID)
 	}

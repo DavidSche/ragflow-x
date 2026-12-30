@@ -551,7 +551,7 @@ func (s *Service) publicationOverrideVerdict(ctx context.Context, tenantID, data
 // already-filtered queue because the dataset bounds the queue and the totals must
 // be computed before the filter — a SQL LIMIT with the wrong offset would make the
 // counters disagree with the rows on the same screen.
-func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID string, query PublishQueueQuery, page, pageSize int) (*PublishQueue, error) {
+func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID string, query PublishQueueQuery, page, pageSize int, actorIDs ...string) (*PublishQueue, error) {
 	// Not trimmed: the handler does not trim either, and `" newest_first"` is a caller
 	// that built the query string wrong. Quietly accepting it would let that caller keep
 	// the bug and see a screen that is right for the wrong reason.
@@ -564,6 +564,9 @@ func (s *Service) ListPublishQueue(ctx context.Context, tenantID, datasetID stri
 	}
 	dataset, err := s.resolveDataset(ctx, tenantID, datasetID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, knowledgeOpsActorID(actorIDs), dataset.ID); err != nil {
 		return nil, err
 	}
 	versions, err := s.Store.ListDraftDocumentVersionsByDataset(ctx, tenantID, dataset.ID)

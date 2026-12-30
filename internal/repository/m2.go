@@ -765,7 +765,7 @@ type TaskRepo interface {
 	ListTasks(ctx context.Context, tenantID string, page, pageSize int) ([]model.Task, int64, error)
 	ListTasksByDataset(ctx context.Context, tenantID, datasetID string, page, pageSize int) ([]model.Task, int64, error)
 	ListTasksByIDs(ctx context.Context, tenantID string, ids []string) ([]model.Task, error)
-	ParseTaskStatusSummary(ctx context.Context, tenantID string) (model.KnowledgeParseTaskSummary, error)
+	ParseTaskStatusSummary(ctx context.Context, tenantID string, datasetIDs ...string) (model.KnowledgeParseTaskSummary, error)
 	DeleteTerminalTasks(ctx context.Context, tenantID string, ids []string) (int64, error)
 	// ListOpenParseTasksByDataset returns every parse row of one dataset that can
 	// still move. It replaces the old per-document UPDATE (doc/369 §3): the
@@ -886,10 +886,14 @@ func (s *store) ListTasksByIDs(ctx context.Context, tenantID string, ids []strin
 	return list, err
 }
 
-func (s *store) ParseTaskStatusSummary(ctx context.Context, tenantID string) (model.KnowledgeParseTaskSummary, error) {
+func (s *store) ParseTaskStatusSummary(ctx context.Context, tenantID string, datasetIDs ...string) (model.KnowledgeParseTaskSummary, error) {
 	var row model.KnowledgeParseTaskSummary
-	err := s.WithContext(ctx).Model(&model.Task{}).
-		Where("tenant_id = ? AND task_type = ?", tenantID, model.TaskTypeParse).
+	q := s.WithContext(ctx).Model(&model.Task{}).
+		Where("tenant_id = ? AND task_type = ?", tenantID, model.TaskTypeParse)
+	if len(datasetIDs) > 0 {
+		q = q.Where("dataset_id IN ?", datasetIDs)
+	}
+	err := q.
 		Select(`
 			COUNT(*) AS total,
 			SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS done,

@@ -39,28 +39,33 @@ type SearchAppDatasetOption struct {
 // App for the current governance scope: rgx_dataset_link rows first, raw
 // engine datasets as fallback options. Linked rows carry a stable X 层 alias
 // (link_id/name) so the wizard can avoid hands-on engine ids.
-func (s *Service) SearchAppDatasetOptions(ctx context.Context, scope TenantScope) ([]SearchAppDatasetOption, error) {
-	// Scan the full link table once: all tenants' linked engine ids build the
-	// `claimed` set so the engine fallback below never re-surfaces a library
-	// that any tenant has already linked (single shared engine account; the
-	// rgx_dataset_link tenant column is the only authoritative ownership edge).
-	allLinks, err := s.Store.ListDatasetLinksForScope(ctx, true, nil, repository.DatasetFilter{})
+func (s *Service) SearchAppDatasetOptions(ctx context.Context, scope TenantScope, actorIDs ...string) ([]SearchAppDatasetOption, error) {
+	needsFilter, err := s.scopeRequiresActorFilter(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
-	opts := make([]SearchAppDatasetOption, 0, len(allLinks))
-	seen := map[string]bool{}
-	claimed := map[string]bool{}
-	tenantAllow := map[string]bool{}
-	for _, tid := range scope.RepositoryTenantIDs() {
-		tenantAllow[tid] = true
-	}
-	for _, l := range allLinks {
-		if l.RAGFlowDatasetID == "" {
-			continue
+	actorID := knowledgeOpsActorID(actorIDs)
+	datasetFilter := repository.DatasetFilter{}
+	if needsFilter {
+		if actorID == "" {
+			// Fail closed: an active DataScope tenant cannot silently widen an
+			// actor-less picker to every tenant link.
+			datasetFilter.RestrictDatasetIDs = true
+		} else {
+			datasetFilter, err = s.restrictDatasetScopeFilterForActor(ctx, scope, actorID, datasetFilter)
+			if err != nil {
+				return nil, err
+			}
 		}
-		claimed[l.RAGFlowDatasetID] = true
-		if !scope.ScopeAll() && !tenantAllow[l.TenantID] {
+	}
+	links, err := s.Store.ListDatasetLinksForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), datasetFilter)
+	if err != nil {
+		return nil, err
+	}
+	opts := make([]SearchAppDatasetOption, 0, len(links))
+	seen := map[string]bool{}
+	for _, l := range links {
+		if l.RAGFlowDatasetID == "" {
 			continue
 		}
 		seen[l.RAGFlowDatasetID] = true
@@ -75,15 +80,34 @@ func (s *Service) SearchAppDatasetOptions(ctx context.Context, scope TenantScope
 	// cannot be decided engine-side, so it is surfaced as an explicit engine
 	// fallback choice. Once per-tenant engine credentials exist, this boundary
 	// moves to the credential itself (doc/252 §隔离).
-	if s.RAGFlow.Name() == "http" {
+	if s.RAGFlow.Name() == "http" && !needsFilter {
 		engineDatasets, err := s.RAGFlow.ListDatasets(ctx)
 		if err != nil {
 			return nil, httperr.New(502, 50248, "列出租户数据集选项失败")
 		}
+		engineIDs := make([]string, 0, len(engineDatasets))
+		engineSeen := map[string]bool{}
 		for _, d := range engineDatasets {
-			if seen[d.ID] || claimed[d.ID] {
+			if d.ID == "" || seen[d.ID] || engineSeen[d.ID] {
 				continue
 			}
+			engineSeen[d.ID] = true
+			engineIDs = append(engineIDs, d.ID)
+		}
+		claimedIDs, claimErr := s.Store.ListClaimedRAGFlowDatasetIDs(ctx, engineIDs, "")
+		if claimErr != nil {
+			return nil, claimErr
+		}
+		claimed := make(map[string]bool, len(claimedIDs))
+		for _, datasetID := range claimedIDs {
+			claimed[datasetID] = true
+		}
+		emitted := map[string]bool{}
+		for _, d := range engineDatasets {
+			if d.ID == "" || seen[d.ID] || claimed[d.ID] || emitted[d.ID] {
+				continue
+			}
+			emitted[d.ID] = true
 			opts = append(opts, SearchAppDatasetOption{
 				Name: d.Name, RAGFlowDatasetID: d.ID, DocumentCount: d.DocumentCount, Source: "engine",
 			})
@@ -110,12 +134,16 @@ func (s *Service) ListSearchApps(ctx context.Context, tenantID string, scopeAll 
 }
 
 // ListSearchAppsForScope is the Resolver-backed governance read path.
-func (s *Service) ListSearchAppsForScope(ctx context.Context, scope TenantScope, filter repository.SearchAppFilter, page, pageSize int) ([]model.SearchAppShadow, int64, error) {
+func (s *Service) ListSearchAppsForScope(ctx context.Context, scope TenantScope, filter repository.SearchAppFilter, page, pageSize int, actorIDs ...string) ([]model.SearchAppShadow, int64, error) {
 	if page < 1 {
 		page = 1
 	}
 	if pageSize < 1 || pageSize > 200 {
 		pageSize = 20
+	}
+	filter, _, err := s.restrictSearchAppScopeFilterForActor(ctx, scope, knowledgeOpsActorID(actorIDs), filter)
+	if err != nil {
+		return nil, 0, err
 	}
 	return s.Store.ListSearchAppShadowsForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), filter, page, pageSize)
 }
@@ -133,13 +161,16 @@ func (s *Service) GetSearchApp(ctx context.Context, tenantID, searchAppID string
 }
 
 // GetSearchAppForScope reads a Search App only within the resolved scope.
-func (s *Service) GetSearchAppForScope(ctx context.Context, scope TenantScope, searchAppID string) (*model.SearchAppShadow, error) {
+func (s *Service) GetSearchAppForScope(ctx context.Context, scope TenantScope, searchAppID string, actorIDs ...string) (*model.SearchAppShadow, error) {
 	sa, err := s.Store.GetSearchAppShadowForScope(ctx, scope.ScopeAll(), scope.RepositoryTenantIDs(), searchAppID)
 	if err != nil {
 		return nil, err
 	}
 	if sa == nil {
 		return nil, httperr.NotFound("search app not found")
+	}
+	if err := s.enforceCurrentScopeTargetDataScope(ctx, scope, knowledgeOpsActorID(actorIDs), "search", sa.ID); err != nil {
+		return nil, err
 	}
 	return sa, nil
 }
@@ -165,8 +196,8 @@ func (s *Service) GetSearchAppConfig(ctx context.Context, tenantID, searchAppID 
 }
 
 // GetSearchAppConfigForScope returns live configuration for governance reads.
-func (s *Service) GetSearchAppConfigForScope(ctx context.Context, scope TenantScope, searchAppID string) (*ragflow.SearchApp, error) {
-	if _, err := s.GetSearchAppForScope(ctx, scope, searchAppID); err != nil {
+func (s *Service) GetSearchAppConfigForScope(ctx context.Context, scope TenantScope, searchAppID string, actorIDs ...string) (*ragflow.SearchApp, error) {
+	if _, err := s.GetSearchAppForScope(ctx, scope, searchAppID, actorIDs...); err != nil {
 		return nil, err
 	}
 	live, err := s.RAGFlow.GetSearchApp(ctx, searchAppID)

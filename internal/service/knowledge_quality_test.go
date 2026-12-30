@@ -177,24 +177,28 @@ func TestConvertBadcaseDraftRedactedDedupAndManualConfirm(t *testing.T) {
 func TestEvalJudgeRegistryAndPolicyValidation(t *testing.T) {
 	ctx := context.Background()
 	svc := newAuthzSvc(t)
+	admin, err := svc.Store.GetUserByUsername(ctx, "admin")
+	if err != nil || admin == nil {
+		t.Fatalf("bootstrap admin missing: %v", err)
+	}
 	tenant, err := svc.CreateTenant(ctx, "JudgeRegistryTenant")
 	if err != nil {
 		t.Fatal(err)
 	}
-	protocol, err := svc.CreateAnswerJudgeProtocol(ctx, tenant.ID, "admin", model.AnswerJudgeProtocol{
+	protocol, err := svc.CreateAnswerJudgeProtocol(ctx, tenant.ID, admin.ID, model.AnswerJudgeProtocol{
 		ProtocolVersion: "v1", JudgeMethod: "llm_pairwise", ModelRoute: "route-a", ModelVersion: "m1",
 		PromptVersion: "p1", PromptHash: "hash-p1", OutputSchemaJSON: "{}",
 	})
 	if err != nil {
 		t.Fatalf("create protocol: %v", err)
 	}
-	if _, err := svc.CreateAnswerJudgeProtocol(ctx, tenant.ID, "admin", model.AnswerJudgeProtocol{
+	if _, err := svc.CreateAnswerJudgeProtocol(ctx, tenant.ID, admin.ID, model.AnswerJudgeProtocol{
 		ProtocolVersion: "v1", JudgeMethod: "llm_pairwise", ModelRoute: "route-a", ModelVersion: "m1",
 		PromptVersion: "p1", PromptHash: "hash-p1", OutputSchemaJSON: "{}",
 	}); err == nil {
 		t.Fatal("duplicate protocol version must be rejected")
 	}
-	calibration, err := svc.CreateAnswerJudgeCalibration(ctx, tenant.ID, "admin", model.AnswerJudgeCalibration{
+	calibration, err := svc.CreateAnswerJudgeCalibration(ctx, tenant.ID, admin.ID, model.AnswerJudgeCalibration{
 		ProtocolID: protocol.ID, CalibrationSetVersion: "c1", CalibrationSetHash: "chash",
 		SampleCount: 50, Annotators: "a,b", AgreementRate: 0.86, ConfusionJSON: "{}",
 	})
@@ -202,19 +206,19 @@ func TestEvalJudgeRegistryAndPolicyValidation(t *testing.T) {
 		t.Fatalf("create calibration: %v", err)
 	}
 	// Blocking requires explicit threshold.
-	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, "admin", model.TenantEvalJudgePolicy{
+	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, admin.ID, model.TenantEvalJudgePolicy{
 		RetrievalRegressionMode: model.RetrievalRegressionEnforce, AnswerJudgeCalibrationID: calibration.ID, AnswerJudgeBlocking: true,
 	}); err == nil {
 		t.Fatal("blocking without threshold must be rejected")
 	}
 	// Blocking without calibration rejected.
 	threshold := 0.8
-	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, "admin", model.TenantEvalJudgePolicy{
+	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, admin.ID, model.TenantEvalJudgePolicy{
 		RetrievalRegressionMode: model.RetrievalRegressionAdvisory, AnswerJudgeBlocking: true, AnswerJudgeThreshold: &threshold,
 	}); err == nil {
 		t.Fatal("blocking without calibration must be rejected")
 	}
-	policy, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, "admin", model.TenantEvalJudgePolicy{
+	policy, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, admin.ID, model.TenantEvalJudgePolicy{
 		RetrievalRegressionMode: model.RetrievalRegressionEnforce, AdvisoryAcceptRequired: true,
 		AnswerJudgeCalibrationID: calibration.ID, AnswerJudgeThreshold: &threshold, AnswerJudgeBlocking: true,
 	})
@@ -233,14 +237,14 @@ func TestEvalJudgeRegistryAndPolicyValidation(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, "admin", model.TenantEvalJudgePolicy{
+	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, admin.ID, model.TenantEvalJudgePolicy{
 		RetrievalRegressionMode: model.RetrievalRegressionAdvisory, AnswerJudgeCalibrationID: "cal-stale",
 	}); err == nil {
 		t.Fatal("stale calibration must be rejected")
 	}
 	// Model/prompt change creates a new protocol version and invalidates the old
 	// calibration instead of silently reusing it.
-	if _, err := svc.CreateAnswerJudgeProtocol(ctx, tenant.ID, "admin", model.AnswerJudgeProtocol{
+	if _, err := svc.CreateAnswerJudgeProtocol(ctx, tenant.ID, admin.ID, model.AnswerJudgeProtocol{
 		ProtocolVersion: "v2", JudgeMethod: "llm_pairwise", ModelRoute: "route-a", ModelVersion: "m1",
 		PromptVersion: "p2", PromptHash: "hash-p2", OutputSchemaJSON: "{}",
 	}); err != nil {
@@ -270,7 +274,7 @@ func TestEvalJudgeRegistryAndPolicyValidation(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.CreateAnswerJudgeCalibration(ctx, tenant.ID, "admin", model.AnswerJudgeCalibration{
+	if _, err := svc.CreateAnswerJudgeCalibration(ctx, tenant.ID, admin.ID, model.AnswerJudgeCalibration{
 		ProtocolID: "proto-expired", CalibrationSetVersion: "c3", CalibrationSetHash: "chash3",
 		SampleCount: 20, Annotators: "a", ConfusionJSON: "{}",
 	}); err == nil {
@@ -291,11 +295,15 @@ func TestEvalJudgeRegistryAndPolicyValidation(t *testing.T) {
 func TestQualityGateStaysSkippedWithoutEvidenceEvenInEnforceMode(t *testing.T) {
 	ctx := context.Background()
 	svc := newAuthzSvc(t)
+	admin, err := svc.Store.GetUserByUsername(ctx, "admin")
+	if err != nil || admin == nil {
+		t.Fatalf("bootstrap admin missing: %v", err)
+	}
 	tenant, err := svc.CreateTenant(ctx, "GateTenant")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, "admin", model.TenantEvalJudgePolicy{
+	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenant.ID, admin.ID, model.TenantEvalJudgePolicy{
 		RetrievalRegressionMode: model.RetrievalRegressionEnforce, AdvisoryAcceptRequired: true,
 	}); err != nil {
 		t.Fatalf("policy: %v", err)
@@ -366,6 +374,10 @@ func TestKnowledgeValidationReturnsWaitWithoutCreatingEmptyRun(t *testing.T) {
 
 func TestQualityGateWiringAdvisoryThenEnforceBlocking(t *testing.T) {
 	fixture := createVersionPublishReconcilerFixture(t, "E3 Quality Gate")
+	admin, err := fixture.svc.Store.GetUserByUsername(fixture.ctx, "admin")
+	if err != nil || admin == nil {
+		t.Fatalf("bootstrap admin missing: %v", err)
+	}
 	now := time.Now().UTC()
 	seedTrialRun(t, fixture, "older", now.Add(-2*time.Hour), 20, 20)
 	seedTrialRun(t, fixture, "newer", now.Add(-time.Hour), 10, 20)
@@ -380,7 +392,7 @@ func TestQualityGateWiringAdvisoryThenEnforceBlocking(t *testing.T) {
 	if view.RetrievalRegression.Status == model.QualityCheckPassed {
 		t.Fatal("a >5 point drop must never render passed")
 	}
-	if _, err := fixture.svc.UpdateTenantEvalJudgePolicy(fixture.ctx, fixture.tenant.ID, "admin", model.TenantEvalJudgePolicy{
+	if _, err := fixture.svc.UpdateTenantEvalJudgePolicy(fixture.ctx, fixture.tenant.ID, admin.ID, model.TenantEvalJudgePolicy{
 		RetrievalRegressionMode: model.RetrievalRegressionEnforce, AdvisoryAcceptRequired: true,
 	}); err != nil {
 		t.Fatalf("policy enforce: %v", err)
@@ -443,5 +455,125 @@ func TestSyncChangeCaseValidationRunNeverFakesApprovalBeforeRunCompletes(t *test
 	}
 	if reloaded.ValidationDecision != "pass" && reloaded.State != model.CaseStateApprovalPending {
 		t.Fatalf("completed pass must record decision: %+v", reloaded)
+	}
+}
+
+// TestEvalJudgeServiceActorAuthorization pins the service-layer controls on
+// the eval-judge policy plane: read/manage require the eval-judge permission
+// AND the target tenant, direct service callers cannot bypass the route gate,
+// and the actor-less policy read used by internal quality gates keeps working.
+func TestEvalJudgeServiceActorAuthorization(t *testing.T) {
+	ctx := context.Background()
+	svc := newAuthzSvc(t)
+	platformAdmin, err := svc.Store.GetUserByUsername(ctx, "admin")
+	if err != nil || platformAdmin == nil {
+		t.Fatalf("bootstrap admin missing: %v", err)
+	}
+	tenantA, err := svc.CreateTenant(ctx, "EvalJudgeActorA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenantB, err := svc.CreateTenant(ctx, "EvalJudgeActorB")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenantAdminA, err := svc.CreateUser(ctx, tenantA.ID, model.RolePlatformAdmin, CreateUserRequest{
+		Username: "ej-admin-a", Password: "secret123", Role: model.RoleTenantAdmin,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenantAdminB, err := svc.CreateUser(ctx, tenantB.ID, model.RolePlatformAdmin, CreateUserRequest{
+		Username: "ej-admin-b", Password: "secret123", Role: model.RoleTenantAdmin,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	operatorA, err := svc.CreateUser(ctx, tenantA.ID, model.RolePlatformAdmin, CreateUserRequest{
+		Username: "ej-operator-a", Password: "secret123", Role: model.RoleOperator,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	protocolInput := func(version string) model.AnswerJudgeProtocol {
+		return model.AnswerJudgeProtocol{
+			ProtocolVersion: version, JudgeMethod: model.JudgeMethodLLMSemanticV1,
+			ModelRoute: "route-a", ModelVersion: "m1", PromptVersion: "p1",
+			PromptHash: "hash-" + version, OutputSchemaJSON: "{}",
+		}
+	}
+	protocol, err := svc.CreateAnswerJudgeProtocol(ctx, tenantA.ID, tenantAdminA.ID, protocolInput("v1"))
+	if err != nil {
+		t.Fatalf("tenant admin create protocol: %v", err)
+	}
+	if rows, err := svc.ListAnswerJudgeProtocols(ctx, tenantA.ID, tenantAdminA.ID); err != nil || len(rows) != 1 {
+		t.Fatalf("tenant admin list protocols: rows=%d err=%v", len(rows), err)
+	}
+	if rows, err := svc.ListAnswerJudgeProtocols(ctx, tenantA.ID, platformAdmin.ID); err != nil || len(rows) != 1 {
+		t.Fatalf("platform admin list protocols: rows=%d err=%v", len(rows), err)
+	}
+	if _, err := svc.ListAnswerJudgeProtocols(ctx, tenantA.ID, operatorA.ID); !isHTTPCode(err, 403, 403) {
+		t.Fatalf("operator list protocols = %v, want 403/403", err)
+	}
+	if _, err := svc.CreateAnswerJudgeProtocol(ctx, tenantA.ID, operatorA.ID, protocolInput("v-op")); !isHTTPCode(err, 403, 403) {
+		t.Fatalf("operator create protocol = %v, want 403/403", err)
+	}
+	if _, err := svc.ListAnswerJudgeProtocols(ctx, tenantA.ID, tenantAdminB.ID); !isHTTPCode(err, 403, 403) {
+		t.Fatalf("cross-tenant list protocols = %v, want 403/403", err)
+	}
+	if _, err := svc.CreateAnswerJudgeProtocol(ctx, tenantA.ID, tenantAdminB.ID, protocolInput("v-cross")); !isHTTPCode(err, 403, 403) {
+		t.Fatalf("cross-tenant create protocol = %v, want 403/403", err)
+	}
+	if _, err := svc.ListAnswerJudgeProtocols(ctx, tenantA.ID, ""); !isHTTPCode(err, 401, 401) {
+		t.Fatalf("actor-less list protocols = %v, want 401/401", err)
+	}
+	if rows, err := svc.ListAnswerJudgeProtocols(ctx, tenantA.ID, tenantAdminA.ID); err != nil || len(rows) != 1 {
+		t.Fatalf("rejected writes must not create protocols: rows=%d err=%v", len(rows), err)
+	}
+
+	calibrationInput := model.AnswerJudgeCalibration{
+		ProtocolID: protocol.ID, CalibrationSetVersion: "c1", CalibrationSetHash: "chash",
+		SampleCount: 20, Annotators: "qa", ConfusionJSON: "{}",
+	}
+	if _, err := svc.CreateAnswerJudgeCalibration(ctx, tenantA.ID, tenantAdminA.ID, calibrationInput); err != nil {
+		t.Fatalf("tenant admin create calibration: %v", err)
+	}
+	if rows, err := svc.ListAnswerJudgeCalibrations(ctx, tenantA.ID, protocol.ID, tenantAdminA.ID); err != nil || len(rows) != 1 {
+		t.Fatalf("tenant admin list calibrations: rows=%d err=%v", len(rows), err)
+	}
+	if _, err := svc.ListAnswerJudgeCalibrations(ctx, tenantA.ID, protocol.ID, operatorA.ID); !isHTTPCode(err, 403, 403) {
+		t.Fatalf("operator list calibrations = %v, want 403/403", err)
+	}
+	if _, err := svc.CreateAnswerJudgeCalibration(ctx, tenantA.ID, operatorA.ID, calibrationInput); !isHTTPCode(err, 403, 403) {
+		t.Fatalf("operator create calibration = %v, want 403/403", err)
+	}
+	if _, err := svc.ListAnswerJudgeCalibrations(ctx, tenantA.ID, protocol.ID, tenantAdminB.ID); !isHTTPCode(err, 403, 403) {
+		t.Fatalf("cross-tenant list calibrations = %v, want 403/403", err)
+	}
+
+	if _, err := svc.GetTenantEvalJudgePolicy(ctx, tenantA.ID, tenantAdminA.ID); err != nil {
+		t.Fatalf("tenant admin get policy: %v", err)
+	}
+	if _, err := svc.GetTenantEvalJudgePolicy(ctx, tenantA.ID, operatorA.ID); !isHTTPCode(err, 403, 403) {
+		t.Fatalf("operator get policy = %v, want 403/403", err)
+	}
+	if _, err := svc.GetTenantEvalJudgePolicy(ctx, tenantA.ID); err != nil {
+		t.Fatalf("actor-less internal get policy: %v", err)
+	}
+	policyInput := model.TenantEvalJudgePolicy{
+		RetrievalRegressionMode: model.RetrievalRegressionAdvisory, AdvisoryAcceptRequired: true,
+	}
+	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenantA.ID, tenantAdminA.ID, policyInput); err != nil {
+		t.Fatalf("tenant admin update policy: %v", err)
+	}
+	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenantA.ID, operatorA.ID, policyInput); !isHTTPCode(err, 403, 403) {
+		t.Fatalf("operator update policy = %v, want 403/403", err)
+	}
+	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenantA.ID, tenantAdminB.ID, policyInput); !isHTTPCode(err, 403, 403) {
+		t.Fatalf("cross-tenant update policy = %v, want 403/403", err)
+	}
+	if _, err := svc.UpdateTenantEvalJudgePolicy(ctx, tenantA.ID, "", policyInput); !isHTTPCode(err, 401, 401) {
+		t.Fatalf("actor-less update policy = %v, want 401/401", err)
 	}
 }

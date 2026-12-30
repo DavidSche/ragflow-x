@@ -18,7 +18,7 @@ type ConnectorRepo interface {
 	CreateConnector(ctx context.Context, c *model.Connector) error
 	GetConnector(ctx context.Context, tenantID, id string) (*model.Connector, error)
 	GetConnectorForScope(ctx context.Context, scopeAll bool, tenantIDs []string, id string) (*model.Connector, error)
-	ListConnectorsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, status, datasetID string, page, pageSize int) ([]model.Connector, int64, error)
+	ListConnectorsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, status, datasetID string, page, pageSize int, datasetIDs ...string) ([]model.Connector, int64, error)
 	// ListConnectorsForDataset returns all active bindings feeding one dataset.
 	// It is unpaginated because source-identity conflict checks must see legacy
 	// rows whose ownership key predates the unique index (doc/227 C2.3).
@@ -120,7 +120,10 @@ func (s *store) GetConnectorForScope(ctx context.Context, scopeAll bool, tenantI
 	return &c, nil
 }
 
-func (s *store) ListConnectorsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, status, datasetID string, page, pageSize int) ([]model.Connector, int64, error) {
+func (s *store) ListConnectorsForScope(ctx context.Context, scopeAll bool, tenantIDs []string, status, datasetID string, page, pageSize int, datasetIDs ...string) ([]model.Connector, int64, error) {
+	if datasetIDs != nil && len(datasetIDs) == 0 {
+		return []model.Connector{}, 0, nil
+	}
 	q := s.WithContext(ctx).Model(&model.Connector{})
 	if !scopeAll {
 		q = q.Where("tenant_id IN ?", tenantIDs)
@@ -130,6 +133,9 @@ func (s *store) ListConnectorsForScope(ctx context.Context, scopeAll bool, tenan
 	}
 	if datasetID != "" {
 		q = q.Where("target_dataset_id = ?", datasetID)
+	}
+	if datasetIDs != nil {
+		q = q.Where("target_dataset_id IN ?", datasetIDs)
 	}
 	var total int64
 	if err := q.Count(&total).Error; err != nil {

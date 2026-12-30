@@ -47,12 +47,13 @@ const inspectDocumentDiffCode = 40350
 func (s *Service) InspectDocumentVersionDiff(
 	ctx context.Context,
 	tenantID, logicalDocumentID, fromVersionID, toVersionID string,
+	actorIDs ...string,
 ) (*model.DocumentDiffSummary, error) {
 	if fromVersionID == toVersionID {
 		return nil, httperr.BadRequest(inspectDocumentDiffCode,
 			"a revision cannot be compared with itself: pick two different revisions")
 	}
-	logical, err := s.GetLogicalDocument(ctx, tenantID, logicalDocumentID)
+	logical, err := s.GetLogicalDocument(ctx, tenantID, logicalDocumentID, actorIDs...)
 	if err != nil {
 		return nil, err
 	}

@@ -32,7 +32,7 @@ type ReleaseGovernanceRepo interface {
 	CreateEvaluationRun(ctx context.Context, run *model.EvaluationRun) error
 	StartEvaluationRun(ctx context.Context, runID string) error
 	GetEvaluationRun(ctx context.Context, tenantID, id string) (*model.EvaluationRun, error)
-	ListEvaluationRuns(ctx context.Context, tenantID string, filter EvaluationScopeFilter, page, pageSize int) ([]model.EvaluationRun, int64, error)
+	ListEvaluationRuns(ctx context.Context, tenantID string, filter EvaluationScopeFilter, page, pageSize int, evalSetIDs ...string) ([]model.EvaluationRun, int64, error)
 	CompleteEvaluationRun(ctx context.Context, runID, status, metrics string, pass *bool) error
 	CompleteEvaluationRunWithGate(ctx context.Context, tenantID, runID, status, metrics string, pass *bool, gateStatus, gateReason string) error
 	SetEvaluationGate(ctx context.Context, tenantID, runID, status, gateStatus, gateReason string) error
@@ -275,10 +275,17 @@ func appendEvaluationScopeConditions(conditions []string, args []interface{}, fi
 	return conditions, args
 }
 
-func (s *store) ListEvaluationRuns(ctx context.Context, tenantID string, filter EvaluationScopeFilter, page, pageSize int) ([]model.EvaluationRun, int64, error) {
+func (s *store) ListEvaluationRuns(ctx context.Context, tenantID string, filter EvaluationScopeFilter, page, pageSize int, evalSetIDs ...string) ([]model.EvaluationRun, int64, error) {
+	if evalSetIDs != nil && len(evalSetIDs) == 0 {
+		return []model.EvaluationRun{}, 0, nil
+	}
 	conditions := []string{"tenant_id = ?"}
 	args := []interface{}{tenantID}
 	conditions, args = appendEvaluationScopeConditions(conditions, args, filter)
+	if evalSetIDs != nil {
+		conditions = append(conditions, "eval_set_id IN ?")
+		args = append(args, evalSetIDs)
+	}
 	return listTenantPage(ctx, s.DB, &[]model.EvaluationRun{}, strings.Join(conditions, " AND "), "created_at DESC", page, pageSize, args...)
 }
 

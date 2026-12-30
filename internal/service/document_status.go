@@ -300,8 +300,8 @@ func evaluateContentValidity(in validityInput) (string, string) {
 // Nothing here writes, and nothing here guesses: every stage we cannot answer is
 // reported as null plus an entry in Unavailable, with the reason it cannot be
 // answered yet.
-func (s *Service) GetDocumentStatus(ctx context.Context, tenantID, logicalDocumentID string) (*DocumentStatus, error) {
-	document, err := s.GetLogicalDocument(ctx, tenantID, logicalDocumentID)
+func (s *Service) GetDocumentStatus(ctx context.Context, tenantID, logicalDocumentID string, actorIDs ...string) (*DocumentStatus, error) {
+	document, err := s.GetLogicalDocument(ctx, tenantID, logicalDocumentID, actorIDs...)
 	if err != nil {
 		return nil, err
 	}

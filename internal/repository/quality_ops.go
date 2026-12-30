@@ -48,7 +48,7 @@ type QualityOpsRepo interface {
 	CreateAnswerJudgeRunIfAbsent(ctx context.Context, run *model.AnswerJudgeRun) (created bool, existing *model.AnswerJudgeRun, err error)
 	GetAnswerJudgeRun(ctx context.Context, tenantID, runID string) (*model.AnswerJudgeRun, error)
 	GetAnswerJudgeRunByKey(ctx context.Context, tenantID, evaluationRunID, protocolID, calibrationID string) (*model.AnswerJudgeRun, error)
-	ListAnswerJudgeRuns(ctx context.Context, tenantID, evaluationRunID string, page, pageSize int) ([]model.AnswerJudgeRun, int64, error)
+	ListAnswerJudgeRuns(ctx context.Context, tenantID, evaluationRunID string, page, pageSize int, evalSetIDs ...string) ([]model.AnswerJudgeRun, int64, error)
 	MarkAnswerJudgeRunStarted(ctx context.Context, tenantID, runID string, at time.Time) (bool, error)
 	CompleteAnswerJudgeRun(ctx context.Context, tenantID, runID string, updates map[string]interface{}) (bool, error)
 }
@@ -396,12 +396,18 @@ func (s *store) GetAnswerJudgeRunByKey(ctx context.Context, tenantID, evaluation
 	return &row, err
 }
 
-func (s *store) ListAnswerJudgeRuns(ctx context.Context, tenantID, evaluationRunID string, page, pageSize int) ([]model.AnswerJudgeRun, int64, error) {
+func (s *store) ListAnswerJudgeRuns(ctx context.Context, tenantID, evaluationRunID string, page, pageSize int, evalSetIDs ...string) ([]model.AnswerJudgeRun, int64, error) {
+	if evalSetIDs != nil && len(evalSetIDs) == 0 {
+		return []model.AnswerJudgeRun{}, 0, nil
+	}
 	var rows []model.AnswerJudgeRun
 	var total int64
 	q := s.WithContext(ctx).Model(&model.AnswerJudgeRun{}).Where("tenant_id = ?", tenantID)
 	if evaluationRunID != "" {
 		q = q.Where("evaluation_run_id = ?", evaluationRunID)
+	}
+	if evalSetIDs != nil {
+		q = q.Where("eval_set_id IN ?", evalSetIDs)
 	}
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err

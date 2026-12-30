@@ -799,9 +799,9 @@ func knowledgeHealth(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	tenantID, _, _ := governanceContext(c)
+	tenantID, userID, _ := governanceContext(c)
 	h := c.MustGet("handler").(*Handler)
-	out, err := h.Service.KnowledgeHealth(c.Request.Context(), tenantID)
+	out, err := h.Service.KnowledgeHealth(c.Request.Context(), tenantID, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -836,12 +836,12 @@ func listEvalSets(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	tenantID, _, scopeAll := governanceContext(c)
+	tenantID, userID, scopeAll := governanceContext(c)
 	page, pageSize := pageParams(c)
 	h := c.MustGet("handler").(*Handler)
 	out, total, err := h.Service.ListEvalSets(c.Request.Context(), tenantID, scopeAll, page, pageSize, repository.GovernanceFilter{
 		Name: c.Query("name"), AppType: c.Query("app_type"), Status: c.Query("status"),
-	})
+	}, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -875,9 +875,9 @@ func getEvalSet(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	tenantID, _, _ := governanceContext(c)
+	tenantID, userID, _ := governanceContext(c)
 	h := c.MustGet("handler").(*Handler)
-	evalSet, cases, err := h.Service.GetEvalSet(c.Request.Context(), tenantID, c.Param("id"))
+	evalSet, cases, err := h.Service.GetEvalSet(c.Request.Context(), tenantID, c.Param("id"), userID)
 	if err != nil {
 		response.Err(c, err)
 		return

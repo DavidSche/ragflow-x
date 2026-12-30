@@ -40,6 +40,12 @@ type DatasetFilter struct {
 	TenantID    string // exact match on tenant_id
 	CreatedFrom string // >= created_at (RFC3339 or date-only)
 	CreatedTo   string // < created_at (RFC3339 or date-only)
+	// DatasetIDs restricts the query to an explicit visible set when
+	// RestrictDatasetIDs is true. RestrictDatasetIDs distinguishes "no
+	// DataScope restriction" from "visible set is empty" (an empty restricted
+	// set must return zero rows instead of widening to the whole tenant).
+	DatasetIDs         []string
+	RestrictDatasetIDs bool
 }
 
 // AuditFilter holds optional filter criteria for listing audit logs.
@@ -77,7 +83,7 @@ func escapeLike(s string) string {
 
 // IsActive returns true when a DatasetFilter carries any meaningful criteria.
 func (f DatasetFilter) IsActive() bool {
-	return f.Name != "" || f.TenantID != "" || f.CreatedFrom != "" || f.CreatedTo != ""
+	return f.Name != "" || f.TenantID != "" || f.CreatedFrom != "" || f.CreatedTo != "" || f.RestrictDatasetIDs
 }
 
 // CostMetricFilter carries optional criteria for listing usage detail rows.

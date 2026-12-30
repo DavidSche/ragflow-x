@@ -258,7 +258,7 @@ func (h *Handler) ChatCitationAuditRuns(c *gin.Context) {
 	}
 	tenantID, _ := knowledgeOpsScope(h, c)
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "12"))
-	runs, err := h.Service.ChatCitationAuditRuns(c.Request.Context(), tenantID, limit)
+	runs, err := h.Service.ChatCitationAuditRuns(c.Request.Context(), tenantID, limit, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -280,7 +280,7 @@ func (h *Handler) ChatCitationAuditFindings(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "50"))
 	findings, total, err := h.Service.ChatCitationAuditFindings(
-		c.Request.Context(), tenantID, c.Param("runId"), page, pageSize)
+		c.Request.Context(), tenantID, c.Param("runId"), page, pageSize, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return

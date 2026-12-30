@@ -177,7 +177,10 @@ func (s *Service) freshnessPolicyForDataset(ctx context.Context, tenantID, datas
 
 // GetDatasetFreshnessPolicy answers "what is this dataset judged against" without
 // building the projection behind it.
-func (s *Service) GetDatasetFreshnessPolicy(ctx context.Context, tenantID, datasetID string) (FreshnessPolicyView, error) {
+func (s *Service) GetDatasetFreshnessPolicy(ctx context.Context, tenantID, datasetID string, actorIDs ...string) (FreshnessPolicyView, error) {
+	if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, knowledgeOpsActorID(actorIDs), datasetID); err != nil {
+		return FreshnessPolicyView{}, err
+	}
 	if err := s.datasetForFreshnessPolicy(ctx, tenantID, datasetID); err != nil {
 		return FreshnessPolicyView{}, err
 	}

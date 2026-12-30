@@ -499,6 +499,7 @@ func (s *Service) verifyTurnAttachmentSource(ctx context.Context, tenantID, acto
 	deny := func(message string) error {
 		return httperr.New(403, httperr.CodeDataScopeEvidenceUnverifiable, message)
 	}
+	sessionID = strings.TrimSpace(sessionID)
 	if src.FileID == "" || src.TicketDigest == "" {
 		return deny("attachment evidence source lacks verified ticket attribution")
 	}
@@ -508,7 +509,7 @@ func (s *Service) verifyTurnAttachmentSource(ctx context.Context, tenantID, acto
 	if src.AssistantID != "" && src.AssistantID != targetID {
 		return deny("attachment evidence assistant changed")
 	}
-	if sessionID == "" || (src.SessionID != "" && src.SessionID != sessionID) {
+	if sessionID == "" || (strings.TrimSpace(src.SessionID) != "" && strings.TrimSpace(src.SessionID) != sessionID) {
 		return deny("attachment evidence session changed")
 	}
 	if src.ExpiresAt == nil {
@@ -559,7 +560,7 @@ func (s *Service) verifyTurnAttachmentSource(ctx context.Context, tenantID, acto
 		return deny("attachment evidence consume request cannot be re-read")
 	}
 	if consume.TenantID != tenantID || consume.ActorID != actorID || consume.Purpose != purpose ||
-		consume.AppID != targetID || consume.RequestedSessionID != sessionID {
+		consume.AppID != targetID || strings.TrimSpace(consume.RequestedSessionID) != sessionID {
 		return deny("attachment evidence consume request binding changed")
 	}
 	if consume.State != model.AttachmentConsumeStateSucceeded {
@@ -576,7 +577,7 @@ func (s *Service) verifyTurnAttachmentSource(ctx context.Context, tenantID, acto
 		return deny("attachment evidence result snapshot cannot be re-read")
 	}
 	if snapshot.TenantID != tenantID || snapshot.ActorID != actorID || snapshot.Purpose != purpose ||
-		snapshot.AppID != targetID || snapshot.SessionID != sessionID || snapshot.ConsumeID != consume.ConsumeID {
+		snapshot.AppID != targetID || strings.TrimSpace(snapshot.SessionID) != sessionID || snapshot.ConsumeID != consume.ConsumeID {
 		return deny("attachment evidence result snapshot binding changed")
 	}
 	if !snapshot.ExpiresAt.After(now) {

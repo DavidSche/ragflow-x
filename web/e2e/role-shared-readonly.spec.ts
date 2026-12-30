@@ -189,6 +189,16 @@ test("shared roles are read-only, an owned role is editable (doc/315 1)", async 
   // read-only note above is for the platform-shared rows that are not built in.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+
+  // An editable role with saved rows shows the matrix without the "no
+  // permissions configured" banner contradicting it.
+  await ownedRow.getByRole("button", { name: "配置权限" }).click();
+  const ownedDialog = page.getByRole("dialog");
+  await expect(ownedDialog).toBeVisible();
+  await expect(ownedDialog.getByLabel("角色 查看")).toHaveValue("allow");
+  await expect(
+    ownedDialog.getByText("尚未配置任何权限，未设置项将继承父角色。"),
+  ).toHaveCount(0);
 });
 
 test("a parked role reaches the platform admin with its status (doc/315 2)", async ({ page }) => {

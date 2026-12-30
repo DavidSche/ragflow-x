@@ -28,6 +28,8 @@ type AttachmentUploadInput struct {
 // AuthorizeChatAttachmentUpload performs the pre-upload application access
 // check. Handlers call it before reading the multipart body.
 func (s *Service) AuthorizeChatAttachmentUpload(ctx context.Context, tenantID, actorID, chatID, sessionID string) error {
+	chatID = strings.TrimSpace(chatID)
+	sessionID = strings.TrimSpace(sessionID)
 	if chatID == "" {
 		return httperr.BadRequest(httperr.CodeAttachmentChatRequired, "chat_id is required for attachment upload")
 	}
@@ -78,6 +80,8 @@ func (s *Service) AuthorizeAgentAttachmentUpload(ctx context.Context, tenantID, 
 // UploadChatFile authorizes the target chat, validates and extracts the
 // attachment, uploads it to the engine, then persists a G2 attachment ticket.
 func (s *Service) UploadChatFile(ctx context.Context, in AttachmentUploadInput) (*ragflow.UploadedFile, error) {
+	in.ChatID = strings.TrimSpace(in.ChatID)
+	in.SessionID = strings.TrimSpace(in.SessionID)
 	if err := s.AuthorizeChatAttachmentUpload(ctx, in.TenantID, in.ActorID, in.ChatID, in.SessionID); err != nil {
 		return nil, err
 	}

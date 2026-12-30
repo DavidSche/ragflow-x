@@ -58,8 +58,9 @@ const citationImpactRevisionPage = 200
 // "nothing cited it" must not render the same way.
 func (s *Service) InspectLogicalDocumentCitationImpact(
 	ctx context.Context, tenantID, logicalDocumentID string,
+	actorIDs ...string,
 ) (*model.CitationImpact, error) {
-	document, err := s.GetLogicalDocument(ctx, tenantID, logicalDocumentID)
+	document, err := s.GetLogicalDocument(ctx, tenantID, logicalDocumentID, actorIDs...)
 	if err != nil {
 		return nil, err
 	}

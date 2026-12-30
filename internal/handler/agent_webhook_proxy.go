@@ -168,6 +168,13 @@ func (h *Handler) authorizeAgent(c *gin.Context, action string) bool {
 	if !ok {
 		return false
 	}
+	if action == "read" || action == "execute" {
+		if _, err := h.Service.GetAgentForScope(ctx, scope, c.Param("id"), c.GetString(middleware.ContextUserID)); err != nil {
+			response.Err(c, err)
+			return false
+		}
+		return true
+	}
 	if _, err := h.Service.GetAgentForScope(ctx, scope, c.Param("id")); err != nil {
 		response.Err(c, err)
 		return false

@@ -140,7 +140,7 @@ func (h *Handler) SearchAppDatasetOptions(c *gin.Context) {
 	if !ok {
 		return
 	}
-	opts, err := h.Service.SearchAppDatasetOptions(ctx, scope)
+	opts, err := h.Service.SearchAppDatasetOptions(ctx, scope, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -161,7 +161,7 @@ func (h *Handler) ListSearchApps(c *gin.Context) {
 	if !ok {
 		return
 	}
-	items, total, err := h.Service.ListSearchAppsForScope(ctx, scope, filter, page, pageSize)
+	items, total, err := h.Service.ListSearchAppsForScope(ctx, scope, filter, page, pageSize, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -208,7 +208,7 @@ func (h *Handler) GetSearchApp(c *gin.Context) {
 	if !ok {
 		return
 	}
-	sa, err := h.Service.GetSearchAppForScope(ctx, scope, c.Param("id"))
+	sa, err := h.Service.GetSearchAppForScope(ctx, scope, c.Param("id"), c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -227,7 +227,7 @@ func (h *Handler) GetSearchAppConfig(c *gin.Context) {
 	if !ok {
 		return
 	}
-	live, err := h.Service.GetSearchAppConfigForScope(ctx, scope, c.Param("id"))
+	live, err := h.Service.GetSearchAppConfigForScope(ctx, scope, c.Param("id"), c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return

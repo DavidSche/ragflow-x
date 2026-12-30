@@ -33,9 +33,10 @@ func (h *Handler) SetDocumentGovernance(c *gin.Context) {
 // GetDocumentGovernance handles GET /api/v1/datasets/:id/documents/:docId/governance.
 func (h *Handler) GetDocumentGovernance(c *gin.Context) {
 	tenantID := c.GetString(middleware.ContextTenantID)
+	userID := c.GetString(middleware.ContextUserID)
 	datasetID := c.Param("id")
 	documentID := c.Param("docId")
-	record, err := h.Service.GetDocumentGovernance(c.Request.Context(), tenantID, datasetID, documentID)
+	record, err := h.Service.GetDocumentGovernance(c.Request.Context(), tenantID, datasetID, documentID, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -64,6 +65,7 @@ func (h *Handler) DeleteDocumentGovernance(c *gin.Context) {
 // governance ledger, includes the approval workbench filter).
 func (h *Handler) ListDocumentGovernance(c *gin.Context) {
 	tenantID := c.GetString(middleware.ContextTenantID)
+	userID := c.GetString(middleware.ContextUserID)
 	page, pageSize := pageParams(c)
 	filter := repository.DocumentGovernanceFilter{
 		DatasetID:     c.Query("dataset_id"),
@@ -75,7 +77,7 @@ func (h *Handler) ListDocumentGovernance(c *gin.Context) {
 	if c.Query("approve_pending") == "1" || c.Query("approve_pending") == "true" {
 		filter.ApprovePending = true
 	}
-	items, total, err := h.Service.ListDocumentGovernance(c.Request.Context(), tenantID, filter, page, pageSize)
+	items, total, err := h.Service.ListDocumentGovernance(c.Request.Context(), tenantID, filter, page, pageSize, userID)
 	if err != nil {
 		response.Err(c, err)
 		return

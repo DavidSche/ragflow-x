@@ -235,7 +235,11 @@ func (s *Service) CreateExportForAnswer(ctx context.Context, actorID, tenantID s
 		if err != nil {
 			return nil, err
 		}
+		// The conversation pseudo-snapshot is not persisted; resolve its
+		// project attribution from the merged cited datasets (C-20).
+		snapshot.ProjectID = s.effectiveSnapshotProjectID(ctx, tenantID, snapshot)
 	}
+	exportProjectID := s.effectiveSnapshotProjectID(ctx, tenantID, snapshot)
 	now := time.Now().UTC()
 	template := &model.ExportTemplateVersion{
 		ID:       id.New(),
@@ -266,7 +270,7 @@ func (s *Service) CreateExportForAnswer(ctx context.Context, actorID, tenantID s
 		return nil, err
 	}
 	exportSnapshot := &model.ExportSnapshot{
-		TenantID: tenantID, ProjectID: snapshot.ProjectID,
+		TenantID: tenantID, ProjectID: exportProjectID,
 		AnswerSnapshotIDs: answerSnapshotIDsJSON,
 		TemplateID:        template.TemplateID, TemplateVersion: template.Version,
 		PolicyVersion: projection.PolicyVersion, PolicyEvaluatedAt: projection.PolicyEvaluatedAt,
@@ -277,7 +281,7 @@ func (s *Service) CreateExportForAnswer(ctx context.Context, actorID, tenantID s
 		return nil, err
 	}
 	job := &model.ExportJob{
-		TenantID: tenantID, ProjectID: snapshot.ProjectID,
+		TenantID: tenantID, ProjectID: exportProjectID,
 		ExportSnapshotID: exportSnapshot.ID, AnswerSnapshotID: snapshot.ID,
 		RequestedBy: actorID, Format: request.Format, Status: model.ExportJobQueued,
 		TemplateVersion: template.Version, PolicyVersion: projection.PolicyVersion,
@@ -420,6 +424,12 @@ func (s *Service) RetryExportJob(ctx context.Context, actorID, tenantID, jobID, 
 	}
 	updates := map[string]interface{}{
 		"status": model.ExportJobRunning, "error_code": "", "trace_id": traceID,
+	}
+	if job.ProjectID == "" {
+		if projectID := s.effectiveSnapshotProjectID(ctx, tenantID, snapshot); projectID != "" {
+			updates["project_id"] = projectID
+			job.ProjectID = projectID
+		}
 	}
 	if err := s.Store.UpdateExportJob(ctx, tenantID, job.ID, updates); err != nil {
 		return nil, err
@@ -963,8 +973,12 @@ func (s *Service) OpenExportArtifact(ctx context.Context, actorID, tenantID, art
 	if _, err := os.Stat(cleanPath); err != nil {
 		return nil, httperr.NotFound("export artifact file not found")
 	}
+	auditProjectID := strings.TrimSpace(job.ProjectID)
+	if auditProjectID == "" {
+		auditProjectID = s.effectiveExportJobProjectID(ctx, tenantID, job)
+	}
 	if err := s.Store.CreateExportDownloadAudit(ctx, &model.ExportDownloadAudit{
-		TenantID: tenantID, ProjectID: job.ProjectID, ExportArtifactID: artifact.ID,
+		TenantID: tenantID, ProjectID: auditProjectID, ExportArtifactID: artifact.ID,
 		ExportJobID: job.ID, AnswerSnapshotID: job.AnswerSnapshotID, DownloadedBy: actorID,
 		DecisionHash: job.PolicyInputHash, TraceID: traceID,
 	}); err != nil {

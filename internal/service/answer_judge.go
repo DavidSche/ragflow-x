@@ -48,6 +48,9 @@ func (s *Service) RequestAnswerJudge(ctx context.Context, tenantID, actorID, eva
 	if evalRun == nil {
 		return nil, httperr.NotFound("evaluation run not found")
 	}
+	if err := s.enforceEvalSetIDReadableByActor(ctx, tenantID, actorID, evalRun.EvalSetID); err != nil {
+		return nil, err
+	}
 	if evalRun.Status != model.EvaluationRunCompleted {
 		return nil, httperr.BadRequest(40090, "only a completed evaluation run can be judged")
 	}
@@ -148,17 +151,27 @@ func (s *Service) answerJudgeAutoRun(ctx context.Context) bool {
 }
 
 // ListAnswerJudgeRuns returns judge runs newest first.
-func (s *Service) ListAnswerJudgeRuns(ctx context.Context, tenantID, evaluationRunID string, page, pageSize int) ([]model.AnswerJudgeRun, int64, error) {
+func (s *Service) ListAnswerJudgeRuns(ctx context.Context, tenantID, evaluationRunID string, page, pageSize int, actorIDs ...string) ([]model.AnswerJudgeRun, int64, error) {
+	ids, restricted, err := s.evalSetIDsForActor(ctx, tenantID, knowledgeOpsActorID(actorIDs))
+	if err != nil {
+		return nil, 0, err
+	}
+	if restricted {
+		return s.Store.ListAnswerJudgeRuns(ctx, tenantID, evaluationRunID, page, pageSize, ids...)
+	}
 	return s.Store.ListAnswerJudgeRuns(ctx, tenantID, evaluationRunID, page, pageSize)
 }
 
-func (s *Service) GetAnswerJudgeRun(ctx context.Context, tenantID, runID string) (*model.AnswerJudgeRun, error) {
+func (s *Service) GetAnswerJudgeRun(ctx context.Context, tenantID, runID string, actorIDs ...string) (*model.AnswerJudgeRun, error) {
 	run, err := s.Store.GetAnswerJudgeRun(ctx, tenantID, runID)
 	if err != nil {
 		return nil, err
 	}
 	if run == nil {
 		return nil, httperr.NotFound("answer judge run not found")
+	}
+	if err := s.enforceEvalSetIDReadableByActor(ctx, tenantID, knowledgeOpsActorID(actorIDs), run.EvalSetID); err != nil {
+		return nil, err
 	}
 	return run, nil
 }

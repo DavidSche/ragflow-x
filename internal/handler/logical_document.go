@@ -37,7 +37,8 @@ func createLogicalDocument(c *gin.Context) {
 
 func getLogicalDocument(c *gin.Context) {
 	tenantID := c.GetString(middleware.ContextTenantID)
-	item, err := handlerFrom(c).Service.GetLogicalDocument(c.Request.Context(), tenantID, c.Param("id"))
+	userID := c.GetString(middleware.ContextUserID)
+	item, err := handlerFrom(c).Service.GetLogicalDocument(c.Request.Context(), tenantID, c.Param("id"), userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -73,9 +74,10 @@ func deleteLogicalDocument(c *gin.Context) {
 
 func listLogicalDocumentVersions(c *gin.Context) {
 	tenantID := c.GetString(middleware.ContextTenantID)
+	userID := c.GetString(middleware.ContextUserID)
 	page, pageSize := pageParams(c)
 	items, total, err := handlerFrom(c).Service.ListDocumentVersions(
-		c.Request.Context(), tenantID, c.Param("id"), page, pageSize,
+		c.Request.Context(), tenantID, c.Param("id"), page, pageSize, userID,
 	)
 	if err != nil {
 		response.Err(c, err)
@@ -158,9 +160,10 @@ func rollbackLogicalDocumentVersion(c *gin.Context) {
 
 func listLogicalDocumentPublishAttempts(c *gin.Context) {
 	tenantID := c.GetString(middleware.ContextTenantID)
+	userID := c.GetString(middleware.ContextUserID)
 	page, pageSize := pageParams(c)
 	items, total, err := handlerFrom(c).Service.ListVersionPublishAttempts(
-		c.Request.Context(), tenantID, c.Param("id"), page, pageSize,
+		c.Request.Context(), tenantID, c.Param("id"), page, pageSize, userID,
 	)
 	if err != nil {
 		response.Err(c, err)
@@ -175,7 +178,8 @@ func listLogicalDocumentPublishAttempts(c *gin.Context) {
 // logical document, which already resolves to the dataset scope.
 func getLogicalDocumentStatus(c *gin.Context) {
 	tenantID := c.GetString(middleware.ContextTenantID)
-	item, err := handlerFrom(c).Service.GetDocumentStatus(c.Request.Context(), tenantID, c.Param("id"))
+	userID := c.GetString(middleware.ContextUserID)
+	item, err := handlerFrom(c).Service.GetDocumentStatus(c.Request.Context(), tenantID, c.Param("id"), userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -189,8 +193,9 @@ func getLogicalDocumentStatus(c *gin.Context) {
 // person deciding whether to publish is not necessarily the person who may write.
 func getLogicalDocumentCitationImpact(c *gin.Context) {
 	tenantID := c.GetString(middleware.ContextTenantID)
+	userID := c.GetString(middleware.ContextUserID)
 	item, err := handlerFrom(c).Service.InspectLogicalDocumentCitationImpact(
-		c.Request.Context(), tenantID, c.Param("id"),
+		c.Request.Context(), tenantID, c.Param("id"), userID,
 	)
 	if err != nil {
 		response.Err(c, err)
@@ -209,8 +214,9 @@ func getLogicalDocumentCitationImpact(c *gin.Context) {
 // changed".
 func getLogicalDocumentVersionDiff(c *gin.Context) {
 	tenantID := c.GetString(middleware.ContextTenantID)
+	userID := c.GetString(middleware.ContextUserID)
 	item, err := handlerFrom(c).Service.InspectDocumentVersionDiff(
-		c.Request.Context(), tenantID, c.Param("id"), c.Param("fromId"), c.Param("toId"),
+		c.Request.Context(), tenantID, c.Param("id"), c.Param("fromId"), c.Param("toId"), userID,
 	)
 	if err != nil {
 		response.Err(c, err)

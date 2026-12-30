@@ -162,13 +162,16 @@ type PublishAttemptResolution struct {
 // what can the row prove?". It reads only open attempts, then buckets them with one
 // predicate; totals are computed before the filter, like the publish queue, because a
 // filtered page must not pretend to be the whole answer.
-func (s *Service) ListDatasetPublishAttempts(ctx context.Context, tenantID, datasetID string, filter PublishAttemptFilter, page, pageSize int) (*PublishAttemptList, error) {
+func (s *Service) ListDatasetPublishAttempts(ctx context.Context, tenantID, datasetID string, filter PublishAttemptFilter, page, pageSize int, actorIDs ...string) (*PublishAttemptList, error) {
 	state := strings.TrimSpace(filter.State)
 	if state != "" && !containsString(model.OpenVersionPublishStates(), state) {
 		return nil, httperr.BadRequest(40090, "state is not an open publish state")
 	}
 	dataset, err := s.resolveDataset(ctx, tenantID, datasetID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, knowledgeOpsActorID(actorIDs), dataset.ID); err != nil {
 		return nil, err
 	}
 	if page < 1 {

@@ -343,11 +343,21 @@ func (s *Service) RequireWeeklyQualityReportGovernance(ctx context.Context, acto
 	return httperr.Forbidden("weekly quality report requires governance.read on tenant")
 }
 
-func (s *Service) ListWeeklyQualityReports(ctx context.Context, tenantID string, page, pageSize int) ([]model.WeeklyQualityReport, int64, error) {
+func (s *Service) ListWeeklyQualityReports(ctx context.Context, tenantID string, page, pageSize int, actorIDs ...string) ([]model.WeeklyQualityReport, int64, error) {
+	if actorID := knowledgeOpsActorID(actorIDs); actorID != "" {
+		if err := s.RequireWeeklyQualityReportGovernance(ctx, actorID); err != nil {
+			return nil, 0, err
+		}
+	}
 	return s.Store.ListWeeklyQualityReports(ctx, tenantID, page, pageSize)
 }
 
-func (s *Service) GetWeeklyQualityReport(ctx context.Context, tenantID, reportID string) (*model.WeeklyQualityReport, error) {
+func (s *Service) GetWeeklyQualityReport(ctx context.Context, tenantID, reportID string, actorIDs ...string) (*model.WeeklyQualityReport, error) {
+	if actorID := knowledgeOpsActorID(actorIDs); actorID != "" {
+		if err := s.RequireWeeklyQualityReportGovernance(ctx, actorID); err != nil {
+			return nil, err
+		}
+	}
 	report, err := s.Store.GetWeeklyQualityReport(ctx, tenantID, reportID)
 	if err != nil {
 		return nil, err

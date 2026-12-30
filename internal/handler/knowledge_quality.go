@@ -19,7 +19,7 @@ func qualityLayers(c *gin.Context) {
 		}
 	}
 	tenantID := c.GetString(middleware.ContextTenantID)
-	view, err := handlerFrom(c).Service.GetQualityLayers(c.Request.Context(), tenantID)
+	view, err := handlerFrom(c).Service.GetQualityLayers(c.Request.Context(), tenantID, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -33,7 +33,7 @@ func qualityGates(c *gin.Context) {
 		return
 	}
 	tenantID := c.GetString(middleware.ContextTenantID)
-	view, err := handlerFrom(c).Service.EvaluateQualityGates(c.Request.Context(), tenantID, c.Param("id"), nil, "")
+	view, err := handlerFrom(c).Service.EvaluateQualityGates(c.Request.Context(), tenantID, c.Param("id"), nil, "", c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -59,7 +59,8 @@ func listAnswerJudgeProtocols(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	rows, err := handlerFrom(c).Service.ListAnswerJudgeProtocols(c.Request.Context(), c.GetString(middleware.ContextTenantID))
+	rows, err := handlerFrom(c).Service.ListAnswerJudgeProtocols(c.Request.Context(),
+		c.GetString(middleware.ContextTenantID), c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -116,7 +117,7 @@ func listAnswerJudgeCalibrations(c *gin.Context) {
 		return
 	}
 	rows, err := handlerFrom(c).Service.ListAnswerJudgeCalibrations(c.Request.Context(),
-		c.GetString(middleware.ContextTenantID), c.Query("protocol_id"))
+		c.GetString(middleware.ContextTenantID), c.Query("protocol_id"), c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -165,7 +166,8 @@ func getEvalJudgePolicy(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	row, err := handlerFrom(c).Service.GetTenantEvalJudgePolicy(c.Request.Context(), c.GetString(middleware.ContextTenantID))
+	row, err := handlerFrom(c).Service.GetTenantEvalJudgePolicy(c.Request.Context(),
+		c.GetString(middleware.ContextTenantID), c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return

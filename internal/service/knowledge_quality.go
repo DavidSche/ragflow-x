@@ -69,21 +69,33 @@ func qualityRatio(key, label, hint string, numerator, denominator int64, emptyRe
 }
 
 // GetQualityLayers composes the three quality layers from existing stores.
-func (s *Service) GetQualityLayers(ctx context.Context, tenantID string) (*QualityLayersView, error) {
+//
+// An HTTP caller passes the actor so every layer reads through the same
+// DataScope projection as the knowledge-ops board: a business user sees only
+// datasets, assistants, eval sets and snapshots attributable to the resources
+// they may access, while governance/internal callers omit the actor and keep
+// the tenant-wide contract.
+func (s *Service) GetQualityLayers(ctx context.Context, tenantID string, actorIDs ...string) (*QualityLayersView, error) {
 	now := time.Now().UTC()
-	health, err := s.KnowledgeHealth(ctx, tenantID)
+	actorID := knowledgeOpsActorID(actorIDs)
+	scopeAll := actorID != "" && s.KnowledgeOpsScopeAll(ctx, actorID)
+	scope, err := s.knowledgeOpsDataScopeForActor(ctx, tenantID, actorID, scopeAll)
 	if err != nil {
 		return nil, err
 	}
-	proxy, err := s.AnswerQualityProxy(ctx, tenantID, false, answerQualityDefaultWeeks, "", "", now)
+	health, err := s.KnowledgeHealth(ctx, tenantID, actorID)
 	if err != nil {
 		return nil, err
 	}
-	bindings, err := s.Store.CountAnswerBindingStatuses(ctx, tenantID)
+	proxy, err := s.AnswerQualityProxy(ctx, tenantID, scopeAll, answerQualityDefaultWeeks, "", "", now, actorID)
 	if err != nil {
 		return nil, err
 	}
-	sets, _, err := s.ListEvalSets(ctx, tenantID, false, 1, 500, repository.GovernanceFilter{})
+	bindings, err := s.Store.CountAnswerBindingStatuses(ctx, tenantID, knowledgeOpsScopes(scope)...)
+	if err != nil {
+		return nil, err
+	}
+	sets, err := s.qualityLayerEvalSets(ctx, tenantID, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -155,6 +167,85 @@ func (s *Service) GetQualityLayers(ctx context.Context, tenantID string) (*Quali
 	}, nil
 }
 
+// qualityLayerEvalSets reads the eval sets the quality layer aggregates. In
+// an active DataScope tenant the sets are filtered before their cases are
+// counted; unmatched sets never contribute to the denominator. A set is
+// attributable only when every referenced dataset is visible, or when it is
+// bound to a visible app and declares no datasets.
+func (s *Service) qualityLayerEvalSets(
+	ctx context.Context, tenantID string, scope *repository.KnowledgeOpsDataScope,
+) ([]model.EvalSet, error) {
+	const pageSize = 200
+	const maxRows = 5000
+	if scope == nil {
+		var sets []model.EvalSet
+		for page := 1; (page-1)*pageSize < 500; page++ {
+			rows, total, err := s.ListEvalSets(ctx, tenantID, false, page, pageSize, repository.GovernanceFilter{})
+			if err != nil {
+				return nil, err
+			}
+			sets = append(sets, rows...)
+			if len(rows) < pageSize || int64(len(sets)) >= total || len(sets) >= 500 {
+				break
+			}
+		}
+		return sets, nil
+	}
+	allowedDatasets := make(map[string]bool, len(scope.DatasetIDs))
+	for _, datasetID := range scope.DatasetIDs {
+		allowedDatasets[datasetID] = true
+	}
+	allowedApps := make(map[string]map[string]bool, len(scope.Apps))
+	for kind, ids := range scope.Apps {
+		if allowedApps[kind] == nil {
+			allowedApps[kind] = map[string]bool{}
+		}
+		for _, appID := range ids {
+			allowedApps[kind][appID] = true
+		}
+	}
+	visible := make([]model.EvalSet, 0)
+	for page := 1; (page-1)*pageSize < maxRows; page++ {
+		rows, total, err := s.ListEvalSets(ctx, tenantID, false, page, pageSize, repository.GovernanceFilter{})
+		if err != nil {
+			return nil, err
+		}
+		for i := range rows {
+			if evalSetVisibleToScope(&rows[i], allowedDatasets, allowedApps) {
+				visible = append(visible, rows[i])
+			}
+		}
+		if len(rows) < pageSize || int64(page*pageSize) >= total {
+			break
+		}
+	}
+	return visible, nil
+}
+
+func evalSetVisibleToScope(set *model.EvalSet, datasets map[string]bool, apps map[string]map[string]bool) bool {
+	if set == nil {
+		return false
+	}
+	datasetIDs := make([]string, 0)
+	for _, raw := range strings.Split(set.DatasetIDs, ",") {
+		if value := strings.TrimSpace(raw); value != "" {
+			datasetIDs = append(datasetIDs, value)
+		}
+	}
+	if len(datasetIDs) > 0 {
+		for _, datasetID := range datasetIDs {
+			if !datasets[datasetID] {
+				return false
+			}
+		}
+		return true
+	}
+	if strings.TrimSpace(set.AppType) != "" && strings.TrimSpace(set.AppID) != "" {
+		return apps[set.AppType][set.AppID]
+	}
+	return false
+}
+
 func governanceComplete(health *KnowledgeHealthSummary) int64 {
 	if health == nil || health.Governance == nil {
 		return 0
@@ -183,7 +274,14 @@ type QualityGateView struct {
 }
 
 // GetTenantEvalJudgePolicy returns the stored policy or safe defaults.
-func (s *Service) GetTenantEvalJudgePolicy(ctx context.Context, tenantID string) (*model.TenantEvalJudgePolicy, error) {
+// An explicit actor must hold read:eval-judge for the target tenant; the
+// actor-less form is reserved for internal gates and the weekly report.
+func (s *Service) GetTenantEvalJudgePolicy(ctx context.Context, tenantID string, actorIDs ...string) (*model.TenantEvalJudgePolicy, error) {
+	if actorID := knowledgeOpsActorID(actorIDs); actorID != "" {
+		if err := s.AuthorizeObject(ctx, actorID, "read", "eval-judge", tenantID, ""); err != nil {
+			return nil, err
+		}
+	}
 	policy, err := s.Store.GetTenantEvalJudgePolicy(ctx, tenantID)
 	if err != nil {
 		return nil, err
@@ -199,7 +297,13 @@ func (s *Service) GetTenantEvalJudgePolicy(ctx context.Context, tenantID string)
 
 // EvaluateQualityGates computes the gate view for one dataset revision. Results
 // are deterministic and cached nowhere: the three surfaces read this method.
-func (s *Service) EvaluateQualityGates(ctx context.Context, tenantID, datasetID string, revisionCreatedAt *time.Time, impactLevel string) (*QualityGateView, error) {
+func (s *Service) EvaluateQualityGates(ctx context.Context, tenantID, datasetID string, revisionCreatedAt *time.Time, impactLevel string, actorIDs ...string) (*QualityGateView, error) {
+	actorID := knowledgeOpsActorID(actorIDs)
+	if actorID != "" {
+		if err := s.enforceBusinessDatasetIDDataScope(ctx, tenantID, actorID, datasetID); err != nil {
+			return nil, err
+		}
+	}
 	policy, err := s.GetTenantEvalJudgePolicy(ctx, tenantID)
 	if err != nil {
 		return nil, err
@@ -358,11 +462,19 @@ func calibrationExpired(cal *model.AnswerJudgeCalibration, now time.Time) bool {
 }
 
 // Eval-judge registry administration (doc/develop/431 §5: permissions `eval-judge`).
-func (s *Service) ListAnswerJudgeProtocols(ctx context.Context, tenantID string) ([]model.AnswerJudgeProtocol, error) {
+// Every service entry taking an actor repeats the RBAC + same-tenant check so
+// direct service callers cannot bypass the route middleware.
+func (s *Service) ListAnswerJudgeProtocols(ctx context.Context, tenantID, actorID string) ([]model.AnswerJudgeProtocol, error) {
+	if err := s.AuthorizeObject(ctx, actorID, "read", "eval-judge", tenantID, ""); err != nil {
+		return nil, err
+	}
 	return s.Store.ListAnswerJudgeProtocols(ctx, tenantID)
 }
 
 func (s *Service) CreateAnswerJudgeProtocol(ctx context.Context, tenantID, actorID string, input model.AnswerJudgeProtocol) (*model.AnswerJudgeProtocol, error) {
+	if err := s.AuthorizeObject(ctx, actorID, "manage", "eval-judge", tenantID, ""); err != nil {
+		return nil, err
+	}
 	for _, required := range []string{input.ProtocolVersion, input.JudgeMethod, input.OutputSchemaJSON, input.PromptHash} {
 		if strings.TrimSpace(required) == "" {
 			return nil, httperr.BadRequest(40090, "protocol version, method, prompt hash and output schema are required")
@@ -425,11 +537,17 @@ func (s *Service) CreateAnswerJudgeProtocol(ctx context.Context, tenantID, actor
 	return &input, nil
 }
 
-func (s *Service) ListAnswerJudgeCalibrations(ctx context.Context, tenantID, protocolID string) ([]model.AnswerJudgeCalibration, error) {
+func (s *Service) ListAnswerJudgeCalibrations(ctx context.Context, tenantID, protocolID, actorID string) ([]model.AnswerJudgeCalibration, error) {
+	if err := s.AuthorizeObject(ctx, actorID, "read", "eval-judge", tenantID, ""); err != nil {
+		return nil, err
+	}
 	return s.Store.ListAnswerJudgeCalibrations(ctx, tenantID, protocolID)
 }
 
 func (s *Service) CreateAnswerJudgeCalibration(ctx context.Context, tenantID, actorID string, input model.AnswerJudgeCalibration) (*model.AnswerJudgeCalibration, error) {
+	if err := s.AuthorizeObject(ctx, actorID, "manage", "eval-judge", tenantID, ""); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(input.ProtocolID) == "" || strings.TrimSpace(input.CalibrationSetVersion) == "" || strings.TrimSpace(input.CalibrationSetHash) == "" {
 		return nil, httperr.BadRequest(40090, "protocol, calibration set version and hash are required")
 	}
@@ -478,6 +596,9 @@ func (s *Service) CreateAnswerJudgeCalibration(ctx context.Context, tenantID, ac
 // together: blocking without a valid, non-expired calibration or without an
 // explicit threshold is rejected, never silently downgraded.
 func (s *Service) UpdateTenantEvalJudgePolicy(ctx context.Context, tenantID, actorID string, input model.TenantEvalJudgePolicy) (*model.TenantEvalJudgePolicy, error) {
+	if err := s.AuthorizeObject(ctx, actorID, "manage", "eval-judge", tenantID, ""); err != nil {
+		return nil, err
+	}
 	mode := input.RetrievalRegressionMode
 	if mode == "" {
 		mode = model.RetrievalRegressionAdvisory

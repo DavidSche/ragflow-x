@@ -3,6 +3,7 @@ package handler
 import (
 	"github.com/gin-gonic/gin"
 
+	"github.com/ragflow-x/ragflow-x/internal/middleware"
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/response"
 	"github.com/ragflow-x/ragflow-x/internal/service"
@@ -28,13 +29,14 @@ func listDocumentPublishQueue(c *gin.Context) {
 		return
 	}
 	tenantID := scope.CurrentTenantID()
+	userID := c.GetString(middleware.ContextUserID)
 	page, pageSize := pageParams(c)
 	query, ok := publishQueueQuery(c)
 	if !ok {
 		return
 	}
 	queue, err := handlerFrom(c).Service.ListPublishQueue(
-		c.Request.Context(), tenantID, c.Param("id"), query, page, pageSize,
+		c.Request.Context(), tenantID, c.Param("id"), query, page, pageSize, userID,
 	)
 	if err != nil {
 		response.Err(c, err)

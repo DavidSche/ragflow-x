@@ -24,6 +24,7 @@ func listSourceIdentities(c *gin.Context) {
 		return
 	}
 	tenantID := scope.CurrentTenantID()
+	userID := c.GetString(middleware.ContextUserID)
 	page, pageSize := pageParams(c)
 	filter := repository.SourceIdentityFilter{
 		Status:            c.Query("status"),
@@ -31,7 +32,7 @@ func listSourceIdentities(c *gin.Context) {
 		Query:             c.Query("q"),
 	}
 	items, total, err := handlerFrom(c).Service.ListSourceIdentities(
-		c.Request.Context(), tenantID, c.Param("id"), filter, page, pageSize,
+		c.Request.Context(), tenantID, c.Param("id"), filter, page, pageSize, userID,
 	)
 	if err != nil {
 		response.Err(c, err)
@@ -50,8 +51,9 @@ func lookupSourceIdentity(c *gin.Context) {
 		return
 	}
 	tenantID := scope.CurrentTenantID()
+	userID := c.GetString(middleware.ContextUserID)
 	row, err := handlerFrom(c).Service.ResolveSourceIdentity(
-		c.Request.Context(), tenantID, c.Param("id"), c.Query("source_key"),
+		c.Request.Context(), tenantID, c.Param("id"), c.Query("source_key"), userID,
 	)
 	if err != nil {
 		response.Err(c, err)
@@ -112,7 +114,8 @@ func disableSourceIdentity(c *gin.Context) {
 
 func getConnectorACLPolicy(c *gin.Context) {
 	tenantID := c.GetString(middleware.ContextTenantID)
-	row, err := handlerFrom(c).Service.GetConnectorACLPolicy(c.Request.Context(), tenantID, c.Param("id"))
+	userID := c.GetString(middleware.ContextUserID)
+	row, err := handlerFrom(c).Service.GetConnectorACLPolicy(c.Request.Context(), tenantID, c.Param("id"), userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -142,7 +145,8 @@ func listSourceACLProjections(c *gin.Context) {
 		return
 	}
 	tenantID := scope.CurrentTenantID()
-	items, err := handlerFrom(c).Service.ListSourceACLProjections(c.Request.Context(), tenantID, c.Param("id"))
+	userID := c.GetString(middleware.ContextUserID)
+	items, err := handlerFrom(c).Service.ListSourceACLProjections(c.Request.Context(), tenantID, c.Param("id"), userID)
 	if err != nil {
 		response.Err(c, err)
 		return

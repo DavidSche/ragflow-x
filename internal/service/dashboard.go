@@ -52,8 +52,16 @@ func (s *Service) Dashboard(ctx context.Context, actorID, tenantID string) (*Das
 		}
 	}
 
-	// ── Datasets (always tenant-scoped) ──
-	links, err := s.Store.ListByTenant(ctx, tenantID, repository.DatasetFilter{})
+	// ── Datasets (tenant-scoped; business DataScope narrowed before COUNT) ──
+	datasetFilter := repository.DatasetFilter{}
+	if !isPlatform {
+		var err error
+		datasetFilter, err = s.restrictCurrentDatasetFilterForActor(ctx, tenantID, actorID, datasetFilter)
+		if err != nil {
+			return nil, err
+		}
+	}
+	links, err := s.Store.ListByTenant(ctx, tenantID, datasetFilter)
 	if err != nil {
 		return nil, err
 	}

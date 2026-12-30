@@ -14,6 +14,9 @@ type TrialRunFilter struct {
 	AssistantID        string
 	ScenarioTemplateID string
 	Status             string
+	// Offset skips rows already examined by an actor-filtered scan. It is only
+	// set by service-layer visibility paging, never by the public list contract.
+	Offset int
 }
 
 // TrialRunRepo persists retrieval-only trial runs and their case results.
@@ -91,6 +94,9 @@ func (s *store) ListTrialRuns(ctx context.Context, tenantID string, filter Trial
 	}
 	if limit <= 0 || limit > 100 {
 		limit = 20
+	}
+	if filter.Offset > 0 {
+		query = query.Offset(filter.Offset)
 	}
 	var runs []model.TrialRun
 	if err := query.Order("created_at DESC").Limit(limit).Find(&runs).Error; err != nil {

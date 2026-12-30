@@ -57,7 +57,7 @@ func (h *Handler) ListAgents(c *gin.Context) {
 	if !ok {
 		return
 	}
-	items, total, err := h.Service.ListAgentsForScope(ctx, scope, filter, page, pageSize)
+	items, total, err := h.Service.ListAgentsForScope(ctx, scope, filter, page, pageSize, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -80,7 +80,7 @@ func (h *Handler) AgentAuthoringOptions(c *gin.Context) {
 	if !ok {
 		return
 	}
-	response.OK(c, h.Service.AgentAuthoringOptions(ctx, scope))
+	response.OK(c, h.Service.AgentAuthoringOptions(ctx, scope, c.GetString(middleware.ContextUserID)))
 }
 
 // agentValidatePayload is the body of POST /agents/validate. `canvas_category`
@@ -124,7 +124,7 @@ func (h *Handler) AgentValidation(c *gin.Context) {
 	if !ok {
 		return
 	}
-	report, err := h.Service.ValidateStoredAgentDSL(ctx, scope, c.Param("id"))
+	report, err := h.Service.ValidateStoredAgentDSL(ctx, scope, c.Param("id"), c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -184,7 +184,7 @@ func (h *Handler) GetAgent(c *gin.Context) {
 	if !ok {
 		return
 	}
-	a, err := h.Service.GetAgentForScope(ctx, scope, c.Param("id"))
+	a, err := h.Service.GetAgentForScope(ctx, scope, c.Param("id"), c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -203,7 +203,7 @@ func (h *Handler) GetAgentDetail(c *gin.Context) {
 	if !ok {
 		return
 	}
-	live, err := h.Service.GetAgentDetailForScope(ctx, scope, c.Param("id"))
+	live, err := h.Service.GetAgentDetailForScope(ctx, scope, c.Param("id"), c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -398,7 +398,7 @@ func (h *Handler) ListAgentSessions(c *gin.Context) {
 	if pageSize > 100 {
 		pageSize = 100
 	}
-	sessions, total, err := h.Service.ListAgentSessions(ctx, tenantID, c.Param("id"), false, ragflow.SessionListOptions{Page: page, PageSize: pageSize, Keywords: c.Query("keywords")})
+	sessions, total, err := h.Service.ListAgentSessions(ctx, tenantID, c.Param("id"), false, ragflow.SessionListOptions{Page: page, PageSize: pageSize, Keywords: c.Query("keywords")}, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -417,7 +417,7 @@ func (h *Handler) CreateAgentSession(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	sess, err := h.Service.CreateAgentSession(ctx, tenantID, c.Param("id"), req.Name, false)
+	sess, err := h.Service.CreateAgentSession(ctx, tenantID, c.Param("id"), req.Name, false, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -434,7 +434,7 @@ func (h *Handler) GetAgentSession(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	sess, err := h.Service.GetAgentSession(ctx, tenantID, c.Param("id"), c.Param("sessionId"), false)
+	sess, err := h.Service.GetAgentSession(ctx, tenantID, c.Param("id"), c.Param("sessionId"), false, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -454,7 +454,7 @@ func (h *Handler) ListAgentSessionMessages(c *gin.Context) {
 	if err != nil || limit < 1 || limit > 100 {
 		limit = 50
 	}
-	items, next, err := h.Service.ListAgentSessionMessages(ctx, tenantID, c.Param("id"), c.Param("sessionId"), false, ragflow.SessionMessagePageOptions{Limit: limit, Cursor: c.Query("cursor")})
+	items, next, err := h.Service.ListAgentSessionMessages(ctx, tenantID, c.Param("id"), c.Param("sessionId"), false, ragflow.SessionMessagePageOptions{Limit: limit, Cursor: c.Query("cursor")}, c.GetString(middleware.ContextUserID))
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -473,7 +473,7 @@ func (h *Handler) DeleteAgentSession(c *gin.Context) {
 	}
 	agentID := c.Param("id")
 	sessionID := c.Param("sessionId")
-	if err := h.Service.DeleteAgentSession(ctx, tenantID, agentID, sessionID, false); err != nil {
+	if err := h.Service.DeleteAgentSession(ctx, tenantID, agentID, sessionID, false, userID); err != nil {
 		response.Err(c, err)
 		return
 	}

@@ -9,7 +9,9 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
 
-const recentSessionScanSize = 400
+// recentSessionScanSize is one repository page; it matches maxPageSize so
+// paging advances by exactly the rows the store returns.
+const recentSessionScanSize = 200
 
 type RecentConversationSession struct {
 	AppType      string    `json:"app_type"`
@@ -73,17 +75,6 @@ func (s *Service) ListRecentCrossAppSessions(ctx context.Context, actorID, query
 	if err != nil {
 		return nil, err
 	}
-	// Both the actor narrowing (C-16) and the DataScope app/dataset sets (C-22)
-	// are pushed into SQL before LIMIT, so other users' events and hidden apps
-	// can no longer consume or leak through the recent-session scan window.
-	events, _, err := s.Store.ListKnowledgeOpsEvents(ctx, ac.user.TenantID, false, 1, recentSessionScanSize, repository.KnowledgeOpsFilter{
-		UserID: actorID,
-		Search: strings.TrimSpace(query),
-	}, knowledgeOpsScopes(scope)...)
-	if err != nil {
-		return nil, err
-	}
-
 	chatNames := map[string]string{}
 	agentNames := map[string]string{}
 	searchNames := map[string]string{}
@@ -116,57 +107,68 @@ func (s *Service) ListRecentCrossAppSessions(ctx context.Context, actorID, query
 		}
 	}
 
+	// Both the actor narrowing (C-16) and the DataScope app/dataset sets (C-22)
+	// are pushed into SQL before LIMIT. The event scan is paged until the
+	// filtered history is exhausted, so a busy session cannot occupy the window
+	// and hide an older authorized session from this list.
+	allowedAppTypes := make(map[string]bool, len(appTypes))
+	for _, appType := range appTypes {
+		allowedAppTypes[appType] = true
+	}
+	filter := repository.KnowledgeOpsFilter{
+		UserID: actorID,
+		Search: strings.TrimSpace(query),
+	}
 	itemsByID := map[string]*RecentConversationSession{}
-	for _, event := range events {
-		appType := normalizeRecentAppType(event.AppType)
-		if appType == "" {
-			continue
+	for page := 1; ; page++ {
+		events, total, listErr := s.Store.ListKnowledgeOpsEvents(ctx, ac.user.TenantID, false, page, recentSessionScanSize, filter, knowledgeOpsScopes(scope)...)
+		if listErr != nil {
+			return nil, listErr
 		}
-		allowed := false
-		for _, item := range appTypes {
-			if item == appType {
-				allowed = true
-				break
+		for _, event := range events {
+			appType := normalizeRecentAppType(event.AppType)
+			if appType == "" || !allowedAppTypes[appType] {
+				continue
 			}
-		}
-		if !allowed {
-			continue
-		}
-		key := recentSessionKey(appType, event.AppID, event.SessionID, event.RequestID)
-		item, exists := itemsByID[key]
-		if !exists {
-			targetName := event.AppID
-			switch appType {
-			case "chat":
-				if name := chatNames[event.AppID]; name != "" {
-					targetName = name
+			key := recentSessionKey(appType, event.AppID, event.SessionID, event.RequestID)
+			item, exists := itemsByID[key]
+			if !exists {
+				targetName := event.AppID
+				switch appType {
+				case "chat":
+					if name := chatNames[event.AppID]; name != "" {
+						targetName = name
+					}
+				case "agent":
+					if name := agentNames[event.AppID]; name != "" {
+						targetName = name
+					}
+				case "search":
+					if name := searchNames[event.AppID]; name != "" {
+						targetName = name
+					}
 				}
-			case "agent":
-				if name := agentNames[event.AppID]; name != "" {
-					targetName = name
+				contextID := event.SessionID
+				if contextID == "" {
+					contextID = event.RequestID
 				}
-			case "search":
-				if name := searchNames[event.AppID]; name != "" {
-					targetName = name
+				item = &RecentConversationSession{
+					AppType: appType, TargetID: event.AppID, TargetName: targetName,
+					ContextID: contextID, RequestID: event.RequestID, Title: event.Question,
+					Status: event.Status, LastActivity: event.UpdatedAt, LastTurnAt: event.CreatedAt,
 				}
+				itemsByID[key] = item
 			}
-			contextID := event.SessionID
-			if contextID == "" {
-				contextID = event.RequestID
+			item.TurnCount++
+			if event.UpdatedAt.After(item.LastActivity) {
+				item.LastActivity = event.UpdatedAt
 			}
-			item = &RecentConversationSession{
-				AppType: appType, TargetID: event.AppID, TargetName: targetName,
-				ContextID: contextID, RequestID: event.RequestID, Title: event.Question,
-				Status: event.Status, LastActivity: event.UpdatedAt, LastTurnAt: event.CreatedAt,
+			if event.CreatedAt.After(item.LastTurnAt) {
+				item.LastTurnAt = event.CreatedAt
 			}
-			itemsByID[key] = item
 		}
-		item.TurnCount++
-		if event.UpdatedAt.After(item.LastActivity) {
-			item.LastActivity = event.UpdatedAt
-		}
-		if event.CreatedAt.After(item.LastTurnAt) {
-			item.LastTurnAt = event.CreatedAt
+		if len(events) < recentSessionScanSize || int64(page*recentSessionScanSize) >= total {
+			break
 		}
 	}
 

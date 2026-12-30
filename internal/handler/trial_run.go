@@ -44,9 +44,9 @@ func getTrialRun(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	tenantID, _, _ := governanceContext(c)
+	tenantID, userID, _ := governanceContext(c)
 	h := c.MustGet("handler").(*Handler)
-	out, err := h.Service.GetTrialRun(c.Request.Context(), tenantID, c.Param("id"))
+	out, err := h.Service.GetTrialRun(c.Request.Context(), tenantID, c.Param("id"), userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -59,13 +59,13 @@ func listTrialRuns(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	tenantID, _, _ := governanceContext(c)
+	tenantID, userID, _ := governanceContext(c)
 	in := service.TrialRunInput{
 		ScenarioTemplateID: c.Query("scenario_template_id"),
 		AssistantID:        c.Query("assistant_id"),
 	}
 	h := c.MustGet("handler").(*Handler)
-	out, err := h.Service.ListTrialRuns(c.Request.Context(), tenantID, in)
+	out, err := h.Service.ListTrialRuns(c.Request.Context(), tenantID, in, userID)
 	if err != nil {
 		response.Err(c, err)
 		return
@@ -95,9 +95,9 @@ func onboardingReadiness(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	tenantID, _, _ := governanceContext(c)
+	tenantID, userID, _ := governanceContext(c)
 	h := c.MustGet("handler").(*Handler)
-	out, err := h.Service.OnboardingReadiness(c.Request.Context(), tenantID, c.Query("assistant_id"))
+	out, err := h.Service.OnboardingReadiness(c.Request.Context(), tenantID, c.Query("assistant_id"), userID)
 	if err != nil {
 		response.Err(c, err)
 		return
