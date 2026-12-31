@@ -72,14 +72,14 @@ func ResourceTypeRegistry() map[string]ResourceTypeDefinition {
 		// export surface is its own resource so workspaces can delegate it narrowly.
 		"conversation-ops":        {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read"), SupportsGovernanceRead: true},
 		"conversation-ops-export": {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read"), SupportsGovernanceRead: true},
-		"memory":                {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute"), SupportsGovernanceRead: true},
-		"memory-content":        {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute"), SupportsGovernanceRead: true},
-		"memory-write":          {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("execute")},
-		"memory-policy":         {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute"), SupportsGovernanceRead: true},
-		"memory-forget":         {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("execute", "manage")},
-		"memory-operation":      {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read"), SupportsGovernanceRead: true},
-		"context-decision":      {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read")},
-		"model-provider":        {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute"), SupportsGovernanceRead: true, SupportsCrossTenantWrite: true, RequiresApproval: true, RequiresActingContext: true},
+		"memory":                  {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute"), SupportsGovernanceRead: true},
+		"memory-content":          {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute"), SupportsGovernanceRead: true},
+		"memory-write":            {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("execute")},
+		"memory-policy":           {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute"), SupportsGovernanceRead: true},
+		"memory-forget":           {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("execute", "manage")},
+		"memory-operation":        {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read"), SupportsGovernanceRead: true},
+		"context-decision":        {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read")},
+		"model-provider":          {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute"), SupportsGovernanceRead: true, SupportsCrossTenantWrite: true, RequiresApproval: true, RequiresActingContext: true},
 		// model-default is the platform-scoped default model setting (doc/269). The
 		// value is shared across every tenant via the single RAGFlow connection, so
 		// it is declared at platform scope with no governance-read or cross-tenant

@@ -214,7 +214,6 @@ func TestAlertingWebhookSecretRotationEnforcesGuardsAndKeepsHistory(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer rows.Close()
 		var out []struct {
 			Version     int64
 			Ciphertext  string
@@ -227,11 +226,16 @@ func TestAlertingWebhookSecretRotationEnforcesGuardsAndKeepsHistory(t *testing.T
 				Fingerprint string
 			}
 			if err := rows.Scan(&row.Version, &row.Ciphertext, &row.Fingerprint); err != nil {
+				_ = rows.Close()
 				t.Fatal(err)
 			}
 			out = append(out, row)
 		}
 		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			t.Fatal(err)
+		}
+		if err := rows.Close(); err != nil {
 			t.Fatal(err)
 		}
 		return out
