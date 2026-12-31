@@ -158,7 +158,7 @@ selftest() {
       fails=$((fails + 1))
       return
     fi
-    if [ -n "$want_text" ] && ! printf '%s' "$out" | grep -F -q -- "$want_text"; then
+    if [ -n "$want_text" ] && ! grep -F -q -- "$want_text" <<< "$out"; then
       printf 'FAIL  %s: output does not contain %s
 %s
 ' "$name" "$want_text" "$out"

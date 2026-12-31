@@ -139,6 +139,9 @@ func (s *Service) TestDatasetRetrieval(
 		Question:     truncateKnowledgeText(question, 2048),
 		QuestionHash: normalizeKnowledgeQuestion(question),
 	}
+	// Native retrieval can prove per-chunk sources, but only after the evidence
+	// builder runs; until then the set stays unknown (never complete).
+	applyKnowledgeEventDatasetAttribution(event, []string{found.ID}, []string{found.ID}, nil, nil, model.AttributionCompletenessUnknown, model.AttributionCompletenessComplete)
 	// doc/306 P1a: the retrieval-test panel answers out of the same default context as
 	// the product, so it has to show the same page. A panel that quietly included
 	// superseded revisions would let an operator "prove" a regression that a real query
@@ -184,7 +187,6 @@ func (s *Service) TestDatasetRetrieval(
 			event.AnswerExcerpt = truncateKnowledgeText(content, 1024)
 		}
 	}
-	s.recordKnowledgeEvent(ctx, event)
 	evidence := s.buildNativeRetrievalEvidence(ctx, found.TenantID, actorID, found.ID, found.RAGFlowDatasetID, result.Chunks)
 	if activeFilter != nil && activeFilter.ACLDropped > 0 {
 		// retrieveWithActiveVersions removes denied chunks before the panel sees
@@ -196,6 +198,12 @@ func (s *Service) TestDatasetRetrieval(
 		evidence.Completeness = TurnEvidencePartial
 		evidence.Degraded = true
 	}
+	retrievedDatasetIDs := []string(nil)
+	if len(evidence.Sources) > 0 {
+		retrievedDatasetIDs = []string{found.ID}
+	}
+	applyKnowledgeEventDatasetAttribution(event, []string{found.ID}, []string{found.ID}, retrievedDatasetIDs, nil, evidence.Completeness, model.AttributionCompletenessComplete)
+	s.recordKnowledgeEvent(ctx, event)
 	return &DatasetRetrievalTestResult{
 		Question: question, PageSize: pageSize,
 		SimilarityThreshold: threshold, VectorSimilarityWeight: weight,

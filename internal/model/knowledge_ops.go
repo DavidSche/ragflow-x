@@ -69,6 +69,19 @@ type KnowledgeOpsEvent struct {
 	CitationAuditRunID  string     `gorm:"column:citation_audit_run_id;size:32;index" json:"citation_audit_run_id,omitempty"`
 	CitationAuditedAt   *time.Time `gorm:"column:citation_audited_at" json:"citation_audited_at,omitempty"`
 
+	// DS-25 / G4-01 dataset attribution. The four JSON columns record the
+	// authorized configured set, the explicitly requested (authorized) filter,
+	// the datasets actually present in model context, and the datasets finally
+	// cited. Completeness is per observed set and never defaults to complete:
+	// passthrough retrieval cannot expose its internal chunk sources.
+	ConfiguredDatasetIDsJSON         string `gorm:"column:configured_dataset_ids_json;type:text" json:"configured_dataset_ids_json,omitempty"`
+	RequestedDatasetIDsJSON          string `gorm:"column:requested_dataset_ids_json;type:text" json:"requested_dataset_ids_json,omitempty"`
+	RetrievedDatasetIDsJSON          string `gorm:"column:retrieved_dataset_ids_json;type:text" json:"retrieved_dataset_ids_json,omitempty"`
+	CitedDatasetIDsJSON              string `gorm:"column:cited_dataset_ids_json;type:text" json:"cited_dataset_ids_json,omitempty"`
+	RetrievedAttributionCompleteness string `gorm:"column:retrieved_attribution_completeness;size:16;not null;default:unknown" json:"retrieved_attribution_completeness"`
+	CitedAttributionCompleteness     string `gorm:"column:cited_attribution_completeness;size:16;not null;default:unknown" json:"cited_attribution_completeness"`
+	AttributionCompleteness          string `gorm:"column:attribution_completeness;size:16;not null;default:unknown" json:"attribution_completeness"`
+
 	// ContentRedacted marks a response carrying a policy summary instead of the
 	// full question/answer body. It is computed per response and never stored.
 	ContentRedacted bool `gorm:"-" json:"content_redacted,omitempty"`
@@ -86,6 +99,10 @@ const (
 	KnowledgeOpsReviewOpen     = "open"
 	KnowledgeOpsReviewResolved = "resolved"
 	KnowledgeOpsReviewIgnored  = "ignored"
+
+	AttributionCompletenessComplete = "complete"
+	AttributionCompletenessPartial  = "partial"
+	AttributionCompletenessUnknown  = "unknown"
 )
 
 // KnowledgeOpsSummary is the aggregate block rendered by the operations board.

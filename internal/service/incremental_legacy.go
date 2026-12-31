@@ -328,8 +328,9 @@ func legacyNextRevision(rows []*model.IncrementalLedger) int64 {
 //
 // It is a *suggestion* — which source to ask about — never the evidence (see the file
 // comment). Stripping the discriminator is what lets an archive name match: the served
-// revision is `name (src 5ed1068f).md` while its pre-ledger duplicates are `name(1).md`.
-var legacyDuplicateSuffix = regexp.MustCompile(`(?i)(?:\s*\(\d+\)|\s*\(src [0-9a-f]{1,64}\))$`)
+// revision is `name (src 5ed1068f).md` (or the path-aware `name (src <conn8>-<hash8>).md`)
+// while its pre-ledger duplicates are `name(1).md`.
+var legacyDuplicateSuffix = regexp.MustCompile(`(?i)(?:\s*\(\d+\)|\s*\(src [0-9a-f]{1,64}(?:-[0-9a-f]{1,64})?\))$`)
 
 func legacyNameStem(name string) string {
 	name = strings.TrimSpace(name)

@@ -17,8 +17,8 @@ func TestMigrationV232AttributionSourceSQLite(t *testing.T) {
 	if err := Migrate(gdb); err != nil {
 		t.Fatalf("migrate v232: %v", err)
 	}
-	if LatestMigrationVersion() != 232 {
-		t.Fatalf("latest migration = %d, want 232", LatestMigrationVersion())
+	if LatestMigrationVersion() != 234 {
+		t.Fatalf("latest migration = %d, want 234", LatestMigrationVersion())
 	}
 	var count int64
 	if err := gdb.Model(&model.SchemaVersion{}).Where("version = ?", 232).Count(&count).Error; err != nil {

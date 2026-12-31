@@ -179,7 +179,9 @@ const (
 	// writer's `**bold**` instead of printing the markers. v4 adds the claim
 	// appendix and the cross-section consistency block, i.e. the file now discloses
 	// things v3 files never said — a different document contract, not a restyle.
-	reportExportRendererVersion = "export.renderer.v5"
+	// v6 renders whitelisted declarative chart blocks as titled data tables in
+	// DOCX/PDF/HTML/XLSX while keeping the raw chart source visible in HTML.
+	reportExportRendererVersion = "export.renderer.v6"
 	// reportExportTemplateVersion is the layout template's version. The layout
 	// itself (styles, header/footer, page setup) is shared by every report template;
 	// what differs per template is the *content contract* the file was rendered

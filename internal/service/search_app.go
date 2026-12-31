@@ -459,7 +459,9 @@ func (s *Service) SearchAppCompletion(ctx context.Context, tenantID, actorID, se
 	pushdown := s.applySearchPushdown(ctx, tenantID, nil, &searchReq)
 	resp, err := s.RAGFlow.SearchAppCompletion(ctx, searchAppID, searchReq)
 	if err != nil {
-		s.recordKnowledgeEvent(ctx, withAttributionSource(knowledgeEvent(tenantID, attributionID, "search", searchAppID, "", requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()), attributionSource))
+		failEvent := withAttributionSource(knowledgeEvent(tenantID, attributionID, "search", searchAppID, "", requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()), attributionSource)
+		applyKnowledgeEventDatasetAttribution(failEvent, datasetIDs, nil, datasetIDs, nil, model.AttributionCompletenessUnknown, model.AttributionCompletenessComplete)
+		s.recordKnowledgeEvent(ctx, failEvent)
 		s.recordFailedAnswerDelivery(ctx, tenantID, attributionID, "search", searchAppID, "", requestID, question, "", err.Error(), attributionSource)
 		return nil, httperr.New(502, 50265, "ragflow search completion failed")
 	}
@@ -469,7 +471,12 @@ func (s *Service) SearchAppCompletion(ctx context.Context, tenantID, actorID, se
 		answer = resp.Answer
 		citations = citationCountFromMaps(resp.Reference)
 	}
+	citedDatasetIDs, citedCompleteness := []string(nil), model.AttributionCompletenessComplete
+	if resp != nil {
+		citedDatasetIDs, citedCompleteness = s.citedDatasetAttribution(ctx, tenantID, datasetIDs, resp.Reference)
+	}
 	searchEvent := withAttributionSource(knowledgeEvent(tenantID, attributionID, "search", searchAppID, "", requestID, question, answer, citations, int64(len([]rune(question))), int64(len([]rune(answer))), time.Since(startedAt).Milliseconds()), attributionSource)
+	applyKnowledgeEventDatasetAttribution(searchEvent, datasetIDs, nil, datasetIDs, citedDatasetIDs, model.AttributionCompletenessUnknown, citedCompleteness)
 	if resp != nil {
 		s.attachAnswerabilityClaim(searchEvent, answer, resp.Reference)
 		applyReferenceMetrics(searchEvent, resp.Reference)
@@ -546,7 +553,9 @@ func (s *Service) StreamSearchAppCompletion(ctx context.Context, tenantID, actor
 	defer bookCancel()
 	ctx = bookCtx
 	if err != nil {
-		s.recordKnowledgeEvent(ctx, withAttributionSource(knowledgeEvent(tenantID, attributionID, "search", searchAppID, "", requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()), attributionSource))
+		failEvent := withAttributionSource(knowledgeEvent(tenantID, attributionID, "search", searchAppID, "", requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()), attributionSource)
+		applyKnowledgeEventDatasetAttribution(failEvent, datasetIDs, nil, datasetIDs, nil, model.AttributionCompletenessUnknown, model.AttributionCompletenessComplete)
+		s.recordKnowledgeEvent(ctx, failEvent)
 		s.recordFailedAnswerDelivery(ctx, tenantID, attributionID, "search", searchAppID, "", requestID, question, capture.answer.String(), err.Error(), attributionSource)
 		return err
 	}
@@ -554,7 +563,9 @@ func (s *Service) StreamSearchAppCompletion(ctx context.Context, tenantID, actor
 		// The upstream reported the failure in-band on an already committed 200
 		// stream: record the failed delivery, but let the handler skip a second
 		// terminal frame (doc/227 C3.3).
-		s.recordKnowledgeEvent(ctx, withAttributionSource(knowledgeEvent(tenantID, attributionID, "search", searchAppID, "", requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()), attributionSource))
+		failEvent := withAttributionSource(knowledgeEvent(tenantID, attributionID, "search", searchAppID, "", requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()), attributionSource)
+		applyKnowledgeEventDatasetAttribution(failEvent, datasetIDs, nil, datasetIDs, nil, model.AttributionCompletenessUnknown, model.AttributionCompletenessComplete)
+		s.recordKnowledgeEvent(ctx, failEvent)
 		reason := errUpstreamStreamError.Error()
 		if capture.streamError != "" {
 			reason = capture.streamError
@@ -562,7 +573,9 @@ func (s *Service) StreamSearchAppCompletion(ctx context.Context, tenantID, actor
 		s.recordFailedAnswerDelivery(ctx, tenantID, attributionID, "search", searchAppID, "", requestID, question, capture.answer.String(), reason, attributionSource)
 		return reportedStreamFailure(httperr.New(502, 50265, "ragflow search app stream failed"))
 	}
+	citedDatasetIDs, citedCompleteness := s.citedDatasetAttribution(ctx, tenantID, datasetIDs, capture.reference)
 	searchEvent := withAttributionSource(knowledgeEvent(tenantID, attributionID, "search", searchAppID, "", requestID, question, capture.answer.String(), int64(capture.citations), int64(len([]rune(question))), capture.tokensOut, time.Since(startedAt).Milliseconds()), attributionSource)
+	applyKnowledgeEventDatasetAttribution(searchEvent, datasetIDs, nil, datasetIDs, citedDatasetIDs, model.AttributionCompletenessUnknown, citedCompleteness)
 	s.attachAnswerabilityClaim(searchEvent, capture.answer.String(), capture.reference)
 	applyReferenceMetrics(searchEvent, capture.reference)
 	s.recordKnowledgeEvent(ctx, searchEvent)

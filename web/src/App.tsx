@@ -28,6 +28,8 @@ import { searchApps } from "./resources/search-apps";
 import { scenarioTemplates } from "./resources/scenario-templates";
 import { trialRuns } from "./resources/trial-runs";
 import { knowledgeOps } from "./resources/knowledge-ops";
+import { knowledgeTags } from "./resources/knowledge-tags";
+import { conversationOps } from "./resources/conversation-ops";
 import { knowledgeFreshness } from "./resources/knowledge-freshness";
 import { logicalDocuments } from "./resources/logical-documents";
 import { assetGovernance } from "./resources/asset-governance";
@@ -80,6 +82,8 @@ export default function App() {
             <Resource {...scenarioTemplates} />
             <Resource {...trialRuns} />
             <Resource {...knowledgeOps} />
+            <Resource {...knowledgeTags} />
+            <Resource {...conversationOps} />
             <Resource {...knowledgeFreshness} />
             <Resource {...logicalDocuments} />
             <Resource {...assetGovernance} />

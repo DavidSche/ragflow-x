@@ -16,6 +16,7 @@ func accessRules(svc *service.Service) []middleware.Rule {
 	rules := []middleware.Rule{
 		// Governance
 		{Method: "GET", Path: "/api/v1/conversation/assistants", Action: "read", Resource: "assistant"},
+		{Method: "GET", Path: "/api/v1/conversation/welcome", Action: "read", Resource: "assistant"},
 		{Method: "PUT", Path: "/api/v1/conversation/assistants/:kind/:targetId", Action: "manage", Resource: "assistant"},
 		{Method: "PUT", Path: "/api/v1/conversation/assistants/:kind/:targetId/governance", Action: "manage", Resource: "assistant"},
 		{Method: "POST", Path: "/api/v1/conversation/route", Action: "execute", Resource: "assistant"},
@@ -313,6 +314,15 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		// it changes whether a document may be deleted at all, so it needs the
 		// permission that already owns that question.
 		{Method: "POST", Path: "/api/v1/datasets/:id/tombstones/purge", Action: "manage", Resource: "document-governance", Resolve: resolveDatasetScope(svc)},
+		{Method: "GET", Path: "/api/v1/knowledge-tags", Action: "read", Resource: "knowledge-tag"},
+		{Method: "POST", Path: "/api/v1/knowledge-tags", Action: "manage", Resource: "knowledge-tag"},
+		{Method: "PUT", Path: "/api/v1/knowledge-tags/:id", Action: "manage", Resource: "knowledge-tag"},
+		{Method: "DELETE", Path: "/api/v1/knowledge-tags/:id", Action: "manage", Resource: "knowledge-tag"},
+		{Method: "GET", Path: "/api/v1/knowledge-tags/:id/datasets", Action: "read", Resource: "knowledge-tag"},
+		{Method: "GET", Path: "/api/v1/datasets/:id/tags", Action: "read", Resource: "knowledge-tag", Resolve: resolveDatasetScope(svc)},
+		{Method: "PUT", Path: "/api/v1/datasets/:id/tags", Action: "manage", Resource: "knowledge-tag", Resolve: resolveDatasetScope(svc)},
+		{Method: "GET", Path: "/api/v1/datasets/:id/documents/:docId/tags", Action: "read", Resource: "knowledge-tag", Resolve: resolveDatasetScope(svc)},
+		{Method: "PUT", Path: "/api/v1/datasets/:id/documents/:docId/tags", Action: "manage", Resource: "knowledge-tag", Resolve: resolveDatasetScope(svc)},
 		{Method: "PUT", Path: "/api/v1/datasets/:id/documents/:docId/metadata", Action: "execute", Resource: "document", Resolve: resolveDatasetScope(svc)},
 		{Method: "GET", Path: "/api/v1/datasets/:id/documents/:docId/governance", Action: "read", Resource: "document-governance", Resolve: resolveDatasetScope(svc)},
 		{Method: "PUT", Path: "/api/v1/datasets/:id/documents/:docId/governance", Action: "manage", Resource: "document-governance", Resolve: resolveDatasetScope(svc)},
@@ -450,6 +460,10 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "PUT", Path: "/api/v1/data-scope/mode", Action: "manage", Resource: "data-scope"},
 		{Method: "GET", Path: "/api/v1/data-scope/diagnostics", Action: "read", Resource: "data-scope"},
 		{Method: "GET", Path: "/api/v1/data-scope/unresolved-assistants", Action: "read", Resource: "data-scope"},
+		{Method: "GET", Path: "/api/v1/conversation-ops/summary", Action: "read", Resource: "conversation-ops"},
+		{Method: "GET", Path: "/api/v1/conversation-ops/sessions", Action: "read", Resource: "conversation-ops"},
+		{Method: "GET", Path: "/api/v1/conversation-ops/sessions/export", Action: "read", Resource: "conversation-ops-export"},
+		{Method: "GET", Path: "/api/v1/conversation-ops/sessions/:sessionId", Action: "read", Resource: "conversation-ops"},
 		{Method: "GET", Path: "/api/v1/knowledge-ops", Action: "read", Resource: "knowledge-ops"},
 		{Method: "GET", Path: "/api/v1/knowledge-ops/top-queries", Action: "read", Resource: "knowledge-ops"},
 		{Method: "GET", Path: "/api/v1/knowledge-ops/answer-quality", Action: "read", Resource: "knowledge-ops"},

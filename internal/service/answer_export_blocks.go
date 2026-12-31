@@ -1,8 +1,13 @@
 package service
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
+	"math"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-pdf/fpdf"
 )
@@ -19,12 +24,203 @@ const (
 	exportBlockTable     exportBlockKind = "table"
 	exportBlockImage     exportBlockKind = "image"
 	exportBlockFormula   exportBlockKind = "formula"
+	exportBlockChart     exportBlockKind = "chart"
 )
 
 type exportBlock struct {
-	kind exportBlockKind
-	text string
-	rows [][]string
+	kind  exportBlockKind
+	text  string
+	rows  [][]string
+	chart *exportChartSpec
+}
+
+// exportChartSpec mirrors the browser's strict declarative chart schema
+// (web/src/resources/workbench/AnswerChartBlock.tsx). Only bar/line/area/pie
+// with bounded labels and finite numeric series are accepted; everything else
+// degrades to a plain code block so an export never executes or injects data.
+type exportChartSpec struct {
+	Type   string
+	Title  string
+	Labels []string
+	Series []exportChartSeries
+}
+
+type exportChartSeries struct {
+	Name string
+	Data []float64
+}
+
+const (
+	exportChartMaxTitle  = 120
+	exportChartMaxLabel  = 80
+	exportChartMaxLabels = 40
+	exportChartMaxSeries = 6
+	exportChartMaxName   = 60
+)
+
+func exportChartError() error { return fmt.Errorf("invalid chart spec") }
+
+func exportChartRejectUnknownKeys(raw map[string]json.RawMessage, allowed map[string]bool) error {
+	for key := range raw {
+		if !allowed[key] {
+			return exportChartError()
+		}
+	}
+	return nil
+}
+
+func exportChartString(raw json.RawMessage, max int) (string, error) {
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return "", exportChartError()
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return "", exportChartError()
+	}
+	if utf8.RuneCountInString(value) > max {
+		return "", exportChartError()
+	}
+	return value, nil
+}
+
+func parseExportChartSpec(raw string) (*exportChartSpec, error) {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(strings.TrimSpace(raw)), &top); err != nil || top == nil {
+		return nil, exportChartError()
+	}
+	topKeys := map[string]bool{"type": true, "title": true, "labels": true, "datasets": true, "series": true}
+	if err := exportChartRejectUnknownKeys(top, topKeys); err != nil {
+		return nil, err
+	}
+	if _, hasDatasets := top["datasets"]; hasDatasets {
+		if _, hasSeries := top["series"]; hasSeries {
+			return nil, exportChartError()
+		}
+	}
+	typeRaw, ok := top["type"]
+	if !ok {
+		return nil, exportChartError()
+	}
+	chartType, err := exportChartString(typeRaw, 8)
+	if err != nil {
+		return nil, err
+	}
+	switch chartType {
+	case "bar", "line", "area", "pie":
+	default:
+		return nil, exportChartError()
+	}
+	spec := &exportChartSpec{Type: chartType}
+	if titleRaw, hasTitle := top["title"]; hasTitle {
+		title, err := exportChartString(titleRaw, exportChartMaxTitle)
+		if err != nil {
+			return nil, err
+		}
+		spec.Title = title
+	}
+	labelsRaw, ok := top["labels"]
+	if !ok {
+		return nil, exportChartError()
+	}
+	var rawLabels []json.RawMessage
+	if err := json.Unmarshal(labelsRaw, &rawLabels); err != nil || len(rawLabels) == 0 || len(rawLabels) > exportChartMaxLabels {
+		return nil, exportChartError()
+	}
+	for _, item := range rawLabels {
+		label, err := exportChartString(item, exportChartMaxLabel)
+		if err != nil {
+			return nil, err
+		}
+		spec.Labels = append(spec.Labels, label)
+	}
+	seriesRaw, hasSeries := top["series"]
+	if !hasSeries {
+		seriesRaw, hasSeries = top["datasets"]
+	}
+	if !hasSeries {
+		return nil, exportChartError()
+	}
+	var rawSeries []json.RawMessage
+	if err := json.Unmarshal(seriesRaw, &rawSeries); err != nil || len(rawSeries) == 0 || len(rawSeries) > exportChartMaxSeries {
+		return nil, exportChartError()
+	}
+	seriesKeys := map[string]bool{"name": true, "data": true}
+	for _, item := range rawSeries {
+		var seriesMap map[string]json.RawMessage
+		if err := json.Unmarshal(item, &seriesMap); err != nil || seriesMap == nil {
+			return nil, exportChartError()
+		}
+		if err := exportChartRejectUnknownKeys(seriesMap, seriesKeys); err != nil {
+			return nil, err
+		}
+		series := exportChartSeries{}
+		if nameRaw, hasName := seriesMap["name"]; hasName {
+			name, err := exportChartString(nameRaw, exportChartMaxName)
+			if err != nil {
+				return nil, err
+			}
+			series.Name = name
+		}
+		dataRaw, ok := seriesMap["data"]
+		if !ok {
+			return nil, exportChartError()
+		}
+		var rawData []json.RawMessage
+		if err := json.Unmarshal(dataRaw, &rawData); err != nil || len(rawData) != len(spec.Labels) {
+			return nil, exportChartError()
+		}
+		for _, pointRaw := range rawData {
+			var value any
+			if err := json.Unmarshal(pointRaw, &value); err != nil {
+				return nil, exportChartError()
+			}
+			point, ok := value.(float64)
+			if !ok || math.IsNaN(point) || math.IsInf(point, 0) {
+				return nil, exportChartError()
+			}
+			series.Data = append(series.Data, point)
+		}
+		spec.Series = append(spec.Series, series)
+	}
+	if chartType == "pie" && len(spec.Series) != 1 {
+		return nil, exportChartError()
+	}
+	return spec, nil
+}
+
+func exportChartFormattedNumber(value float64) string {
+	return strconv.FormatFloat(value, 'f', -1, 64)
+}
+
+func exportChartHeading(spec exportChartSpec) string {
+	if strings.TrimSpace(spec.Title) != "" {
+		return "Chart (" + spec.Type + "): " + spec.Title
+	}
+	return "Chart (" + spec.Type + ")"
+}
+
+func exportChartRows(spec exportChartSpec) [][]string {
+	header := []string{"Label"}
+	for index, series := range spec.Series {
+		name := strings.TrimSpace(series.Name)
+		if name == "" {
+			name = fmt.Sprintf("Series %d", index+1)
+		}
+		header = append(header, name)
+	}
+	rows := [][]string{header}
+	for labelIndex, label := range spec.Labels {
+		row := []string{label}
+		for _, series := range spec.Series {
+			value := float64(0)
+			if labelIndex < len(series.Data) {
+				value = series.Data[labelIndex]
+			}
+			row = append(row, exportChartFormattedNumber(value))
+		}
+		rows = append(rows, row)
+	}
+	return rows
 }
 
 func parseAnswerContent(content string) []exportBlock {
@@ -36,6 +232,7 @@ func parseAnswerContent(content string) []exportBlock {
 		case line == "":
 			index++
 		case strings.HasPrefix(line, "```"):
+			language := strings.TrimSpace(strings.TrimPrefix(line, "```"))
 			code := make([]string, 0, 8)
 			index++
 			for index < len(lines) && !strings.HasPrefix(lines[index], "```") {
@@ -45,7 +242,14 @@ func parseAnswerContent(content string) []exportBlock {
 			if index < len(lines) {
 				index++
 			}
-			blocks = append(blocks, exportBlock{kind: exportBlockCode, text: strings.Join(code, "\n")})
+			raw := strings.Join(code, "\n")
+			if strings.EqualFold(language, "chart") {
+				if spec, err := parseExportChartSpec(raw); err == nil {
+					blocks = append(blocks, exportBlock{kind: exportBlockChart, text: raw, chart: spec})
+					continue
+				}
+			}
+			blocks = append(blocks, exportBlock{kind: exportBlockCode, text: raw})
 		case strings.HasPrefix(line, "![") && strings.Contains(line, "]("):
 			alt, source := markdownLink(line[2:])
 			blocks = append(blocks, exportBlock{kind: exportBlockImage, text: alt + "|" + source})
@@ -185,6 +389,11 @@ func docxBlock(block exportBlock) string {
 		return docxParagraph("Image: "+parts[0]+" Source: "+parts[1], "")
 	case exportBlockFormula:
 		return docxParagraph("Formula: "+block.text, "Code")
+	case exportBlockChart:
+		if block.chart == nil {
+			return docxParagraph(block.text, "Code")
+		}
+		return docxParagraph(exportChartHeading(*block.chart), "") + docxTable(exportChartRows(*block.chart))
 	case exportBlockTable:
 		return docxTable(block.rows)
 	default:
@@ -281,6 +490,17 @@ func pdfBlock(pdf *fpdf.Fpdf, block exportBlock) {
 		pdf.SetFont("cjk", "", 10)
 		pdf.MultiCell(0, 6, "Formula: "+block.text, "1", "L", false)
 		pdf.Ln(2)
+	case exportBlockChart:
+		if block.chart == nil {
+			pdf.SetFillColor(245, 245, 245)
+			pdf.SetFont("cjk", "", 9)
+			pdf.MultiCell(0, 5, block.text, "1", "L", true)
+			pdf.Ln(2)
+			break
+		}
+		pdf.SetFont("cjk", "", 10)
+		pdf.MultiCell(0, 6, exportChartHeading(*block.chart), "", "L", false)
+		pdfTable(pdf, exportChartRows(*block.chart))
 	case exportBlockTable:
 		pdfTable(pdf, block.rows)
 	default:

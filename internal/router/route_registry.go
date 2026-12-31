@@ -65,6 +65,13 @@ func ResourceTypeRegistry() map[string]ResourceTypeDefinition {
 		"ragflow-sync":          {ResourceScope: ResourceScopePlatform, AllowedActions: resourceActions("read", "manage"), SupportsGovernanceRead: true},
 		"knowledge-lifecycle":   {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "confirm:own"), SupportsGovernanceRead: true},
 		"knowledge-ops":         {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "read-content"), SupportsGovernanceRead: true},
+		// G3 tenant-level tag catalogue (doc/develop/520): visibility and assignment
+		// reuse DataScope; the tag itself carries no second permission model.
+		"knowledge-tag": {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage"), SupportsGovernanceRead: true},
+		// G4 metadata-only conversation operations dashboard and CSV export. The
+		// export surface is its own resource so workspaces can delegate it narrowly.
+		"conversation-ops":        {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read"), SupportsGovernanceRead: true},
+		"conversation-ops-export": {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read"), SupportsGovernanceRead: true},
 		"memory":                {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute"), SupportsGovernanceRead: true},
 		"memory-content":        {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("read", "manage", "execute"), SupportsGovernanceRead: true},
 		"memory-write":          {ResourceScope: ResourceScopeWorkspace, AllowedActions: resourceActions("execute")},

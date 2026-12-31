@@ -12,10 +12,63 @@
 #   6. restore into an isolated target, verify hashes + fixture, check mutations absent
 #   7. replay cmd/demo-tenant on a copy of the restored DB (app-level read/write check)
 #   8. prove tampered artifact and overwrite-without-force are rejected
+#
+# Usage:
+#   bash scripts/release-gate/e4-backup-restore-drill.sh             # run the drill
+#   bash scripts/release-gate/e4-backup-restore-drill.sh --selftest  # baseline + 3 refused faults
+# E4_DRILL_FAULT exists for --selftest only and injects post-backup drift or a leaked secret.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
+
+SELFTEST=0
+if [[ "${1:-}" == "--selftest" ]]; then
+  SELFTEST=1
+  shift
+fi
+
+run_selftest() {
+  local tmp fault expect log
+  tmp="$(mktemp -d)"
+  log="$tmp/drill.log"
+  if ! bash "$ROOT/scripts/release-gate/e4-backup-restore-drill.sh" >"$log" 2>&1; then
+    echo "selftest FAILED: baseline drill did not pass" >&2
+    cat "$log" >&2
+    rm -rf "$tmp"
+    exit 1
+  fi
+  grep -Fq "e4_backup_restore_drill=PASS" "$log" || {
+    echo "selftest FAILED: baseline drill did not emit PASS" >&2
+    rm -rf "$tmp"
+    exit 1
+  }
+  for pair in \
+    "manifest_secret|secret content leaked into manifest" \
+    "restored_config_drift|config drift leaked into restore" \
+    "restored_object_drift|post-backup object leaked into restore"; do
+    fault="${pair%%|*}"
+    expect="${pair#*|}"
+    if E4_DRILL_FAULT="$fault" bash "$ROOT/scripts/release-gate/e4-backup-restore-drill.sh" >"$log" 2>&1; then
+      echo "selftest FAILED: fault $fault was not rejected" >&2
+      rm -rf "$tmp"
+      exit 1
+    fi
+    if ! grep -Fq "$expect" "$log"; then
+      echo "selftest FAILED: fault $fault failed for the wrong reason" >&2
+      cat "$log" >&2
+      rm -rf "$tmp"
+      exit 1
+    fi
+  done
+  rm -rf "$tmp"
+  echo "e4-backup-restore-drill selftest: PASS (baseline + 3 refused faults)"
+  exit 0
+}
+
+if [[ "$SELFTEST" == "1" ]]; then
+  run_selftest
+fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -60,16 +113,19 @@ grep -Fq "confirmed_origins=0" "$WORK/demo-first.out"
   --config-dir "$SOURCE/config" \
   >"$WORK/backup.out" 2>"$WORK/backup.err"
 cat "$WORK/backup.out"
-BACKUP_DIR="$(sed -n 's/^backup_dir=//p' "$WORK/backup.out" | head -n1)"
+BACKUP_DIR="$(sed -n 's/^backup_dir=//p' "$WORK/backup.out" | sed -n '1p')"
 if [[ -z "$BACKUP_DIR" || ! -f "$BACKUP_DIR/manifest.json" ]]; then
   echo "ASSERTION FAILED: backup did not produce manifest.json" >&2
   cat "$WORK/backup.err" >&2
   exit 1
 fi
-BACKUP_DURATION="$(sed -n 's/^backup_duration_seconds=//p' "$WORK/backup.out" | head -n1)"
-RPO_SECONDS="$(sed -n 's/^rpo_seconds_at_backup=//p' "$WORK/backup.out" | head -n1)"
-SCHEMA_VERSION="$(sed -n 's/^schema_version=//p' "$WORK/backup.out" | head -n1)"
+BACKUP_DURATION="$(sed -n 's/^backup_duration_seconds=//p' "$WORK/backup.out" | sed -n '1p')"
+RPO_SECONDS="$(sed -n 's/^rpo_seconds_at_backup=//p' "$WORK/backup.out" | sed -n '1p')"
+SCHEMA_VERSION="$(sed -n 's/^schema_version=//p' "$WORK/backup.out" | sed -n '1p')"
 grep -Fq "audit_chain_valid=true" "$WORK/backup.out"
+if [[ "${E4_DRILL_FAULT:-}" == "manifest_secret" ]]; then
+  printf 'secret=local-drill-not-a-real-secret\n' >>"$BACKUP_DIR/manifest.json"
+fi
 if grep -Fq "local-drill-not-a-real-secret" "$BACKUP_DIR/manifest.json"; then
   echo "ASSERTION FAILED: secret content leaked into manifest" >&2
   exit 1
@@ -83,7 +139,7 @@ fi
 "$PY" backup-restore/rgx_backup.py verify --backup "$BACKUP_DIR" >"$WORK/verify.out" 2>"$WORK/verify.err"
 cat "$WORK/verify.out"
 grep -Fq "verify=PASS" "$WORK/verify.out"
-CRITICAL_TABLES="$(sed -n 's/^critical_tables=//p' "$WORK/verify.out" | head -n1)"
+CRITICAL_TABLES="$(sed -n 's/^critical_tables=//p' "$WORK/verify.out" | sed -n '1p')"
 
 # 5. Mutate source database and files after backup.
 "$PY" backup-restore/drill_fixture.py mutate "$DB"
@@ -105,14 +161,20 @@ cat "$WORK/restore.out"
 grep -Fq "restore=PASS" "$WORK/restore.out"
 grep -Fq "db_live_verified=true" "$WORK/restore.out"
 grep -Fq "audit_chain_valid=true" "$WORK/restore.out"
-RTO_SECONDS="$(sed -n 's/^rto_seconds=//p' "$WORK/restore.out" | head -n1)"
-RESTORE_DURATION="$(sed -n 's/^restore_duration_seconds=//p' "$WORK/restore.out" | head -n1)"
+RTO_SECONDS="$(sed -n 's/^rto_seconds=//p' "$WORK/restore.out" | sed -n '1p')"
+RESTORE_DURATION="$(sed -n 's/^restore_duration_seconds=//p' "$WORK/restore.out" | sed -n '1p')"
 if [[ -z "$RTO_SECONDS" ]]; then
   echo "ASSERTION FAILED: restore did not emit measured rto_seconds" >&2
   exit 1
 fi
 
 # Restored files must match pre-backup content and have no post-backup drift.
+if [[ "${E4_DRILL_FAULT:-}" == "restored_config_drift" ]]; then
+  printf 'DRIFT_AFTER_BACKUP=1\n' >>"$RESTORED/config/secret.env"
+fi
+if [[ "${E4_DRILL_FAULT:-}" == "restored_object_drift" ]]; then
+  printf 'drift-file-after-backup\n' >"$RESTORED/objects/tenant-a/policy/drift.txt"
+fi
 grep -Fq '"metadata_version":"v1"' "$RESTORED/engine/metadata.json"
 if grep -Fq "POST_BACKUP_DRIFT" "$RESTORED/engine/metadata.json"; then
   echo "ASSERTION FAILED: engine metadata drift leaked into restore" >&2

@@ -84,7 +84,7 @@ const group = (
   resources: [...resources],
 });
 
-const KNOWLEDGE_RESOURCES = ["datasets", "tasks", "projects"] as const;
+const KNOWLEDGE_RESOURCES = ["datasets", "knowledge-tags", "tasks", "projects"] as const;
 // Admin and operator views put the data-source connector in front of the
 // dataset it feeds (a connector is how knowledge arrives; the wizard then
 // materialises the dataset), so the entry reads as the first step of the same
@@ -92,7 +92,10 @@ const KNOWLEDGE_RESOURCES = ["datasets", "tasks", "projects"] as const;
 // KNOWLEDGE_RESOURCES without it: `viewer` holds no connector grant.
 const ADMIN_KNOWLEDGE_RESOURCES: readonly string[] = [
   "connectors",
-  ...KNOWLEDGE_RESOURCES,
+  "datasets",
+  "knowledge-tags",
+  "tasks",
+  "projects",
 ];
 const ASSISTANT_APP_RESOURCES = [
   "scenario-templates",
@@ -115,6 +118,12 @@ const LIFECYCLE_RESOURCES = [
   "release-governance",
   "assistant-releases",
 ] as const;
+// conversation-ops is readable by tenant admins and operators, never viewers,
+// so it is not part of the shared LIFECYCLE_RESOURCES list used by read-only views.
+const ADMIN_LIFECYCLE_RESOURCES: readonly string[] = [
+  "knowledge-ops", "conversation-ops", "knowledge-freshness",
+  "asset-governance", "release-governance", "assistant-releases",
+];
 
 // `enterprise-connections` is registered and served (doc/develop/77 §11.2,
 // `GET /enterprise-connections`) but has no menu entry in any profile. The
@@ -131,7 +140,7 @@ const PLATFORM_ADMIN_GROUPS: NavigationGroupProfile[] = [
   group("knowledge", "sidebar.group_knowledge", ADMIN_KNOWLEDGE_RESOURCES),
   group("assistant-apps", "sidebar.group_assistant_apps", ASSISTANT_APP_RESOURCES),
   group("interaction", "sidebar.group_interaction", INTERACTION_RESOURCES),
-  group("lifecycle", "sidebar.group_lifecycle", LIFECYCLE_RESOURCES),
+  group("lifecycle", "sidebar.group_lifecycle", ADMIN_LIFECYCLE_RESOURCES),
   group("gateway", "sidebar.group_gateway", ["model-providers", "api-keys", "usage"]),
   group("governance", "sidebar.group_governance", [
     "approvals", "approval-policies", "alerts", "alert-deliveries",
@@ -147,7 +156,7 @@ const WORKSPACE_ADMIN_GROUPS: NavigationGroupProfile[] = [
   group("knowledge", "sidebar.group_knowledge", ADMIN_KNOWLEDGE_RESOURCES),
   group("assistant-apps", "sidebar.group_assistant_apps", ASSISTANT_APP_RESOURCES),
   group("interaction", "sidebar.group_interaction", INTERACTION_RESOURCES),
-  group("lifecycle", "sidebar.group_lifecycle", LIFECYCLE_RESOURCES),
+  group("lifecycle", "sidebar.group_lifecycle", ADMIN_LIFECYCLE_RESOURCES),
   group("access-usage", "sidebar.group_access_usage", [
     "model-providers", "api-keys", "usage",
   ]),
@@ -162,7 +171,7 @@ const OPERATOR_GROUPS: NavigationGroupProfile[] = [
   group("knowledge", "sidebar.group_knowledge", ADMIN_KNOWLEDGE_RESOURCES),
   group("assistant-apps", "sidebar.group_assistant_apps", ASSISTANT_APP_RESOURCES),
   group("interaction", "sidebar.group_interaction", INTERACTION_RESOURCES),
-  group("lifecycle", "sidebar.group_lifecycle", LIFECYCLE_RESOURCES),
+  group("lifecycle", "sidebar.group_lifecycle", ADMIN_LIFECYCLE_RESOURCES),
   group("access-usage", "sidebar.group_access_usage", [
     "model-providers", "api-keys", "usage",
   ]),
@@ -171,7 +180,7 @@ const OPERATOR_GROUPS: NavigationGroupProfile[] = [
 ];
 
 const BUSINESS_USER_GROUPS: NavigationGroupProfile[] = [
-  group("knowledge", "sidebar.group_knowledge", ["datasets"]),
+  group("knowledge", "sidebar.group_knowledge", ["datasets", "knowledge-tags"]),
   group("assistant-apps", "sidebar.group_assistant_apps", [
     "agents", "chats", "search-apps",
   ]),

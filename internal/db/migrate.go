@@ -4636,6 +4636,57 @@ var migrations = []Migration{
 			return applyAttributionSourceMigration(tx)
 		},
 	},
+	{
+		Version: 233,
+		Name:    "knowledge_tags",
+		Migrate: func(tx *gorm.DB) error {
+			if err := tx.AutoMigrate(&model.KnowledgeTag{}, &model.DatasetTag{}, &model.DocumentTag{}); err != nil {
+				return err
+			}
+			return reconcileBuiltinPermissions(tx)
+		},
+	},
+	{
+		Version: 234,
+		Name:    "knowledge_ops_dataset_attribution",
+		Migrate: func(tx *gorm.DB) error {
+			return applyKnowledgeOpsDatasetAttributionMigration(tx)
+		},
+	},
+}
+
+// applyKnowledgeOpsDatasetAttributionMigration adds DS-25 / G4-01 attribution
+// columns to rgx_knowledge_ops_event. The migration is additive and deliberately
+// leaves historical rows unknown: a turn written before the collector existed
+// has no trustworthy dataset snapshot, and guessing one would turn a coverage
+// gap into a false complete attribution.
+func applyKnowledgeOpsDatasetAttributionMigration(tx *gorm.DB) error {
+	fields := []string{
+		"ConfiguredDatasetIDsJSON", "RequestedDatasetIDsJSON",
+		"RetrievedDatasetIDsJSON", "CitedDatasetIDsJSON",
+		"RetrievedAttributionCompleteness", "CitedAttributionCompleteness",
+		"AttributionCompleteness",
+	}
+	for _, field := range fields {
+		if tx.Migrator().HasColumn(&model.KnowledgeOpsEvent{}, field) {
+			continue
+		}
+		if err := tx.Migrator().AddColumn(&model.KnowledgeOpsEvent{}, field); err != nil {
+			return err
+		}
+	}
+	for _, column := range []string{
+		"retrieved_attribution_completeness",
+		"cited_attribution_completeness",
+		"attribution_completeness",
+	} {
+		if err := tx.Model(&model.KnowledgeOpsEvent{}).
+			Where(column+" IS NULL OR "+column+" = ''").
+			Update(column, model.AttributionCompletenessUnknown).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // applyApprovalObjectIDWidthMigration widens rgx_approval.object_id from
@@ -5735,6 +5786,10 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RolePlatformAdmin, "read", "knowledge-ops"},
 		{model.RolePlatformAdmin, "manage", "knowledge-ops"},
 		{model.RolePlatformAdmin, "read-content", "knowledge-ops"},
+		{model.RolePlatformAdmin, "read", "knowledge-tag"},
+		{model.RolePlatformAdmin, "manage", "knowledge-tag"},
+		{model.RolePlatformAdmin, "read", "conversation-ops"},
+		{model.RolePlatformAdmin, "read", "conversation-ops-export"},
 		{model.RolePlatformAdmin, "read", "assistant"},
 		{model.RolePlatformAdmin, "manage", "assistant"},
 		{model.RolePlatformAdmin, "execute", "assistant"},
@@ -5882,6 +5937,10 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleTenantAdmin, "read", "knowledge-ops"},
 		{model.RoleTenantAdmin, "manage", "knowledge-ops"},
 		{model.RoleTenantAdmin, "read-content", "knowledge-ops"},
+		{model.RoleTenantAdmin, "read", "knowledge-tag"},
+		{model.RoleTenantAdmin, "manage", "knowledge-tag"},
+		{model.RoleTenantAdmin, "read", "conversation-ops"},
+		{model.RoleTenantAdmin, "read", "conversation-ops-export"},
 		{model.RoleTenantAdmin, "read", "chat"},
 		{model.RoleTenantAdmin, "manage", "chat"},
 		{model.RoleTenantAdmin, "session:create", "chat"},
@@ -5985,6 +6044,9 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleOperator, "read", "dashboard"},
 		{model.RoleOperator, "read", "knowledge-ops"},
 		{model.RoleOperator, "manage", "knowledge-ops"},
+		{model.RoleOperator, "read", "knowledge-tag"},
+		{model.RoleOperator, "manage", "knowledge-tag"},
+		{model.RoleOperator, "read", "conversation-ops"},
 		{model.RoleOperator, "read", "scenario-template"},
 		{model.RoleOperator, "read", "trial-run"},
 		{model.RoleOperator, "execute", "trial-run"},
@@ -6018,6 +6080,7 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		// business_user
 		{model.RoleBusinessUser, "read", "user"},
 		{model.RoleBusinessUser, "read", "dataset"},
+		{model.RoleBusinessUser, "read", "knowledge-tag"},
 		// doc/225 §3.1: a consumer may read the source bindings behind a
 		// dataset (and its sync history) but never manage them.
 		{model.RoleBusinessUser, "read", "connector"},
@@ -6122,6 +6185,9 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 		{model.RoleTeamAdmin, "manage", "project"},
 		{model.RoleTeamAdmin, "read", "dataset"},
 		{model.RoleTeamAdmin, "manage", "dataset"},
+		{model.RoleTeamAdmin, "read", "knowledge-tag"},
+		{model.RoleTeamAdmin, "manage", "knowledge-tag"},
+		{model.RoleTeamAdmin, "read", "conversation-ops"},
 		// Read only: team_admin is a business_user plus team management, and
 		// connector rows carry no team/project column for an "own" scope.
 		{model.RoleTeamAdmin, "read", "connector"},

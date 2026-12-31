@@ -211,7 +211,7 @@ run_doc_leg() {
   # answered N/A for three of eight rows would otherwise read as success.
   local missing=() id
   for id in "${DOC_IDS[@]}"; do
-    printf '%s\n' "$out" | grep -qF "[PASS] $id" || missing+=("$id")
+    grep -qF "[PASS] $id" <<< "$out" || missing+=("$id")
   done
   if [ "${#missing[@]}" -gt 0 ]; then
     say "doc-present: $label FAIL — these declared-doc rows did not print PASS in the worktree:"
@@ -229,16 +229,18 @@ if [ "$SELFTEST" -eq 1 ]; then
   say "selftest: can this row be red in the ways that matter?"
   bad_count=0
 
-  # ① the doc copy removed inside the worktree: the doc rows must go red and be named, or the
-  #    green in the plain run means nothing. This is the question item 39 asked, asked by a
-  #    row instead of by a person reading the script.
-  out="$(CLEAN_CLONE_MUTATE='rm -rf doc' bash scripts/release-gate/clean-clone.sh --docs --from-worktree -- --only "$ONLY" 2>&1)"
+  # ① the doc copy removed inside the worktree: this row itself must go red and name the doc
+  #    rows, or the green in the plain run means nothing. Since 2026-12-15 the docs tier maps
+  #    exit 3 to N/A (`release-gate.sh` check_body), so clean-clone exits 0 when doc/ is gone;
+  #    the assertion therefore belongs to doc-present's "every row printed PASS" check, not to
+  #    a gate verdict. This is the question item 39 asked, asked by the row itself.
+  out="$(CLEAN_CLONE_MUTATE='rm -rf doc' bash scripts/release-gate/doc-present.sh 2>&1)"
   rc=$?
   if [ "$rc" -eq 0 ]; then
     say "SELFTEST FAIL: ① with doc/ deleted from the worktree the run still passed — the doc"
     say "  rows answered N/A in a run that claims they ran"
     bad_count=1
-  elif ! printf '%s\n' "$out" | grep -q 'RELEASE GATE:'; then
+  elif ! grep -q 'RELEASE GATE:' <<< "$out"; then
     # A leftover worktree (a killed earlier run) makes `git worktree add` refuse and the
     # clone never reaches the gate. That is an infrastructure sentence, not "the doc rows
     # stayed green" — saying so saves the next person from reading a defect into it.
@@ -246,11 +248,14 @@ if [ "$SELFTEST" -eq 1 ]; then
     say "  a leftover worktree under /tmp/clean-clone, or a refusal before the rows ran. Not a"
     say "  verdict about the doc rows."
     bad_count=1
-  elif ! printf '%s\n' "$out" | grep -qE '\[FAIL\] s(13|14|15|17|18|19|21|23)\.'; then
-    say "SELFTEST FAIL: ① went red, but not on a row that declares \`doc\`"
+  elif ! grep -q 'did not print PASS' <<< "$out"; then
+    say "SELFTEST FAIL: ① doc-present went red, but not on its \"every doc row printed PASS\" check"
+    bad_count=1
+  elif ! grep -qE '^  s(13|14|15|17|21|23|37)\.' <<< "$out"; then
+    say "SELFTEST FAIL: ① went red, but did not name a row that declares \`doc\`"
     bad_count=1
   else
-    say "ok      ① deleting the copied doc/ inside the worktree -> refused, naming a doc row"
+    say "ok      ① deleting the copied doc/ inside the worktree -> doc-present refused, naming a doc row"
   fi
 
   # ② the marker dropped from one row: something must refuse, and it must not need a
@@ -267,7 +272,7 @@ if [ "$SELFTEST" -eq 1 ]; then
     say "SELFTEST FAIL: ② dropping the marker from s23 was not noticed — the row would have"
     say "  run seven rows and reported green"
     bad_count=1
-  elif ! printf '%s\n' "$out" | grep -q 'candidate-key.sh'; then
+  elif ! grep -q 'candidate-key.sh' <<< "$out"; then
     say "SELFTEST FAIL: ② refused, but did not name the script whose marker went missing"
     bad_count=1
   else
@@ -287,7 +292,7 @@ if [ "$SELFTEST" -eq 1 ]; then
     say "SELFTEST FAIL: ③ dropping the marker from s13 was not noticed — the backward check"
     say "  cannot see the script that reads a path with non-ASCII in it (E123)"
     bad_count=1
-  elif ! printf '%s\n' "$out" | grep -q 'assurance\.sh'; then
+  elif ! grep -q 'assurance\.sh' <<< "$out"; then
     say "SELFTEST FAIL: ③ refused, but did not name assurance.sh"
     bad_count=1
   else
@@ -328,10 +333,10 @@ GATE
   if [ "$rc" -eq 0 ]; then
     say "SELFTEST FAIL: ④ an unmarked row calling a real doc reader was accepted"
     bad_count=1
-  elif ! printf '%s\n' "$out" | grep -q 'reader\.sh'; then
+  elif ! grep -q 'reader\.sh' <<< "$out"; then
     say "SELFTEST FAIL: ④ refused, but did not name the script that reads a markdown under doc/"
     bad_count=1
-  elif printf '%s\n' "$out" | grep -q 'prose-only\.sh'; then
+  elif grep -q 'prose-only\.sh' <<< "$out"; then
     say "SELFTEST FAIL: ④ refused on a *comment* mentioning doc/develop — a guard that can only"
     say "  be satisfied by deleting the sentence from the header (E170)"
     bad_count=1

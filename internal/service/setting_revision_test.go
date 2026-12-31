@@ -3,12 +3,15 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/config"
 	"github.com/ragflow-x/ragflow-x/internal/model"
+	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
+	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
 
 func TestSystemSettingsRuntimeApplyAndImmutableBaseline(t *testing.T) {
@@ -156,6 +159,161 @@ func TestSettingSecretVersionRollbackKeepsReferenceAndNoPlaintext(t *testing.T) 
 	}
 	if rolled.Note != "restore approved metrics token" {
 		t.Fatalf("rollback must preserve the operator note: %q", rolled.Note)
+	}
+}
+
+func TestAlertingWebhookSecretRotationEnforcesGuardsAndKeepsHistory(t *testing.T) {
+	svc := newAuthzSvc(t)
+	ctx := context.Background()
+	expectHTTP := func(err error, status, code int) {
+		t.Helper()
+		var he *httperr.Error
+		if !errors.As(err, &he) || he.Status != status || he.Code != code {
+			t.Fatalf("error = %#v, want HTTP %d / code %d", err, status, code)
+		}
+	}
+
+	// Guards run before any mutation: uninitialized settings first.
+	_, err := svc.UpdateSystemSettingSecret(ctx, "admin", "alerting.webhook_secret", "first-secret", "rotate alert webhook secret", true)
+	expectHTTP(err, 409, 40901)
+	if err := svc.InitializeSystemSettingsFromConfig(ctx, config.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.UpdateSystemSettingSecret(ctx, "admin", "alerting.webhook_secret", "first-secret", "rotate alert webhook secret", false)
+	expectHTTP(err, 409, 40902)
+	_, err = svc.UpdateSystemSettingSecret(ctx, "admin", "alerting.webhook_secret", "first-secret", "short", true)
+	expectHTTP(err, 400, 40098)
+	_, err = svc.UpdateSystemSettingSecret(ctx, "admin", "alerting.not_a_secret", "first-secret", "rotate alert webhook secret", true)
+	expectHTTP(err, 400, 40098)
+	current, err := svc.Store.GetCurrentSettingRevision(ctx)
+	if err != nil || current == nil || current.Revision != 1 {
+		t.Fatalf("rejected rotations must not create a revision: current=%+v err=%v", current, err)
+	}
+	if latest, err := svc.Store.GetLatestSettingSecretVersion(ctx, "alerting.webhook_secret"); err != nil || latest != nil {
+		t.Fatalf("rejected rotations must not create a secret version: latest=%+v err=%v", latest, err)
+	}
+
+	firstPlain, secondPlain := "alert-webhook-secret-v1", "alert-webhook-secret-v2"
+	first, err := svc.UpdateSystemSettingSecret(ctx, "admin", "alerting.webhook_secret", firstPlain, "rotate alert webhook secret v1", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawProvider, ok := svc.Store.(repository.RawDBProvider)
+	if !ok {
+		t.Fatal("store does not expose raw db")
+	}
+	loadRows := func() []struct {
+		Version     int64
+		Ciphertext  string
+		Fingerprint string
+	} {
+		t.Helper()
+		rows, err := rawProvider.RawDB().QueryContext(ctx,
+			"SELECT version, ciphertext, fingerprint FROM rgx_setting_secret_version WHERE secret_key = ? ORDER BY version",
+			"alerting.webhook_secret")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []struct {
+			Version     int64
+			Ciphertext  string
+			Fingerprint string
+		}
+		for rows.Next() {
+			var row struct {
+				Version     int64
+				Ciphertext  string
+				Fingerprint string
+			}
+			if err := rows.Scan(&row.Version, &row.Ciphertext, &row.Fingerprint); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, row)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	firstRows := loadRows()
+	if len(firstRows) != 1 || firstRows[0].Version != 1 || firstRows[0].Ciphertext == "" || firstRows[0].Fingerprint == "" {
+		t.Fatalf("first secret version not persisted correctly: %+v", firstRows)
+	}
+	if strings.Contains(first.SnapshotJSON, firstPlain) || strings.Contains(firstRows[0].Ciphertext, firstPlain) {
+		t.Fatal("plaintext must not enter the revision snapshot or ciphertext")
+	}
+	var firstSnapshot struct {
+		SecretRefs map[string]map[string]interface{} `json:"secret_refs"`
+		Groups     map[string]map[string]interface{} `json:"groups"`
+	}
+	if err := json.Unmarshal([]byte(first.SnapshotJSON), &firstSnapshot); err != nil {
+		t.Fatal(err)
+	}
+	firstRef := firstSnapshot.SecretRefs["alerting.webhook_secret"]
+	if firstRef == nil || firstRef["version"] != float64(1) {
+		t.Fatalf("first alerting secret reference missing: %+v", firstRef)
+	}
+	for _, webhook := range firstSnapshot.Groups["alerting"]["webhooks"].([]interface{}) {
+		if _, hasSecret := webhook.(map[string]interface{})["secret"]; hasSecret {
+			t.Fatal("alerting webhook snapshot must never carry a secret field")
+		}
+	}
+
+	second, err := svc.UpdateSystemSettingSecret(ctx, "admin", "alerting.webhook_secret", secondPlain, "rotate alert webhook secret v2", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Revision != first.Revision+1 {
+		t.Fatalf("rotation must append one revision: first=%d second=%d", first.Revision, second.Revision)
+	}
+	if strings.Contains(second.SnapshotJSON, secondPlain) || strings.Contains(second.SnapshotJSON, firstPlain) {
+		t.Fatal("rotated snapshot must not contain any plaintext secret")
+	}
+	var secondSnapshot struct {
+		SecretRefs map[string]map[string]interface{} `json:"secret_refs"`
+	}
+	if err := json.Unmarshal([]byte(second.SnapshotJSON), &secondSnapshot); err != nil {
+		t.Fatal(err)
+	}
+	secondRef := secondSnapshot.SecretRefs["alerting.webhook_secret"]
+	if secondRef == nil || secondRef["version"] != float64(2) || secondRef["id"] == firstRef["id"] {
+		t.Fatalf("second reference must point at a new version: first=%+v second=%+v", firstRef, secondRef)
+	}
+
+	secondRows := loadRows()
+	if len(secondRows) != 2 || secondRows[0] != firstRows[0] {
+		t.Fatalf("rotation must preserve version 1 byte-for-byte and append version 2: %+v", secondRows)
+	}
+	if secondRows[1].Version != 2 || secondRows[1].Ciphertext == secondRows[0].Ciphertext || secondRows[1].Fingerprint == secondRows[0].Fingerprint {
+		t.Fatalf("version 2 must carry distinct ciphertext and fingerprint: %+v", secondRows)
+	}
+	for _, row := range secondRows {
+		if strings.Contains(row.Ciphertext, firstPlain) || strings.Contains(row.Ciphertext, secondPlain) || strings.Contains(row.Fingerprint, secondPlain) {
+			t.Fatal("persisted version must not contain plaintext")
+		}
+	}
+	if got, err := svc.SettingSecretValue(ctx, "alerting.webhook_secret"); err != nil || got != secondPlain {
+		t.Fatalf("effective alerting secret = %q err=%v, want rotated value", got, err)
+	}
+	latest, err := svc.Store.GetLatestSettingSecretVersion(ctx, "alerting.webhook_secret")
+	if err != nil || latest == nil || latest.Version != 2 {
+		t.Fatalf("latest secret version = %+v err=%v", latest, err)
+	}
+	view, err := svc.GetSystemSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewRef := view.SecretReferences["alerting.webhook_secret"]
+	if viewRef == nil || viewRef["version"] != float64(2) {
+		t.Fatalf("settings view must expose version 2 only by reference: %+v", viewRef)
+	}
+	viewJSON, err := json.Marshal(view)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(viewJSON), firstPlain) || strings.Contains(string(viewJSON), secondPlain) {
+		t.Fatal("settings view must not leak plaintext")
 	}
 }
 

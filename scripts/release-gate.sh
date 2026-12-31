@@ -673,7 +673,7 @@ check_body() {
       # deferral a reader cannot tell apart from a skip is a lost check (doc/415 F7).
       CHK_STATUS="N/A"
       local why
-      why=$(sed -n 's/^prereq: //p' "$log" 2>/dev/null | head -1)
+      why=$(sed -n 's/^prereq: //p' "$log" 2>/dev/null | sed -n '1p')
       [ -n "$why" ] || why=$(tail -3 "$log" 2>/dev/null | tr -d '\r' | tr '\n' ' ')
       CHK_NOTE="$desc — deferred: this machine could not look (${why:-see the log}); the same question is asked again in release.yml, on the built image, before anything is pushed"
     elif [ "$rc" = "3" ] && { [ "$CI" = "1" ] || [ "$TIER" = "docs" ]; }; then
@@ -702,7 +702,7 @@ check_body() {
   # `pg_scope.sh` prints `REHEARSAL` when the DSN is absent; lift that sentence into the
   # note so the difference shows up where a release is decided.
   if [ "$CHK_STATUS" = "PASS" ] && grep -q '^REHEARSAL' "$log" 2>/dev/null; then
-    CHK_NOTE="$desc — rehearsal: $(sed -n 's/^  skipped: //p' "$log" | head -1)"
+    CHK_NOTE="$desc — rehearsal: $(sed -n 's/^  skipped: //p' "$log" | sed -n '1p')"
   fi
   # The third admission of the same kind (2026-12-15, doc/415 F6): a row may be unable to
   # *look* at all — s31's image-spec.sh prints `prereq: 5 asked, 1 missing, … the contract
@@ -710,7 +710,7 @@ check_body() {
   # sentence into the note is what separates "this machine could not ask" from "the bytes
   # differ" for someone reading only the report, and it is the same lift as REHEARSAL above.
   if [ "$CHK_STATUS" = "FAIL" ] && grep -q '^prereq: .*missing' "$log" 2>/dev/null; then
-    CHK_NOTE="$desc — $(sed -n 's/^prereq: //p' "$log" | head -1)"
+    CHK_NOTE="$desc — $(sed -n 's/^prereq: //p' "$log" | sed -n '1p')"
   fi
   [ -n "$CHK_NOTE" ] || CHK_NOTE="$desc"
   CHK_SECS=$((SECONDS - t0))
@@ -1079,8 +1079,8 @@ fi
 #      is one sentence and exit 2 — never a silent fallback to a full run, because that
 #      hides the only interesting question (why the evidence did not travel).
 digest_kv=$(bash "$ROOT/scripts/release-gate/code-digest.sh" 2>"$OUT/code-digest.err") || digest_kv=""
-CODE_DIGEST=$(printf '%s\n' "$digest_kv" | sed -n 's/^code_digest	//p' | head -1)
-CODE_FILES=$(printf '%s\n' "$digest_kv" | sed -n 's/^code_files	//p' | head -1)
+CODE_DIGEST=$(printf '%s\n' "$digest_kv" | sed -n 's/^code_digest	//p' | sed -n '1p')
+CODE_FILES=$(printf '%s\n' "$digest_kv" | sed -n 's/^code_files	//p' | sed -n '1p')
 if [ -z "$CODE_DIGEST" ]; then
   echo "release-gate: warning: could not compute code_digest ($(head -1 "$OUT/code-digest.err" 2>/dev/null)) — this report cannot lend rows to a later run" >&2
 fi
@@ -1600,7 +1600,7 @@ if tier_selected static || tier_selected docs; then
 
   if [ -n "$VERSION" ]; then
     run_check "s10.changelog" "static" 1 "CHANGELOG.md carries the $VERSION section" \
-      bash -c 'git show HEAD:CHANGELOG.md | grep -qF "## [$1]" || { echo "CHANGELOG.md has no \"## [$1]\" section"; exit 1; }; echo ok' _ "${VERSION#v}"
+      bash -c 'grep -qF "## [$1]" <<< "$(git show HEAD:CHANGELOG.md)" || { echo "CHANGELOG.md has no \"## [$1]\" section"; exit 1; }; echo ok' _ "${VERSION#v}"
     run_check "s11.release-notes" "static" 0 "curated release notes for $VERSION (optional)" \
       bash -c '[ -f "$1" ] && { echo "notes: $1"; exit 0; }; echo "no $1: the workflow renders notes from git history"; exit 0' _ ".github/release-notes/$VERSION.md"
 
@@ -1626,7 +1626,7 @@ if tier_selected build || tier_selected docs; then
 
   run_check "b03.build-fingerprint" "build" 1 "record the bundle the build produced" \
     bash -c '
-      asset=$(sed -n "s/.*src=\"\/assets\/\(index-[^\"]*\.js\)\".*/\1/p" web/dist/index.html | head -1)
+      asset=$(sed -n "s/.*src=\"\/assets\/\(index-[^\"]*\.js\)\".*/\1/p" web/dist/index.html | sed -n '1p')
       if [ -z "$asset" ]; then echo "web/dist/index.html names no /assets/index-*.js"; exit 1; fi
       printf "%s\n" "$asset" > "$1/frontend_asset"
       echo "built bundle: $asset"
@@ -1726,9 +1726,9 @@ if tier_selected live; then
         built=""
         [ -f "$built_file" ] && built=$(cat "$built_file")
         if [ -z "$built" ]; then
-          built=$(sed -n "s/.*src=\"\/assets\/\(index-[^\"]*\.js\)\".*/\1/p" web/dist/index.html | head -1)
+          built=$(sed -n "s/.*src=\"\/assets\/\(index-[^\"]*\.js\)\".*/\1/p" web/dist/index.html | sed -n '1p')
         fi
-        served=$(curl -s -m 20 "$RGX_BASE/" | sed -n "s/.*src=\"\/assets\/\(index-[^\"]*\.js\)\".*/\1/p" | head -1)
+        served=$(curl -s -m 20 "$RGX_BASE/" | sed -n "s/.*src=\"\/assets\/\(index-[^\"]*\.js\)\".*/\1/p" | sed -n '1p')
         printf "%s\n" "$served" > "$1/served_asset"
         if [ -z "$built" ]; then echo "no built bundle to compare against"; exit 1; fi
         if [ "$built" != "$served" ]; then

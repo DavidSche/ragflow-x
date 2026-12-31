@@ -2091,6 +2091,312 @@
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsAttributionGaps": {
+                "properties": {
+                    "cited_complete": {
+                        "type": "integer"
+                    },
+                    "cited_partial": {
+                        "type": "integer"
+                    },
+                    "cited_unknown": {
+                        "type": "integer"
+                    },
+                    "missing_dataset_events": {
+                        "type": "integer"
+                    },
+                    "retrieved_complete": {
+                        "type": "integer"
+                    },
+                    "retrieved_partial": {
+                        "type": "integer"
+                    },
+                    "retrieved_unknown": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsSession": {
+                "properties": {
+                    "app_id": {
+                        "type": "string"
+                    },
+                    "app_type": {
+                        "type": "string"
+                    },
+                    "avg_duration_ms": {
+                        "type": "number"
+                    },
+                    "citations": {
+                        "type": "integer"
+                    },
+                    "cited_complete": {
+                        "type": "integer"
+                    },
+                    "cited_partial": {
+                        "type": "integer"
+                    },
+                    "cited_unknown": {
+                        "type": "integer"
+                    },
+                    "completed": {
+                        "type": "integer"
+                    },
+                    "failed": {
+                        "type": "integer"
+                    },
+                    "first_at": {
+                        "type": "string"
+                    },
+                    "last_at": {
+                        "type": "string"
+                    },
+                    "legacy_owner_turns": {
+                        "type": "integer"
+                    },
+                    "missing_dataset_events": {
+                        "type": "integer"
+                    },
+                    "no_answer": {
+                        "type": "integer"
+                    },
+                    "retrieved_complete": {
+                        "type": "integer"
+                    },
+                    "retrieved_partial": {
+                        "type": "integer"
+                    },
+                    "retrieved_unknown": {
+                        "type": "integer"
+                    },
+                    "session_id": {
+                        "type": "string"
+                    },
+                    "tokens_in": {
+                        "type": "integer"
+                    },
+                    "tokens_out": {
+                        "type": "integer"
+                    },
+                    "turns": {
+                        "type": "integer"
+                    },
+                    "user_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsSummary": {
+                "properties": {
+                    "active_sessions": {
+                        "type": "integer"
+                    },
+                    "active_users": {
+                        "type": "integer"
+                    },
+                    "attribution_coverage": {
+                        "type": "number"
+                    },
+                    "attribution_gaps": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsAttributionGaps",
+                        "description": "AttributionGaps reports retrieved/cited completeness buckets and events\nwithout a usable dataset set. Partial/unknown rows stay gaps, never a\nsilently underestimated accurate value (DS-25 / G4-01)."
+                    },
+                    "avg_duration_ms": {
+                        "type": "number"
+                    },
+                    "citation_rate": {
+                        "type": "number"
+                    },
+                    "completed": {
+                        "type": "integer"
+                    },
+                    "failed": {
+                        "type": "integer"
+                    },
+                    "failure_rate": {
+                        "type": "number"
+                    },
+                    "legacy_owner_turns": {
+                        "type": "integer"
+                    },
+                    "no_answer": {
+                        "type": "integer"
+                    },
+                    "no_answer_rate": {
+                        "type": "number"
+                    },
+                    "tokens_in": {
+                        "type": "integer"
+                    },
+                    "tokens_out": {
+                        "type": "integer"
+                    },
+                    "total_turns": {
+                        "type": "integer"
+                    },
+                    "unassigned_turns": {
+                        "type": "integer"
+                    },
+                    "with_citations": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsTopDataset": {
+                "properties": {
+                    "citations": {
+                        "type": "integer"
+                    },
+                    "dataset_exists": {
+                        "type": "boolean"
+                    },
+                    "dataset_id": {
+                        "type": "string"
+                    },
+                    "dataset_name": {
+                        "type": "string"
+                    },
+                    "documents": {
+                        "type": "integer"
+                    },
+                    "last_cited_at": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "turns": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsTrendPoint": {
+                "properties": {
+                    "active_sessions": {
+                        "type": "integer"
+                    },
+                    "active_users": {
+                        "type": "integer"
+                    },
+                    "completed": {
+                        "type": "integer"
+                    },
+                    "date": {
+                        "type": "string"
+                    },
+                    "failed": {
+                        "type": "integer"
+                    },
+                    "no_answer": {
+                        "type": "integer"
+                    },
+                    "tokens_in": {
+                        "type": "integer"
+                    },
+                    "tokens_out": {
+                        "type": "integer"
+                    },
+                    "turns": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsTurn": {
+                "properties": {
+                    "app_id": {
+                        "type": "string"
+                    },
+                    "app_type": {
+                        "type": "string"
+                    },
+                    "attribution_source": {
+                        "type": "string"
+                    },
+                    "citations_count": {
+                        "type": "integer"
+                    },
+                    "cited_attribution_completeness": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "duration_ms": {
+                        "type": "integer"
+                    },
+                    "feedback_rating": {
+                        "type": "string"
+                    },
+                    "has_retrieved_dataset_set": {
+                        "type": "boolean"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "request_id": {
+                        "type": "string"
+                    },
+                    "retrieved_attribution_completeness": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "tokens_in": {
+                        "type": "integer"
+                    },
+                    "tokens_out": {
+                        "type": "integer"
+                    },
+                    "user_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsUser": {
+                "properties": {
+                    "active_sessions": {
+                        "type": "integer"
+                    },
+                    "avg_duration_ms": {
+                        "type": "number"
+                    },
+                    "citations": {
+                        "type": "integer"
+                    },
+                    "completed": {
+                        "type": "integer"
+                    },
+                    "failed": {
+                        "type": "integer"
+                    },
+                    "last_at": {
+                        "type": "string"
+                    },
+                    "no_answer": {
+                        "type": "integer"
+                    },
+                    "tokens_in": {
+                        "type": "integer"
+                    },
+                    "tokens_out": {
+                        "type": "integer"
+                    },
+                    "turns": {
+                        "type": "integer"
+                    },
+                    "user_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_model.CostMetric": {
                 "properties": {
                     "attribution_source": {
@@ -4722,6 +5028,32 @@
                         "type": "string"
                     },
                     "strategy_type": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_model.KnowledgeTag": {
+                "properties": {
+                    "color": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
                         "type": "string"
                     },
                     "tenant_id": {
@@ -11708,6 +12040,120 @@
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConversationOpsDashboard": {
+                "properties": {
+                    "by_user": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsUser"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "date_from": {
+                        "type": "string"
+                    },
+                    "date_to": {
+                        "type": "string"
+                    },
+                    "legacy_attribution_note": {
+                        "type": "string"
+                    },
+                    "metadata_only": {
+                        "type": "boolean"
+                    },
+                    "summary": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsSummary"
+                    },
+                    "top_datasets": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsTopDataset"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "trend": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsTrendPoint"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConversationOpsSessionDetail": {
+                "properties": {
+                    "metadata_only": {
+                        "type": "boolean"
+                    },
+                    "session": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsSession"
+                    },
+                    "turns": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsTurn"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConversationWelcome": {
+                "properties": {
+                    "kind": {
+                        "type": "string"
+                    },
+                    "mode": {
+                        "type": "string"
+                    },
+                    "modes": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConversationWelcomeMode"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "source": {
+                        "type": "string"
+                    },
+                    "suggested_questions": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "target_id": {
+                        "type": "string"
+                    },
+                    "welcome": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.ConversationWelcomeMode": {
+                "properties": {
+                    "description": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "kinds": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.CreateEnterpriseBindingRequest": {
                 "properties": {
                     "allowed_capabilities": {
@@ -14472,6 +14918,9 @@
                         "description": "chat | search | agent",
                         "type": "string"
                     },
+                    "attribution_completeness": {
+                        "type": "string"
+                    },
                     "attribution_source": {
                         "description": "AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21): rows\nwritten before the actor-attribution fix stay marked owner_legacy and are\nexcluded from per-user metrics rather than disguised as actor attribution.",
                         "type": "string"
@@ -14491,6 +14940,16 @@
                     },
                     "citations_count": {
                         "type": "integer"
+                    },
+                    "cited_attribution_completeness": {
+                        "type": "string"
+                    },
+                    "cited_dataset_ids_json": {
+                        "type": "string"
+                    },
+                    "configured_dataset_ids_json": {
+                        "description": "DS-25 / G4-01 dataset attribution. The four JSON columns record the\nauthorized configured set, the explicitly requested (authorized) filter,\nthe datasets actually present in model context, and the datasets finally\ncited. Completeness is per observed set and never defaults to complete:\npassthrough retrieval cannot expose its internal chunk sources.",
+                        "type": "string"
                     },
                     "content_redacted": {
                         "description": "ContentRedacted marks a response carrying a policy summary instead of the\nfull question/answer body. It is computed per response and never stored.",
@@ -14535,10 +14994,19 @@
                     "request_id": {
                         "type": "string"
                     },
+                    "requested_dataset_ids_json": {
+                        "type": "string"
+                    },
                     "resolution_duration_ms": {
                         "type": "integer"
                     },
                     "resolved_at": {
+                        "type": "string"
+                    },
+                    "retrieved_attribution_completeness": {
+                        "type": "string"
+                    },
+                    "retrieved_dataset_ids_json": {
                         "type": "string"
                     },
                     "review_note": {
@@ -14739,6 +15207,52 @@
                         "type": "integer"
                     },
                     "version_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTagInput": {
+                "properties": {
+                    "color": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTagSummary": {
+                "properties": {
+                    "color": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "dataset_count": {
+                        "type": "integer"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "document_count": {
+                        "type": "integer"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "tenant_id": {
+                        "type": "string"
+                    },
+                    "updated_at": {
                         "type": "string"
                     }
                 },
@@ -23050,6 +23564,95 @@
                 },
                 "type": "object"
             },
+            "internal_handler.ConversationOpsDashboardEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConversationOpsDashboard"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.ConversationOpsSessionDetailEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConversationOpsSessionDetail"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.ConversationOpsSessionListEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.ConversationOpsSessionPage"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.ConversationOpsSessionPage": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsSession"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "page_size": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.ConversationWelcomeEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.ConversationWelcome"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "internal_handler.ConvertBadcaseToEvalCaseEnvelope": {
                 "properties": {
                     "code": {
@@ -28392,6 +28995,126 @@
                     },
                     "data": {
                         "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.RetrievalControl"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeTagAssignmentEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.KnowledgeTag"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeTagAssignmentRequest": {
+                "properties": {
+                    "tag_ids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeTagDatasetsEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.DatasetSummary"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeTagDeletedEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/internal_handler.KnowledgeTagDeletedResponse"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeTagDeletedResponse": {
+                "properties": {
+                    "deleted": {
+                        "type": "boolean"
+                    },
+                    "id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeTagEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTagSummary"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeTagListEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "items": {
+                            "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTagSummary"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     },
                     "message": {
                         "type": "string"
@@ -53580,6 +54303,557 @@
                 ]
             }
         },
+        "/api/v1/conversation-ops/sessions": {
+            "get": {
+                "description": "G4：返回会话级元数据行（不含问题/回答正文），支持日期、应用、用户、状态、引用数据集及会话过滤，并按 DataScope 收窄。需要 read:conversation-ops。",
+                "operationId": "listConversationOpsSessions",
+                "x-ragflow-permission": "read:conversation-ops",
+                "x-error-codes": ["40000"],
+                "parameters": [
+                    {
+                        "description": "页码，从 1 开始",
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "每页条数，默认 20",
+                        "in": "query",
+                        "name": "page_size",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "开始日期 YYYY-MM-DD 或 RFC3339",
+                        "in": "query",
+                        "name": "date_from",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "结束日期 YYYY-MM-DD 或 RFC3339",
+                        "in": "query",
+                        "name": "date_to",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "应用类型 chat / search / agent",
+                        "in": "query",
+                        "name": "app_type",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "应用 ID",
+                        "in": "query",
+                        "name": "app_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按归因到 actor 的用户过滤",
+                        "in": "query",
+                        "name": "user_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "完成状态 completed / no_answer / failed",
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按引用数据集过滤",
+                        "in": "query",
+                        "name": "dataset_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "会话 ID",
+                        "in": "query",
+                        "name": "session",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "工作区范围：current / specific / all",
+                        "in": "query",
+                        "name": "scope",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "具体工作区 ID（scope=specific 时）",
+                        "in": "query",
+                        "name": "tenant_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.ConversationOpsSessionListEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40000 日期区间或分页参数非法"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:conversation-ops 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "分页查询会话运营元数据列表",
+                "tags": [
+                    "conversation-ops"
+                ]
+            }
+        },
+        "/api/v1/conversation-ops/sessions/export": {
+            "get": {
+                "description": "G4：按当前过滤条件导出元数据会话行 CSV，不包含对话正文；单元格已做电子表格公式注入防护，并记录导出审计。需要 read:conversation-ops-export。",
+                "operationId": "exportConversationOpsSessions",
+                "x-ragflow-permission": "read:conversation-ops-export",
+                "x-error-codes": ["40000"],
+                "parameters": [
+                    {
+                        "description": "开始日期 YYYY-MM-DD 或 RFC3339",
+                        "in": "query",
+                        "name": "date_from",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "结束日期 YYYY-MM-DD 或 RFC3339",
+                        "in": "query",
+                        "name": "date_to",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "应用类型 chat / search / agent",
+                        "in": "query",
+                        "name": "app_type",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "应用 ID",
+                        "in": "query",
+                        "name": "app_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按归因到 actor 的用户过滤",
+                        "in": "query",
+                        "name": "user_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "完成状态 completed / no_answer / failed",
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按引用数据集过滤",
+                        "in": "query",
+                        "name": "dataset_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "会话 ID",
+                        "in": "query",
+                        "name": "session",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "工作区范围：current / specific / all",
+                        "in": "query",
+                        "name": "scope",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "具体工作区 ID（scope=specific 时）",
+                        "in": "query",
+                        "name": "tenant_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "UTF-8 CSV；媒体类型即载荷：text/csv"
+                    },
+                    "400": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40000 日期区间或过滤参数非法"
+                    },
+                    "401": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:conversation-ops-export 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "导出会话运营元数据 CSV",
+                "tags": [
+                    "conversation-ops"
+                ]
+            }
+        },
+        "/api/v1/conversation-ops/sessions/{sessionId}": {
+            "get": {
+                "description": "G4：返回会话汇总与逐轮元数据（ID、状态、引用数、耗时、token、反馈分），不包含问题或回答正文；会话不可见或被 DataScope 排除时返回 404。需要 read:conversation-ops。",
+                "operationId": "getConversationOpsSessionDetail",
+                "x-ragflow-permission": "read:conversation-ops",
+                "x-error-codes": ["40000"],
+                "parameters": [
+                    {
+                        "description": "会话 ID",
+                        "in": "path",
+                        "name": "sessionId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "开始日期 YYYY-MM-DD 或 RFC3339",
+                        "in": "query",
+                        "name": "date_from",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "结束日期 YYYY-MM-DD 或 RFC3339",
+                        "in": "query",
+                        "name": "date_to",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按引用数据集过滤",
+                        "in": "query",
+                        "name": "dataset_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "工作区范围：current / specific / all",
+                        "in": "query",
+                        "name": "scope",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "具体工作区 ID（scope=specific 时）",
+                        "in": "query",
+                        "name": "tenant_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.ConversationOpsSessionDetailEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40000 会话 ID 为空或日期非法"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:conversation-ops 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 会话不存在或不在可见范围"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取单个会话的元数据详情",
+                "tags": [
+                    "conversation-ops"
+                ]
+            }
+        },
+        "/api/v1/conversation-ops/summary": {
+            "get": {
+                "description": "G4：只返回元数据 KPI、按日趋势与引用数据集归因，不读取或返回问题/回答正文。legacy_owner_turns 留在总数中但排除在活跃用户与按用户指标之外；结果按 DataScope 过滤。需要 read:conversation-ops。",
+                "operationId": "getConversationOpsSummary",
+                "x-ragflow-permission": "read:conversation-ops",
+                "x-error-codes": ["40000"],
+                "parameters": [
+                    {
+                        "description": "开始日期 YYYY-MM-DD 或 RFC3339（默认近 14 天）",
+                        "in": "query",
+                        "name": "date_from",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "结束日期 YYYY-MM-DD 或 RFC3339（默认今天）",
+                        "in": "query",
+                        "name": "date_to",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "应用类型 chat / search / agent",
+                        "in": "query",
+                        "name": "app_type",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "应用 ID",
+                        "in": "query",
+                        "name": "app_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按归因到 actor 的用户过滤",
+                        "in": "query",
+                        "name": "user_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "完成状态 completed / no_answer / failed",
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "按引用数据集过滤",
+                        "in": "query",
+                        "name": "dataset_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "工作区范围：current / specific / all",
+                        "in": "query",
+                        "name": "scope",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "具体工作区 ID（scope=specific 时）",
+                        "in": "query",
+                        "name": "tenant_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.ConversationOpsDashboardEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40000 日期区间或过滤参数非法"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:conversation-ops 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取会话运营元数据看板",
+                "tags": [
+                    "conversation-ops"
+                ]
+            }
+        },
         "/api/v1/conversation/assistants": {
             "get": {
                 "description": "ListConversationAssistants returns executable Chat/Agent assistants.。需要权限 read:assistant（由 accessRules 强制）。成功返回分页载荷，items 元素类型 service.ConversationAssistant。声明了 2 个业务错误码：40304(403)、40305(403)（括号内是 HTTP 状态）",
@@ -54461,6 +55735,91 @@
                 "summary": "SetTenantRoutePolicy updates the tenant rollout mode",
                 "tags": [
                     "assistant"
+                ]
+            }
+        },
+        "/api/v1/conversation/welcome": {
+            "get": {
+                "description": "G5：服务端按 lang（缺省回退 Accept-Language 首段）返回三种模式的目录与欢迎语；指定 kind/target_id 时按 模板 Translations → 助手 shadow 配置 → kind 默认 的优先级解析欢迎语与示例问题。空上下文只返回模式目录，不虚构欢迎语。复用 read:assistant。",
+                "operationId": "getConversationWelcome",
+                "x-ragflow-permission": "read:assistant",
+                "x-error-codes": ["40000"],
+                "parameters": [
+                    {
+                        "description": "语言（zh / en；缺省读取 Accept-Language）",
+                        "in": "query",
+                        "name": "lang",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "应用类型 chat / search / agent",
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "应用/助手 ID（提供时必须同时提供 kind）",
+                        "in": "query",
+                        "name": "target_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.ConversationWelcomeEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40000 kind 非法或提供 target_id 但缺少 kind"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:assistant 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取会话中心欢迎材料与模式目录",
+                "tags": [
+                    "conversation"
                 ]
             }
         },
@@ -55640,6 +56999,14 @@
                         "description": "查询参数 created_to",
                         "in": "query",
                         "name": "created_to",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "查询参数 tag_id",
+                        "in": "query",
+                        "name": "tag_id",
                         "schema": {
                             "type": "string"
                         }
@@ -59898,6 +61265,185 @@
                 ]
             }
         },
+        "/api/v1/datasets/{id}/documents/{docId}/tags": {
+            "get": {
+                "description": "返回文档当前关联的标签；文档必须在数据集内且对调用方可见。需要 read:knowledge-tag。",
+                "operationId": "getDocumentTags",
+                "x-ragflow-permission": "read:knowledge-tag",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "文档 ID",
+                        "in": "path",
+                        "name": "docId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeTagAssignmentEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:knowledge-tag 权限或越出 DataScope"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 文档不存在或不可见"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取文档的标签",
+                "tags": [
+                    "knowledge-tag"
+                ]
+            },
+            "put": {
+                "description": "用请求中的 tag_ids 全量替换文档标签，未知标签返回 40000；需要 manage:knowledge-tag 且文档在 DataScope 内。",
+                "operationId": "setDocumentTags",
+                "x-ragflow-permission": "manage:knowledge-tag",
+                "x-error-codes": ["40000"],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "文档 ID",
+                        "in": "path",
+                        "name": "docId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.KnowledgeTagAssignmentRequest",
+                                "summary": "body",
+                                "description": "标签 ID 列表（最多 50 个）"
+                            }
+                        }
+                    },
+                    "description": "标签 ID 列表（最多 50 个）",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeTagAssignmentEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40000 请求载荷非法或包含未知标签"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-tag 权限或越出 DataScope"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 文档不存在或不可见"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "整体替换文档的标签集合",
+                "tags": [
+                    "knowledge-tag"
+                ]
+            }
+        },
         "/api/v1/datasets/{id}/freshness": {
             "get": {
                 "description": "doc/306 P0a：三个维度分别计数、分别给覆盖率，不合成单一分数，也不提供 `freshness_state`。`policy` 是本数据集实际被判定的那一份（数据集覆盖优先、缺的字段继承工作区默认），`source` 说明是哪一层给了阈值；一个字都没配时 `policy.configured` 为 false、四个阈值与所有 `due_at` 一律 null——编一个默认 SLA 就是把没人做过的承诺变成没人能修的告警。`needs_attention` 列出已经 failed/blocked 的来源（静默过期清单），`scanned/total/truncated` 如实报告本次读到多少来源。",
@@ -62711,6 +64257,167 @@
                 "summary": "停用一条身份映射",
                 "tags": [
                     "dataset"
+                ]
+            }
+        },
+        "/api/v1/datasets/{id}/tags": {
+            "get": {
+                "description": "返回数据集当前关联的标签；数据集不可见或越权时按 DataScope 拒绝。需要 read:knowledge-tag 与数据集可见。",
+                "operationId": "getDatasetTags",
+                "x-ragflow-permission": "read:knowledge-tag",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeTagAssignmentEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:knowledge-tag 权限或越出 DataScope"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 数据集不存在或不可见"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "读取数据集的标签",
+                "tags": [
+                    "knowledge-tag"
+                ]
+            },
+            "put": {
+                "description": "用请求中的 tag_ids 全量替换数据集标签，未知标签返回 40000；需要 manage:knowledge-tag 且数据集在 DataScope 内。",
+                "operationId": "setDatasetTags",
+                "x-ragflow-permission": "manage:knowledge-tag",
+                "x-error-codes": ["40000"],
+                "parameters": [
+                    {
+                        "description": "数据集 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.KnowledgeTagAssignmentRequest",
+                                "summary": "body",
+                                "description": "标签 ID 列表（最多 50 个）"
+                            }
+                        }
+                    },
+                    "description": "标签 ID 列表（最多 50 个）",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeTagAssignmentEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40000 请求载荷非法或包含未知标签"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-tag 权限或越出 DataScope"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 数据集不存在或不可见"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "整体替换数据集的标签集合",
+                "tags": [
+                    "knowledge-tag"
                 ]
             }
         },
@@ -74717,6 +76424,430 @@
                 "summary": "execute Knowledge Strategy",
                 "tags": [
                     "knowledge-strategy"
+                ]
+            }
+        },
+        "/api/v1/knowledge-tags": {
+            "get": {
+                "description": "G3：坐标签目录及每个标签在当前工作区可见数据集范围内的用量；用量计数遵循 DataScope，不另建一套标签权限。需要 read:knowledge-tag。",
+                "operationId": "listKnowledgeTags",
+                "x-ragflow-permission": "read:knowledge-tag",
+                "x-error-codes": ["40000"],
+                "parameters": [
+                    {
+                        "description": "工作区范围：current / specific / all",
+                        "in": "query",
+                        "name": "scope",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "具体工作区 ID（scope=specific 时）",
+                        "in": "query",
+                        "name": "tenant_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeTagListEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40000 跨工作区查询缺少单一工作区"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:knowledge-tag 权限"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "列出当前工作区的知识监管标签目录",
+                "tags": [
+                    "knowledge-tag"
+                ]
+            },
+            "post": {
+                "description": "在当前工作区新建租户级标签，名称在同一工作区内唯一（冲突返回 40911），颜色须为十六进制值。需要 manage:knowledge-tag。",
+                "operationId": "createKnowledgeTag",
+                "x-ragflow-permission": "manage:knowledge-tag",
+                "x-error-codes": ["40000", "40911"],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTagInput",
+                                "summary": "body",
+                                "description": "标签名称、描述与颜色"
+                            }
+                        }
+                    },
+                    "description": "标签名称、描述与颜色",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeTagEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40000 请求载荷非法或名称超长"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-tag 权限"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40911 同工作区标签名已存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "创建知识监管标签",
+                "tags": [
+                    "knowledge-tag"
+                ]
+            }
+        },
+        "/api/v1/knowledge-tags/{id}": {
+            "delete": {
+                "description": "删除标签及其全部数据集/文档关联；标签不存在返回 404。需要 manage:knowledge-tag。",
+                "operationId": "deleteKnowledgeTag",
+                "x-ragflow-permission": "manage:knowledge-tag",
+                "x-error-codes": [],
+                "parameters": [
+                    {
+                        "description": "标签 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeTagDeletedEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-tag 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 标签不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "删除知识监管标签",
+                "tags": [
+                    "knowledge-tag"
+                ]
+            },
+            "put": {
+                "description": "修改标签名称、描述或颜色；名称冲突返回 40911，标签不存在返回 404。需要 manage:knowledge-tag。",
+                "operationId": "updateKnowledgeTag",
+                "x-ragflow-permission": "manage:knowledge-tag",
+                "x-error-codes": ["40000", "40911"],
+                "parameters": [
+                    {
+                        "description": "标签 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTagInput",
+                                "summary": "body",
+                                "description": "标签名称、描述与颜色"
+                            }
+                        }
+                    },
+                    "description": "标签名称、描述与颜色",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeTagEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40000 请求载荷非法或名称超长"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 manage:knowledge-tag 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 标签不存在"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40911 同工作区标签名已存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "更新知识监管标签",
+                "tags": [
+                    "knowledge-tag"
+                ]
+            }
+        },
+        "/api/v1/knowledge-tags/{id}/datasets": {
+            "get": {
+                "description": "返回当前工作区内携带该标签且对调用方 DataScope 可见的数据集摘要。需要 read:knowledge-tag 与 read:dataset。",
+                "operationId": "listKnowledgeTagDatasets",
+                "x-ragflow-permission": "read:knowledge-tag",
+                "x-error-codes": ["40000"],
+                "parameters": [
+                    {
+                        "description": "标签 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "工作区范围：current / specific / all",
+                        "in": "query",
+                        "name": "scope",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "具体工作区 ID（scope=specific 时）",
+                        "in": "query",
+                        "name": "tenant_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeTagDatasetsEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40000 查询范围非单一工作区"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "403 无 read:knowledge-tag 或 read:dataset 权限"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 标签不存在"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "列出携带指定标签的数据集",
+                "tags": [
+                    "knowledge-tag"
                 ]
             }
         },

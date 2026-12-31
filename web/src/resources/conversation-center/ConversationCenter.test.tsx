@@ -513,6 +513,11 @@ describe("ConversationCenter attachment upload contract", () => {
     expect(api.post).toHaveBeenCalledWith(
       "/chat/upload?chat_id=chat-1&session_id=session-1",
       expect.any(FormData),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          "Idempotency-Key": expect.any(String),
+        }),
+      }),
     );
     expect(adapter.start.mock.calls[0]?.[0]).toMatchObject({
       text: "review contract",

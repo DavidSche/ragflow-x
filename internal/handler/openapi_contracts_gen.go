@@ -8133,6 +8133,7 @@ func contractDeleteDatasetsEnvelope() {}
 // @Param tenant_id query string false "查询参数 tenant_id"
 // @Param created_from query string false "查询参数 created_from"
 // @Param created_to query string false "查询参数 created_to"
+// @Param tag_id query string false "查询参数 tag_id"
 // @Param scope query string false "查询参数 scope"
 // @Success 200 {object} ListAllDatasetsEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 400"

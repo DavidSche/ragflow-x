@@ -390,6 +390,9 @@ func (s *Service) DeleteDataset(ctx context.Context, tenantID, datasetID string,
 		if err := tx.DeleteDocumentOwnershipByDataset(ctx, tenantID, datasetID); err != nil {
 			return httperr.Internal("delete document ownership failed")
 		}
+		if err := tx.DeleteKnowledgeTagLinksForDataset(ctx, tenantID, datasetID); err != nil {
+			return httperr.Internal("delete dataset tags failed")
+		}
 		// The dataset's logical documents go with it: a logical document has no
 		// meaning without its dataset — every revision points at a dataset-scoped
 		// engine id and every read route resolves the dataset — and leaving them

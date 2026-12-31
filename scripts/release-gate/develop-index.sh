@@ -94,7 +94,7 @@ MD
   expect_refusal() {  # expect_refusal <sentence fragment> <dir>
     local want="$1" dir="$2" out rc
     out="$(run_fixture "$dir")"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -qF -- "$want"; then
+    if [ "$rc" -eq 0 ] || ! grep -qF -- "$want" <<< "$out"; then
       say "SELFTEST FAIL: a broken index was accepted (or refused for the wrong reason)"
       say "  wanted: $want"; printf '%s\n' "$out" | sed -n '1,12p'; exit 1
     fi
@@ -162,7 +162,7 @@ t=os.path.getmtime(sys.argv[2])+10
 os.utime(sys.argv[1],(t,t))
 PY
   out="$(DI_README="$d/README.md" DI_DIR="$d/docs" bash "$0" --if-stale 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -qF '303 在 disk 上有文档，表里没有行'; then
+  if [ "$rc" -eq 0 ] || ! grep -qF '303 在 disk 上有文档，表里没有行' <<< "$out"; then
     say "SELFTEST FAIL: --if-stale accepted a document newer than the table"; printf '%s\n' "$out"; exit 1
   fi
   say "ok      --if-stale refuses a document newer than the table"

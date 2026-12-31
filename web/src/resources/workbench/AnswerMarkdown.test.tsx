@@ -71,4 +71,29 @@ describe("<AnswerMarkdown />", () => {
     expect(screen.queryByText(/ID:7636/)).toBeNull();
     expect(screen.getByText("ID:bd7636ac")).toBeInTheDocument();
   });
+  it("renders KaTeX formulas, safe highlighted code and rejects raw HTML", async () => {
+    const { container } = render(
+      <AnswerMarkdown
+        content={"公式 $a^2+b^2=c^2$\n\n```python\nprint(1)\n```\n\n<script>alert(1)</script>"}
+        onOpenCitation={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText("a", { selector: ".katex-mathml *" })).toBeTruthy();
+    expect(container.querySelector(".katex")).not.toBeNull();
+    expect(screen.getByText(/print/)).toBeInTheDocument();
+    expect(container.querySelector(".hljs-keyword, .hljs-built_in")).not.toBeNull();
+    expect(container.querySelector("script")).toBeNull();
+  });
+
+  it("renders language-chart fences through the declarative chart renderer", async () => {
+    const spec = JSON.stringify({ type: "bar", title: "销量", labels: ["一", "二"], series: [{ name: "件数", data: [1, 2] }] });
+    render(
+      <AnswerMarkdown
+        content={"```chart\n" + spec + "\n```"}
+        onOpenCitation={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText("销量", undefined, { timeout: 5000 })).toBeInTheDocument();
+  });
+
 });

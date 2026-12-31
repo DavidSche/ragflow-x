@@ -176,11 +176,11 @@ if [ -z "$canary_state" ]; then
 fi
 if [ "$canary_state" = "FAIL" ]; then
   bad "the canary failed: the DSN is set but the dial it proves did not happen"
-  printf '%s\n' "$canary_out" | grep -vE '^(=== RUN|=== PAUSE|=== CONT)' | tail -8
+  grep -vE '^(=== RUN|=== PAUSE|=== CONT)' <<< "$canary_out" | tail -8
   exit 1
 fi
 # 跳过原因要念出来：它证明「跳是因为变量没设」，而不是「因为别的原因恰好也跳了」。
-skip_reason="$(printf '%s\n' "$canary_out" | sed -n 's/^[[:space:]]*[^:]*\.go:[0-9]*: \(.*\)$/\1/p' | head -1)"
+skip_reason="$(printf '%s\n' "$canary_out" | sed -n 's/^[[:space:]]*[^:]*\.go:[0-9]*: \(.*\)$/\1/p' | sed -n '1p')"
 
 # ── ③ 四种组合里的两种红 ────────────────────────────────────────────────────
 if [ -n "${RGX_TEST_POSTGRES_DSN:-}" ]; then

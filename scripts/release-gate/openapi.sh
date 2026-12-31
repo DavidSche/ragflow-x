@@ -293,14 +293,14 @@ baseline_from_commit() {
 reading() {
   local spec="$1"
   local ver ops
-  ver="$(grep -o '"openapi": *"[^"]*"' "$spec" 2>/dev/null | head -1 | sed 's/.*: *"//; s/"$//')"
+  ver="$(grep -o '"openapi": *"[^"]*"' "$spec" 2>/dev/null | sed -n '1p' | sed 's/.*: *"//; s/"$//')"
   # The count has to be of *operations*, not of lines containing the word: the generated
   # spec also carries `operationId` as a path parameter name and as a description string,
   # and `grep -c '"operationId"'` read 622 for 616 operations (doc/304 §4 E143). A reading
   # that over-counts is the same defect it is meant to catch.
   ops="$(grep -c '"operationId": *"' "$spec" 2>/dev/null)"
   local prod
-  prod="$(grep -o '"version": *"[^"]*"' "$spec" 2>/dev/null | head -1 | sed 's/.*: *"//; s/"$//')"
+  prod="$(grep -o '"version": *"[^"]*"' "$spec" 2>/dev/null | sed -n '1p' | sed 's/.*: *"//; s/"$//')"
   say "      spec: openapi ${ver:-unknown}, product ${prod:-unknown}, ${ops:-0} operationId(s)"
   local nperm ncodes
   nperm="$(grep -c '"x-ragflow-permission":' "$spec" 2>/dev/null)"

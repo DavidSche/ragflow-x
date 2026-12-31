@@ -80,7 +80,7 @@ expect() {
   rc=$?
   local got=0
   [ "$rc" -ne 0 ] && got=1
-  if [ -n "$want_text" ] && ! printf '%s' "$out" | grep -qF -- "$want_text"; then
+  if [ -n "$want_text" ] && ! grep -qF -- "$want_text" <<< "$out"; then
     FAIL=$((FAIL + 1)); printf 'FAIL  %-46s (exit %s but no "%s")\n' "$name" "$rc" "$want_text"
     printf '%s\n' "$out" | sed 's/^/      /'
     return
@@ -106,7 +106,7 @@ if [ "${1:-}" = "--selftest" ]; then
   MUTANTS+=('--only unknown-id rule|  if [ -n "$UNKNOWN_ONLY" ]; then|  if false; then')
   MUTANTS+=('--only empty-selection rule|  if [ "$SELECTED" -eq 0 ]; then|  if false; then')
   MUTANTS+=('--skip unknown-id rule|  if [ -n "$UNKNOWN_SKIP" ]; then|  if false; then')
-  MUTANTS+=('the RUNS=0 guard|if [ "$RUNS" -eq 0 ]; then|if false; then')
+  MUTANTS+=('the RUNS=0 guard|if [ "$RUNS" -eq 0 ] && [ "$REUSED_COUNT" -eq 0 ]; then|if false; then')
   KILLED=0
   for spec in "${MUTANTS[@]}"; do
     name="${spec%%|*}"; rest="${spec#*|}"; from="${rest%%|*}"; to="${rest#*|}"
@@ -394,7 +394,7 @@ expect_gate() {  # name want_rc want_text -- args...  ($GATE, so --selftest can 
 ' "$name" "$rc" "$want"
     printf '%s
 ' "$out" | tail -5 | sed 's/^/      /'
-  elif ! printf '%s' "$out" | grep -qF -- "$want_text"; then
+  elif ! grep -qF -- "$want_text" <<< "$out"; then
     FAIL=$((FAIL + 1)); printf 'FAIL  %-46s (exit %s but no "%s")
 ' "$name" "$rc" "$want_text"
     printf '%s
@@ -422,10 +422,13 @@ expect_gate "--skip twice accumulates: both excluded, 0 checks, exit 2" 2 "selec
 # is the same trap the comment above records, met again one day later by clean-clone.sh, which
 # copied a newer `doc/` next to an older committed snapshot and turned s12 red inside a clean
 # clone. Only rows whose answer cannot depend on the tree belong here.
-expect_gate "--only twice accumulates: 2 selected, 2 run" 0 "required 2/2 passed"   -- --tier static --only s16.probes-selfcheck --only s03.go-vet
-# The two ids below are chosen for what they *never* read: `s16` reads the probes and `s03`
-# runs `go vet`, so both answer the same way in a tree with `doc/`, in a tree with a *newer*
-# `doc/`, and in a clean clone (which is where CI runs this suite, `.gitignore:91`).
+expect_gate "--only twice accumulates: 2 selected, 2 run" 0 "required 2/2 passed"   -- --tier static --only s27.perf-selftest --only s29.openapi-annotations
+# The two ids below are chosen for what they *never* read and what they cost: `s27` is a
+# self-contained Python self-test and `s29` reads the OpenAPI annotations, so both answer
+# the same way in a tree with `doc/`, in a tree with a *newer* `doc/`, and in a clean clone
+# (which is where CI runs this suite, `.gitignore:91`). They are also sub-second rows; the
+# earlier pair (`s16` + `s03`, 140s together) made this suite — and each of its seven
+# mutants — needlessly expensive.
 #
 # `s19` was here and it was wrong for a second, subtler reason than `s18`: `s19` reads a
 # snapshot that is in the checkout, so it looked tree-independent — but with `doc/` present
@@ -434,7 +437,7 @@ expect_gate "--only twice accumulates: 2 selected, 2 run" 0 "required 2/2 passed
 # v0.6.6 maintenance worktree produced on 2026-11-29) turns it red. s12 then goes red inside
 # a checkout that is perfectly healthy, which is the "only passes on the author's machine"
 # failure mode this suite exists to catch, met one level up.
-expect_gate "a normal selection still runs exactly what it names" 0 "required 2/2 passed"   -- --tier static --only s16.probes-selfcheck,s03.go-vet
+expect_gate "a normal selection still runs exactly what it names" 0 "required 2/2 passed"   -- --tier static --only s27.perf-selftest,s29.openapi-annotations
 
 # 台账十行按需（manual §11.3 P3）. The rule reads documents `.gitignore` hides, so it rests on
 # two pieces of machinery that have to refuse *loudly*, because both fail in the same silent

@@ -410,7 +410,7 @@ PYEOF
     d="$WORK/case-$mut"; rm -rf "$d"; mkdir -p "$d"
     mutate "$d" "$mut" || { say "  FAIL   could not fabricate the $name case"; return 1; }
     out="$(diff_specs "$d0/a.json" "$d/x.json" "")"; rc=$?
-    line="$(printf '%s\n' "$out" | grep -F "$rule " | head -1)"
+    line="$(grep -F "$rule " <<< "$out" | sed -n '1p')"
     if [ $rc -ne 0 ] && [ -n "$line" ]; then
       say "  ok     $name fires ($rule) — $line"
       hits=$((hits + 1))

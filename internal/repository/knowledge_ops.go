@@ -145,6 +145,9 @@ func (s *store) UpsertKnowledgeOpsEvent(ctx context.Context, event *model.Knowle
 	// DS-21: an unmarked write is treated as legacy owner attribution rather
 	// than silently promoted to the acting caller.
 	event.AttributionSource = model.NormalizeAttributionSource(event.AttributionSource)
+	event.RetrievedAttributionCompleteness = normalizeKnowledgeOpsAttributionCompleteness(event.RetrievedAttributionCompleteness)
+	event.CitedAttributionCompleteness = normalizeKnowledgeOpsAttributionCompleteness(event.CitedAttributionCompleteness)
+	event.AttributionCompleteness = normalizeKnowledgeOpsAttributionCompleteness(event.AttributionCompleteness)
 	// Honour a caller-supplied timestamp: the ops event carries when the turn
 	// happened, and stamping it with wall clock on write silently rewrites that
 	// ordering input (it made every event seeded in one tick look simultaneous).
@@ -154,13 +157,20 @@ func (s *store) UpsertKnowledgeOpsEvent(ctx context.Context, event *model.Knowle
 	return s.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "request_id"}},
 		DoUpdates: clause.Assignments(map[string]interface{}{
-			"answer_excerpt":  event.AnswerExcerpt,
-			"status":          event.Status,
-			"citations_count": event.CitationsCount,
-			"duration_ms":     event.DurationMs,
-			"tokens_in":       event.TokensIn,
-			"tokens_out":      event.TokensOut,
-			"updated_at":      event.UpdatedAt,
+			"answer_excerpt":                     event.AnswerExcerpt,
+			"status":                             event.Status,
+			"citations_count":                    event.CitationsCount,
+			"duration_ms":                        event.DurationMs,
+			"tokens_in":                          event.TokensIn,
+			"tokens_out":                         event.TokensOut,
+			"configured_dataset_ids_json":        event.ConfiguredDatasetIDsJSON,
+			"requested_dataset_ids_json":         event.RequestedDatasetIDsJSON,
+			"retrieved_dataset_ids_json":         event.RetrievedDatasetIDsJSON,
+			"cited_dataset_ids_json":             event.CitedDatasetIDsJSON,
+			"retrieved_attribution_completeness": event.RetrievedAttributionCompleteness,
+			"cited_attribution_completeness":     event.CitedAttributionCompleteness,
+			"attribution_completeness":           event.AttributionCompleteness,
+			"updated_at":                         event.UpdatedAt,
 		}),
 	}).Create(event).Error
 }
@@ -496,4 +506,17 @@ func (s *store) ReviewKnowledgeOpsEvent(ctx context.Context, tenantID, eventID s
 		"updated_at":             now,
 	})
 	return res.RowsAffected > 0, res.Error
+}
+
+// normalizeKnowledgeOpsAttributionCompleteness keeps the persisted closed set
+// honest: an empty or unknown write is never promoted to complete.
+func normalizeKnowledgeOpsAttributionCompleteness(value string) string {
+	switch strings.TrimSpace(value) {
+	case model.AttributionCompletenessComplete:
+		return model.AttributionCompletenessComplete
+	case model.AttributionCompletenessPartial:
+		return model.AttributionCompletenessPartial
+	default:
+		return model.AttributionCompletenessUnknown
+	}
 }

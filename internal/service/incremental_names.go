@@ -292,11 +292,10 @@ func incrementalRevisionNamePlan(canonical string, current *model.IncrementalLed
 //     appears, so admitting a new connection does not rename the ones already there. Only
 //     losing the bare-name holder renames anything, and then it is one document.
 //
-// The discriminator is the connector instance id, because that is the thing that actually
-// differs; a source that is not a connector has no instance, so it gets the first 8 hex of
-// its key's digest. Two claimants whose discriminators collide fall back to where this
-// started: the served revision asks for a name another document holds, canonicalNameHolder
-// sees it, and it is reported rather than retried.
+// The discriminator is the connector instance plus a digest of the full source key, so
+// two paths of one connector (or two connections to one table) get distinct qualifiers
+// instead of sharing the same connector prefix. A source that is not a connector has no
+// instance, so its qualifier is the digest alone.
 type datasetNameSpace struct {
 	// winner maps a trimmed ledger name to the source_key that may wear it bare.
 	winner map[string]string
@@ -366,21 +365,23 @@ func (space datasetNameSpace) canonicalName(sourceKey, name string) string {
 	return fmt.Sprintf("%s (src %s)%s", strings.TrimSuffix(name, ext), sourceDiscriminator(sourceKey), ext)
 }
 
-// sourceDiscriminator is the shortest stable thing that tells two claimants of one ledger
-// name apart: the connector instance, since that is what differs when one dataset holds two
-// connections to the same table. A source that is not a connector has no instance id, so it
-// gets the first 8 hex of its key's digest — stable, and never dependent on load order.
+// sourceDiscriminator is the stable path-aware identity that tells two claimants of one
+// ledger name apart. A connector source reads `<instance[:8]>-<sha256(source_key)[:8]>`: the
+// instance stays recognizable while the digest separates two paths of the same connector
+// (and two connections to the same table). A source without a connector instance gets the
+// digest alone — stable, and never dependent on load order.
 func sourceDiscriminator(sourceKey string) string {
+	sum := sha256.Sum256([]byte(sourceKey))
+	digest := hex.EncodeToString(sum[:])[:8]
 	if rest, isConnector := strings.CutPrefix(sourceKey, "connector:"); isConnector {
 		if id, _, found := strings.Cut(rest, ":"); found && id != "" {
 			if len(id) > 8 {
-				return id[:8]
+				id = id[:8]
 			}
-			return id
+			return id + "-" + digest
 		}
 	}
-	sum := sha256.Sum256([]byte(sourceKey))
-	return hex.EncodeToString(sum[:])[:8]
+	return digest
 }
 
 // ledgerRowsOfSource is one source's rows out of a dataset's, and always includes the

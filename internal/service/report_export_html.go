@@ -184,6 +184,15 @@ func reportHTMLBlocks(content string) string {
 			builder.WriteString("<pre><code>" + html.EscapeString(block.text) + "</code></pre>\n")
 		case exportBlockFormula:
 			builder.WriteString("<pre><code>" + html.EscapeString(block.text) + "</code></pre>\n")
+		case exportBlockChart:
+			if block.chart == nil {
+				builder.WriteString("<pre><code>" + html.EscapeString(block.text) + "</code></pre>\n")
+				break
+			}
+			builder.WriteString("<figure class=\"chart\" data-chart-type=\"" + html.EscapeString(block.chart.Type) + "\">\n")
+			builder.WriteString("<figcaption>" + html.EscapeString(exportChartHeading(*block.chart)) + "</figcaption>\n")
+			builder.WriteString(reportHTMLTable(exportChartRows(*block.chart)))
+			builder.WriteString("<details><summary>图表声明式数据</summary><pre><code class=\"language-chart\">" + html.EscapeString(block.text) + "</code></pre></details>\n</figure>\n")
 		case exportBlockImage:
 			// Deliberately not an `<img>`: a delivered file must not fetch anything
 			// when it is opened, so the alt text and the source are printed instead.

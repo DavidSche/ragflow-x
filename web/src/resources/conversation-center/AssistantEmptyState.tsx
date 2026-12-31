@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useCanAccess, useCreatePath, usePermissions, useTranslate } from "ra-core";
 import { Link } from "react-router-dom";
-import { BookOpenCheck, CheckCircle2, Circle, MessageSquare, Rocket, FlaskConical, Info } from "lucide-react";
+import { BookOpenCheck, CheckCircle2, Circle, MessageSquare, Rocket, FlaskConical, Info, Sparkles } from "lucide-react";
+import { useConversationWelcome, type ConversationWelcomeMode } from "./use-conversation-welcome";
+import type { ConversationKind } from "./types";
 import { getOnboardingReadiness, type OnboardingReadiness } from "../trial-runs/types";
 
 type ReadinessKey = "dataset_ready" | "assistant_ready" | "trial_completed" | "first_cited_answer";
@@ -35,8 +37,18 @@ const STEPS: ReadinessStep[] = [
  * assistants I can use" plus a request path through the existing approval chain
  * (no new resource, no 403 page).
  */
-export function AssistantEmptyState({ assistantId }: { assistantId?: string }) {
+interface AssistantEmptyStateProps {
+  assistantId?: string;
+  targetId?: string;
+  targetName?: string;
+  kind?: ConversationKind;
+  onSelectPrompt?: (question: string) => void;
+}
+
+export function AssistantEmptyState({ assistantId, targetId, targetName, kind, onSelectPrompt }: AssistantEmptyStateProps) {
   const t = useTranslate();
+  const { welcome } = useConversationWelcome({ kind: kind ?? "", targetId: targetId ?? "" });
+  const noTarget = !targetId;
   const createPath = useCreatePath();
   const { data: permissions } = usePermissions();
   const { canAccess: canReadDatasets } = useCanAccess({ resource: "dataset", action: "read" });
@@ -87,10 +99,40 @@ export function AssistantEmptyState({ assistantId }: { assistantId?: string }) {
     }
   });
 
+  const showWelcome = Boolean(welcome.welcome || welcome.suggested_questions.length > 0);
+
   return (
     <div className="mb-4 rounded border bg-muted/30 p-4">
+      {showWelcome ? (
+        <section className="mb-4 rounded border bg-background p-3" aria-label={t("conversationCenter.welcome.title")}>
+          <div className="flex items-start gap-2">
+            <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+            <div className="min-w-0">
+              {targetName ? <p className="text-xs font-medium text-muted-foreground">{targetName}</p> : null}
+              {welcome.welcome ? <p className="text-sm">{welcome.welcome}</p> : null}
+            </div>
+          </div>
+          {welcome.suggested_questions.length > 0 ? (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {welcome.suggested_questions.map((question) => (
+                <button
+                  key={question}
+                  type="button"
+                  className="rounded-full border bg-muted/30 px-2.5 py-1 text-left text-xs transition-colors hover:bg-muted"
+                  onClick={() => onSelectPrompt?.(question)}
+                >
+                  {question}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+      {noTarget ? (
+        <>
       <h2 className="text-lg font-semibold">{t("conversationCenter.empty_question")}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{t("scenarioTemplates.emptyState.subtitle")}</p>
+      <ModesSection modes={welcome.modes} />
 
       {readiness ? (
         <p className="mt-2 text-xs text-muted-foreground">
@@ -183,6 +225,26 @@ export function AssistantEmptyState({ assistantId }: { assistantId?: string }) {
         <li>{t("conversationCenter.example_3")}</li>
         <li>{t("conversationCenter.example_4")}</li>
       </ul>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function ModesSection({ modes }: { modes: ConversationWelcomeMode[] }) {
+  const t = useTranslate();
+  if (modes.length === 0) return null;
+  return (
+    <div className="mt-3">
+      <p className="text-xs text-muted-foreground">{t("conversationCenter.welcome.modes_hint")}</p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-3" data-testid="conversation-mode-cards">
+        {modes.map((mode) => (
+          <div key={mode.id} className="rounded border bg-background p-3">
+            <p className="text-sm font-medium">{mode.name}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{mode.description}</p>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

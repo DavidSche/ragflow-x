@@ -12,14 +12,19 @@ export async function uploadChatAttachment(input: {
   chatId: string;
   sessionId?: string;
   file: File;
+  idempotencyKey?: string;
+  agentRunId?: string;
 }): Promise<UploadedFileMeta> {
   const form = new FormData();
   form.append("file", input.file);
   const params = new URLSearchParams();
   params.set("chat_id", input.chatId);
   if (input.sessionId) params.set("session_id", input.sessionId);
+  const headers: Record<string, string> = {};
+  if (input.idempotencyKey) headers["Idempotency-Key"] = input.idempotencyKey;
+  if (input.agentRunId) headers["X-Agent-Run-ID"] = input.agentRunId;
   return unwrap<UploadedFileMeta>(
-    api.post(`/chat/upload?${params.toString()}`, form),
+    api.post(`/chat/upload?${params.toString()}`, form, { headers }),
   );
 }
 
@@ -31,11 +36,16 @@ export async function uploadChatAttachment(input: {
 export async function uploadAgentAttachment(input: {
   agentId: string;
   file: File;
+  idempotencyKey?: string;
+  agentRunId?: string;
 }): Promise<UploadedFileMeta> {
   const form = new FormData();
   form.append("file", input.file);
+  const headers: Record<string, string> = {};
+  if (input.idempotencyKey) headers["Idempotency-Key"] = input.idempotencyKey;
+  if (input.agentRunId) headers["X-Agent-Run-ID"] = input.agentRunId;
   return unwrap<UploadedFileMeta>(
-    api.post(`/agents/${encodeURIComponent(input.agentId)}/upload`, form),
+    api.post(`/agents/${encodeURIComponent(input.agentId)}/upload`, form, { headers }),
   );
 }
 

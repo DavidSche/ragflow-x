@@ -104,7 +104,7 @@ if [ "${1:-}" = "--selftest" ]; then
     local want="$1"; shift
     local out rc
     out="$(env "$@" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -qF -- "$want"; then
+    if [ "$rc" -eq 0 ] || ! grep -qF -- "$want" <<< "$out"; then
       say "SELFTEST FAIL: a broken artifact was accepted (or refused for the wrong reason)"
       say "  wanted: $want"
       printf '%s\n' "$out" | sed -n '1,14p'

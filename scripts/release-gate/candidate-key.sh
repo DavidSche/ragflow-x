@@ -83,7 +83,7 @@ if [ "${1:-}" = "--selftest" ]; then
   printf '{"Replace":{"%s":"%s"}}\n' \
     "$(winpath cmd/goldtool)/candchain_test.go" "$(winpath "$tmp")/renamed_test.go" > "$tmp/overlay.json"
   out="$(CK_TEST_OVERLAY="$tmp/overlay.json" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'TestCandidateKappaCountsRowsNotClaims'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'TestCandidateKappaCountsRowsNotClaims' <<< "$out"; then
     say "SELFTEST FAIL: a renamed (i.e. deleted) test went unnoticed"
     say "$out"
     exit 1
@@ -94,7 +94,7 @@ if [ "${1:-}" = "--selftest" ]; then
   # what goes away is the one sentence that says two rows of the same claim are two rows.
   sed '/candidate_index/d' "$MANUAL" > "$tmp/manual-nokey.md"
   out="$(CAND_MANUAL="$tmp/manual-nokey.md" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'does not name'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'does not name' <<< "$out"; then
     say "SELFTEST FAIL: a manual with no candidate_index in it was accepted"
     say "$out"
     exit 1
@@ -105,7 +105,7 @@ if [ "${1:-}" = "--selftest" ]; then
   # candidate judgements, and every other check would still pass.
   sed '/candidateSideLabels/d' "$ASSEMBLE" > "$tmp/assemble.go"
   out="$(CAND_ASSEMBLE="$tmp/assemble.go" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'assemble no longer refuses'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'assemble no longer refuses' <<< "$out"; then
     say "SELFTEST FAIL: an assemble that silently accepts the candidate side was accepted"
     say "$out"
     exit 1
@@ -127,11 +127,11 @@ else
     good "go test ./cmd/goldtool/ -run '${run_pattern}' passes"
   else
     bad "the candidate-key tests fail (exit $rc)"
-    printf '%s\n' "$testout" | grep -E '^(--- FAIL|FAIL|    )' | head -8
+    grep -E '^(--- FAIL|FAIL|    )' <<< "$testout" | sed -n '1,8p'
   fi
   gone=0
   for t in "${REQUIRED_TESTS[@]}"; do
-    if ! printf '%s\n' "$testout" | grep -qE -- "--- PASS: $t([[:space:]]|$)"; then
+    if ! grep -qE -- "--- PASS: $t([[:space:]]|$)" <<< "$testout"; then
       bad "$t did not run: the claim it pins is unguarded now"
       gone=1
     fi
@@ -184,15 +184,15 @@ if [ -f "$CANDWS" ]; then
   if go build -o "$tmpbin/goldtool" ./cmd/goldtool 2>/dev/null; then
     "$tmpbin/goldtool" labels --stub --worksheet "$CANDWS" --annotator s23 \
       --out "$tmpbin/labels.jsonl" >"$tmpbin/out.txt" 2>"$tmpbin/err.txt"; rc=$?
-    got_rows="$(grep -o '"items": [0-9]*' "$tmpbin/out.txt" | head -1 | tr -dc '0-9' || true)"
-    got_ids="$(grep -o '"item_ids": [0-9]*' "$tmpbin/out.txt" | head -1 | tr -dc '0-9' || true)"
+    got_rows="$(grep -o '"items": [0-9]*' "$tmpbin/out.txt" | sed -n '1p' | tr -dc '0-9' || true)"
+    got_ids="$(grep -o '"item_ids": [0-9]*' "$tmpbin/out.txt" | sed -n '1p' | tr -dc '0-9' || true)"
     want_rows="$(wc -l < "$CANDWS" | tr -dc '0-9')"
     if [ "$rc" -eq 0 ] && [ "$got_rows" = "$want_rows" ] && [ "${got_ids:-0}" -gt 0 ] \
        && [ "$got_rows" -gt "$got_ids" ]; then
       good "$CANDWS: $got_rows candidate rows over $got_ids claims (rows > claims, as §9.1.3 一 says)"
     else
       bad "$CANDWS: stub says ${got_rows:-?} rows / ${got_ids:-?} claims (exit $rc, file has $want_rows lines)"
-      printf '%s\n' "$(cat "$tmpbin/err.txt")" | head -4
+      printf '%s\n' "$(cat "$tmpbin/err.txt")" | sed -n '1,4p'
     fi
   else
     bad "cmd/goldtool does not build"

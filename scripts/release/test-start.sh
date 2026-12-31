@@ -61,7 +61,7 @@ check_rc() { # <want> <label>
 }
 
 check_out() { # <needle> <label>
-	if printf '%s' "$OUT" | grep -qF -- "$1"; then ok "$2"; else bad "$2" "missing: $1" "output: $(printf '%s' "$OUT" | head -c 500)"; fi
+	if grep -qF -- "$1" <<< "$OUT"; then ok "$2"; else bad "$2" "missing: $1" "output: $(head -c 500 <<< "$OUT")"; fi
 }
 
 # Stub server: echoes the environment the launcher injected, then listens on the

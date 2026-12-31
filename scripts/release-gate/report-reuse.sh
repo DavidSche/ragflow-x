@@ -616,12 +616,12 @@ PY
   if out=$(run_reuse --report "$tmp/good.json" --plan "$tmp/plan.tsv" --digest "$DIG_A" \
                        --rev "$origin" $base 2>"$tmp/err"); then
     cases=$((cases + 1))
-    if printf '%s' "$out" | grep -q $'\r'; then
+    if grep -q $'\r' <<< "$out"; then
       echo "  FAIL control: the TSV carries a CR — a caller that splits on TAB gets a stray byte"; fails=$((fails + 3))
     else
       echo "  ok   control: the TSV is LF on this platform (a CR would break every borrowed row)"
     fi
-    n=$(printf '%s\n' "$out" | grep -c '^reuse	')
+    n=$(grep -c '^reuse	' <<< "$out")
     if [ "$n" = "4" ]; then
       echo "  ok   control: same tree → 4 of 8 rows reusable, 4 re-run here"
     else
@@ -645,9 +645,9 @@ PY
     need_rerun="s07.go-test-all s10.changelog s25.openapi-freshness b02.packaging-drill"
     missing=""
     for id in $need_rerun; do
-      printf '%s\n' "$out" | grep -q "^rerun	$id	" || missing="$missing $id"
+      grep -q "^rerun	$id	" <<< "$out" || missing="$missing $id"
     done
-    if [ -z "$missing" ] && [ "$(printf '%s\n' "$out" | grep -c '^reuse	')" = "1" ]; then
+    if [ -z "$missing" ] && [ "$(grep -c '^reuse	' <<< "$out")" = "1" ]; then
       echo "  ok   a docs-only commit → 1 code row reused, s07/s25/s10/b02 re-run because they read it"
     else
       echo "  FAIL docs-only: missing re-run:$missing"; fails=$((fails + 1))

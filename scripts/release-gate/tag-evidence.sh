@@ -86,7 +86,7 @@ evidence() {
   # A baselined tag is a *written* decision about a tag that predates the rule, not a gap:
   # every line in those files says why it is there.
   for base in "$@"; do
-    if [ -n "$base" ] && [ -f "$base" ] && awk '{print $1}' "$base" 2>/dev/null | grep -qx -- "$tag"; then
+    if [ -n "$base" ] && [ -f "$base" ] && awk -v want="$tag" '$1 == want { found = 1 } END { exit !found }' "$base" 2>/dev/null; then
       printf 'ok: %s is named in %s — exempt from the evidence rule\n' "$tag" "$(basename "$base")"
       return 0
     fi
@@ -112,13 +112,13 @@ evidence() {
   [ -n "$commit" ] || { printf 'NO: refs/tags/%s does not peel to a commit\n' "$tag"; return 1; }
 
   body=$(git -C "$repo" cat-file -p "refs/tags/$tag" 2>/dev/null || echo "")
-  if ! printf '%s\n' "$body" | grep -qx 'Release-Gate: PASS'; then
+  if ! grep -qx 'Release-Gate: PASS' <<< "$body"; then
     printf 'NO: %s does not say "Release-Gate: PASS" — tag-push.sh writes that block; a hand-typed tag does not\n' "$tag"
     return 1
   fi
-  if ! printf '%s\n' "$body" | grep -qx "Release-Gate-Commit: $commit"; then
+  if ! grep -qx "Release-Gate-Commit: $commit" <<< "$body"; then
     printf 'NO: %s names %s but points at %s — the block has to describe its own commit\n' \
-      "$tag" "$(printf '%s\n' "$body" | sed -n 's/^Release-Gate-Commit: //p' | head -1)" "${commit:0:12}"
+      "$tag" "$(printf '%s\n' "$body" | sed -n 's/^Release-Gate-Commit: //p' | sed -n '1p')" "${commit:0:12}"
     return 1
   fi
 

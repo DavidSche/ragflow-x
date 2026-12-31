@@ -146,7 +146,7 @@ if [ "${1:-}" = "--selftest" ]; then
     local d="$1" out rc
     printf '\nDEFAULT_PASSWORD = "%s"\n' "$SYNTH" >> "$d/t16_live_drill.py"
     out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'stores a credential'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'stores a credential' <<< "$out"; then
       say "SELFTEST FAIL: a password literal in a tracked probe was accepted"; say "$out"; return 1
     fi
   }
@@ -154,7 +154,7 @@ if [ "${1:-}" = "--selftest" ]; then
     local d="$1" out rc
     sed '/("S8", "acknowledge one finding/d' "$T16" > "$d/t16_live_drill.py"
     out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'steps in the contract'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'steps in the contract' <<< "$out"; then
       say "SELFTEST FAIL: a deleted step went unnoticed"; say "$out"; return 1
     fi
   }
@@ -162,7 +162,7 @@ if [ "${1:-}" = "--selftest" ]; then
     local d="$1" out rc
     printf '\nimport t16_live_drill  # noqa: F401\n' >> "$d/t02_seed_gold_pool.py"
     out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'must not import the drill'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'must not import the drill' <<< "$out"; then
       say "SELFTEST FAIL: T02 importing the drill was accepted"; say "$out"; return 1
     fi
   }
@@ -170,7 +170,7 @@ if [ "${1:-}" = "--selftest" ]; then
     local d="$1" out rc
     printf '\nDEFAULT_PASS="${RGX_VERIFY_PASS:-%s}"\n' "$SYNTH" >> "$d/t16_live_drill.py"
     out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'stores a credential'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'stores a credential' <<< "$out"; then
       say "SELFTEST FAIL: a literal hidden in a \${VAR:-literal} default was accepted"; say "$out"; return 1
     fi
   }
@@ -178,7 +178,7 @@ if [ "${1:-}" = "--selftest" ]; then
     local d="$1" out rc
     sed 's/if hinted <= 0:/if False:/' "$W4" > "$d/w4_artifact_landing.py"
     out="$("$PY" "$d/w4_artifact_landing.py" --selftest 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'failed'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'failed' <<< "$out"; then
       say "SELFTEST FAIL: a W-4 verdict that reports 'not yet' as established was accepted"; say "$out"; return 1
     fi
   }
@@ -193,7 +193,7 @@ if [ "${1:-}" = "--selftest" ]; then
 %s
 ' "out=\"\$(\"\$PY\" \"\$DIR/$W\" --status 2>&1)\""; }     > "$d/probes-executes-writer.sh"
     out="$(PROBES_SH="$d/probes-executes-writer.sh" "$PY" "$WAITTEST" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'must not run the writer'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'must not run the writer' <<< "$out"; then
       say "SELFTEST FAIL: a gate line that runs the W-4 writer was accepted"; say "$out"; return 1
     fi
   }
@@ -206,7 +206,7 @@ def _post_that_should_not_exist(client, path):
     return client.session.post(path)
 '; }     > "$d/w4_compiler_evidence.py"
     out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'can write'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'can write' <<< "$out"; then
       say "SELFTEST FAIL: a diagnosis probe that can write was accepted"; say "$out"; return 1
     fi
   }
@@ -216,7 +216,7 @@ def _post_that_should_not_exist(client, path):
     local d="$1" out rc
     sed 's/^        assert_read_only(method) .*$/        pass  # guard removed/'     "$EVID" > "$d/w4_compiler_evidence.py"
     out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'not called above the request seam'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'not called above the request seam' <<< "$out"; then
       say "SELFTEST FAIL: a read-only guard lifted off the request seam was accepted"; say "$out"; return 1
     fi
   }
@@ -227,7 +227,7 @@ def _post_that_should_not_exist(client, path):
     local d="$1" out rc
     sed 's/^    if not failed:$/    if False:/' "$WAIT" > "$d/w4_wait_state.py"
     out="$(PROBES_SH="$0" "$PY" "$d/test_w4_wait_state.py" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'test_a_clean_set_has_nothing_to_repair'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'test_a_clean_set_has_nothing_to_repair' <<< "$out"; then
       say "SELFTEST FAIL: a repair predicate that authorises a write with nothing to repair was accepted"; say "$out"; return 1
     fi
   }
@@ -238,7 +238,7 @@ def _post_that_should_not_exist(client, path):
     local d="$1" out rc
     sed 's/^    if busy:$/    if False:/' "$WAIT" > "$d/w4_wait_state.py"
     out="$(PROBES_SH="$0" "$PY" "$d/test_w4_wait_state.py" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'test_busy_refuses_the_repair'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'test_busy_refuses_the_repair' <<< "$out"; then
       say "SELFTEST FAIL: a repair predicate that permits a second dispatch over a running parse was accepted"; say "$out"; return 1
     fi
   }
@@ -251,7 +251,7 @@ def _post_that_should_not_exist(client, path):
     mkdir -p "$d/scan"
     printf '#!/usr/bin/env bash\nAX_PASS="${RAGRFLOW_X_PASS:-%s}"\n' "$SYNTH" > "$d/scan/compare.sh"
     out="$(PROBES_SCAN_ROOT="$d/scan" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'a tracked script stores a credential'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'a tracked script stores a credential' <<< "$out"; then
       say "SELFTEST FAIL: a literal hidden in a \${VAR:-literal} default outside scripts/probes was accepted"; say "$out"; return 1
     fi
   }
@@ -264,7 +264,7 @@ def _post_that_should_not_exist(client, path):
       | grep -vE '^scripts/probes/|^scripts/release-gate/probes\.sh$' \
       | grep -vF 'test/e2e/scenario-templates/e2e_scenario_templates.py' > "$d/scan-list.txt"
     out="$(PROBES_SCAN_LIST="$d/scan-list.txt" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'no longer covers a file item 24 names'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'no longer covers a file item 24 names' <<< "$out"; then
       say "SELFTEST FAIL: a credential walk that stopped covering an e2e script was accepted"; say "$out"; return 1
     fi
   }
@@ -279,7 +279,7 @@ def _post_that_should_not_exist(client, path):
       say "SELFTEST FAIL: the WS_PASS exemption mutation could not be built (the line moved)"; return 1
     fi
     out="$(PROBES_SCAN_ROOT="$d/scan2" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'a tracked script stores a credential'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'a tracked script stores a credential' <<< "$out"; then
       say "SELFTEST FAIL: the WS_PASS exemption accepted a changed value"; say "$out"; return 1
     fi
   }
@@ -292,7 +292,7 @@ def _post_that_should_not_exist(client, path):
     local d="$1" out rc
     sed 's/^                      if id(log) not in overtaken\]$/                      ]/'     "$EVID" > "$d/w4_compiler_evidence.py"
     out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'a later success overtook are historical'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'a later success overtook are historical' <<< "$out"; then
       say "SELFTEST FAIL: a probe that reads every logged failure as a live contradiction was accepted"; say "$out"; return 1
     fi
   }
@@ -302,7 +302,7 @@ def _post_that_should_not_exist(client, path):
     local d="$1" out rc
     sed 's/^        return int(chunks or 0) > 0$/        return True/'     "$EVID" > "$d/w4_compiler_evidence.py"
     out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'a failure nothing overtook still contradicts'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'a failure nothing overtook still contradicts' <<< "$out"; then
       say "SELFTEST FAIL: a probe that treats every failure as overtaken was accepted"; say "$out"; return 1
     fi
   }
@@ -312,7 +312,7 @@ def _post_that_should_not_exist(client, path):
     local d="$1" out rc
     sed '/("S4", "boundary:/d' "$T27" > "$d/t27_chat_only_role.py"
     out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 't27_chat_only_role.py prints 5 steps'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 't27_chat_only_role.py prints 5 steps' <<< "$out"; then
       say "SELFTEST FAIL: a step deleted from T27's contract went unnoticed"; say "$out"; return 1
     fi
   }
@@ -321,7 +321,7 @@ def _post_that_should_not_exist(client, path):
     local d="$1" out rc
     { printf '\n'; printf 'DEFAULT_PASSWORD = "%s"\n' "$SYNTH"; } >> "$d/t27_chat_only_role.py"
     out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'stores a credential'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'stores a credential' <<< "$out"; then
       say "SELFTEST FAIL: a credential literal in T27 was accepted (the walk does not cover the new probe)"; say "$out"; return 1
     fi
   }
@@ -332,7 +332,7 @@ def _post_that_should_not_exist(client, path):
     local d="$1" out rc
     sed '/("S7", "assignment:/d' "$T29" > "$d/t29_role_tenant_isolation.py"
     out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 't29_role_tenant_isolation.py prints 8 steps'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 't29_role_tenant_isolation.py prints 8 steps' <<< "$out"; then
       say "SELFTEST FAIL: a step deleted from T29's contract went unnoticed"; say "$out"; return 1
     fi
   }
@@ -344,7 +344,7 @@ def _post_that_should_not_exist(client, path):
     sed 's/^                use_gzip = _parse_q(ae) and len(body) >= 1024$/                use_gzip = "gzip" in ae and len(body) >= 1024/' \
       "$T30" > "$d/t30_webfs_encoding.py"
     out="$("$PY" "$d/t30_webfs_encoding.py" --selftest 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'SELFTEST FAIL'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'SELFTEST FAIL' <<< "$out"; then
       say "SELFTEST FAIL: a T30 selftest whose two front doors behave alike was accepted"; say "$out"; return 1
     fi
   }
@@ -355,7 +355,7 @@ def _post_that_should_not_exist(client, path):
     local d="$1" out rc
     { printf '\n'; printf 'DEFAULT_PASS = os.environ.get("RGX_VERIFY_PASS", "%s")\n' "$SYNTH"; } >> "$d/w4_drill.py"
     out="$(PROBES_DIR="$d" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'stores a credential'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'stores a credential' <<< "$out"; then
       say "SELFTEST FAIL: a credential default in w4_drill.py was accepted (the driver is outside the walk)"; say "$out"; return 1
     fi
   }
@@ -467,7 +467,7 @@ if [ -z "$secret_hits" ]; then
   good "no credential literal is assigned in any probe (the shape check, not a word list)"
 else
   bad "a probe stores a credential"
-  printf '%s\n' "$secret_hits" | head -5
+  printf '%s\n' "$secret_hits" | sed -n '1,5p'
 fi
 # The drill's own history, by name: these are the strings v1.28 removed, and a recurrence
 # means someone pasted the old `localenv` copy back in.
@@ -476,7 +476,7 @@ if [ -z "$hist_hits" ]; then
   good "none of the historical drill credentials appear (the names v1.28 removed)"
 else
   bad "a historical drill credential is back in the tree"
-  printf '%s\n' "$hist_hits" | head -5
+  printf '%s\n' "$hist_hits" | sed -n '1,5p'
 fi
 
 # ── ①b the same shapes outside `scripts/probes/` (doc/304 §7 item 24) ────────
@@ -505,10 +505,10 @@ scan_files() {
 }
 SCAN_LIST="$(scan_files)"
 if [ -z "${PROBES_SCAN_ROOT:-}" ]; then
-  scan_n="$(printf '%s\n' "$SCAN_LIST" | grep -c . || true)"
+  scan_n="$(grep -c . <<< "$SCAN_LIST" || true)"
   scan_lost=""
   for f in scripts/template-capability-compare.sh test/e2e/scenario-templates/e2e_scenario_templates.py; do
-    printf '%s\n' "$SCAN_LIST" | grep -qxF "$f" || scan_lost="$scan_lost $f"
+    grep -qxF "$f" <<< "$SCAN_LIST" || scan_lost="$scan_lost $f"
   done
   if [ -n "$scan_lost" ]; then
     bad "the credential walk no longer covers a file item 24 names:$scan_lost"
@@ -528,7 +528,7 @@ while IFS= read -r f; do
   [ -n "$f" ] || continue
   hits="$( { grep -nE "$DIRECT" "$f" 2>/dev/null || true; grep -nE "$HIDDEN" "$f" 2>/dev/null || true; grep -nE "$PYHIDDEN" "$f" 2>/dev/null || true; } )"
   case "$f" in
-    */scenario-templates/*|test/e2e/scenario-templates/*) hits="$(printf '%s\n' "$hits" | grep -vE "$EXEMPT" || true)" ;;
+    */scenario-templates/*|test/e2e/scenario-templates/*) hits="$(grep -vE "$EXEMPT" <<< "$hits" || true)" ;;
   esac
   [ -n "$hits" ] && tree_hits="$tree_hits$(printf '%s\n' "$hits" | sed "s|^|$f:|")"$'\n'
 done <<< "$SCAN_LIST"
@@ -536,7 +536,7 @@ if [ -z "$tree_hits" ]; then
   good "no credential literal outside scripts/probes/ either (the same three shapes, item 24's tail)"
 else
   bad "a tracked script stores a credential"
-  printf '%s\n' "$tree_hits" | sed '/^$/d' | head -5
+  printf '%s\n' "$tree_hits" | sed '/^$/d' | sed -n '1,5p'
 fi
 # The historical names, over the same walk and with no exemption: this is the check that
 # would catch a re-added `WS_PASS = "…"` even though the shape exemption above allows the
@@ -551,7 +551,7 @@ if [ -z "$tree_hist" ]; then
   good "no historical drill credential anywhere in the walk (no exemption applies here)"
 else
   bad "a historical drill credential is outside scripts/probes/ too"
-  printf '%s\n' "$tree_hist" | sed '/^$/d' | head -5
+  printf '%s\n' "$tree_hist" | sed '/^$/d' | sed -n '1,5p'
 fi
 # A credential must not reach the evidence either: the drill writes `summary.json` and
 # `summary.md` under `tmp/`, and a password in an artifact is a password in a chat message.
@@ -591,14 +591,14 @@ for spec in "$T16:RGX_VERIFY_PASS:--only S1" "$T02:RGX_VERIFY_PASS:" "$W4:RGX_VE
     bad "$base without a password: exit $rc, want 2"
     printf '%s\n' "$out" | tail -3
   fi
-  if printf '%s' "$out" | grep -q "$var"; then
+  if grep -q "$var" <<< "$out"; then
     good "$base names $var in the refusal: the operator is told what to export"
   else
     bad "$base does not name $var: 'a credential is required' without saying which one"
   fi
   # The refusal must come before the first request, or it is a login failure wearing a
   # usage message — and a wrong host would then look like a missing variable.
-  if printf '%s' "$out" | grep -qiE 'environment unavailable|ConnectionError|Max retries'; then
+  if grep -qiE 'environment unavailable|ConnectionError|Max retries' <<< "$out"; then
     bad "$base tried the network before refusing"
   else
     good "$base refuses before the first HTTP call"
@@ -617,25 +617,25 @@ check_offline() {  # file, want_steps, want_vars
     printf '%s\n' "$out" | tail -3
     return
   fi
-  got="$(printf '%s\n' "$out" | grep -cE '^  [SK][0-9]+ ' || true)"
+  got="$(grep -cE '^  [SK][0-9]+ ' <<< "$out" || true)"
   if [ "${got:-0}" = "$want_steps" ]; then
     good "$base prints its ${want_steps} steps in the contract"
   else
     bad "$base prints ${got:-0} steps in the contract, want ${want_steps}"
   fi
   for v in $want_vars; do
-    if printf '%s\n' "$out" | grep -q "$v"; then
+    if grep -q "$v" <<< "$out"; then
       good "$base declares $v"
     else
       bad "$base does not declare $v: the requirement would be discovered at failure time"
     fi
   done
-  if printf '%s\n' "$out" | grep -q 'nothing was contacted'; then
+  if grep -q 'nothing was contacted' <<< "$out"; then
     good "$base says it contacted nothing: offline is not a quiet live run"
   else
     bad "$base --offline does not say it contacted nothing"
   fi
-  if printf '%s\n' "$out" | grep -q '3 = ran but skipped'; then
+  if grep -q '3 = ran but skipped' <<< "$out"; then
     good "$base publishes exit 3 as 'ran but skipped' (a skip is not a pass)"
   else
     bad "$base does not publish exit 3: a partial run could be read as a pass"
@@ -672,8 +672,8 @@ fi
 # is the failure mode exit code 3 exists to prevent.
 # ── ⑤ the W-4 probe can prove its own verdicts fail ─────────────────────────
 out="$("$PY" "$W4" --selftest 2>&1)"; rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'SELFTEST OK'; then
-  good "w4_artifact_landing.py --selftest: $(printf '%s' "$out" | head -1)"
+if [ "$rc" -eq 0 ] && grep -q 'SELFTEST OK' <<< "$out"; then
+  good "w4_artifact_landing.py --selftest: $(printf '%s' "$out" | sed -n '1p')"
 else
   bad "w4_artifact_landing.py --selftest failed (rc=$rc): the W-4 verdicts are unproven"
   printf '%s
@@ -686,7 +686,7 @@ fi
 # a separate file that imports only the pure module, so running them here cannot start a
 # compile — that separation is itself one of the tests (`test_probes_sh_never_executes_the_writer`).
 out="$(PROBES_SH="$0" "$PY" "$WAITTEST" 2>&1)"; rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'SELFTEST OK'; then
+if [ "$rc" -eq 0 ] && grep -q 'SELFTEST OK' <<< "$out"; then
   good "test_w4_wait_state.py: $(printf '%s' "$out" | sed -n 's/.*wait-state selftest: \([0-9]*\) case.*/\1/p') case(s), idle/busy/failed/unknown, timeout fails closed"
 else
   bad "test_w4_wait_state.py failed (rc=$rc): the wait classifier's refusals are unproven"
@@ -700,8 +700,8 @@ fi
 # root cause it does not have. `--selftest` asserts the exact verdict *and* exit code for
 # each case, so a permissive classifier turns it red.
 out="$("$PY" "$EVID" --selftest 2>&1)"; rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'SELFTEST OK'; then
-  good "w4_compiler_evidence.py --selftest: $(printf '%s' "$out" | grep -c '^ok ' ) case(s), named/unknown/no-failure/contradicted kept apart"
+if [ "$rc" -eq 0 ] && grep -q 'SELFTEST OK' <<< "$out"; then
+  good "w4_compiler_evidence.py --selftest: $(grep -c '^ok ' <<< "$out") case(s), named/unknown/no-failure/contradicted kept apart"
 else
   bad "w4_compiler_evidence.py --selftest failed (rc=$rc): its verdicts are unproven"
   printf '%s
@@ -730,7 +730,7 @@ if [ -z "$verbs" ]; then
 else
   bad "the diagnosis probe can write:"
   printf '%s
-' "$verbs" | head -5
+' "$verbs" | sed -n '1,5p'
 fi
 if grep -q 'does NOT advance W-4' "$EVID"; then
   good "the probe says out loud that a named cause does not advance A/B/C/D"
@@ -744,7 +744,7 @@ fi
 # carrying that rule and requires S2 (q=0) to go red — the step, not "some failure", because
 # a typo would produce a failure too.
 out="$("$PY" "$T30" --selftest 2>&1)"; rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'SELFTEST OK'; then
+if [ "$rc" -eq 0 ] && grep -q 'SELFTEST OK' <<< "$out"; then
   good "t30_webfs_encoding.py --selftest: the old substring rule goes red, the q-value rule passes"
 else
   bad "t30_webfs_encoding.py --selftest failed (rc=$rc): a green live run would not prove the fix"

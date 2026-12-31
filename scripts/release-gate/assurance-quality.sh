@@ -39,7 +39,7 @@ cd "$ROOT" || exit 1
 
 SRC_FILE="${QUALITY_SELFCHECK_FILE:-internal/service/report_quality_selfcheck.go}"
 TESTS_FILE="${QUALITY_SELFCHECK_TESTS:-internal/service/report_quality_selfcheck_test.go}"
-DOC_301="${QUALITY_301_FILE:-$(ls doc/develop/301-*.md 2>/dev/null | head -n 1)}"
+DOC_301="${QUALITY_301_FILE:-$(ls doc/develop/301-*.md 2>/dev/null | sed -n '1p')}"
 SKIP_GO="${QUALITY_SKIP_GO:-0}"
 
 fail=0
@@ -77,7 +77,7 @@ if [ "${1:-}" = "--selftest" ]; then
   # §9.4's any more. This is the failure mode the whole second check exists for.
   sed 's/`not_found` 为 0/`not_found` 很少/' "$SRC_FILE" > "$tmp/paraphrase.go"
   out="$(QUALITY_SKIP_GO=1 QUALITY_SELFCHECK_FILE="$tmp/paraphrase.go" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'not in 301 §9.4 verbatim'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'not in 301 §9.4 verbatim' <<< "$out"; then
     say "SELFTEST FAIL: a paraphrase in the function was accepted"
     say "$out"
     exit 1
@@ -87,7 +87,7 @@ if [ "${1:-}" = "--selftest" ]; then
   # ② a triple deleted: four rows plus a green log would be a shorter, greener §9.4.
   grep -v 'qualitySelfCheckAbstain' "$SRC_FILE" > "$tmp/missing.go"
   out="$(QUALITY_SKIP_GO=1 QUALITY_SELFCHECK_FILE="$tmp/missing.go" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'declares 4 triple'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'declares 4 triple' <<< "$out"; then
     say "SELFTEST FAIL: a deleted row was accepted"
     say "$out"
     exit 1
@@ -98,7 +98,7 @@ if [ "${1:-}" = "--selftest" ]; then
   # from both sides: a doc that drifts is how "跑在 CI 里" becomes a story.
   grep -v '^| `supported` 行' "$DOC_301" > "$tmp/301.md"
   out="$(QUALITY_SKIP_GO=1 QUALITY_301_FILE="$tmp/301.md" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'not in 301 §9.4 verbatim: | `supported` 行'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'not in 301 §9.4 verbatim: | `supported` 行' <<< "$out"; then
     say "SELFTEST FAIL: a row missing from the document was accepted"
     say "$out"
     exit 1
@@ -112,7 +112,7 @@ if [ "${1:-}" = "--selftest" ]; then
   # refused, or the gate would again be certifying a sentence nothing can evaluate.
   sed -e 's/`rgx_report_citation` 的列能否命名冲突候选（按列名形状），每条引用能否解析到证据快照/`conflict_ref`（候选）出现在 `rgx_report_citation` 的次数/'       -e 's/0 列可命名候选；悬空快照为 0/0/' "$SRC_FILE" > "$tmp/oldrow4.go"
   out="$(QUALITY_SKIP_GO=1 QUALITY_SELFCHECK_FILE="$tmp/oldrow4.go" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'not in 301 §9.4 verbatim'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'not in 301 §9.4 verbatim' <<< "$out"; then
     say "SELFTEST FAIL: the unimplementable row 4 came back and was accepted"
     say "$out"
     exit 1
@@ -131,32 +131,32 @@ if [ "$SKIP_GO" != "1" ]; then
     bad "the table test did not pass"
     printf '%s\n' "$table" | tail -20
   fi
-  rows="$(printf '%s\n' "$table" | grep -c 'quality-row: id=' || true)"
+  rows="$(grep -c 'quality-row: id=' <<< "$table" || true)"
   if [ "${rows:-0}" = "5" ]; then
     good "the evaluator prints five rows (the script parses exactly five)"
   else
     bad "the evaluator printed ${rows:-0} row(s), want 5: §9.4 has five checks and a shorter table is greener for free"
   fi
   for id in Q-1 Q-2 Q-3 Q-4 Q-5; do
-    if printf '%s\n' "$table" | grep -q "quality-row: id=$id "; then
+    if grep -q "quality-row: id=$id " <<< "$table"; then
       good "$id reaches the log"
     else
       bad "$id is missing from the log"
     fi
   done
-  if printf '%s\n' "$table" | grep 'quality-row: id=' | grep -qv 'sample='; then
+  if grep 'quality-row: id=' <<< "$table" | grep -v 'sample=' >/dev/null; then
     bad "a row prints no sample size"
   else
     good "every row prints its sample size"
   fi
-  notpass="$(printf '%s\n' "$table" | grep 'quality-row: id=' | grep -vc 'verdict=pass' || true)"
+  notpass="$(grep 'quality-row: id=' <<< "$table" | grep -vc 'verdict=pass' || true)"
   if [ "${notpass:-0}" != "0" ]; then
     bad "$notpass row(s) are not pass on the committed fixture:"
-    printf '%s\n' "$table" | grep 'quality-row: id=' | grep -v 'verdict=pass'
+    grep 'quality-row: id=' <<< "$table" | grep -v 'verdict=pass'
   else
     good "every row is pass on the committed fixture (no unverified, no fail)"
   fi
-  if printf '%s\n' "$table" | grep -q 'quality-ceiling: abstain_model_uncertain=0.15'; then
+  if grep -q 'quality-ceiling: abstain_model_uncertain=0.15' <<< "$table"; then
     good "the abstain ceiling is printed as 0.15 (a share of abstentions, §9.4)"
   else
     bad "the 15% ceiling is not printed: the ceiling would be a constant nobody can audit"
@@ -170,11 +170,11 @@ if [ "$SKIP_GO" != "1" ]; then
     out="$(go test ./internal/service -count=1 -run "^${name}$" -v 2>&1)"
     if [ $? -ne 0 ]; then
       bad "$name did not pass: the '$kind' direction is unproven"
-      printf '%s\n' "$out" | grep -E '^(---|    ---)' | head -12
+      grep -E '^(---|    ---)' <<< "$out" | sed -n '1,12p'
     fi
     # Subtests are indented in `go test -v` output, so the anchor is the name, not the
     # column: `--- PASS: parent/case`.
-    got="$(printf '%s\n' "$out" | grep -c -- "--- PASS: ${name}/" || true)"
+    got="$(grep -c -- "--- PASS: ${name}/" <<< "$out" || true)"
     if [ "${got:-0}" -ge "$want" ]; then
       good "$name: ${got} probe(s) that ${kind} (want >= ${want})"
     else
@@ -199,7 +199,7 @@ else
   say "      so this comparison did not run in this checkout — the code-side checks above did."
   else
     rows="$(quality_rows "$SRC_FILE")"
-    count="$(printf '%s\n' "$rows" | grep -c '^| ' || true)"
+    count="$(grep -c '^| ' <<< "$rows" || true)"
     if [ "${count:-0}" = "5" ]; then
       good "the function declares five (check, expectation, failure-means) triples"
     else

@@ -406,6 +406,8 @@ export function ConversationCenter({
     context: ConversationContext | null;
     reportContext?: ReportContextRef;
     attachments: AttachmentDraft[];
+    idempotencyKey?: string;
+    agentRunId?: string;
   } | null>(null);
 
   const abortRef = useRef<ConversationStream | null>(null);
@@ -1587,6 +1589,7 @@ export function ConversationCenter({
     files: AttachmentDraft[],
     uploadTarget: ConversationTargetRef,
     uploadContext: ConversationContext | null,
+    uploadRequestKeys?: { idempotencyKey?: string; agentRunId?: string },
   ): Promise<
     | { ok: true; prepared: AttachmentDraft[] }
     | { ok: false; error: unknown; message: string }
@@ -1628,10 +1631,14 @@ export function ConversationCenter({
                     ? uploadContext.id
                     : undefined,
                 file: item.file,
+                idempotencyKey: uploadRequestKeys?.idempotencyKey,
+                agentRunId: uploadRequestKeys?.agentRunId,
               })
             : await uploadAgentAttachment({
                 agentId: uploadTarget.id,
                 file: item.file,
+                idempotencyKey: uploadRequestKeys?.idempotencyKey,
+                agentRunId: uploadRequestKeys?.agentRunId,
               });
         const ready: AttachmentDraft = {
           ...item,
@@ -1686,6 +1693,12 @@ export function ConversationCenter({
       prompt.target,
       prompt.reportContext,
       confirmed,
+      prompt.idempotencyKey || prompt.agentRunId
+        ? {
+            idempotencyKey: prompt.idempotencyKey,
+            agentRunId: prompt.agentRunId,
+          }
+        : undefined,
     );
   };
 
@@ -1882,12 +1895,24 @@ export function ConversationCenter({
       targetKind: targetForSubmission.kind,
       contextId: runContext?.id,
     });
+    const attachmentIdempotencyKey =
+      sourceAttachments.length > 0
+        ? (replay?.idempotencyKey ?? createIdempotencyKey())
+        : undefined;
+    const attachmentAgentRunId =
+      sourceAttachments.length > 0 && targetForSubmission.kind === "agent"
+        ? (replay?.agentRunId ?? `run_${createIdempotencyKey()}`)
+        : undefined;
     let readyAttachments: AttachmentDraft[] = [];
     if (sourceAttachments.length > 0) {
       const uploaded = await uploadStagedAttachments(
         sourceAttachments,
         targetForSubmission,
         runContext,
+        {
+          idempotencyKey: attachmentIdempotencyKey,
+          agentRunId: attachmentAgentRunId,
+        },
       );
       if (!uploaded.ok) {
         requestState.cancelPending();
@@ -1908,6 +1933,8 @@ export function ConversationCenter({
           context: runContext,
           reportContext: requestedReportContext,
           attachments: uploaded.prepared,
+          idempotencyKey: attachmentIdempotencyKey,
+          agentRunId: attachmentAgentRunId,
         });
         notify(t("conversationCenter.attachment_partial_confirm"), {
           type: "warning",
@@ -1939,19 +1966,11 @@ export function ConversationCenter({
     setMessages(nextMessages);
     setInput("");
     setAttachments([]);
-    const attachmentIdempotencyKey =
-      readyAttachments.length > 0
-        ? (replay?.idempotencyKey ?? createIdempotencyKey())
-        : undefined;
-    const attachmentAgentRunId =
-      readyAttachments.length > 0 && targetForSubmission.kind === "agent"
-        ? (replay?.agentRunId ?? `run_${createIdempotencyKey()}`)
-        : undefined;
     setLastSubmission({
       text,
       context: runContext,
       reportContext: requestedReportContext ?? null,
-      attachments: readyAttachments.map(({ file: _file, ...item }) => item),
+      attachments: readyAttachments,
       idempotencyKey: attachmentIdempotencyKey,
       agentRunId: attachmentAgentRunId,
     });
@@ -2263,6 +2282,22 @@ export function ConversationCenter({
         error: message,
         errorCode: "model_failure",
       }));
+      if (
+        error instanceof ApiError &&
+        typeof error.code === "number" &&
+        error.code >= 41422 &&
+        error.code <= 41427 &&
+        lastSubmission?.attachments.length
+      ) {
+        setAttachments(
+          lastSubmission.attachments.map((item) => ({
+            ...item,
+            status: "error",
+            progress: 0,
+            error: message,
+          })),
+        );
+      }
       notify(message, { type: "error" });
     } finally {
       abortRef.current = null;
@@ -2594,11 +2629,17 @@ export function ConversationCenter({
         messagesAriaLabel={t("conversationCenter.title")}
         sidebarClassName="w-80 shrink-0 overflow-y-auto border-r pr-3"
         beforeMessages={
-          // No `assistantId` on purpose: this branch only renders when no
-          // assistant is selected, so there is no id to scope readiness to. The
-          // component keys its `/onboarding/readiness` fetch on `assistantId`
-          // and therefore fires no request here (R-18 / doc/238 §3).
-          !target ? <AssistantEmptyState /> : undefined
+          messages.length === 0 ? (
+            <AssistantEmptyState
+              targetId={target?.id}
+              targetName={target?.name}
+              kind={kind}
+              onSelectPrompt={(question) => {
+                setInput(question);
+                focusInput();
+              }}
+            />
+          ) : undefined
         }
         sidebar={
           <div className="flex min-h-full flex-col gap-3">

@@ -300,7 +300,7 @@ prereq_probe() { # [--build] ; 0 = this machine can run the row
 	local have_probe=0
 	if [ "$build" = "1" ]; then
 		pre_ask
-		if docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -qx "$PREREQ_IMAGE"; then
+		if grep -qx -- "$PREREQ_IMAGE" <<< "$(docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null)"; then
 			have_probe=1
 			pre_ok "④ probe image present ($PREREQ_IMAGE)"
 		else
@@ -538,7 +538,7 @@ make_probe_fixtures() {
 free_port() { # free_port <start>
 	local p=$1 i=0
 	while [ "$i" -lt 40 ]; do
-		if ! docker ps --format '{{.Ports}}' | grep -q ":$p->"; then printf '%s' "$p"; return 0; fi
+		if ! grep -q -- ":$p->" <<< "$(docker ps --format '{{.Ports}}')"; then printf '%s' "$p"; return 0; fi
 		p=$((p + 1)); i=$((i + 1))
 	done
 	return 1
@@ -568,8 +568,8 @@ wait_docs() { # wait_docs <name> <out-json> ; echoes the last "<bytes> <first-by
 		"0 "* | *" <") ;;
 		*) LAST_OBS=$obs; return 0 ;;
 		esac
-		if ! MSYS_NO_PATHCONV=1 docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$name"; then LAST_OBS=$obs; return 1; fi
-		if MSYS_NO_PATHCONV=1 docker inspect --format '{{.State.Running}}' "$name" 2>/dev/null | grep -q false; then LAST_OBS=$obs; return 1; fi
+		if ! grep -qx -- "$name" <<< "$(MSYS_NO_PATHCONV=1 docker ps -a --format '{{.Names}}' 2>/dev/null)"; then LAST_OBS=$obs; return 1; fi
+		if grep -q false <<< "$(MSYS_NO_PATHCONV=1 docker inspect --format '{{.State.Running}}' "$name" 2>/dev/null)"; then LAST_OBS=$obs; return 1; fi
 		sleep 2
 		i=$((i + 2))
 	done
@@ -744,7 +744,7 @@ selftest() {
 	say "-- M6 a platform that cannot be pulled is refused, and the platform is named"
 	local out
 	out=$( EXPECT_JSON="$d/good.json" EXPECT_YAML="$d/good.yaml" PLATFORMS=(linux/arm64) 		verify_image "ragx-spec-does-not-exist:0.0.0" 2>&1 )
-	if printf '%s' "$out" | grep -q "cannot be pulled" && printf '%s' "$out" | grep -q "linux/arm64"; then
+	if grep -q "cannot be pulled" <<< "$out" && grep -q "linux/arm64" <<< "$out"; then
 		ok "M6 unpullable platform refused and named (so --platform is not decoration)"
 	else
 		bad "M6 unpullable platform was not refused with its platform named"

@@ -173,6 +173,12 @@ func (s *Service) CreateExportForAnswer(ctx context.Context, actorID, tenantID s
 		if existing.Format != request.Format || existing.AnswerSnapshotID != request.AnswerSnapshotID {
 			return nil, httperr.New(409, 40930, "export idempotency key already used for a different request")
 		}
+		if _, _, err := s.GetAnswerSnapshot(ctx, actorID, tenantID, existing.AnswerSnapshotID, "web"); err != nil {
+			return nil, err
+		}
+		if err := s.enforceExportJobDataScope(ctx, actorID, tenantID, existing); err != nil {
+			return nil, err
+		}
 		artifact, err := s.Store.GetExportArtifactByJob(ctx, tenantID, existing.ID)
 		if err == nil {
 			return &ExportResult{Job: existing, Artifact: artifact}, nil
@@ -684,7 +690,7 @@ func renderDocx(snapshot *model.AnswerSnapshot, projection *model.AuthorizationP
 			document.WriteString(docxParagraph(citation.CitedContentExcerpt, ""))
 		}
 	}
-	document.WriteString(docxParagraph("DOCX renderer v1 renders structured blocks for tables, code, formulas, image metadata and the agent execution timeline (safe summary fields only); formulas are rendered as plain text.", ""))
+	document.WriteString(docxParagraph("DOCX renderer v1 renders structured blocks for tables, charts (titled data tables), code, formulas, image metadata and the agent execution timeline (safe summary fields only); formulas are rendered as plain text.", ""))
 	buf := &bytes.Buffer{}
 	writer := zip.NewWriter(buf)
 	files := []struct{ name, content string }{
@@ -817,7 +823,7 @@ func (s *Service) renderPDF(ctx context.Context, snapshot *model.AnswerSnapshot,
 		}
 	}
 	pdf.Ln(4)
-	pdf.MultiCell(0, 5, "PDF renderer v1 renders structured blocks for tables, code, formulas, image metadata and the agent execution timeline (safe summary fields only); formulas are rendered as plain text.", "", "L", false)
+	pdf.MultiCell(0, 5, "PDF renderer v1 renders structured blocks for tables, charts (titled data tables), code, formulas, image metadata and the agent execution timeline (safe summary fields only); formulas are rendered as plain text.", "", "L", false)
 	pdf.MultiCell(0, 5, "Template version "+fmt.Sprint(job.TemplateVersion)+"; policy "+job.PolicyVersion+".", "", "L", false)
 	buf := &bytes.Buffer{}
 	if err := pdf.Output(buf); err != nil {

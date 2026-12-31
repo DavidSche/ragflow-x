@@ -97,3 +97,45 @@ func TestDataScopePassthroughEligibilityKeepsCompletedApproval(t *testing.T) {
 		t.Fatal("non-succeeded approval states must not count as successful")
 	}
 }
+
+// ScenarioID: SC-DS-27
+// Emergency exceptions are created while the shared executor holds the
+// approval in "executing" and remain active after the executor transitions it
+// to "completed". Mutation flows must still reject replayed completed
+// approvals.
+func TestDataScopeEmergencyExceptionKeepsCompletedApproval(t *testing.T) {
+	svc, ds, tenantID, now := newDataScopeKernel(t)
+	ctx := context.Background()
+	actor, _ := svc.CreateUser(ctx, tenantID, "", CreateUserRequest{Username: "ds-em-actor", Password: "secret123", Role: "tenant_admin"})
+	approver, _ := svc.CreateUser(ctx, tenantID, "", CreateUserRequest{Username: "ds-em-approver", Password: "secret123", Role: "tenant_admin"})
+	activateDS(t, svc, ds, tenantID, actor.ID, approver.ID)
+	state, _ := svc.Store.GetDataScopeState(ctx, tenantID)
+	apID := dsApprovalWithStatus(t, svc, tenantID, actor.ID,
+		model.ApprovalObjectDataScopeEmergencyException, model.ApprovalActionException,
+		DataScopeEmergencyExceptionObjectID(model.DataScopeSelectorDataset, "ds-em"),
+		model.ApprovalStatusExecuting)
+	req := DataScopeEmergencyExceptionRequest{
+		TenantID: tenantID, ScopeType: model.DataScopeSelectorDataset, ScopeID: "ds-em",
+		RequestedBy: actor.ID, ApprovedBy: approver.ID, ApprovalID: apID, Reason: "incident",
+		ExpiresAt: now.Add(2 * time.Hour), ExpectedPolicyVersion: &state.PolicyVersion,
+	}
+	if _, err := ds.CreateEmergencyException(ctx, req); err != nil {
+		t.Fatalf("create emergency exception with executing approval: %v", err)
+	}
+	if _, err := svc.Store.TransitionApproval(ctx, tenantID, apID, model.ApprovalStatusExecuting, model.ApprovalStatusCompleted, nil); err != nil {
+		t.Fatalf("complete approval: %v", err)
+	}
+	res, err := ds.Evaluate(ctx, dsEvalDataset(tenantID, actor.ID, "ds-em"))
+	if err != nil || !res.Allowed || res.ReasonCode != model.DataScopeReasonEmergencyException || res.Explanation["mode"] != model.DataScopeModeEmergencyException {
+		t.Fatalf("completed approval emergency evaluation = %+v, %v", res, err)
+	}
+	diag, err := ds.GetDiagnostics(ctx, tenantID)
+	if err != nil || diag.EffectiveMode != model.DataScopeModeEmergencyException || len(diag.ActiveEmergencyExceptions) != 1 {
+		t.Fatalf("completed approval emergency diagnostics = %+v, %v", diag, err)
+	}
+	state, _ = svc.Store.GetDataScopeState(ctx, tenantID)
+	req.ExpectedPolicyVersion = &state.PolicyVersion
+	if _, err := ds.CreateEmergencyException(ctx, req); dsErrCode(err) != 41310 {
+		t.Fatalf("replayed completed approval must stay rejected for mutations, got %v", err)
+	}
+}

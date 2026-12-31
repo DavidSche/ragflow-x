@@ -269,8 +269,11 @@ if [ "$SELFTEST" -eq 1 ]; then
   #   ① a clean clone of an untouched commit passes (the tool works at all),
   #   ② corrupting a tracked file *inside the worktree* turns it red and names the row —
   #      if the script were reading the operator's tree, the corruption would be invisible,
-  #   ③ deleting the copied `doc/` inside the worktree turns the docs tier red — the copy is
-  #      load-bearing there, so a green docs run cannot be one that silently answered N/A.
+  #   ③ the copied `doc/` is load-bearing in the docs tier: `s21.blind-packet` PASSes with it,
+  #      and after deleting it from the worktree the same row answers N/A (exit 3 is the
+  #      docs tier's "could not open the document" status since 2026-12-15, so the old
+  #      expectation of a red run was stale). The copy still changes the row's answer, which
+  #      is what a green docs run needs to prove.
   # A narrow selection keeps the selftest cheap, and it is chosen for what the row *never*
   # reads: `s16` reads `scripts/probes/`, so it answers the same way with doc/, with a *newer*
   # doc/, and in a clean clone (which is where CI runs this suite). The document rows are
@@ -308,19 +311,27 @@ API_TOKEN = \"abcdef1234567890\"
   fi
   teardown
 
-  # ③ the copied doc/ removed (only meaningful when the source tree has docs)
+  # ③ the copied doc/ is load-bearing for s21 (only meaningful when the source tree has docs)
   if [ "$have_doc" -eq 1 ]; then
-    DOCS=1; CI_DOCS=0; HAVE_GATE_ARGS=1; GATE_ARGS=(--only s21.blind-packet,s19.docs-ledger-snapshot)
+    DOCS=1; CI_DOCS=0; HAVE_GATE_ARGS=1; GATE_ARGS=(--only s21.blind-packet)
     create_worktree
-    if CLEAN_CLONE_MUTATE='rm -rf doc' run_gate "③ doc/ removed from the worktree"; then
-      say "SELFTEST FAIL: ③ with doc/ deleted the run still passed — the document rows answered"
-      say "  N/A or green in a run that claims they ran"
+    if ! run_gate "③a docs tier with the copied doc/"; then
+      say "SELFTEST FAIL: ③a the docs tier did not pass with doc/ copied from the working tree"
       bad=1
-    elif ! grep -qE '^  - (s21\.blind-packet|s19\.docs-ledger-snapshot): (FAIL|N/A)' "$WT_PARENT/last-run.log"; then
-      say "SELFTEST FAIL: ③ went red, but not on the rows that need doc/ (s21/s19)"
+    elif ! grep -q '^\[PASS\] s21\.blind-packet' "$WT_PARENT/last-run.log"; then
+      say "SELFTEST FAIL: ③a s21.blind-packet did not PASS with doc/ copied from the working tree"
+      bad=1
+    elif ! CLEAN_CLONE_MUTATE='rm -rf doc' run_gate "③b doc/ removed from the worktree"; then
+      say "SELFTEST FAIL: ③b deleting the copied doc/ changed the docs-tier verdict (want N/A, not FAIL)"
+      bad=1
+    elif grep -q '^\[PASS\] s21\.blind-packet' "$WT_PARENT/last-run.log"; then
+      say "SELFTEST FAIL: ③b s21.blind-packet still PASSed after doc/ was deleted — the copy is not load-bearing"
+      bad=1
+    elif ! grep -q '^\[N/A\] s21\.blind-packet' "$WT_PARENT/last-run.log"; then
+      say "SELFTEST FAIL: ③b deleting doc/ did not turn s21.blind-packet into N/A"
       bad=1
     else
-      say "ok      ③ deleting the copied doc/ inside the worktree -> refused, naming s21/s19"
+      say "ok      ③ doc/ copy is load-bearing: s21 PASS -> N/A when the copied doc/ is deleted"
     fi
     teardown
   else
@@ -340,8 +351,7 @@ API_TOKEN = \"abcdef1234567890\"
       say "SELFTEST FAIL: ④ a nested doc copy was accepted — the document rows then look for a"
       say "  file the tool claims it copied, and no row can see the difference"
       bad=1
-    elif ! printf '%s
-' "$out" | grep -q 'doc/.*/.*: cp -a src dst copies into dst'; then
+    elif ! grep -q 'doc/.*/.*: cp -a src dst copies into dst' <<< "$out"; then
       say "SELFTEST FAIL: ④ refused, but not on the nested-copy assertion: $(printf '%s' "$out" | tail -2)"
       bad=1
     else
@@ -355,7 +365,7 @@ API_TOKEN = \"abcdef1234567890\"
   say ""
   if [ "$bad" -eq 0 ] && [ "$have_doc" -eq 1 ]; then
     say "SELFTEST OK — the tool reads the worktree, the doc copy is load-bearing for the docs"
-    say "  tier, and a nested copy is refused instead of reported as a missing file"
+    say "  tier (s21 PASS -> N/A), and a nested copy is refused instead of reported as a missing file"
     exit 0
   fi
   if [ "$bad" -eq 0 ]; then

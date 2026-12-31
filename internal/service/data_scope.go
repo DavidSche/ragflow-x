@@ -624,6 +624,18 @@ func dataScopeApprovalSucceeded(a *model.Approval) bool {
 }
 
 func (s *DataScopeService) verifyApproval(ctx context.Context, st repository.Store, tenantID, approvalID, objectType, action, objectID string) (*model.Approval, string, error) {
+	return s.verifyApprovalStatuses(ctx, st, tenantID, approvalID, objectType, action, objectID, false)
+}
+
+// verifyRuntimeApproval is used by runtime projections (active emergency
+// exceptions) where the shared executor has already completed the approval.
+// Mutation flows keep the stricter verifyApproval so a completed approval
+// cannot be replayed to create a second side effect.
+func (s *DataScopeService) verifyRuntimeApproval(ctx context.Context, st repository.Store, tenantID, approvalID, objectType, action, objectID string) (*model.Approval, string, error) {
+	return s.verifyApprovalStatuses(ctx, st, tenantID, approvalID, objectType, action, objectID, true)
+}
+
+func (s *DataScopeService) verifyApprovalStatuses(ctx context.Context, st repository.Store, tenantID, approvalID, objectType, action, objectID string, allowCompleted bool) (*model.Approval, string, error) {
 	if approvalID == "" {
 		return nil, "", httperr.New(403, httperr.CodeDataScopeApprovalRequired, "an approved shared approval is required")
 	}
@@ -631,7 +643,15 @@ func (s *DataScopeService) verifyApproval(ctx context.Context, st repository.Sto
 	if err != nil {
 		return nil, "", err
 	}
-	if a == nil || (a.Status != model.ApprovalStatusApproved && a.Status != model.ApprovalStatusExecuting) || a.ObjectType != objectType || a.Action != action || a.TenantID != tenantID {
+	statusOK := false
+	if a != nil {
+		if allowCompleted {
+			statusOK = dataScopeApprovalSucceeded(a)
+		} else {
+			statusOK = a.Status == model.ApprovalStatusApproved || a.Status == model.ApprovalStatusExecuting
+		}
+	}
+	if !statusOK || a.ObjectType != objectType || a.Action != action || a.TenantID != tenantID {
 		return nil, "", httperr.New(403, httperr.CodeDataScopeApprovalRequired, "approval is missing, not approved, or bound to another object/action")
 	}
 	if objectID != "" && a.ObjectID != objectID {

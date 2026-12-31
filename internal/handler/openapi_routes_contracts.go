@@ -2486,6 +2486,23 @@ var (
 	_ = service.GovernanceTodoPage{}
 	_ = service.Asset360View{}
 	_ = FeedbackLocalizationEnvelope{}
+	_ = KnowledgeTagAssignmentRequest{}
+	_ = KnowledgeTagDeletedResponse{}
+	_ = KnowledgeTagListEnvelope{}
+	_ = KnowledgeTagEnvelope{}
+	_ = KnowledgeTagDeletedEnvelope{}
+	_ = KnowledgeTagDatasetsEnvelope{}
+	_ = KnowledgeTagAssignmentEnvelope{}
+	_ = ConversationOpsDashboardEnvelope{}
+	_ = ConversationOpsSessionPage{}
+	_ = ConversationOpsSessionListEnvelope{}
+	_ = ConversationOpsSessionDetailEnvelope{}
+	_ = ConversationWelcomeEnvelope{}
+	_ = service.KnowledgeTagSummary{}
+	_ = service.ConversationOpsDashboard{}
+	_ = service.ConversationOpsSessionDetail{}
+	_ = service.ConversationWelcome{}
+	_ = service.KnowledgeTagInput{}
 )
 
 // contractQualityLayers documents GET /api/v1/quality/layers.
@@ -2863,3 +2880,281 @@ func contractKnowledgeOpsFeedbackLocalization() {}
 // handlers, so the types live here with the other contract-only carriers.
 type runQualitySamplesPayload struct{}
 type generateWeeklyQualityReportPayload struct{}
+
+// contractListKnowledgeTags documents GET /api/v1/knowledge-tags.
+//
+// @Summary 列出当前工作区的知识监管标签目录
+// @Description G3：坐标签目录及每个标签在当前工作区可见数据集范围内的用量；用量计数遵循 DataScope，不另建一套标签权限。需要 read:knowledge-tag。
+// @Tags knowledge-tag
+// @ID listKnowledgeTags
+// @Produce json
+// @Param scope query string false "工作区范围：current / specific / all"
+// @Param tenant_id query string false "具体工作区 ID（scope=specific 时）"
+// @Success 200 {object} KnowledgeTagListEnvelope
+// @Failure 400 {object} docs.Envelope "40000 跨工作区查询缺少单一工作区"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-tag 权限"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-tags [get]
+func contractListKnowledgeTags() {}
+
+// contractCreateKnowledgeTag documents POST /api/v1/knowledge-tags.
+//
+// @Summary 创建知识监管标签
+// @Description 在当前工作区新建租户级标签，名称在同一工作区内唯一（冲突返回 40911），颜色须为十六进制值。需要 manage:knowledge-tag。
+// @Tags knowledge-tag
+// @ID createKnowledgeTag
+// @Accept json
+// @Produce json
+// @Param body body service.KnowledgeTagInput true "标签名称、描述与颜色"
+// @Success 200 {object} KnowledgeTagEnvelope
+// @Failure 400 {object} docs.Envelope "40000 请求载荷非法或名称超长"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-tag 权限"
+// @Failure 409 {object} docs.Envelope "40911 同工作区标签名已存在"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-tags [post]
+func contractCreateKnowledgeTag() {}
+
+// contractUpdateKnowledgeTag documents PUT /api/v1/knowledge-tags/{id}.
+//
+// @Summary 更新知识监管标签
+// @Description 修改标签名称、描述或颜色；名称冲突返回 40911，标签不存在返回 404。需要 manage:knowledge-tag。
+// @Tags knowledge-tag
+// @ID updateKnowledgeTag
+// @Accept json
+// @Produce json
+// @Param id path string true "标签 ID"
+// @Param body body service.KnowledgeTagInput true "标签名称、描述与颜色"
+// @Success 200 {object} KnowledgeTagEnvelope
+// @Failure 400 {object} docs.Envelope "40000 请求载荷非法或名称超长"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-tag 权限"
+// @Failure 404 {object} docs.Envelope "404 标签不存在"
+// @Failure 409 {object} docs.Envelope "40911 同工作区标签名已存在"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-tags/{id} [put]
+func contractUpdateKnowledgeTag() {}
+
+// contractDeleteKnowledgeTag documents DELETE /api/v1/knowledge-tags/{id}.
+//
+// @Summary 删除知识监管标签
+// @Description 删除标签及其全部数据集/文档关联；标签不存在返回 404。需要 manage:knowledge-tag。
+// @Tags knowledge-tag
+// @ID deleteKnowledgeTag
+// @Produce json
+// @Param id path string true "标签 ID"
+// @Success 200 {object} KnowledgeTagDeletedEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-tag 权限"
+// @Failure 404 {object} docs.Envelope "404 标签不存在"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-tags/{id} [delete]
+func contractDeleteKnowledgeTag() {}
+
+// contractListKnowledgeTagDatasets documents GET /api/v1/knowledge-tags/{id}/datasets.
+//
+// @Summary 列出携带指定标签的数据集
+// @Description 返回当前工作区内携带该标签且对调用方 DataScope 可见的数据集摘要。需要 read:knowledge-tag 与 read:dataset。
+// @Tags knowledge-tag
+// @ID listKnowledgeTagDatasets
+// @Produce json
+// @Param id path string true "标签 ID"
+// @Param scope query string false "工作区范围：current / specific / all"
+// @Param tenant_id query string false "具体工作区 ID（scope=specific 时）"
+// @Success 200 {object} KnowledgeTagDatasetsEnvelope
+// @Failure 400 {object} docs.Envelope "40000 查询范围非单一工作区"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-tag 或 read:dataset 权限"
+// @Failure 404 {object} docs.Envelope "404 标签不存在"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-tags/{id}/datasets [get]
+func contractListKnowledgeTagDatasets() {}
+
+// contractGetDatasetTags documents GET /api/v1/datasets/{id}/tags.
+//
+// @Summary 读取数据集的标签
+// @Description 返回数据集当前关联的标签；数据集不可见或越权时按 DataScope 拒绝。需要 read:knowledge-tag 与数据集可见。
+// @Tags knowledge-tag
+// @ID getDatasetTags
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Success 200 {object} KnowledgeTagAssignmentEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-tag 权限或越出 DataScope"
+// @Failure 404 {object} docs.Envelope "404 数据集不存在或不可见"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/tags [get]
+func contractGetDatasetTags() {}
+
+// contractSetDatasetTags documents PUT /api/v1/datasets/{id}/tags.
+//
+// @Summary 整体替换数据集的标签集合
+// @Description 用请求中的 tag_ids 全量替换数据集标签，未知标签返回 40000；需要 manage:knowledge-tag 且数据集在 DataScope 内。
+// @Tags knowledge-tag
+// @ID setDatasetTags
+// @Accept json
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param body body KnowledgeTagAssignmentRequest true "标签 ID 列表（最多 50 个）"
+// @Success 200 {object} KnowledgeTagAssignmentEnvelope
+// @Failure 400 {object} docs.Envelope "40000 请求载荷非法或包含未知标签"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-tag 权限或越出 DataScope"
+// @Failure 404 {object} docs.Envelope "404 数据集不存在或不可见"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/tags [put]
+func contractSetDatasetTags() {}
+
+// contractGetDocumentTags documents GET /api/v1/datasets/{id}/documents/{docId}/tags.
+//
+// @Summary 读取文档的标签
+// @Description 返回文档当前关联的标签；文档必须在数据集内且对调用方可见。需要 read:knowledge-tag。
+// @Tags knowledge-tag
+// @ID getDocumentTags
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param docId path string true "文档 ID"
+// @Success 200 {object} KnowledgeTagAssignmentEnvelope
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:knowledge-tag 权限或越出 DataScope"
+// @Failure 404 {object} docs.Envelope "404 文档不存在或不可见"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/documents/{docId}/tags [get]
+func contractGetDocumentTags() {}
+
+// contractSetDocumentTags documents PUT /api/v1/datasets/{id}/documents/{docId}/tags.
+//
+// @Summary 整体替换文档的标签集合
+// @Description 用请求中的 tag_ids 全量替换文档标签，未知标签返回 40000；需要 manage:knowledge-tag 且文档在 DataScope 内。
+// @Tags knowledge-tag
+// @ID setDocumentTags
+// @Accept json
+// @Produce json
+// @Param id path string true "数据集 ID"
+// @Param docId path string true "文档 ID"
+// @Param body body KnowledgeTagAssignmentRequest true "标签 ID 列表（最多 50 个）"
+// @Success 200 {object} KnowledgeTagAssignmentEnvelope
+// @Failure 400 {object} docs.Envelope "40000 请求载荷非法或包含未知标签"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-tag 权限或越出 DataScope"
+// @Failure 404 {object} docs.Envelope "404 文档不存在或不可见"
+// @Security BearerAuth
+// @Router /api/v1/datasets/{id}/documents/{docId}/tags [put]
+func contractSetDocumentTags() {}
+
+// contractConversationOpsSummary documents GET /api/v1/conversation-ops/summary.
+//
+// @Summary 读取会话运营元数据看板
+// @Description G4：只返回元数据 KPI、按日趋势与引用数据集归因，不读取或返回问题/回答正文。legacy_owner_turns 留在总数中但排除在活跃用户与按用户指标之外；结果按 DataScope 过滤。需要 read:conversation-ops。
+// @Tags conversation-ops
+// @ID getConversationOpsSummary
+// @Produce json
+// @Param date_from query string false "开始日期 YYYY-MM-DD 或 RFC3339（默认近 14 天）"
+// @Param date_to query string false "结束日期 YYYY-MM-DD 或 RFC3339（默认今天）"
+// @Param app_type query string false "应用类型 chat / search / agent"
+// @Param app_id query string false "应用 ID"
+// @Param user_id query string false "按归因到 actor 的用户过滤"
+// @Param status query string false "完成状态 completed / no_answer / failed"
+// @Param dataset_id query string false "按引用数据集过滤"
+// @Param scope query string false "工作区范围：current / specific / all"
+// @Param tenant_id query string false "具体工作区 ID（scope=specific 时）"
+// @Success 200 {object} ConversationOpsDashboardEnvelope
+// @Failure 400 {object} docs.Envelope "40000 日期区间或过滤参数非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:conversation-ops 权限"
+// @Security BearerAuth
+// @Router /api/v1/conversation-ops/summary [get]
+func contractConversationOpsSummary() {}
+
+// contractConversationOpsSessions documents GET /api/v1/conversation-ops/sessions.
+//
+// @Summary 分页查询会话运营元数据列表
+// @Description G4：返回会话级元数据行（不含问题/回答正文），支持日期、应用、用户、状态、引用数据集及会话过滤，并按 DataScope 收窄。需要 read:conversation-ops。
+// @Tags conversation-ops
+// @ID listConversationOpsSessions
+// @Produce json
+// @Param page query int false "页码，从 1 开始"
+// @Param page_size query int false "每页条数，默认 20"
+// @Param date_from query string false "开始日期 YYYY-MM-DD 或 RFC3339"
+// @Param date_to query string false "结束日期 YYYY-MM-DD 或 RFC3339"
+// @Param app_type query string false "应用类型 chat / search / agent"
+// @Param app_id query string false "应用 ID"
+// @Param user_id query string false "按归因到 actor 的用户过滤"
+// @Param status query string false "完成状态 completed / no_answer / failed"
+// @Param dataset_id query string false "按引用数据集过滤"
+// @Param session query string false "会话 ID"
+// @Param scope query string false "工作区范围：current / specific / all"
+// @Param tenant_id query string false "具体工作区 ID（scope=specific 时）"
+// @Success 200 {object} ConversationOpsSessionListEnvelope
+// @Failure 400 {object} docs.Envelope "40000 日期区间或分页参数非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:conversation-ops 权限"
+// @Security BearerAuth
+// @Router /api/v1/conversation-ops/sessions [get]
+func contractConversationOpsSessions() {}
+
+// contractConversationOpsExport documents GET /api/v1/conversation-ops/sessions/export.
+//
+// @Summary 导出会话运营元数据 CSV
+// @Description G4：按当前过滤条件导出元数据会话行 CSV，不包含对话正文；单元格已做电子表格公式注入防护，并记录导出审计。需要 read:conversation-ops-export。
+// @Tags conversation-ops
+// @ID exportConversationOpsSessions
+// @Produce text/csv
+// @Param date_from query string false "开始日期 YYYY-MM-DD 或 RFC3339"
+// @Param date_to query string false "结束日期 YYYY-MM-DD 或 RFC3339"
+// @Param app_type query string false "应用类型 chat / search / agent"
+// @Param app_id query string false "应用 ID"
+// @Param user_id query string false "按归因到 actor 的用户过滤"
+// @Param status query string false "完成状态 completed / no_answer / failed"
+// @Param dataset_id query string false "按引用数据集过滤"
+// @Param session query string false "会话 ID"
+// @Param scope query string false "工作区范围：current / specific / all"
+// @Param tenant_id query string false "具体工作区 ID（scope=specific 时）"
+// @Success 200 {string} string "UTF-8 CSV；媒体类型即载荷：text/csv"
+// @Failure 400 {object} docs.Envelope "40000 日期区间或过滤参数非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:conversation-ops-export 权限"
+// @Security BearerAuth
+// @Router /api/v1/conversation-ops/sessions/export [get]
+func contractConversationOpsExport() {}
+
+// contractConversationOpsSessionDetail documents GET /api/v1/conversation-ops/sessions/{sessionId}.
+//
+// @Summary 读取单个会话的元数据详情
+// @Description G4：返回会话汇总与逐轮元数据（ID、状态、引用数、耗时、token、反馈分），不包含问题或回答正文；会话不可见或被 DataScope 排除时返回 404。需要 read:conversation-ops。
+// @Tags conversation-ops
+// @ID getConversationOpsSessionDetail
+// @Produce json
+// @Param sessionId path string true "会话 ID"
+// @Param date_from query string false "开始日期 YYYY-MM-DD 或 RFC3339"
+// @Param date_to query string false "结束日期 YYYY-MM-DD 或 RFC3339"
+// @Param dataset_id query string false "按引用数据集过滤"
+// @Param scope query string false "工作区范围：current / specific / all"
+// @Param tenant_id query string false "具体工作区 ID（scope=specific 时）"
+// @Success 200 {object} ConversationOpsSessionDetailEnvelope
+// @Failure 400 {object} docs.Envelope "40000 会话 ID 为空或日期非法"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:conversation-ops 权限"
+// @Failure 404 {object} docs.Envelope "404 会话不存在或不在可见范围"
+// @Security BearerAuth
+// @Router /api/v1/conversation-ops/sessions/{sessionId} [get]
+func contractConversationOpsSessionDetail() {}
+
+// contractConversationWelcome documents GET /api/v1/conversation/welcome.
+//
+// @Summary 读取会话中心欢迎材料与模式目录
+// @Description G5：服务端按 lang（缺省回退 Accept-Language 首段）返回三种模式的目录与欢迎语；指定 kind/target_id 时按 模板 Translations → 助手 shadow 配置 → kind 默认 的优先级解析欢迎语与示例问题。空上下文只返回模式目录，不虚构欢迎语。复用 read:assistant。
+// @Tags conversation
+// @ID getConversationWelcome
+// @Produce json
+// @Param lang query string false "语言（zh / en；缺省读取 Accept-Language）"
+// @Param kind query string false "应用类型 chat / search / agent"
+// @Param target_id query string false "应用/助手 ID（提供时必须同时提供 kind）"
+// @Success 200 {object} ConversationWelcomeEnvelope
+// @Failure 400 {object} docs.Envelope "40000 kind 非法或提供 target_id 但缺少 kind"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "403 无 read:assistant 权限"
+// @Security BearerAuth
+// @Router /api/v1/conversation/welcome [get]
+func contractConversationWelcome() {}

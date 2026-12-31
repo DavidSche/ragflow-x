@@ -119,7 +119,7 @@ PY
     local want="$1"; shift
     local out rc
     out="$(env "$@" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -qF -- "$want"; then
+    if [ "$rc" -eq 0 ] || ! grep -qF -- "$want" <<< "$out"; then
       say "SELFTEST FAIL: a broken document was accepted (or refused for the wrong reason)"
       say "  wanted: $want"
       printf '%s\n' "$out" | sed -n '1,12p'
@@ -179,8 +179,8 @@ PY
   # The anchor carries the bold markup of the *closure sentence*, not the bare reference:
   # the same number also appears in item 22's status cell (a trigger that has been
   # replaced by its closure), and an anchor that matches twice cannot build this mutation.
-  mutate "e-ref" "$D304" "**——已闭环（E128，2026-11-24）**" "**——已闭环（E199，2026-11-24）**"
-  expect_refusal "引用了 §4 里不存在的 E 号：E199"     LEDGER_304="$tmp/e-ref"
+  mutate "e-ref" "$D304" "**——已闭环（E128，2026-11-24）**" "**——已闭环（E206，2026-11-24）**"
+  expect_refusal "引用了 §4 里不存在的 E 号：E206"     LEDGER_304="$tmp/e-ref"
 
   # ⑧ a 305 changelog row that lost its `| date |` head — the exact defect this check was
   # written for, twice in one round: a repair inserted a version *inside* another version's

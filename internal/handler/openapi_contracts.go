@@ -1200,3 +1200,75 @@ type FeedbackLocalizationEnvelope struct {
 	EnvelopeMeta
 	Data *service.FeedbackLocalizationView `json:"data"`
 }
+
+// KnowledgeTagAssignmentRequest is the full-replacement tag body of
+// PUT /api/v1/datasets/{id}/tags and PUT /api/v1/datasets/{id}/documents/{docId}/tags (G3).
+type KnowledgeTagAssignmentRequest struct {
+	TagIDs []string `json:"tag_ids"`
+}
+
+// KnowledgeTagDeletedResponse is the acknowledgement of DELETE /api/v1/knowledge-tags/{id}.
+type KnowledgeTagDeletedResponse struct {
+	Deleted bool   `json:"deleted"`
+	ID      string `json:"id"`
+}
+
+// KnowledgeTagListEnvelope is the success envelope of GET /api/v1/knowledge-tags.
+type KnowledgeTagListEnvelope struct {
+	EnvelopeMeta
+	Data []service.KnowledgeTagSummary `json:"data"`
+}
+
+// KnowledgeTagEnvelope is the success envelope of tag create and update.
+type KnowledgeTagEnvelope struct {
+	EnvelopeMeta
+	Data service.KnowledgeTagSummary `json:"data"`
+}
+
+// KnowledgeTagDeletedEnvelope is the success envelope of DELETE /api/v1/knowledge-tags/{id}.
+type KnowledgeTagDeletedEnvelope struct {
+	EnvelopeMeta
+	Data KnowledgeTagDeletedResponse `json:"data"`
+}
+
+// KnowledgeTagDatasetsEnvelope is the success envelope of GET /api/v1/knowledge-tags/{id}/datasets.
+type KnowledgeTagDatasetsEnvelope struct {
+	EnvelopeMeta
+	Data []service.DatasetSummary `json:"data"`
+}
+
+// KnowledgeTagAssignmentEnvelope is the success envelope of dataset/document tag reads and writes.
+type KnowledgeTagAssignmentEnvelope struct {
+	EnvelopeMeta
+	Data []model.KnowledgeTag `json:"data"`
+}
+
+// ConversationOpsDashboardEnvelope is the success envelope of GET /api/v1/conversation-ops/summary.
+type ConversationOpsDashboardEnvelope struct {
+	EnvelopeMeta
+	Data service.ConversationOpsDashboard `json:"data"`
+}
+
+// ConversationOpsSessionPage is the paginated metadata-only session list payload.
+type ConversationOpsSessionPage struct {
+	response.Page
+	Items []model.ConversationOpsSession `json:"items"`
+}
+
+// ConversationOpsSessionListEnvelope is the success envelope of GET /api/v1/conversation-ops/sessions.
+type ConversationOpsSessionListEnvelope struct {
+	EnvelopeMeta
+	Data ConversationOpsSessionPage `json:"data"`
+}
+
+// ConversationOpsSessionDetailEnvelope is the success envelope of GET /api/v1/conversation-ops/sessions/{sessionId}.
+type ConversationOpsSessionDetailEnvelope struct {
+	EnvelopeMeta
+	Data service.ConversationOpsSessionDetail `json:"data"`
+}
+
+// ConversationWelcomeEnvelope is the success envelope of GET /api/v1/conversation/welcome.
+type ConversationWelcomeEnvelope struct {
+	EnvelopeMeta
+	Data service.ConversationWelcome `json:"data"`
+}

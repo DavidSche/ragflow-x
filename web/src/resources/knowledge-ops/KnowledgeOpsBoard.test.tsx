@@ -200,7 +200,7 @@ describe("<KnowledgeOpsBoard />", () => {
     render(<KnowledgeOpsBoard />);
 
     await waitFor(() => expect(screen.getByText("knowledgeOps.task_title")).toBeInTheDocument());
-    expect(screen.getByText("Update policy document")).toBeInTheDocument();
+    expect(await screen.findByText("Update policy document")).toBeInTheDocument();
     expect(screen.getByText("knowledgeOps.task_status_in_progress")).toBeInTheDocument();
     expect(apiGet).toHaveBeenCalledWith(expect.stringContaining("/knowledge-tasks/summary"));
   });

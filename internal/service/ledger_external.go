@@ -394,7 +394,7 @@ func summarizeLedgerExternalReport(report *LedgerExternalReport) {
 	}
 }
 
-var ledgerExternalSuffix = regexp.MustCompile(`(?i)\s*\((?:legacy(?:\s+\d+)?|\d+|src [0-9a-f]{1,64})\)$`)
+var ledgerExternalSuffix = regexp.MustCompile(`(?i)\s*\((?:legacy(?:\s+\d+)?|\d+|src [0-9a-f]{1,64}(?:-[0-9a-f]{1,64})?)\)$`)
 
 // ledgerExternalBaseStem strips the engine's duplicate suffix (`name(1).md`) and legacy
 // archive suffix (`name (legacy).md` / `name (legacy 2).md`) so an outside document can be

@@ -46,6 +46,8 @@ type DatasetFilter struct {
 	// set must return zero rows instead of widening to the whole tenant).
 	DatasetIDs         []string
 	RestrictDatasetIDs bool
+	// TagID filters to datasets carrying this tenant tag (G3).
+	TagID string
 }
 
 // AuditFilter holds optional filter criteria for listing audit logs.
@@ -83,7 +85,7 @@ func escapeLike(s string) string {
 
 // IsActive returns true when a DatasetFilter carries any meaningful criteria.
 func (f DatasetFilter) IsActive() bool {
-	return f.Name != "" || f.TenantID != "" || f.CreatedFrom != "" || f.CreatedTo != "" || f.RestrictDatasetIDs
+	return f.Name != "" || f.TenantID != "" || f.CreatedFrom != "" || f.CreatedTo != "" || f.TagID != "" || f.RestrictDatasetIDs
 }
 
 // CostMetricFilter carries optional criteria for listing usage detail rows.

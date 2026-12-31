@@ -1,6 +1,6 @@
 # DataScope Runtime Mode, Restricted Mode and Diagnostics SOP
 
-> Applies to: RAGFlow-X v0.7.8 (schema migration v232 and later) | Updated: 2026-12-28 | Roles: `platform_admin` / `tenant_admin`
+> Applies to: RAGFlow-X v0.7.8 (schema migration v234 and later) | Updated: 2026-12-31 | Roles: `platform_admin` / `tenant_admin`
 
 ## 1. Purpose and boundary
 
@@ -103,4 +103,4 @@ data-scope-release-check --dsn "<read-only connection string>" \
 2. Inspect recent audit events and alerts to separate mode changes, fact changes and relation degradation.
 3. Projection/passthrough refusals are `403 41312` / `41314`; missing state is `403 41301`; version races are `409 41302`.
 4. Keep `restricted` until the root cause is fixed; then exit with `precheck_evidence` and observe recovery.
-5. Retention: audit 365 days, facts/emergency exceptions 90 days, decisions 90 days. Purge never removes audit-chain events.
+5. Retention: the 365-day audit, 90-day facts/emergency-exception purge and 90-day decision windows are minimum retention/reconstructability windows. Audit events and decision explanations are kept append-only long-term and are never physically deleted or archived; background cleanup removes only expired grant facts, never audit-chain events or decision explanations.

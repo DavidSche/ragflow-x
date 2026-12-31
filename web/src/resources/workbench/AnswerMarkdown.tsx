@@ -5,6 +5,10 @@
 import { lazy, Suspense } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import "katex/dist/katex.min.css";
+import { highlightCode } from "./codeHighlight";
 import type { Citation } from "./workbench-types";
 import { CITATION_TOKEN_RE, resolveCitationTokens } from "./workbench-types";
 import { CitationLink } from "./CitationLink";
@@ -12,6 +16,20 @@ import { CitationLink } from "./CitationLink";
 const MermaidBlock = lazy(() =>
   import("./MermaidBlock").then((module) => ({ default: module.MermaidBlock }))
 );
+const AnswerChartBlock = lazy(() =>
+  import("./AnswerChartBlock").then((module) => ({ default: module.AnswerChartBlock }))
+);
+
+function CodeBlock({ code, language }: { code: string; language: string }) {
+  const highlighted = language ? highlightCode(code, language) : null;
+  return (
+    <pre className="overflow-x-auto whitespace-pre-wrap rounded-md bg-muted/60 p-3">
+      <code className={language ? `language-${language}` : undefined}>
+        {highlighted ?? code}
+      </code>
+    </pre>
+  );
+}
 
 interface AnswerMarkdownProps {
   content: string;
@@ -91,16 +109,29 @@ export function AnswerMarkdown({ content, citations, onOpenCitation }: AnswerMar
       );
     },
     pre: (props: any) => {
-      const child = props?.children;
+      const child = Array.isArray(props?.children) ? props.children[0] : props?.children;
       const className = String(child?.props?.className ?? "");
+      const code = textOf(child?.props?.children);
       if (/\blanguage-mermaid\b/i.test(className)) {
         return (
           <Suspense fallback={<div className="my-2 h-40 animate-pulse rounded-md bg-muted/40" />}>
-            <MermaidBlock code={textOf(child?.props?.children)} />
+            <MermaidBlock code={code} />
           </Suspense>
         );
       }
-      return <pre className="overflow-x-auto whitespace-pre-wrap rounded-md bg-muted/60 p-3">{props.children}</pre>;
+      if (/\blanguage-chart\b/i.test(className)) {
+        return (
+          <Suspense fallback={<div className="my-2 h-40 animate-pulse rounded-md bg-muted/40" />}>
+            <AnswerChartBlock code={code} />
+          </Suspense>
+        );
+      }
+      const language = className.match(/\blanguage-([a-z0-9_+-]+)\b/i)?.[1] ?? "";
+      return <CodeBlock code={code} language={language} />;
+    },
+    code: (props: any) => {
+      if (props?.className) return <code {...props} />;
+      return <code className="rounded bg-muted px-1 py-0.5 text-[0.85em]">{props.children}</code>;
     },
     table: (props: any) => (
       <div className="workbench-table-scroll overflow-x-auto">
@@ -111,7 +142,13 @@ export function AnswerMarkdown({ content, citations, onOpenCitation }: AnswerMar
 
   return (
     <div className="workbench-answer">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={urlTransform}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: "ignore" }]]}
+        skipHtml
+        components={components}
+        urlTransform={urlTransform}
+      >
         {prepped}
       </ReactMarkdown>
     </div>

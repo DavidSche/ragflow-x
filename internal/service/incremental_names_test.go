@@ -410,8 +410,8 @@ func TestDatasetNameSpaceGivesEveryClaimantAName(t *testing.T) {
 
 	want := map[*model.IncrementalLedger]string{
 		older: name,
-		newer: "mysql:rgx_src:id=1 (src 6203c79c).md",
-		third: "mysql:rgx_src:id=1 (src 574f2d73).md",
+		newer: "mysql:rgx_src:id=1 (src 6203c79c-fcbb60ed).md",
+		third: "mysql:rgx_src:id=1 (src 574f2d73-d006e00d).md",
 	}
 	// Every read order must answer the same: a rule that depended on the first row read
 	// would rename documents back and forth as the ledger's order changed.
@@ -529,7 +529,7 @@ func TestReconcileWithOlderSourceStillParsingQualifiesSecond(t *testing.T) {
 		t.Fatalf("outcome = %+v, want one rename and no refusal", outcome)
 	}
 	names := engineDocumentsByID(t, svc, link.RAGFlowDatasetID)
-	if got := names[current.RAGFlowDocumentID].Name; got != "01-travel-policy (src 947e5b38).md" {
+	if got := names[current.RAGFlowDocumentID].Name; got != "01-travel-policy (src 947e5b38-92ae34b9).md" {
 		t.Fatalf("archive document name = %q, want the qualified name", got)
 	}
 }
@@ -566,19 +566,49 @@ func TestSyncTaskProgressFreesBareNameBeforeRestoringWinner(t *testing.T) {
 	if got := names[root.ID].Name; got != "01-travel-policy.md" {
 		t.Fatalf("older source document name = %q, want the bare name", got)
 	}
-	if got := names[archive.ID].Name; got != "01-travel-policy (src 947e5b38).md" {
+	if got := names[archive.ID].Name; got != "01-travel-policy (src 947e5b38-92ae34b9).md" {
 		t.Fatalf("newer source document name = %q, want the qualified name", got)
 	}
 }
 
-// TestSourceDiscriminatorIsReadableAndStable pins the shape of the qualifier: the connector
-// instance, because that is what actually differs, and a digest only for a source that has
-// no instance id (a document uploaded by hand, a REST page, an S3 object).
-func TestSourceDiscriminatorIsReadableAndStable(t *testing.T) {
-	if got := sourceDiscriminator("connector:6203c79c11aa22bb33cc44dd55ee66ff:rgx_src"); got != "6203c79c" {
-		t.Fatalf("connector discriminator is %q, want the first 8 of the instance id", got)
+// TestSameConnectorMultiplePathsGetDistinctNames closes the 491/492 residual: one connector
+// may expose the same basename at several paths. The oldest claimant keeps the bare name
+// and every other path gets its own stable `<conn8>-<hash8>` qualifier, even though all
+// share the connector instance id. Legacy duplicate detection still strips the new suffix.
+func TestSameConnectorMultiplePathsGetDistinctNames(t *testing.T) {
+	base := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	const connector = "connector:947e5b38d1144c60a0c0e64f86bb67c8:"
+	const name = "01-travel-policy.md"
+	root := &model.IncrementalLedger{SourceKey: connector + "01-travel-policy.md", Name: name, State: model.IncrementalStateActive, CreatedAt: base}
+	archive := &model.IncrementalLedger{SourceKey: connector + "archive/01-travel-policy.md", Name: name, State: model.IncrementalStateActive, CreatedAt: base.Add(time.Minute)}
+	other := &model.IncrementalLedger{SourceKey: connector + "other/01-travel-policy.md", Name: name, State: model.IncrementalStateActive, CreatedAt: base.Add(2 * time.Minute)}
+
+	space := newDatasetNameSpace([]*model.IncrementalLedger{other, archive, root})
+	if got := space.canonicalName(root.SourceKey, name); got != name {
+		t.Fatalf("oldest path wears %q, want the bare name", got)
 	}
-	if got := sourceDiscriminator("connector:short:x"); got != "short" {
+	archiveName := "01-travel-policy (src 947e5b38-92ae34b9).md"
+	otherName := "01-travel-policy (src 947e5b38-ace2ec2d).md"
+	if got := space.canonicalName(archive.SourceKey, name); got != archiveName {
+		t.Fatalf("archive path wears %q, want %q", got, archiveName)
+	}
+	if got := space.canonicalName(other.SourceKey, name); got != otherName {
+		t.Fatalf("other path wears %q, want %q", got, otherName)
+	}
+	if got := legacyNameStem("01-travel-policy (src 947e5b38-92ae34b9).md"); got != "01-travel-policy" {
+		t.Fatalf("legacy stem of a path-aware qualified name = %q", got)
+	}
+}
+
+// TestSourceDiscriminatorIsReadableAndStable pins the shape of the qualifier: the first
+// 8 of the connector instance plus the digest of the full source key (so two paths of one
+// connector differ), and a digest alone for a source with no instance id (a document
+// uploaded by hand, a REST page, an S3 object).
+func TestSourceDiscriminatorIsReadableAndStable(t *testing.T) {
+	if got := sourceDiscriminator("connector:6203c79c11aa22bb33cc44dd55ee66ff:rgx_src"); got != "6203c79c-a5bfbee2" {
+		t.Fatalf("connector discriminator is %q, want instance[:8]-keydigest[:8]", got)
+	}
+	if got := sourceDiscriminator("connector:short:x"); got != "short-d32e30fd" {
 		t.Fatalf("a short instance id was cut oddly: %q", got)
 	}
 	first := sourceDiscriminator("doc:42")
@@ -596,14 +626,14 @@ func TestSourceDiscriminatorIsReadableAndStable(t *testing.T) {
 // source is checkable by the same invariant as any other ("the names of a source are
 // exactly these").
 func TestQualifiedNamesArchiveTheirRevisions(t *testing.T) {
-	canonical := "mysql:rgx_src:id=1 (src 6203c79c).md"
+	canonical := "mysql:rgx_src:id=1 (src 6203c79c-a5bfbee2).md"
 	current := &model.IncrementalLedger{ID: "row-2", Revision: 2, State: model.IncrementalStateActive, RAGFlowDocumentID: "doc-2"}
 	retired := &model.IncrementalLedger{ID: "row-1", Revision: 1, State: model.IncrementalStateReplaced, RAGFlowDocumentID: "doc-1"}
 	plan := incrementalRevisionNamePlan(canonical, current, []*model.IncrementalLedger{current, retired})
 	if len(plan) != 2 {
 		t.Fatalf("plan has %d assignments, want the retired revision and the served one", len(plan))
 	}
-	if plan[0].name != "mysql:rgx_src:id=1 (src 6203c79c) (rev 1).md" {
+	if plan[0].name != "mysql:rgx_src:id=1 (src 6203c79c-a5bfbee2) (rev 1).md" {
 		t.Fatalf("archived name is %q, want the revision suffix after the qualifier", plan[0].name)
 	}
 	if plan[1].name != canonical || !plan[1].canonical {

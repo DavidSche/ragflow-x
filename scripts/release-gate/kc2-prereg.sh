@@ -38,7 +38,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT" || exit 1
 
 PREREG_FILE="${KC2_PREREG_FILE:-internal/service/testdata/gold/prereg-kc2-v1.json}"
-DOC_301="${KC2_301_FILE:-$(ls doc/develop/301-*.md 2>/dev/null | head -n 1)}"
+DOC_301="${KC2_301_FILE:-$(ls doc/develop/301-*.md 2>/dev/null | sed -n '1p')}"
 SKIP_GO="${KC2_SKIP_GO:-0}"
 
 # The Go test resolves paths against its own package directory, so an override is made
@@ -63,7 +63,7 @@ if [ "${1:-}" = "--selftest" ]; then
   # easier without touching code, which is exactly what pre-registration exists to stop.
   sed 's/"value": 10,/"value": 8,/' "$PREREG_FILE" > "$tmp/easier.json"
   out="$(KC2_PREREG_FILE="$tmp/easier.json" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'kc2LiftFloorPP = 8'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'kc2LiftFloorPP = 8' <<< "$out"; then
     say "SELFTEST FAIL: a relaxed threshold in the frozen file was accepted"
     say "$out"
     exit 1
@@ -74,7 +74,7 @@ if [ "${1:-}" = "--selftest" ]; then
   # longer §5.7's. A reader comparing "the same three numbers" would not notice.
   sed 's/"quote": "lift ≥10pp"/"quote": "lift 有明显提升"/' "$PREREG_FILE" > "$tmp/numb.json"
   out="$(KC2_PREREG_FILE="$tmp/numb.json" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'kc2LiftFloorPP quote'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'kc2LiftFloorPP quote' <<< "$out"; then
     say "SELFTEST FAIL: a paraphrased quote in the frozen file was accepted"
     say "$out"
     exit 1
@@ -85,7 +85,7 @@ if [ "${1:-}" = "--selftest" ]; then
   # sides, because a doc that drifts is how "预注册" becomes a story.
   grep -v '成本增幅 ≤30%' "$DOC_301" > "$tmp/301.md"
   out="$(KC2_SKIP_GO=1 KC2_301_FILE="$tmp/301.md" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'not in 301 §5.7 verbatim: 成本增幅 ≤30%'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'not in 301 §5.7 verbatim: 成本增幅 ≤30%' <<< "$out"; then
     say "SELFTEST FAIL: a sentence missing from the document was accepted"
     say "$out"
     exit 1
@@ -103,30 +103,30 @@ if [ "$SKIP_GO" != "1" ]; then
           -run '^TestTheFrozenKC2PreregPrintsForTheGateScript$' -v 2>&1)"
   if [ $? -ne 0 ]; then
     bad "the frozen pre-registration does not agree with the compiled rule"
-    printf '%s\n' "$out" | grep -E 'kc2LiftFloorPP|kc2TraceabilityFloor|kc2CostDeltaCeiling|plan\.sections_per_arm|arm\[|not_claimed|author|schema|FAIL' | head -12
+    grep -E 'kc2LiftFloorPP|kc2TraceabilityFloor|kc2CostDeltaCeiling|plan\.sections_per_arm|arm\[|not_claimed|author|schema|FAIL' <<< "$out" | sed -n '1,12p'
   else
     good "the frozen file agrees with internal/service's constants (bidirectional check)"
   fi
 
-  thresholds="$(printf '%s\n' "$out" | grep -c 'kc2-threshold: key=' || true)"
+  thresholds="$(grep -c 'kc2-threshold: key=' <<< "$out" || true)"
   if [ "${thresholds:-0}" = "3" ]; then
     good "three thresholds are frozen (lift / traceability / cost); a fourth would be a rule nobody registered"
   else
     bad "printed ${thresholds:-0} threshold(s), want 3"
   fi
   for key in kc2LiftFloorPP=10 kc2TraceabilityFloor=1 kc2CostDeltaCeiling=0.3; do
-    if printf '%s\n' "$out" | grep -q "kc2-threshold: key=${key%%=*} value=${key##*=} "; then
+    if grep -q "kc2-threshold: key=${key%%=*} value=${key##*=} " <<< "$out"; then
       good "${key%%=*} is frozen at ${key##*=}"
     else
       bad "${key%%=*} is not printed at ${key##*=}: the number would be un-auditable"
     fi
   done
-  if printf '%s\n' "$out" | grep -q 'kc2-plan: sections_per_arm=30'; then
+  if grep -q 'kc2-plan: sections_per_arm=30' <<< "$out"; then
     good "the plan is 30 sections per arm (a plan quantity: short sample -> unverified, never a relaxed gate)"
   else
     bad "the plan quantity is not printed: §9.2's E2 precedent would be restated by hand"
   fi
-  if printf '%s\n' "$out" | grep -q 'kc2-decision: lift ≥10pp 且回溯 100% 且成本增幅 ≤30%'; then
+  if grep -q 'kc2-decision: lift ≥10pp 且回溯 100% 且成本增幅 ≤30%' <<< "$out"; then
     good "the decision rule is §5.7's sentence"
   else
     bad "the decision rule is missing or paraphrased"
@@ -141,9 +141,9 @@ if [ "$SKIP_GO" != "1" ]; then
     sub="$(go test ./cmd/goldtool -count=1 -run "^${name}$" -v 2>&1)"
     if [ $? -ne 0 ]; then
       bad "$name did not pass: the '$kind' direction is unproven"
-      printf '%s\n' "$sub" | grep -E '^(---|    ---)' | head -12
+      grep -E '^(---|    ---)' <<< "$sub" | sed -n '1,12p'
     fi
-    got="$(printf '%s\n' "$sub" | grep -c -- "--- PASS: ${name}/" || true)"
+    got="$(grep -c -- "--- PASS: ${name}/" <<< "$sub" || true)"
     if [ "${got:-0}" -ge "$want" ]; then
       good "$name: ${got} probe(s) (want >= ${want})"
     else
@@ -167,7 +167,7 @@ elif [ ! -f "$DOC_301" ]; then
   say "      so this comparison did not run in this checkout — the code-side checks above did."
 else
   quotes="$(grep -o '"quote": "[^"]*"' "$PREREG_FILE" | sed 's/^"quote": "//; s/"$//' || true)"
-  count="$(printf '%s\n' "$quotes" | grep -c . || true)"
+  count="$(grep -c . <<< "$quotes" || true)"
   if [ "${count:-0}" = "3" ]; then
     good "the file declares three quotes"
   else

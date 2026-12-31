@@ -359,7 +359,7 @@ func TestTwoSourcesInOneDatasetDoNotFightOverOneName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("audit pass: %v", err)
 	}
-	wantQualified := "doc (src 6203c79c).md"
+	wantQualified := "doc (src 6203c79c-43181d96).md"
 	if got := engineDocumentName(t, f.svc.RAGFlow, f.ctx, f.engineA, second.RAGFlowDocumentID); got != wantQualified {
 		t.Fatalf("the later claimant wears %q, want %q", got, wantQualified)
 	}

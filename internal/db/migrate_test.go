@@ -265,6 +265,8 @@ func TestMigrationV88BusinessUserRole(t *testing.T) {
 		// doc/develop/419 row 6 (G13): the notification centre is the caller's
 		// own inbox — every role that has an account has one.
 		"read|notification", "manage|notification",
+		// doc/develop/520 G3: read the tenant tag catalogue visible through DataScope.
+		"read|knowledge-tag",
 	}
 	if len(permissions) != len(expected) {
 		t.Fatalf("expected %d business user permissions, got %d: %+v", len(expected), len(permissions), permissions)

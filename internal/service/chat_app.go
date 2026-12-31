@@ -246,7 +246,9 @@ func (s *Service) ChatAppCompletion(ctx context.Context, key *model.APIKey, chat
 			Resource: "chat", Type: "provider_error", ResourceID: chatID, Detail: err.Error(),
 		})
 		s.ReleaseGatewayQuotaWithBucket(ctx, key, requestID)
-		s.recordKnowledgeEvent(ctx, knowledgeEvent(key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
+		failEvent := knowledgeEvent(key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds())
+		applyKnowledgeEventDatasetAttribution(failEvent, datasetIDs, nil, datasetIDs, nil, model.AttributionCompletenessUnknown, model.AttributionCompletenessComplete)
+		s.recordKnowledgeEvent(ctx, failEvent)
 		s.recordFailedAnswerDelivery(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, "", err.Error(), model.AttributionSourceActor)
 		return nil, httperr.New(502, 50230, "ragflow chat completion failed")
 	}
@@ -273,8 +275,9 @@ func (s *Service) ChatAppCompletion(ctx context.Context, key *model.APIKey, chat
 	if resp != nil && len(resp.Choices) > 0 {
 		answer = resp.Choices[0].Message.Content
 	}
-	s.recordCitationReferences(ctx, key.TenantID, chatID, sessionID, requestID, resp.Reference)
+	citedDatasetIDs, citedCompleteness := s.recordCitationReferencesForDatasets(ctx, key.TenantID, chatID, sessionID, requestID, datasetIDs, resp.Reference)
 	turnEvent := knowledgeEvent(key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, answer, citationCountFromMaps(resp.Reference), tIn, tOut, time.Since(startedAt).Milliseconds())
+	applyKnowledgeEventDatasetAttribution(turnEvent, datasetIDs, nil, datasetIDs, citedDatasetIDs, model.AttributionCompletenessUnknown, citedCompleteness)
 	s.attachAnswerabilityClaim(turnEvent, answer, resp.Reference)
 	applyReferenceMetrics(turnEvent, resp.Reference)
 	s.recordKnowledgeEvent(ctx, turnEvent)
@@ -443,8 +446,9 @@ func (s *Service) StreamChatAppCompletion(ctx context.Context, key *model.APIKey
 	tIn, tOut = capture.tokensIn, capture.tokensOut
 	// Streams do not expose a model name in the passthrough; attribute to the chat.
 	s.meterChat(ctx, key, chatID, chatID, sessionID, tIn, tOut, requestID)
-	s.recordCitationReferences(ctx, key.TenantID, chatID, sessionID, requestID, capture.reference)
+	citedDatasetIDs, citedCompleteness := s.recordCitationReferencesForDatasets(ctx, key.TenantID, chatID, sessionID, requestID, datasetIDs, capture.reference)
 	streamEvent := knowledgeEvent(key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, capture.answer.String(), int64(capture.citations), tIn, tOut, time.Since(startedAt).Milliseconds())
+	applyKnowledgeEventDatasetAttribution(streamEvent, datasetIDs, nil, datasetIDs, citedDatasetIDs, model.AttributionCompletenessUnknown, citedCompleteness)
 	s.attachAnswerabilityClaim(streamEvent, capture.answer.String(), capture.reference)
 	applyReferenceMetrics(streamEvent, capture.reference)
 	s.recordKnowledgeEvent(ctx, streamEvent)
@@ -498,7 +502,10 @@ func (s *Service) failChatAppStream(ctx context.Context, key *model.APIKey, chat
 		Title: "ragflow stream chat completion failed", Severity: "error", TenantID: key.TenantID,
 		Resource: "chat", Type: "provider_error", ResourceID: chatID, Detail: detail,
 	})
-	s.recordKnowledgeEvent(ctx, knowledgeEvent(key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, "", 0, capture.tokensIn, capture.tokensOut, time.Since(startedAt).Milliseconds()))
+	failEvent := knowledgeEvent(key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, "", 0, capture.tokensIn, capture.tokensOut, time.Since(startedAt).Milliseconds())
+	failDatasetIDs, _ := s.currentBusinessTargetDatasetIDs(ctx, key.TenantID, "chat", chatID)
+	applyKnowledgeEventDatasetAttribution(failEvent, failDatasetIDs, nil, failDatasetIDs, nil, model.AttributionCompletenessUnknown, model.AttributionCompletenessComplete)
+	s.recordKnowledgeEvent(ctx, failEvent)
 	s.recordFailedAnswerDelivery(ctx, key.TenantID, key.UserID, "chat", chatID, sessionID, requestID, question, capture.answer.String(), detail, model.AttributionSourceActor)
 	failure := httperr.New(502, 50231, "ragflow stream chat completion failed")
 	if capture.sawError {

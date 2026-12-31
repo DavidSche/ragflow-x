@@ -898,7 +898,9 @@ func (s *Service) AgentChatCompletion(ctx context.Context, tenantID, agentID, us
 	resp, err := s.RAGFlow.AgentChatCompletion(ctx, ragflow.CompletionRequest{ChatID: agentID, SessionID: sessionID, Messages: messages, Files: files})
 	if err != nil {
 		attachmentGuard.Fail(ctx, "agent_completion_failed")
-		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, userID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
+		failEvent := knowledgeEvent(tenantID, userID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds())
+		applyKnowledgeEventDatasetAttribution(failEvent, datasetIDs, nil, datasetIDs, nil, model.AttributionCompletenessUnknown, model.AttributionCompletenessComplete)
+		s.recordKnowledgeEvent(ctx, failEvent)
 		s.recordFailedAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, "", err.Error(), model.AttributionSourceActor)
 		if gone := s.agentChatGone(ctx, agentID, err); gone != nil {
 			return nil, gone
@@ -924,9 +926,10 @@ func (s *Service) AgentChatCompletion(ctx context.Context, tenantID, agentID, us
 	if resp != nil && resp.Usage != nil {
 		tokensIn, tokensOut = resp.Usage.PromptTokens, resp.Usage.CompletionTokens
 	}
-	s.recordCitationReferences(ctx, tenantID, agentID, sessionID, requestID, resp.Reference)
+	citedDatasetIDs, citedCompleteness := s.recordCitationReferencesForDatasets(ctx, tenantID, agentID, sessionID, requestID, datasetIDs, resp.Reference)
 	citations = citationCountFromMaps(resp.Reference)
 	agentEvent := knowledgeEvent(tenantID, userID, "agent", agentID, sessionID, requestID, question, answer, citations, tokensIn, tokensOut, time.Since(startedAt).Milliseconds())
+	applyKnowledgeEventDatasetAttribution(agentEvent, datasetIDs, nil, datasetIDs, citedDatasetIDs, model.AttributionCompletenessUnknown, citedCompleteness)
 	// doc/301 T12: an agent turn is a turn. Without the claim the conversation
 	// centre would show "not recorded" for every agent answer, which reads as a
 	// measurement gap rather than as the scope boundary it would actually be.
@@ -1041,7 +1044,9 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 	ctx = bookCtx
 	if err != nil {
 		attachmentGuard.Fail(ctx, "agent_stream_failed")
-		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, userID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
+		failEvent := knowledgeEvent(tenantID, userID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds())
+		applyKnowledgeEventDatasetAttribution(failEvent, datasetIDs, nil, datasetIDs, nil, model.AttributionCompletenessUnknown, model.AttributionCompletenessComplete)
+		s.recordKnowledgeEvent(ctx, failEvent)
 		s.recordFailedAnswerDelivery(ctx, tenantID, userID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), err.Error(), model.AttributionSourceActor)
 		// A pre-stream failure is a refusal, not a broken stream: map it here so
 		// the handler answers a status instead of letting a raw provider error
@@ -1054,7 +1059,9 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 	}
 	if capture.sawError {
 		attachmentGuard.Fail(ctx, "agent_stream_upstream_error")
-		s.recordKnowledgeEvent(ctx, knowledgeEvent(tenantID, userID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds()))
+		failEvent := knowledgeEvent(tenantID, userID, "agent", agentID, sessionID, requestID, question, "", 0, 0, 0, time.Since(startedAt).Milliseconds())
+		applyKnowledgeEventDatasetAttribution(failEvent, datasetIDs, nil, datasetIDs, nil, model.AttributionCompletenessUnknown, model.AttributionCompletenessComplete)
+		s.recordKnowledgeEvent(ctx, failEvent)
 		reason := errUpstreamStreamError.Error()
 		if capture.streamError != "" {
 			reason = capture.streamError
@@ -1069,7 +1076,9 @@ func (s *Service) StreamAgentChatCompletion(ctx context.Context, tenantID, agent
 		}
 		return reportedStreamFailure(httperr.New(502, 50289, "ragflow agent completion failed"))
 	}
+	citedDatasetIDs, citedCompleteness := s.citedDatasetAttribution(ctx, tenantID, datasetIDs, capture.reference)
 	streamAgentEvent := knowledgeEvent(tenantID, userID, "agent", agentID, sessionID, requestID, question, capture.answer.String(), int64(capture.citations), capture.tokensIn, capture.tokensOut, time.Since(startedAt).Milliseconds())
+	applyKnowledgeEventDatasetAttribution(streamAgentEvent, datasetIDs, nil, datasetIDs, citedDatasetIDs, model.AttributionCompletenessUnknown, citedCompleteness)
 	s.attachAnswerabilityClaim(streamAgentEvent, capture.answer.String(), capture.reference)
 	s.recordKnowledgeEvent(ctx, streamAgentEvent)
 	answerCitations := citationsFromProviderReferences(capture.reference)

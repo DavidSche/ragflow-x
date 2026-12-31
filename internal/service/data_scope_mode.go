@@ -400,7 +400,7 @@ func (s *DataScopeService) activeEmergencyExceptions(ctx context.Context, tenant
 		if req != nil && !emergencyScopeMatches(ex.ScopeType, ex.ScopeID, *req) {
 			continue
 		}
-		a, _, err := s.verifyApproval(ctx, s.Store, tenantID, ex.ApprovalID,
+		a, _, err := s.verifyRuntimeApproval(ctx, s.Store, tenantID, ex.ApprovalID,
 			model.ApprovalObjectDataScopeEmergencyException, model.ApprovalActionException,
 			DataScopeEmergencyExceptionObjectID(ex.ScopeType, ex.ScopeID))
 		if err != nil {

@@ -20,6 +20,7 @@ import { SourceGovernancePanel } from "./SourceGovernancePanel";
 import { KnowledgeCompilationPanel } from "./KnowledgeCompilationPanel";
 import { KnowledgeGraphPanel } from "./KnowledgeGraphPanel";
 import { RetrievalTestPanel } from "./RetrievalTestPanel";
+import { DatasetTagsPanel } from "../knowledge-tags/DatasetTagsPanel";
 
 export const DatasetShow = () => {
   const t = useTranslate();
@@ -53,6 +54,7 @@ const DatasetDetail = () => {
       {/* Identity + ACL: the two surfaces that decide what retrieval may answer (§11.7/§11.8). */}
       <SourceGovernancePanel />
       <RetrievalTestPanel />
+      <DatasetTagsPanel />
       <ConfigurationPanel />
       <KnowledgeGraphPanel />
       <KnowledgeCompilationPanel />

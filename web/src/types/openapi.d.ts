@@ -2648,6 +2648,86 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversation-ops/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询会话运营元数据列表
+         * @description G4：返回会话级元数据行（不含问题/回答正文），支持日期、应用、用户、状态、引用数据集及会话过滤，并按 DataScope 收窄。需要 read:conversation-ops。
+         */
+        get: operations["listConversationOpsSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversation-ops/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取单个会话的元数据详情
+         * @description G4：返回会话汇总与逐轮元数据（ID、状态、引用数、耗时、token、反馈分），不包含问题或回答正文；会话不可见或被 DataScope 排除时返回 404。需要 read:conversation-ops。
+         */
+        get: operations["getConversationOpsSessionDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversation-ops/sessions/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 导出会话运营元数据 CSV
+         * @description G4：按当前过滤条件导出元数据会话行 CSV，不包含对话正文；单元格已做电子表格公式注入防护，并记录导出审计。需要 read:conversation-ops-export。
+         */
+        get: operations["exportConversationOpsSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversation-ops/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取会话运营元数据看板
+         * @description G4：只返回元数据 KPI、按日趋势与引用数据集归因，不读取或返回问题/回答正文。legacy_owner_turns 留在总数中但排除在活跃用户与按用户指标之外；结果按 DataScope 过滤。需要 read:conversation-ops。
+         */
+        get: operations["getConversationOpsSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversation/assistants": {
         parameters: {
             query?: never;
@@ -2829,6 +2909,26 @@ export type paths = {
          * @description SetTenantRoutePolicy updates the tenant rollout mode.。需要权限 manage:assistant（由 accessRules 强制）。请求体类型 service.UpdateRoutePolicyRequest。成功返回 *service.RoutePolicyResponse。声明了 7 个业务错误码：40025(400)、40147(400)、40305(403)、40911(409)、41170(400)、41171(400)、41172(400)（括号内是 HTTP 状态）
          */
         put: operations["setTenantRoutePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversation/welcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取会话中心欢迎材料与模式目录
+         * @description G5：服务端按 lang（缺省回退 Accept-Language 首段）返回三种模式的目录与欢迎语；指定 kind/target_id 时按 模板 Translations → 助手 shadow 配置 → kind 默认 的优先级解析欢迎语与示例问题。空上下文只返回模式目录，不虚构欢迎语。复用 read:assistant。
+         */
+        get: operations["getConversationWelcome"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -3608,6 +3708,30 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/datasets/{id}/documents/{docId}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取文档的标签
+         * @description 返回文档当前关联的标签；文档必须在数据集内且对调用方可见。需要 read:knowledge-tag。
+         */
+        get: operations["getDocumentTags"];
+        /**
+         * 整体替换文档的标签集合
+         * @description 用请求中的 tag_ids 全量替换文档标签，未知标签返回 40000；需要 manage:knowledge-tag 且文档在 DataScope 内。
+         */
+        put: operations["setDocumentTags"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/datasets/{id}/documents/status": {
         parameters: {
             query?: never;
@@ -4157,6 +4281,30 @@ export type paths = {
          */
         get: operations["lookupSourceIdentity"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取数据集的标签
+         * @description 返回数据集当前关联的标签；数据集不可见或越权时按 DataScope 拒绝。需要 read:knowledge-tag 与数据集可见。
+         */
+        get: operations["getDatasetTags"];
+        /**
+         * 整体替换数据集的标签集合
+         * @description 用请求中的 tag_ids 全量替换数据集标签，未知标签返回 40000；需要 manage:knowledge-tag 且数据集在 DataScope 内。
+         */
+        put: operations["setDatasetTags"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6539,6 +6687,74 @@ export type paths = {
          * @description 需要权限 execute:knowledge-strategy（由 accessRules 强制）。本接口不接受请求体，服务端会忽略请求体内容。成功返回 *service.KnowledgeStrategyExecution。声明了 5 个业务错误码：40120(400)、41316(403)、42263(403)、50000(500)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["executeKnowledgeStrategy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出当前工作区的知识监管标签目录
+         * @description G3：坐标签目录及每个标签在当前工作区可见数据集范围内的用量；用量计数遵循 DataScope，不另建一套标签权限。需要 read:knowledge-tag。
+         */
+        get: operations["listKnowledgeTags"];
+        put?: never;
+        /**
+         * 创建知识监管标签
+         * @description 在当前工作区新建租户级标签，名称在同一工作区内唯一（冲突返回 40911），颜色须为十六进制值。需要 manage:knowledge-tag。
+         */
+        post: operations["createKnowledgeTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-tags/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 更新知识监管标签
+         * @description 修改标签名称、描述或颜色；名称冲突返回 40911，标签不存在返回 404。需要 manage:knowledge-tag。
+         */
+        put: operations["updateKnowledgeTag"];
+        post?: never;
+        /**
+         * 删除知识监管标签
+         * @description 删除标签及其全部数据集/文档关联；标签不存在返回 404。需要 manage:knowledge-tag。
+         */
+        delete: operations["deleteKnowledgeTag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge-tags/{id}/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出携带指定标签的数据集
+         * @description 返回当前工作区内携带该标签且对调用方 DataScope 可见的数据集摘要。需要 read:knowledge-tag 与 read:dataset。
+         */
+        get: operations["listKnowledgeTagDatasets"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12667,6 +12883,115 @@ export type components = {
             tenant_id?: string;
             user_id?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsAttributionGaps": {
+            cited_complete?: number;
+            cited_partial?: number;
+            cited_unknown?: number;
+            missing_dataset_events?: number;
+            retrieved_complete?: number;
+            retrieved_partial?: number;
+            retrieved_unknown?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsSession": {
+            app_id?: string;
+            app_type?: string;
+            avg_duration_ms?: number;
+            citations?: number;
+            cited_complete?: number;
+            cited_partial?: number;
+            cited_unknown?: number;
+            completed?: number;
+            failed?: number;
+            first_at?: string;
+            last_at?: string;
+            legacy_owner_turns?: number;
+            missing_dataset_events?: number;
+            no_answer?: number;
+            retrieved_complete?: number;
+            retrieved_partial?: number;
+            retrieved_unknown?: number;
+            session_id?: string;
+            tokens_in?: number;
+            tokens_out?: number;
+            turns?: number;
+            user_id?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsSummary": {
+            active_sessions?: number;
+            active_users?: number;
+            attribution_coverage?: number;
+            /**
+             * @description AttributionGaps reports retrieved/cited completeness buckets and events
+             *     without a usable dataset set. Partial/unknown rows stay gaps, never a
+             *     silently underestimated accurate value (DS-25 / G4-01).
+             */
+            attribution_gaps?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsAttributionGaps"];
+            avg_duration_ms?: number;
+            citation_rate?: number;
+            completed?: number;
+            failed?: number;
+            failure_rate?: number;
+            legacy_owner_turns?: number;
+            no_answer?: number;
+            no_answer_rate?: number;
+            tokens_in?: number;
+            tokens_out?: number;
+            total_turns?: number;
+            unassigned_turns?: number;
+            with_citations?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsTopDataset": {
+            citations?: number;
+            dataset_exists?: boolean;
+            dataset_id?: string;
+            dataset_name?: string;
+            documents?: number;
+            last_cited_at?: string;
+            tenant_id?: string;
+            turns?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsTrendPoint": {
+            active_sessions?: number;
+            active_users?: number;
+            completed?: number;
+            date?: string;
+            failed?: number;
+            no_answer?: number;
+            tokens_in?: number;
+            tokens_out?: number;
+            turns?: number;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsTurn": {
+            app_id?: string;
+            app_type?: string;
+            attribution_source?: string;
+            citations_count?: number;
+            cited_attribution_completeness?: string;
+            created_at?: string;
+            duration_ms?: number;
+            feedback_rating?: string;
+            has_retrieved_dataset_set?: boolean;
+            id?: string;
+            request_id?: string;
+            retrieved_attribution_completeness?: string;
+            status?: string;
+            tokens_in?: number;
+            tokens_out?: number;
+            user_id?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsUser": {
+            active_sessions?: number;
+            avg_duration_ms?: number;
+            citations?: number;
+            completed?: number;
+            failed?: number;
+            last_at?: string;
+            no_answer?: number;
+            tokens_in?: number;
+            tokens_out?: number;
+            turns?: number;
+            user_id?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_model.CostMetric": {
             /** @description AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21). */
             attribution_source?: string;
@@ -13780,6 +14105,15 @@ export type components = {
             project_id?: string;
             ragflow_capability?: string;
             strategy_type?: string;
+            tenant_id?: string;
+            updated_at?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_model.KnowledgeTag": {
+            color?: string;
+            created_at?: string;
+            description?: string;
+            id?: string;
+            name?: string;
             tenant_id?: string;
             updated_at?: string;
         };
@@ -16612,6 +16946,36 @@ export type components = {
             memory_eligible?: boolean;
             reason?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConversationOpsDashboard": {
+            by_user?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsUser"][];
+            date_from?: string;
+            date_to?: string;
+            legacy_attribution_note?: string;
+            metadata_only?: boolean;
+            summary?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsSummary"];
+            top_datasets?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsTopDataset"][];
+            trend?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsTrendPoint"][];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConversationOpsSessionDetail": {
+            metadata_only?: boolean;
+            session?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsSession"];
+            turns?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsTurn"][];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConversationWelcome": {
+            kind?: string;
+            mode?: string;
+            modes?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConversationWelcomeMode"][];
+            source?: string;
+            suggested_questions?: string[];
+            target_id?: string;
+            welcome?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.ConversationWelcomeMode": {
+            description?: string;
+            id?: string;
+            kinds?: string[];
+            name?: string;
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.CreateEnterpriseBindingRequest": {
             allowed_capabilities?: string[];
             allowed_model_refs?: string[];
@@ -17692,6 +18056,7 @@ export type components = {
             app_id?: string;
             /** @description chat | search | agent */
             app_type?: string;
+            attribution_completeness?: string;
             /**
              * @description AttributionSource is actor | owner_legacy (doc/445 C-19 / DS-21): rows
              *     written before the actor-attribution fix stay marked owner_legacy and are
@@ -17710,6 +18075,16 @@ export type components = {
             citation_audit_status?: string;
             citation_audited_at?: string;
             citations_count?: number;
+            cited_attribution_completeness?: string;
+            cited_dataset_ids_json?: string;
+            /**
+             * @description DS-25 / G4-01 dataset attribution. The four JSON columns record the
+             *     authorized configured set, the explicitly requested (authorized) filter,
+             *     the datasets actually present in model context, and the datasets finally
+             *     cited. Completeness is per observed set and never defaults to complete:
+             *     passthrough retrieval cannot expose its internal chunk sources.
+             */
+            configured_dataset_ids_json?: string;
             /**
              * @description ContentRedacted marks a response carrying a policy summary instead of the
              *     full question/answer body. It is computed per response and never stored.
@@ -17728,8 +18103,11 @@ export type components = {
             question?: string;
             question_hash?: string;
             request_id?: string;
+            requested_dataset_ids_json?: string;
             resolution_duration_ms?: number;
             resolved_at?: string;
+            retrieved_attribution_completeness?: string;
+            retrieved_dataset_ids_json?: string;
             review_note?: string;
             /** @description Review state closes the loop from badcase detection to a disposition. */
             review_status?: string;
@@ -17806,6 +18184,22 @@ export type components = {
             pushdown_used?: boolean;
             version?: number;
             version_id?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTagInput": {
+            color?: string;
+            description?: string;
+            name?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTagSummary": {
+            color?: string;
+            created_at?: string;
+            dataset_count?: number;
+            description?: string;
+            document_count?: number;
+            id?: string;
+            name?: string;
+            tenant_id?: string;
+            updated_at?: string;
         };
         "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskInput": {
             category?: string;
@@ -21395,6 +21789,36 @@ export type components = {
             message?: string;
             trace_id?: string;
         };
+        "internal_handler.ConversationOpsDashboardEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConversationOpsDashboard"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.ConversationOpsSessionDetailEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConversationOpsSessionDetail"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.ConversationOpsSessionListEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.ConversationOpsSessionPage"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.ConversationOpsSessionPage": {
+            items?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.ConversationOpsSession"][];
+            page?: number;
+            page_size?: number;
+            total?: number;
+        };
+        "internal_handler.ConversationWelcomeEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.ConversationWelcome"];
+            message?: string;
+            trace_id?: string;
+        };
         "internal_handler.ConvertBadcaseToEvalCaseEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.EvalCase"];
@@ -23348,6 +23772,43 @@ export type components = {
         "internal_handler.KnowledgeRetrievalControlEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.RetrievalControl"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.KnowledgeTagAssignmentEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.KnowledgeTag"][];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.KnowledgeTagAssignmentRequest": {
+            tag_ids?: string[];
+        };
+        "internal_handler.KnowledgeTagDatasetsEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.DatasetSummary"][];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.KnowledgeTagDeletedEnvelope": {
+            code?: number;
+            data?: components["schemas"]["internal_handler.KnowledgeTagDeletedResponse"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.KnowledgeTagDeletedResponse": {
+            deleted?: boolean;
+            id?: string;
+        };
+        "internal_handler.KnowledgeTagEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTagSummary"];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.KnowledgeTagListEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTagSummary"][];
             message?: string;
             trace_id?: string;
         };
@@ -36967,6 +37428,282 @@ export interface operations {
             };
         };
     };
+    listConversationOpsSessions: {
+        parameters: {
+            query?: {
+                /** @description 应用 ID */
+                app_id?: string;
+                /** @description 应用类型 chat / search / agent */
+                app_type?: string;
+                /** @description 按引用数据集过滤 */
+                dataset_id?: string;
+                /** @description 开始日期 YYYY-MM-DD 或 RFC3339 */
+                date_from?: string;
+                /** @description 结束日期 YYYY-MM-DD 或 RFC3339 */
+                date_to?: string;
+                /** @description 页码，从 1 开始 */
+                page?: number;
+                /** @description 每页条数，默认 20 */
+                page_size?: number;
+                /** @description 工作区范围：current / specific / all */
+                scope?: string;
+                /** @description 会话 ID */
+                session?: string;
+                /** @description 完成状态 completed / no_answer / failed */
+                status?: string;
+                /** @description 具体工作区 ID（scope=specific 时） */
+                tenant_id?: string;
+                /** @description 按归因到 actor 的用户过滤 */
+                user_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ConversationOpsSessionListEnvelope"];
+                };
+            };
+            /** @description 40000 日期区间或分页参数非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:conversation-ops 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getConversationOpsSessionDetail: {
+        parameters: {
+            query?: {
+                /** @description 按引用数据集过滤 */
+                dataset_id?: string;
+                /** @description 开始日期 YYYY-MM-DD 或 RFC3339 */
+                date_from?: string;
+                /** @description 结束日期 YYYY-MM-DD 或 RFC3339 */
+                date_to?: string;
+                /** @description 工作区范围：current / specific / all */
+                scope?: string;
+                /** @description 具体工作区 ID（scope=specific 时） */
+                tenant_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description 会话 ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ConversationOpsSessionDetailEnvelope"];
+                };
+            };
+            /** @description 40000 会话 ID 为空或日期非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:conversation-ops 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 会话不存在或不在可见范围 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    exportConversationOpsSessions: {
+        parameters: {
+            query?: {
+                /** @description 应用 ID */
+                app_id?: string;
+                /** @description 应用类型 chat / search / agent */
+                app_type?: string;
+                /** @description 按引用数据集过滤 */
+                dataset_id?: string;
+                /** @description 开始日期 YYYY-MM-DD 或 RFC3339 */
+                date_from?: string;
+                /** @description 结束日期 YYYY-MM-DD 或 RFC3339 */
+                date_to?: string;
+                /** @description 工作区范围：current / specific / all */
+                scope?: string;
+                /** @description 会话 ID */
+                session?: string;
+                /** @description 完成状态 completed / no_answer / failed */
+                status?: string;
+                /** @description 具体工作区 ID（scope=specific 时） */
+                tenant_id?: string;
+                /** @description 按归因到 actor 的用户过滤 */
+                user_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description UTF-8 CSV；媒体类型即载荷：text/csv */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description 40000 日期区间或过滤参数非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:conversation-ops-export 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getConversationOpsSummary: {
+        parameters: {
+            query?: {
+                /** @description 应用 ID */
+                app_id?: string;
+                /** @description 应用类型 chat / search / agent */
+                app_type?: string;
+                /** @description 按引用数据集过滤 */
+                dataset_id?: string;
+                /** @description 开始日期 YYYY-MM-DD 或 RFC3339（默认近 14 天） */
+                date_from?: string;
+                /** @description 结束日期 YYYY-MM-DD 或 RFC3339（默认今天） */
+                date_to?: string;
+                /** @description 工作区范围：current / specific / all */
+                scope?: string;
+                /** @description 完成状态 completed / no_answer / failed */
+                status?: string;
+                /** @description 具体工作区 ID（scope=specific 时） */
+                tenant_id?: string;
+                /** @description 按归因到 actor 的用户过滤 */
+                user_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ConversationOpsDashboardEnvelope"];
+                };
+            };
+            /** @description 40000 日期区间或过滤参数非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:conversation-ops 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     listConversationAssistants: {
         parameters: {
             query?: {
@@ -37562,6 +38299,60 @@ export interface operations {
             };
             /** @description 错误码 40911 */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getConversationWelcome: {
+        parameters: {
+            query?: {
+                /** @description 应用类型 chat / search / agent */
+                kind?: string;
+                /** @description 语言（zh / en；缺省读取 Accept-Language） */
+                lang?: string;
+                /** @description 应用/助手 ID（提供时必须同时提供 kind） */
+                target_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.ConversationWelcomeEnvelope"];
+                };
+            };
+            /** @description 40000 kind 非法或提供 target_id 但缺少 kind */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:assistant 权限 */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38308,6 +39099,8 @@ export interface operations {
                 name?: string;
                 /** @description 查询参数 scope */
                 scope?: string;
+                /** @description 查询参数 tag_id */
+                tag_id?: string;
                 /** @description 查询参数 tenant_id */
                 tenant_id?: string;
             };
@@ -40921,6 +41714,124 @@ export interface operations {
             };
         };
     };
+    getDocumentTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 文档 ID */
+                docId: string;
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeTagAssignmentEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-tag 权限或越出 DataScope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 文档不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    setDocumentTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 文档 ID */
+                docId: string;
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 标签 ID 列表（最多 50 个） */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.KnowledgeTagAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeTagAssignmentEnvelope"];
+                };
+            };
+            /** @description 40000 请求载荷非法或包含未知标签 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-tag 权限或越出 DataScope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 文档不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
     setDocumentsStatus: {
         parameters: {
             query?: {
@@ -42983,6 +43894,120 @@ export interface operations {
                 };
             };
             /** @description 数据集不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    getDatasetTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeTagAssignmentEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-tag 权限或越出 DataScope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 数据集不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    setDatasetTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 数据集 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 标签 ID 列表（最多 50 个） */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.KnowledgeTagAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeTagAssignmentEnvelope"];
+                };
+            };
+            /** @description 40000 请求载荷非法或包含未知标签 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-tag 权限或越出 DataScope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 数据集不存在或不可见 */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -51055,6 +52080,306 @@ export interface operations {
             };
             /** @description 错误码 50300 */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    listKnowledgeTags: {
+        parameters: {
+            query?: {
+                /** @description 工作区范围：current / specific / all */
+                scope?: string;
+                /** @description 具体工作区 ID（scope=specific 时） */
+                tenant_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeTagListEnvelope"];
+                };
+            };
+            /** @description 40000 跨工作区查询缺少单一工作区 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-tag 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    createKnowledgeTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 标签名称、描述与颜色 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTagInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeTagEnvelope"];
+                };
+            };
+            /** @description 40000 请求载荷非法或名称超长 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-tag 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40911 同工作区标签名已存在 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    updateKnowledgeTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 标签 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 标签名称、描述与颜色 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTagInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeTagEnvelope"];
+                };
+            };
+            /** @description 40000 请求载荷非法或名称超长 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-tag 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 标签不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40911 同工作区标签名已存在 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    deleteKnowledgeTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 标签 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeTagDeletedEnvelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 manage:knowledge-tag 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 标签不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    listKnowledgeTagDatasets: {
+        parameters: {
+            query?: {
+                /** @description 工作区范围：current / specific / all */
+                scope?: string;
+                /** @description 具体工作区 ID（scope=specific 时） */
+                tenant_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description 标签 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeTagDatasetsEnvelope"];
+                };
+            };
+            /** @description 40000 查询范围非单一工作区 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 403 无 read:knowledge-tag 或 read:dataset 权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 标签不存在 */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

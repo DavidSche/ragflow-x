@@ -63,7 +63,7 @@ codes_in_role() { # file, label, grep -E pattern with %s for the code
   fi
   for code in $CODES; do
     pat="$(printf "$fmt" "$code")"
-    grep -E "$pat" "$file" | grep -qvE '^[[:space:]]*(//|#|\*)' || missing="$missing $code"
+    grep -E "$pat" "$file" | grep -vE '^[[:space:]]*(//|#|\*)' >/dev/null || missing="$missing $code"
   done
   if [ -n "$missing" ]; then
     bad "$label ($file) is missing:$missing"
@@ -81,7 +81,7 @@ if [ "${1:-}" = "--selftest" ]; then
   # satisfied by the comment, which is why the real check reads syntax, not digits.
   grep -v '^[[:space:]]*codeReportAssuranceQuotaExhausted' "$CODES_FILE" >"$tmp/codes_gap.go"
   out="$(ASSURANCE_SKIP_GO=1 ASSURANCE_CODES_FILE="$tmp/codes_gap.go" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'missing: 44123'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'missing: 44123' <<< "$out"; then
     say "SELFTEST FAIL: an assignment deleted (comment kept) was accepted"
     say "$out"
     exit 1
@@ -93,7 +93,7 @@ if [ "${1:-}" = "--selftest" ]; then
   cp "$CODES_FILE" "$tmp/codes24.go"
   printf '\tcodeReportBogusExtra = 44124\n' >>"$tmp/codes24.go"
   out="$(ASSURANCE_SKIP_GO=1 ASSURANCE_CODES_FILE="$tmp/codes24.go" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'want 23'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'want 23' <<< "$out"; then
     say "SELFTEST FAIL: a 24th report code was accepted"
     say "$out"
     exit 1
@@ -109,7 +109,7 @@ if [ "${1:-}" = "--selftest" ]; then
     printf '\n44123 is mentioned in prose but has no table row.\n' >>"$tmp/spec_gap.md"
   fi
   out="$(ASSURANCE_SKIP_GO=1 ASSURANCE_SPEC_FILE="$tmp/spec_gap.md" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'missing: 44123'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'missing: 44123' <<< "$out"; then
     say "SELFTEST FAIL: a spec that mentions 44123 only in prose was accepted"
     say "$out"
     exit 1
@@ -140,26 +140,26 @@ if [ "$SKIP_GO" != "1" ]; then
 
   # ── ② the table, with its denominators, in the log ────────────────────────
   table="$(go test ./internal/service/ -count=1 -run '^TestReleaseGatePrintsTheTableForTheGateScript$' -v 2>&1)"
-  rows="$(printf '%s\n' "$table" | grep -c 'gate-row: id=')"
+  rows="$(grep -c 'gate-row: id=' <<< "$table")"
   if [ "$rows" != "12" ]; then
     bad "the log carries $rows gate rows, want 12 — a shorter table is a greener-looking gate, not a better one"
   else
     good "12 rows printed, each with its own sample size"
   fi
-  notpass="$(printf '%s\n' "$table" | grep 'gate-row: id=' | grep -vc 'verdict=pass' || true)"
+  notpass="$(grep 'gate-row: id=' <<< "$table" | grep -vc 'verdict=pass' || true)"
   if [ "${notpass:-0}" != "0" ]; then
     bad "$notpass row(s) are not pass on the committed fixture:"
-    printf '%s\n' "$table" | grep 'gate-row: id=' | grep -v 'verdict=pass'
+    grep 'gate-row: id=' <<< "$table" | grep -v 'verdict=pass'
   else
     good "every row is pass on the committed fixture (no unverified, no fail)"
   fi
-  missing_n="$(printf '%s\n' "$table" | grep 'gate-row: id=' | grep -vc 'sample=' || true)"
+  missing_n="$(grep 'gate-row: id=' <<< "$table" | grep -vc 'sample=' || true)"
   if [ "${missing_n:-0}" != "0" ]; then
     bad "$missing_n row(s) print no sample size"
   else
     good "every row prints its sample size"
   fi
-  if printf '%s\n' "$table" | grep -q 'alpha=0.025'; then
+  if grep -q 'alpha=0.025' <<< "$table"; then
     good "the interval alpha (0.025 = the one-sided half of a two-sided 95%) is printed"
   else
     bad "the Clopper-Pearson alpha is not printed: the two upper-bound rows would read as point estimates"
@@ -168,10 +168,10 @@ if [ "$SKIP_GO" != "1" ]; then
   # bound, not the point estimate. A1-01 once printed 0.0000 and looked perfect because
   # the fixture had no false positives at all.
   for id in A1-01 A1-08; do
-    line="$(printf '%s\n' "$table" | grep "gate-row: id=$id " || true)"
+    line="$(grep "gate-row: id=$id " <<< "$table" || true)"
     if [ -z "$line" ]; then
       bad "$id is missing from the table"
-    elif ! printf '%s\n' "$line" | grep -q 'point '; then
+    elif ! grep -q 'point ' <<< "$line"; then
       bad "$id prints no Clopper-Pearson bound"
     else
       good "$id reports its interval bound ($(printf '%s\n' "$line" | sed -E 's/.*observed=//'))"

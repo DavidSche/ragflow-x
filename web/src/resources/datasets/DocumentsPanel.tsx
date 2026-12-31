@@ -36,6 +36,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Square,
+  Tag,
   Tags,
   Trash2,
   Upload,
@@ -56,6 +57,7 @@ import {
   loadDocuments,
 } from "./dataset-types";
 import { ParseQualityDialog } from "./ParseQualityDialog";
+import { TagChecklistDialog } from "../knowledge-tags/TagChecklistDialog";
 import { useDatasetScope } from "./useDatasetScope";
 
 /**
@@ -117,6 +119,7 @@ export const DocumentsPanel = () => {
   const [chunkSel, setChunkSel] = useState<Set<string>>(new Set());
   const [qualityReports, setQualityReports] = useState<Record<string, ParseQualityReportRecord>>({});
   const [qualityDoc, setQualityDoc] = useState<{ id: string; name: string } | null>(null);
+  const [tagsDoc, setTagsDoc] = useState<{ id: string; name: string } | null>(null);
   const t = useTranslate();
   const { canAccess: canAppendDocument } = useCanAccess({
     resource: "document",
@@ -872,6 +875,13 @@ export const DocumentsPanel = () => {
                             <Power />
                           </IconButtonWithTooltip>
                           <IconButtonWithTooltip
+                            label={t("datasets.doc_tags_btn")}
+                            onClick={() => setTagsDoc({ id: doc.id, name: doc.name })}
+                            disabled={busy}
+                          >
+                            <Tag />
+                          </IconButtonWithTooltip>
+                          <IconButtonWithTooltip
                             label={t("datasets.doc_metadata")}
                             onClick={() =>
                               setMetaDoc({
@@ -1305,6 +1315,14 @@ export const DocumentsPanel = () => {
           </div>
         </DialogContent>
       </Dialog>
+      {tagsDoc ? (
+        <TagChecklistDialog
+          title={`${t("datasets.doc_tags_btn")} · ${tagsDoc.name}`}
+          loadPath={`/datasets/${datasetId}/documents/${tagsDoc.id}/tags`}
+          savePath={`/datasets/${datasetId}/documents/${tagsDoc.id}/tags`}
+          onClose={() => setTagsDoc(null)}
+        />
+      ) : null}
     </>
   );
 };

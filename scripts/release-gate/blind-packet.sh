@@ -101,7 +101,7 @@ if [ "${1:-}" = "--selftest" ]; then
   # packet, and reads as if nothing were missing — the exact way a released manual ages.
   sed 's/--packet/[--packet]/g' "$MANUAL" > "$tmp/manual-nopacket.md"
   out="$(BP_MANUAL="$tmp/manual-nopacket.md" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -qE 'does not document .*--packet'; then
+  if [ "$rc" -eq 0 ] || ! grep -qE 'does not document .*--packet' <<< "$out"; then
     say "SELFTEST FAIL: a manual without --packet was accepted"
     say "$out"
     exit 1
@@ -118,7 +118,7 @@ if [ "${1:-}" = "--selftest" ]; then
     exit 1
   fi
   out="$(BP_MANUAL="$tmp/manual-back.md" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'rule 3 still asks the annotator to pretend'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'rule 3 still asks the annotator to pretend' <<< "$out"; then
     say "SELFTEST FAIL: '请当作不存在' came back unnoticed"
     say "$out"
     exit 1
@@ -133,7 +133,7 @@ if [ "${1:-}" = "--selftest" ]; then
   printf '{"Replace":{"%s":"%s"}}\n' \
     "$(winpath cmd/goldtool)/blind_test.go" "$(winpath "$tmp")/renamed_test.go" > "$tmp/overlay.json"
   out="$(BP_TEST_OVERLAY="$tmp/overlay.json" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'TestThePacketMayNotReplaceTheWorksheet'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'TestThePacketMayNotReplaceTheWorksheet' <<< "$out"; then
     say "SELFTEST FAIL: a renamed (i.e. deleted) test went unnoticed"
     say "$out"
     exit 1
@@ -159,7 +159,7 @@ if [ "${1:-}" = "--selftest" ]; then
     say "$out"
     exit 1
   fi
-  if ! printf '%s' "$out" | grep -q 'TestThePacketCarriesNoPriorAndNoGold'; then
+  if ! grep -q 'TestThePacketCarriesNoPriorAndNoGold' <<< "$out"; then
     say "SELFTEST FAIL: the strip mutation went red for another reason; the failure does not name"
     say "  the test that pins the strip, so nothing here proves the strip is what was checked."
     say "$out"
@@ -180,7 +180,7 @@ if [ "${1:-}" = "--selftest" ]; then
   printf '{"Replace":{"%s":"%s"}}
 '     "$(winpath cmd/goldtool)/main.go" "$(winpath "$tmp")/main-nopacket.go" > "$tmp/overlay-usage.json"
   out="$(BP_TEST_OVERLAY="$tmp/overlay-usage.json" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'does not show .goldtool packet'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'does not show .goldtool packet' <<< "$out"; then
     say "SELFTEST FAIL: the older-worksheet route left the usage page unnoticed"
     say "$out"
     exit 1
@@ -201,7 +201,7 @@ if [ "${1:-}" = "--selftest" ]; then
       exit 1
     fi
     out="$(BP_MANUAL="$tmp/manual-stalepath.md" bash "$0" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'no such file exists on this tree'; then
+    if [ "$rc" -eq 0 ] || ! grep -q 'no such file exists on this tree' <<< "$out"; then
       say "SELFTEST FAIL: a runbook that points at a packet nobody has was accepted"
       say "$out"
       exit 1
@@ -226,11 +226,11 @@ else
     good "go test ./cmd/goldtool/ -run 'Blind|Packet' passes"
   else
     bad "the blind-packet tests fail (exit $rc)"
-    printf '%s\n' "$testout" | grep -E '^(--- FAIL|FAIL|    )' | head -8
+    grep -E '^(--- FAIL|FAIL|    )' <<< "$testout" | sed -n '1,8p'
   fi
   gone=0
   for t in "${REQUIRED_TESTS[@]}"; do
-    if ! printf '%s\n' "$testout" | grep -qE -- "--- PASS: $t([[:space:]]|$)"; then
+    if ! grep -qE -- "--- PASS: $t([[:space:]]|$)" <<< "$testout"; then
       bad "$t did not run: the claim it pins is unguarded now"
       gone=1
     fi
@@ -249,7 +249,7 @@ build_args=()
 if go build -o "$tmpbin/goldtool" "${build_args[@]}" ./cmd/goldtool 2>/dev/null; then
   help="$("$tmpbin/goldtool" --help 2>&1)"
   for flag in --blind-out --packet; do
-    if printf '%s' "$help" | grep -qF -- "$flag"; then
+    if grep -qF -- "$flag" <<< "$help"; then
       good "--help shows $flag (the annotation loop is discoverable, not folklore)"
     else
       bad "--help does not show $flag"
@@ -257,7 +257,7 @@ if go build -o "$tmpbin/goldtool" "${build_args[@]}" ./cmd/goldtool 2>/dev/null;
   done
   # The subcommand for worksheets drawn before the flag is part of the surface too: an
   # operator with `tmp/gold/worksheet-primary-v1.jsonl` in hand reads this page first.
-  if printf '%s' "$help" | grep -qF -- 'goldtool packet'; then
+  if grep -qF -- 'goldtool packet' <<< "$help"; then
     good "--help shows \`goldtool packet\` (the older worksheets have a documented route)"
   else
     bad "--help does not show \`goldtool packet\`: the only worksheet nobody can blind is the one someone has already drawn"
@@ -265,11 +265,11 @@ if go build -o "$tmpbin/goldtool" "${build_args[@]}" ./cmd/goldtool 2>/dev/null;
   # A packet that is not the same rows must stay a usage-level refusal, not a crash: the
   # reader is the half that has to look at what is actually on disk.
   usage="$("$tmpbin/goldtool" labels --stub 2>&1)"; rc=$?
-  if [ "$rc" -eq 2 ] && printf '%s' "$usage" | grep -q -- '--worksheet'; then
+  if [ "$rc" -eq 2 ] && grep -q -- '--worksheet' <<< "$usage"; then
     good "labels --stub with no worksheet: exit 2 naming --worksheet"
   else
     bad "labels --stub with no worksheet: exit $rc (want 2), or it does not name --worksheet"
-    printf '%s\n' "$usage" | head -3
+    printf '%s\n' "$usage" | sed -n '1,3p'
   fi
 else
   bad "cmd/goldtool does not build"
@@ -351,9 +351,9 @@ else
   rule3="$(sed -n '/^3\. \*\*不看/,/^4\. /p' "$MANUAL")"
   if [ -z "$rule3" ]; then
     bad "$MANUAL has no §4 rule 3: the sentence that carries the blindness rule moved or went"
-  elif printf '%s' "$rule3" | grep -qF -- '请当作不存在'; then
+  elif grep -qF -- '请当作不存在' <<< "$rule3"; then
     bad "§4 rule 3 still asks the annotator to pretend the prior is absent: the packet is what makes it true"
-  elif printf '%s' "$rule3" | grep -qF -- '标注包'; then
+  elif grep -qF -- '标注包' <<< "$rule3"; then
     good "§4 rule 3 tells the annotator what to read (the packet), not what to ignore"
   else
     bad "§4 rule 3 names neither the packet nor the old sentence: it was rewritten into something this check cannot read"
@@ -367,7 +367,7 @@ else
   # E122).
   pkts="$(sed -n '/^## 5\./,$p' "$MANUAL" | grep -oE -- '--packet +tmp/gold/[^ )\\]+' \
           | awk '{print $2}' | sed 's/[`"]*$//' | sort -u)"
-  npkts="$(printf '%s\n' "$pkts" | grep -c . || true)"
+  npkts="$(grep -c . <<< "$pkts" || true)"
   if [ "$npkts" -lt 2 ]; then
     bad "the manual shows $npkts \`--packet tmp/gold/…\` input(s) from §5 on: the runbook's file names were lost, so this check has nothing to read (want ≥2: the primary and the candidate side)"
   elif [ ! -d tmp/gold ]; then

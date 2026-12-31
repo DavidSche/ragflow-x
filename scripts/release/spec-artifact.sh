@@ -291,7 +291,7 @@ b[len(b) // 2] ^= 0x01
 open(p, "wb").write(bytes(b))
 PY
   run
-  if [ $rc -eq 1 ] && printf '%s' "$out" | grep -q "① != ②"; then good "M1 flipped byte in api/ is refused"; else bad "M1 not refused (rc=$rc): $out"; fi
+  if [ $rc -eq 1 ] && grep -q "① != ②" <<< "$out"; then good "M1 flipped byte in api/ is refused"; else bad "M1 not refused (rc=$rc): $out"; fi
 
   # M2 a stale packaged copy (an empty spec stands in for "generated before the last change").
   cmd_stage "$version" "$d" >/dev/null
@@ -304,13 +304,13 @@ PY
   cmd_stage "$version" "$d" >/dev/null
   printf 'not a binary\n' >"$work/fake-binary"
   out="$(cmd_verify "$version" "$d" "$work/fake-binary" 2>&1)"; rc=$?
-  if [ $rc -eq 1 ] && printf '%s' "$out" | grep -q "② != ③"; then good "M3 spec absent from the binary is refused"; else bad "M3 not refused (rc=$rc): $out"; fi
+  if [ $rc -eq 1 ] && grep -q "② != ③" <<< "$out"; then good "M3 spec absent from the binary is refused"; else bad "M3 not refused (rc=$rc): $out"; fi
 
   # M4 a file named for another version: the name is the claim a client reads.
   cmd_stage "$version" "$d" >/dev/null
   cp "$d/api/openapi-${version}.json" "$d/api/openapi-0.0.1.json"
   run
-  if [ $rc -eq 1 ] && printf '%s' "$out" | grep -q "another version"; then good "M4 mis-versioned file name is refused"; else bad "M4 not refused (rc=$rc): $out"; fi
+  if [ $rc -eq 1 ] && grep -q "another version" <<< "$out"; then good "M4 mis-versioned file name is refused"; else bad "M4 not refused (rc=$rc): $out"; fi
 
   say ""
   if [ "$fail" -ne 0 ]; then printf 'SELFTEST FAILED\n' >&2; exit 1; fi
@@ -318,7 +318,7 @@ PY
   # everything". A flag that silently disables the claim is worse than a missing flag.
   d="$work/bundle-nb"; rm -rf "$d"; cmd_stage "$version" "$d" >/dev/null
   out="$(cmd_verify "$version" "$d" --no-binary 2>&1)"; rc=$?
-  if [ $rc -eq 0 ] && printf '%s' "$out" | grep -q "① == ②"; then
+  if [ $rc -eq 0 ] && grep -q "① == ②" <<< "$out"; then
     good "M5 --no-binary still checks ① == ② instead of turning the flag into a skip"
   else
     bad "M5 --no-binary did not behave (rc=$rc): $out"
@@ -336,7 +336,7 @@ b = b.replace("</body>", "<!-- edited by hand --></body>", 1)
 io.open(p, "w", encoding="utf-8", newline="").write(b)
 PYPAGE
   out="$(cmd_verify "$version" "$d" --no-binary 2>&1)"; rc=$?
-  if [ $rc -ne 0 ] && printf '%s' "$out" | grep -q "④ doc page !="; then
+  if [ $rc -ne 0 ] && grep -q "④ doc page !=" <<< "$out"; then
     good "M6 doctored doc page is refused (④)"
   else
     bad "M6 doctored doc page was accepted (rc=$rc)"
@@ -352,7 +352,7 @@ PYPAGE
     || unread "cannot place a binary next to the bundle"
   out="$( cd "$work" && bash "$ROOT/scripts/release/spec-artifact.sh" verify "$version" "$(basename "$d")" rel-binary 2>&1 )"
   rc=$?
-  if [ $rc -eq 0 ] && printf '%s' "$out" | grep -q "② == ③"; then
+  if [ $rc -eq 0 ] && grep -q "② == ③" <<< "$out"; then
     good "M7 a relative path is read against the caller's directory (the release.yml shape)"
   else
     bad "M7 a relative path was read against the repo root (rc=$rc): $(printf '%s' "$out" | tail -2)"

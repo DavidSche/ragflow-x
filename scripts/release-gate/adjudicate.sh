@@ -84,7 +84,7 @@ if [ "${1:-}" = "--selftest" ]; then
   # manual ages when the tool moves and the prose does not.
   sed '/goldtool.exe adjudicate --check/d' "$MANUAL" > "$tmp/manual-nocheck.md"
   out="$(ADJ_MANUAL="$tmp/manual-nocheck.md" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -qE 'does not document .*adjudicate --check'; then
+  if [ "$rc" -eq 0 ] || ! grep -qE 'does not document .*adjudicate --check' <<< "$out"; then
     say "SELFTEST FAIL: a manual without \`adjudicate --check\` was accepted"
     say "$out"
     exit 1
@@ -96,7 +96,7 @@ if [ "${1:-}" = "--selftest" ]; then
   # the new commands would pass a manual that still says "hand-write this one".
   { cat "$MANUAL"; printf '\n#    --adjudication 是这块里**唯一**必须人手写的文件\n'; } > "$tmp/manual-back.md"
   out="$(ADJ_MANUAL="$tmp/manual-back.md" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'still says the adjudication file must be hand-written'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'still says the adjudication file must be hand-written' <<< "$out"; then
     say "SELFTEST FAIL: the 'only hand-written file' sentence came back unnoticed"
     say "$out"
     exit 1
@@ -111,7 +111,7 @@ if [ "${1:-}" = "--selftest" ]; then
   printf '{"Replace":{"%s":"%s"}}\n' \
     "$(winpath cmd/goldtool)/adjudicate_test.go" "$(winpath "$tmp")/renamed_test.go" > "$tmp/overlay.json"
   out="$(ADJ_TEST_OVERLAY="$tmp/overlay.json" bash "$0" 2>&1)"; rc=$?
-  if [ "$rc" -eq 0 ] || ! printf '%s' "$out" | grep -q 'TestAdjudicateStubRefusesToOverwrite'; then
+  if [ "$rc" -eq 0 ] || ! grep -q 'TestAdjudicateStubRefusesToOverwrite' <<< "$out"; then
     say "SELFTEST FAIL: a renamed (i.e. deleted) test went unnoticed"
     say "$out"
     exit 1
@@ -133,11 +133,11 @@ else
     good "go test ./cmd/goldtool/ -run TestAdjudicate passes"
   else
     bad "the adjudicate tests fail (exit $rc)"
-    printf '%s\n' "$testout" | grep -E '^(--- FAIL|FAIL|    )' | head -8
+    grep -E '^(--- FAIL|FAIL|    )' <<< "$testout" | sed -n '1,8p'
   fi
   gone=0
   for t in "${REQUIRED_TESTS[@]}"; do
-    if ! printf '%s\n' "$testout" | grep -qE -- "--- PASS: $t([[:space:]]|$)"; then
+    if ! grep -qE -- "--- PASS: $t([[:space:]]|$)" <<< "$testout"; then
       bad "$t did not run: the claim it pins is unguarded now"
       gone=1
     fi
@@ -150,7 +150,7 @@ tmpbin="$(mktemp -d)"
 trap 'rm -rf "$tmpbin"' EXIT
 if go build -o "$tmpbin/goldtool" ./cmd/goldtool 2>/dev/null; then
   help="$("$tmpbin/goldtool" --help 2>&1)"
-  if printf '%s' "$help" | grep -qE '^[[:space:]]*goldtool adjudicate --stub'; then
+  if grep -qE '^[[:space:]]*goldtool adjudicate --stub' <<< "$help"; then
     good "--help lists adjudicate (the command is discoverable, not folklore)"
   else
     bad "--help does not list adjudicate"
@@ -158,12 +158,12 @@ if go build -o "$tmpbin/goldtool" ./cmd/goldtool 2>/dev/null; then
   # A usage error must stay a usage error: `adjudicate` with no mode is not "0 disagreements",
   # and it is not a verdict either. Same three sentences the rest of the tool uses.
   usage="$("$tmpbin/goldtool" adjudicate 2>&1)"; rc=$?
-  if [ "$rc" -eq 2 ] && printf '%s' "$usage" | grep -q -- '--stub' \
-     && printf '%s' "$usage" | grep -q -- '--check'; then
+  if [ "$rc" -eq 2 ] && grep -q -- '--stub' <<< "$usage" \
+     && grep -q -- '--check' <<< "$usage"; then
     good "adjudicate without a mode: exit 2 naming --stub and --check"
   else
     bad "adjudicate without a mode: exit $rc (want 2), or it does not name both modes"
-    printf '%s\n' "$usage" | head -3
+    printf '%s\n' "$usage" | sed -n '1,3p'
   fi
 else
   bad "cmd/goldtool does not build"

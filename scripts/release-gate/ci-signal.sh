@@ -238,7 +238,7 @@ if [ "${SELFTEST:-0}" = "1" ]; then
   sha=0123456789abcdef0123456789abcdef01234567
 
   if out=$(read_verdict "$(fixture "$tmp/green.json" completed '"success"' "$sha")" "$sha" "$tmp/run-id"); then
-    say "ok      the control passes: $(printf '%s' "$out" | head -1)"
+    say "ok      the control passes: $(printf '%s' "$out" | sed -n '1p')"
     if [ "$(tr -d '[:space:]' < "$tmp/run-id")" = "4701" ]; then
       say "ok      the certified run's id is handed on (4701), so the caller can fetch that run's report"
     else
@@ -283,7 +283,7 @@ if [ "${SELFTEST:-0}" = "1" ]; then
 JSON
   if out=$(read_verdict "$tmp/tag-red.json" "$sha"); then
     case "$out" in
-      *"run 4701"*) say "ok      a red tag run does not veto a green branch run: $(printf '%s' "$out" | head -1)" ;;
+      *"run 4701"*) say "ok      a red tag run does not veto a green branch run: $(printf '%s' "$out" | sed -n '1p')" ;;
       *) say "SELFTEST FAIL: the branch run was not the one read"; printf '%s\n' "$out"; exit 1 ;;
     esac
   else
@@ -302,7 +302,7 @@ JSON
 JSON
   if out=$(read_verdict "$tmp/no-ref.json" "$sha"); then
     case "$out" in
-      *"run 4801"*) say "ok      without ref, the tag is read by head_branch: $(printf '%s' "$out" | head -1)" ;;
+      *"run 4801"*) say "ok      without ref, the tag is read by head_branch: $(printf '%s' "$out" | sed -n '1p')" ;;
       *) say "SELFTEST FAIL: the api shape without ref was not handled"; printf '%s\n' "$out"; exit 1 ;;
     esac
   else
@@ -355,7 +355,7 @@ JSON
   out=$(bash "$0" "$sha" --json "$tmp/red.json" --wait --timeout 0 2>&1); got=$?
   case "$out" in
     *"concluded failure"*)
-      if [ "$got" = 1 ] && ! printf '%s' "$out" | grep -q "waiting -"; then
+      if [ "$got" = 1 ] && ! grep -q "waiting -" <<< "$out"; then
         say "ok      a conclusive red is refused at once; --wait never buys a red run more time"
       else
         say "SELFTEST FAIL: a red run was waited on (exit $got)"; printf '%s

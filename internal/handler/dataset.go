@@ -65,6 +65,7 @@ func (h *Handler) ListDatasets(c *gin.Context) {
 		Name:        c.Query("name"),
 		CreatedFrom: c.Query("created_from"),
 		CreatedTo:   c.Query("created_to"),
+		TagID:       c.Query("tag_id"),
 	}
 	scope, ok := h.resolveGovernanceScope(c, "dataset")
 	if !ok {
@@ -89,6 +90,7 @@ func (h *Handler) ListAllDatasets(c *gin.Context) {
 		TenantID:    c.Query("tenant_id"),
 		CreatedFrom: c.Query("created_from"),
 		CreatedTo:   c.Query("created_to"),
+		TagID:       c.Query("tag_id"),
 	}
 	scope, ok := h.resolveGovernanceScope(c, "dataset")
 	if !ok {

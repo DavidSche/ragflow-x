@@ -2,6 +2,7 @@ import { useTranslate } from "ra-core";
 import { Button } from "@/components/ui/button";
 import { ConversationExportMenu } from "../workbench/ConversationExportMenu";
 import { targetSubtitle } from "./utils";
+import { welcomeModeIdForKind } from "./use-conversation-welcome";
 import type { Message } from "../workbench/workbench-types";
 import type { ConversationContext, ConversationKind, ConversationStatus, ConversationTargetRef } from "./types";
 
@@ -29,6 +30,7 @@ export function AssistantHeader({
   onExport,
 }: AssistantHeaderProps) {
   const t = useTranslate();
+  const modeId = welcomeModeIdForKind(kind);
   const statusText: Record<ConversationStatus, string> = {
     IDLE: "conversationCenter.status_idle",
     LOADING_CONTEXT: "conversationCenter.status_loading",
@@ -60,6 +62,15 @@ export function AssistantHeader({
           <span className={`size-1.5 rounded-full ${busy ? "bg-amber-500" : status === "FAILED" ? "bg-destructive" : "bg-emerald-500"}`} />
           <span>{t(statusText[status])}</span>
         </div>
+        {modeId ? (
+          <span
+            className="shrink-0 rounded border bg-muted/40 px-1.5 py-0.5 text-xs text-muted-foreground"
+            data-testid="conversation-mode-badge"
+            title={t(`conversationCenter.welcome.modes.${modeId}.description`)}
+          >
+            {t(`conversationCenter.welcome.modes.${modeId}.name`)}
+          </span>
+        ) : null}
         <span className="shrink-0 rounded border px-1.5 py-0.5 text-xs text-muted-foreground">
           {context?.type === "run" || kind === "search" ? t("conversationCenter.context_run") : t("conversationCenter.context_session")}
         </span>

@@ -280,6 +280,15 @@ func reportPlainText(content string) string {
 			if len(parts) == 2 {
 				builder.WriteString("（来源 " + parts[1] + "）")
 			}
+		case exportBlockChart:
+			if block.chart == nil {
+				builder.WriteString(reportPlainInline(block.text))
+				break
+			}
+			builder.WriteString(exportChartHeading(*block.chart))
+			for _, row := range exportChartRows(*block.chart) {
+				builder.WriteString("\n" + strings.Join(row, " | "))
+			}
 		case exportBlockBullet:
 			builder.WriteString("• " + reportPlainInline(block.text))
 		default:

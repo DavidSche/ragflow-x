@@ -268,6 +268,9 @@ func knowledgeEvent(
 		AnswerExcerpt:  truncateKnowledgeText(answer, 1024),
 		Status:         knowledgeStatus(answer),
 		CitationsCount: int(citations), TokensIn: tokensIn, TokensOut: tokensOut,
+		RetrievedAttributionCompleteness: model.AttributionCompletenessUnknown,
+		CitedAttributionCompleteness:     model.AttributionCompletenessUnknown,
+		AttributionCompleteness:          model.AttributionCompletenessUnknown,
 	}
 	if len(durationMs) > 0 && durationMs[0] > 0 {
 		event.DurationMs = durationMs[0]

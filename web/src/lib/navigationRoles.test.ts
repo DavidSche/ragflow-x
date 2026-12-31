@@ -77,7 +77,7 @@ describe("navigation views", () => {
       "gateway", "governance", "audit", "system",
     ]);
     expect(groups.find((group) => group.key === "knowledge")?.resources).toEqual([
-      "connectors", "datasets", "tasks", "projects",
+      "connectors", "datasets", "knowledge-tags", "tasks", "projects",
     ]);
     expect(groups.find((group) => group.key === "assistant-apps")?.resources).toEqual([
       "scenario-templates", "agents", "chats", "search-apps", "trial-runs",
@@ -88,6 +88,7 @@ describe("navigation views", () => {
     expect(groups.find((group) => group.key === "gateway")?.resources).toEqual([
       "model-providers", "api-keys", "usage",
     ]);
+    expect(groups.find((group) => group.key === "lifecycle")?.resources).toContain("conversation-ops");
     expect(groups.find((group) => group.key === "system")?.resources).toEqual(["system"]);
     expect(groups.every((group) => group.resources.length <= 6)).toBe(true);
   });
@@ -124,7 +125,7 @@ describe("navigation views", () => {
       .flatMap((group) => group.resources);
 
     expect(resources).toEqual([
-      "datasets", "agents", "chats", "search-apps",
+      "datasets", "knowledge-tags", "agents", "chats", "search-apps",
       "conversation-center", "memories", "notifications",
     ]);
     expect(resources).not.toContain("model-providers");

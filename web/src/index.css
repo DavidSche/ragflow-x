@@ -305,3 +305,14 @@
 .workbench-answer th, .workbench-answer td { border: 1px solid hsl(var(--border)); padding: 0.3rem 0.5rem; text-align: left; }
 .workbench-answer a { color: hsl(var(--primary)); text-decoration: underline; }
 
+
+/* Assistant answer rich rendering: code highlighting, KaTeX and charts. */
+.workbench-answer pre code { display: block; }
+.workbench-answer .hljs-keyword, .workbench-answer .hljs-selector-tag, .workbench-answer .hljs-built_in { color: #7c3aed; }
+.workbench-answer .hljs-string, .workbench-answer .hljs-attr, .workbench-answer .hljs-symbol { color: #16a34a; }
+.workbench-answer .hljs-number, .workbench-answer .hljs-literal, .workbench-answer .hljs-variable { color: #d97706; }
+.workbench-answer .hljs-comment, .workbench-answer .hljs-quote { color: hsl(var(--muted-foreground)); font-style: italic; }
+.workbench-answer .hljs-title, .workbench-answer .hljs-function, .workbench-answer .hljs-section { color: #2563eb; }
+.workbench-answer .katex-display { margin: 0.75rem 0; overflow-x: auto; overflow-y: hidden; }
+.workbench-answer .katex { font-size: 1.05em; }
+.workbench-answer figure { margin: 0.75rem 0; }

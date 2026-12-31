@@ -137,6 +137,8 @@ type Store interface {
 	// 6, G13 in doc/412): inbox rows, per-user switches, digest tokens.
 	NotificationRepo
 	TrialRunRepo
+	KnowledgeTagRepo
+	ConversationOpsRepo
 }
 
 // ConversationAgentListFilter is kept beside the repository aggregate to avoid
@@ -606,6 +608,9 @@ func applyDatasetFilter(q *gorm.DB, filter DatasetFilter) (*gorm.DB, bool) {
 	}
 	if filter.Name != "" {
 		q = q.Where("name LIKE ? ESCAPE '\\'", likePattern(filter.Name))
+	}
+	if filter.TagID != "" {
+		q = q.Where("EXISTS (SELECT 1 FROM rgx_dataset_tag dt WHERE dt.dataset_id = rgx_dataset_link.id AND dt.tenant_id = rgx_dataset_link.tenant_id AND dt.tag_id = ?)", filter.TagID)
 	}
 	if t, ok := parseFilterDate(filter.CreatedFrom); ok {
 		q = q.Where("created_at >= ?", t)

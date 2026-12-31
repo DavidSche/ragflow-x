@@ -17,11 +17,27 @@ import (
 // provides document/chunk identifiers. Missing identifiers are ignored rather
 // than inventing references.
 func (s *Service) recordCitationReferences(ctx context.Context, tenantID, chatID, sessionID, requestID string, citations []map[string]interface{}) {
-	if len(citations) == 0 || requestID == "" {
-		return
+	datasetIDs := s.datasetIDsForChat(ctx, tenantID, chatID)
+	_, _ = s.recordCitationReferencesForDatasets(ctx, tenantID, chatID, sessionID, requestID, datasetIDs, citations)
+}
+
+// recordCitationReferencesForDatasets persists citation references against an
+// explicit authorized dataset-link set and returns the cited dataset-link ids
+// plus their attribution completeness. A reference that names a document/chunk
+// but cannot be mapped to an authorized dataset stays unresolved and downgrades
+// completeness to partial/unknown instead of being silently treated as complete.
+func (s *Service) recordCitationReferencesForDatasets(
+	ctx context.Context, tenantID, chatID, sessionID, requestID string,
+	chatDatasetIDs []string, citations []map[string]interface{},
+) ([]string, string) {
+	if requestID == "" {
+		return nil, model.AttributionCompletenessUnknown
+	}
+	if len(citations) == 0 {
+		return nil, model.AttributionCompletenessComplete
 	}
 	now := time.Now().UTC()
-	chatDatasetIDs := s.datasetIDsForChat(ctx, tenantID, chatID)
+	cited := make([]string, 0, 4)
 	authorizedDatasetIDs := make(map[string]*model.DatasetLink, len(chatDatasetIDs)*2)
 	authorizedDatasetLinks := make([]*model.DatasetLink, 0, len(chatDatasetIDs))
 	for _, datasetID := range chatDatasetIDs {
@@ -44,6 +60,7 @@ func (s *Service) recordCitationReferences(ctx context.Context, tenantID, chatID
 		authorizedDatasetIDs[link.ID] = link
 		authorizedDatasetLinks = append(authorizedDatasetLinks, link)
 	}
+	attempted, unresolved := 0, 0
 	for index, citation := range citations {
 		documentID := stringFromAny(citation["document_id"])
 		if documentID == "" {
@@ -56,6 +73,7 @@ func (s *Service) recordCitationReferences(ctx context.Context, tenantID, chatID
 		if documentID == "" || chunkID == "" {
 			continue
 		}
+		attempted++
 		datasetID := stringFromAny(citation["dataset_id"])
 		if datasetID == "" {
 			datasetID = stringFromAny(citation["dataset"])
@@ -67,6 +85,7 @@ func (s *Service) recordCitationReferences(ctx context.Context, tenantID, chatID
 			dataset = authorizedDatasetLinks[0]
 		}
 		if dataset == nil {
+			unresolved++
 			continue
 		}
 		datasetID = dataset.ID
@@ -75,8 +94,10 @@ func (s *Service) recordCitationReferences(ctx context.Context, tenantID, chatID
 			// The engine document belongs to a different dataset in this tenant. Dropping
 			// the row keeps the audit list from naming a source the chat could not have
 			// read (the same rule the ledger check enforced before).
+			unresolved++
 			continue
 		}
+		cited = append(cited, datasetID)
 		content := stringFromAny(citation["content"])
 		keywords := rawKeywords(citation)
 		reference := &model.CitationReference{
@@ -89,6 +110,14 @@ func (s *Service) recordCitationReferences(ctx context.Context, tenantID, chatID
 			logger.Warn("citation reference persistence failed", "request_id", requestID, "chunk_id", chunkID, "error", err)
 		}
 	}
+	cited = normalizeKnowledgeDatasetIDs(cited)
+	if unresolved == 0 && attempted > 0 {
+		return cited, model.AttributionCompletenessComplete
+	}
+	if len(cited) > 0 {
+		return cited, model.AttributionCompletenessPartial
+	}
+	return cited, model.AttributionCompletenessUnknown
 }
 
 // citationRevision answers "which revision of which document did this chunk come
