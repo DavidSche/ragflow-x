@@ -69,19 +69,22 @@ printf '\n'
 
 # 2. RAGFlow base URL reachable (scene A/D depend on the provider).
 printf '2. RAGFlow provider reachability\n'
-ragflow_base="${RGX_RAGFLOW_BASE_URL:-}"
-if command -v curl >/dev/null 2>&1; then
-  if curl -sk -o /dev/null -m 3 -w '' "$ragflow_base"; then
-    curl_status="$(curl -sk -o /dev/null -m 3 -w '%{http_code}' "$ragflow_base" 2>/dev/null || echo 000)"
-    if [ "$curl_status" != "000" ]; then
-      pass "RAGFlow base URL responded (HTTP $curl_status): $ragflow_base"
-    else
-      fail "RAGFlow base URL did not respond within 3s: $ragflow_base"
-      hint "Start the RAGFlow host or update RGX_RAGFLOW_BASE_URL before running scenes A-D."
-    fi
+# The service variable is RGX_RAGFLOW_BASE_URL; the local 151 test harness
+# stores the same engine address as RGX_TEST_RAGFLOW_BASE_URL (see
+# localenv/151-test/env.local). Accept either so the readiness check does not
+# need the test API key just to probe reachability, and never hand curl an
+# empty URL.
+ragflow_base="${RGX_RAGFLOW_BASE_URL:-${RGX_TEST_RAGFLOW_BASE_URL:-}}"
+if [ -z "$ragflow_base" ]; then
+  fail "RAGFlow base URL is not set (RGX_RAGFLOW_BASE_URL or RGX_TEST_RAGFLOW_BASE_URL)"
+  hint "Set RGX_RAGFLOW_BASE_URL (or RGX_TEST_RAGFLOW_BASE_URL for the 151 test harness) and re-run."
+elif command -v curl >/dev/null 2>&1; then
+  curl_status="$(curl -sk -o /dev/null -m 3 -w '%{http_code}' "$ragflow_base" 2>/dev/null || true)"
+  if [ -n "$curl_status" ] && [ "$curl_status" != "000" ]; then
+    pass "RAGFlow base URL responded (HTTP $curl_status): $ragflow_base"
   else
-    fail "curl could not connect to $ragflow_base"
-    hint "Verify network/VPN access to the RAGFlow host."
+    fail "RAGFlow base URL did not respond within 3s: $ragflow_base"
+    hint "Start the RAGFlow host or verify network/VPN access before running scenes A-D."
   fi
 else
   fail "curl is not available; cannot probe $ragflow_base"
