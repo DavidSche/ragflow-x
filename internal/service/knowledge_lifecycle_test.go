@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
@@ -280,5 +281,87 @@ func TestKnowledgeLifecycleBlocksRetrievalTestAndReportFreeze(t *testing.T) {
 		t.Fatal("expected blocked report dataset freeze refusal")
 	} else if hErr, ok := err.(*httperr.Error); !ok || hErr.Code != 42263 {
 		t.Fatalf("expected 42263, got %v", err)
+	}
+}
+
+func TestAcceptKnowledgeChangeRisk(t *testing.T) {
+	f := newGovernanceTestFixture(t)
+	ctx := context.Background()
+	ds, err := f.svc.CreateDatasetWithActor(ctx, f.tenantID, f.adminID, "risk-ds")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := func(state, coverage string) *model.KnowledgeChangeCase {
+		return seedLifecycleCase(t, f.svc, f.tenantID, model.LifecycleAssetTypeDataset, ds.ID+"-"+coverage+"-"+state,
+			model.ChangeTypeUpdate, state, func(c *model.KnowledgeChangeCase) {
+				c.ValidationCoverage = coverage
+			})
+	}
+
+	base := seed(model.CaseStateValidationPending, "no_eval_coverage")
+	if _, err := f.svc.AcceptKnowledgeChangeRisk(ctx, f.tenantID, f.operator.ID, base.ID, base.RowVersion, "risk"); err == nil {
+		t.Fatal("operator must not accept risk")
+	} else if hErr, ok := err.(*httperr.Error); !ok || hErr.Status != 403 || hErr.Code != 40300 {
+		t.Fatalf("expected 403/40300, got %v", err)
+	}
+	if _, err := f.svc.AcceptKnowledgeChangeRisk(ctx, f.tenantID, f.adminID, base.ID, base.RowVersion, "   "); err == nil {
+		t.Fatal("blank reason must be rejected")
+	} else if hErr, ok := err.(*httperr.Error); !ok || hErr.Code != 40090 {
+		t.Fatalf("expected 40090, got %v", err)
+	}
+	if _, err := f.svc.AcceptKnowledgeChangeRisk(ctx, f.tenantID, f.adminID, base.ID, base.RowVersion, strings.Repeat("险", 513)); err == nil {
+		t.Fatal("overlong reason must be rejected")
+	} else if hErr, ok := err.(*httperr.Error); !ok || hErr.Code != 40090 {
+		t.Fatalf("expected 40090, got %v", err)
+	}
+	accepted, err := f.svc.AcceptKnowledgeChangeRisk(ctx, f.tenantID, f.adminID, base.ID, base.RowVersion, "  accepted risk  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if accepted.State != model.CaseStateApprovalPending || accepted.RiskAcceptedBy == nil || *accepted.RiskAcceptedBy != f.adminID ||
+		accepted.RiskAcceptedAt == nil || accepted.RiskAcceptanceReason == nil || *accepted.RiskAcceptanceReason != "accepted risk" ||
+		accepted.RowVersion != base.RowVersion+1 {
+		t.Fatalf("unexpected accepted case: %+v", accepted)
+	}
+	audits := governanceAuditsOf(t, f.svc, f.tenantID, "knowledge_change_case.risk_accept")
+	if len(audits) != 1 || audits[0].ResourceID != base.ID || audits[0].Result != "SUCCESS" ||
+		!strings.Contains(audits[0].DetailJSON, "accepted risk") || !strings.Contains(audits[0].DetailJSON, f.adminID) {
+		t.Fatalf("unexpected risk audit: %+v", audits)
+	}
+	if _, err := f.svc.AcceptKnowledgeChangeRisk(ctx, f.tenantID, f.adminID, base.ID, base.RowVersion, "stale"); err == nil {
+		t.Fatal("stale version must be rejected")
+	} else if hErr, ok := err.(*httperr.Error); !ok || hErr.Code != 41180 {
+		t.Fatalf("expected 41180, got %v", err)
+	}
+
+	detected := seed(model.CaseStateDetected, "no_eval_coverage")
+	if _, err := f.svc.AcceptKnowledgeChangeRisk(ctx, f.tenantID, f.adminID, detected.ID, detected.RowVersion, "x"); err == nil {
+		t.Fatal("detected state must reject risk acceptance")
+	} else if hErr, ok := err.(*httperr.Error); !ok || hErr.Code != 41195 {
+		t.Fatalf("expected 41195, got %v", err)
+	}
+
+	running := seed(model.CaseStateValidationPending, "evaluation_pending")
+	kept, err := f.svc.AcceptKnowledgeChangeRisk(ctx, f.tenantID, f.adminID, running.ID, running.RowVersion, "eval still running")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kept.State != model.CaseStateValidationPending || kept.RiskAcceptedBy == nil {
+		t.Fatalf("in-flight evaluation must keep validation_pending: %+v", kept)
+	}
+
+	pending := seed(model.CaseStateApprovalPending, "evaluation_reference")
+	still, err := f.svc.AcceptKnowledgeChangeRisk(ctx, f.tenantID, f.adminID, pending.ID, pending.RowVersion, "approval blocked by newer precheck")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if still.State != model.CaseStateApprovalPending || still.RiskAcceptedBy == nil {
+		t.Fatalf("approval_pending should remain approval_pending: %+v", still)
+	}
+	if _, err := f.svc.AcceptKnowledgeChangeRisk(ctx, f.tenantID, f.adminID, "missing-case", 1, "x"); err == nil {
+		t.Fatal("missing case must be rejected")
+	}
+	if _, err := f.svc.AcceptKnowledgeChangeRisk(ctx, "other-tenant", f.adminID, base.ID, accepted.RowVersion, "x"); err == nil {
+		t.Fatal("cross-tenant case must not be found")
 	}
 }

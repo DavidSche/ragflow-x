@@ -1019,6 +1019,7 @@ func RegisterGovernanceRoutes(group *gin.RouterGroup, h *Handler) {
 	group.GET("/knowledge-ops/change-cases/:id", getKnowledgeChangeCase)
 	group.POST("/knowledge-ops/change-cases/:id/impact-analysis", analyzeKnowledgeChangeCase)
 	group.POST("/knowledge-ops/change-cases/:id/validation", validateKnowledgeChangeCase)
+	group.POST("/knowledge-ops/change-cases/:id/risk-acceptance", acceptKnowledgeChangeRisk)
 	group.POST("/knowledge-ops/change-cases/:id/approval", submitKnowledgeChangeApproval)
 	group.POST("/knowledge-ops/change-cases/:id/publish", publishKnowledgeChangeCase)
 	group.POST("/knowledge-ops/change-cases/:id/cancel", cancelKnowledgeChangeCase)

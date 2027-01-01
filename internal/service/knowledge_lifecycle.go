@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
@@ -162,10 +163,22 @@ func (s *Service) saveCaseCAS(ctx context.Context, item *model.KnowledgeChangeCa
 		return httperr.New(409, 41180, "governance version changed; refresh and retry")
 	}
 	if action != "" {
+		detail := map[string]interface{}{"state": item.State, "row_version": item.RowVersion}
+		if action == "knowledge_change_case.risk_accept" {
+			if item.RiskAcceptedBy != nil {
+				detail["risk_accepted_by"] = *item.RiskAcceptedBy
+			}
+			if item.RiskAcceptedAt != nil {
+				detail["risk_accepted_at"] = item.RiskAcceptedAt.UTC().Format(time.RFC3339)
+			}
+			if item.RiskAcceptanceReason != nil {
+				detail["risk_acceptance_reason"] = *item.RiskAcceptanceReason
+			}
+		}
 		_ = s.RecordAudit(ctx, &model.AuditLog{
 			TenantID: item.TenantID, UserID: item.UpdatedBy, Action: action,
 			Resource: "knowledge-change-case", ResourceID: item.ID, Result: "SUCCESS",
-			DetailJSON: lifecycleAuditDetail(map[string]interface{}{"state": item.State, "row_version": item.RowVersion}),
+			DetailJSON: lifecycleAuditDetail(detail),
 		})
 		s.emitKnowledgeLifecycleNotification(ctx, item, action)
 	}
@@ -357,13 +370,22 @@ func (s *Service) RequestKnowledgeValidationGate(ctx context.Context, tenantID, 
 
 // AcceptKnowledgeChangeRisk records an explicit risk acceptance reason.
 func (s *Service) AcceptKnowledgeChangeRisk(ctx context.Context, tenantID, actorID, caseID string, expectedVersion int64, reason string) (*model.KnowledgeChangeCase, error) {
+	if err := s.checkLifecycleActorRole(ctx, actorID); err != nil {
+		return nil, err
+	}
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
 		return nil, httperr.BadRequest(40090, "risk acceptance reason is required")
 	}
+	if utf8.RuneCountInString(reason) > 512 {
+		return nil, httperr.BadRequest(40090, "risk acceptance reason is too long")
+	}
 	item, err := s.getChangeCase(ctx, tenantID, caseID)
 	if err != nil {
 		return nil, err
+	}
+	if item.State != model.CaseStateValidationPending && item.State != model.CaseStateApprovalPending {
+		return nil, httperr.New(409, 41195, "risk acceptance is only allowed while validation or approval is pending")
 	}
 	if expectedVersion != item.RowVersion {
 		return nil, s.rejectStaleCaseVersion(ctx, item, expectedVersion, "knowledge_change_case.risk_accept")
@@ -373,13 +395,27 @@ func (s *Service) AcceptKnowledgeChangeRisk(ctx context.Context, tenantID, actor
 	item.RiskAcceptedBy = &actor
 	item.RiskAcceptedAt = &now
 	item.RiskAcceptanceReason = &reason
-	item.State = model.CaseStateApprovalPending
+	if item.State == model.CaseStateValidationPending && riskAcceptanceAdvancesValidation(item.ValidationCoverage) {
+		item.State = model.CaseStateApprovalPending
+	}
 	item.UpdatedBy = actorID
 	item.UpdatedAt = now
 	if err := s.saveCaseCAS(ctx, item, expectedVersion, "knowledge_change_case.risk_accept"); err != nil {
 		return nil, err
 	}
 	return item, nil
+}
+
+// riskAcceptanceAdvancesValidation reports whether a validation_pending case
+// is waiting only on missing or insufficient coverage. In-flight or
+// infrastructure-failed evaluation runs still need their own result.
+func riskAcceptanceAdvancesValidation(coverage string) bool {
+	switch coverage {
+	case "no_eval_coverage", "insufficient_sample", "insufficient_evidence", "advisory_acceptance_required":
+		return true
+	default:
+		return false
+	}
 }
 
 // SubmitKnowledgeChangeApproval attaches approval context and marks pending.

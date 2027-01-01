@@ -2205,6 +2205,26 @@ func contractAnalyzeKnowledgeChangeCase() {}
 // @Router /api/v1/knowledge-ops/change-cases/{id}/validation [post]
 func contractValidateKnowledgeChangeCase() {}
 
+// contractAcceptKnowledgeChangeRisk documents POST /api/v1/knowledge-ops/change-cases/{id}/risk-acceptance.
+//
+// @Summary 记录知识变更风险接受
+// @Description 由租户管理员在验证或审批待处理阶段记录必填风险接受原因；风险接受持久化在 case 行并写入审计，后续检索预检 409/41181 门禁对已接受风险的 case 放行。缺失覆盖的 validation_pending case 推进到 approval_pending。需要 manage:knowledge-lifecycle 且操作者为 tenant_admin。
+// @Tags knowledge-lifecycle
+// @ID acceptKnowledgeChangeRisk
+// @Accept json
+// @Produce json
+// @Param id path string true "case ID"
+// @Param body body lifecycleCaseWriteRequest true "风险接受请求（expected_row_version 与 reason 必填）"
+// @Success 200 {object} KnowledgeChangeCaseEnvelope
+// @Failure 400 {object} docs.Envelope "40060 请求体非法 / 40090 风险接受原因为空或超长"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "40305 无 manage:knowledge-lifecycle 权限 / 40300 需要 tenant_admin 角色"
+// @Failure 404 {object} docs.Envelope "404 case 不存在"
+// @Failure 409 {object} docs.Envelope "41180 版本冲突 / 41195 当前状态不允许风险接受"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-ops/change-cases/{id}/risk-acceptance [post]
+func contractAcceptKnowledgeChangeRisk() {}
+
 // contractSubmitKnowledgeChangeApproval documents POST /api/v1/knowledge-ops/change-cases/{id}/approval.
 //
 // @Summary 提交知识变更审批

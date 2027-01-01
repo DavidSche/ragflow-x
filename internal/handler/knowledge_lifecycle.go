@@ -151,6 +151,27 @@ func validateKnowledgeChangeCase(c *gin.Context) {
 	response.OK(c, item)
 }
 
+// POST /api/v1/knowledge-ops/change-cases/:id/risk-acceptance
+func acceptKnowledgeChangeRisk(c *gin.Context) {
+	if err := authorizeResource(c, "knowledge-lifecycle", "manage"); err != nil {
+		response.Err(c, err)
+		return
+	}
+	var body lifecycleCaseWriteRequest
+	if err := c.ShouldBindJSON(&body); err != nil {
+		response.Err(c, httperr.BadRequest(40060, "invalid request body"))
+		return
+	}
+	tenantID, userID, _ := governanceContext(c)
+	h := c.MustGet("handler").(*Handler)
+	item, err := h.Service.AcceptKnowledgeChangeRisk(c.Request.Context(), tenantID, userID, c.Param("id"), body.ExpectedRowVersion, body.Reason)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, item)
+}
+
 // POST /api/v1/knowledge-ops/change-cases/:id/approval
 func submitKnowledgeChangeApproval(c *gin.Context) {
 	if err := authorizeResource(c, "knowledge-lifecycle", "manage"); err != nil {

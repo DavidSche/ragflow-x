@@ -73340,6 +73340,109 @@
                 ]
             }
         },
+        "/api/v1/knowledge-ops/change-cases/{id}/risk-acceptance": {
+            "post": {
+                "description": "由租户管理员在验证或审批待处理阶段记录必填风险接受原因；风险接受持久化在 case 行并写入审计，后续检索预检 409/41181 门禁对已接受风险的 case 放行。缺失覆盖的 validation_pending case 推进到 approval_pending。需要 manage:knowledge-lifecycle 且操作者为 tenant_admin。",
+                "operationId": "acceptKnowledgeChangeRisk",
+                "x-ragflow-permission": "manage:knowledge-lifecycle",
+                "x-error-codes": ["40060", "40090", "40300", "40305", "41180", "41195"],
+                "parameters": [
+                    {
+                        "description": "case ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/internal_handler.lifecycleCaseWriteRequest",
+                                "summary": "body",
+                                "description": "风险接受请求（expected_row_version 与 reason 必填）"
+                            }
+                        }
+                    },
+                    "description": "风险接受请求（expected_row_version 与 reason 必填）",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeChangeCaseEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40060 请求体非法 / 40090 风险接受原因为空或超长"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40305 无 manage:knowledge-lifecycle 权限 / 40300 需要 tenant_admin 角色"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 case 不存在"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "41180 版本冲突 / 41195 当前状态不允许风险接受"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "记录知识变更风险接受",
+                "tags": [
+                    "knowledge-lifecycle"
+                ]
+            }
+        },
         "/api/v1/knowledge-ops/change-cases/{id}/validation": {
             "post": {
                 "description": "记录验证运行结论与覆盖范围并推进 case 状态；失败证据保留，不能以缺失覆盖代替通过。HIGH/CRITICAL 数据集的最新影响报告检索预检未通过且未接受风险时返回 409/41181。传入 eval_set_id 时评估集未就绪返回 202 与等待原因，不创建空跑。需要 manage:knowledge-lifecycle。",

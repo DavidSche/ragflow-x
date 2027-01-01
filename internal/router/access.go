@@ -560,6 +560,7 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "GET", Path: "/api/v1/knowledge-ops/change-cases/:id", Action: "read", Resource: "knowledge-lifecycle"},
 		{Method: "POST", Path: "/api/v1/knowledge-ops/change-cases/:id/impact-analysis", Action: "manage", Resource: "knowledge-lifecycle"},
 		{Method: "POST", Path: "/api/v1/knowledge-ops/change-cases/:id/validation", Action: "manage", Resource: "knowledge-lifecycle"},
+		{Method: "POST", Path: "/api/v1/knowledge-ops/change-cases/:id/risk-acceptance", Action: "manage", Resource: "knowledge-lifecycle"},
 		{Method: "POST", Path: "/api/v1/knowledge-ops/change-cases/:id/approval", Action: "manage", Resource: "knowledge-lifecycle"},
 		{Method: "POST", Path: "/api/v1/knowledge-ops/change-cases/:id/publish", Action: "execute", Resource: "logical-document", Resolve: resolveKnowledgeChangeCaseScope(svc)},
 		{Method: "POST", Path: "/api/v1/knowledge-ops/change-cases/:id/cancel", Action: "manage", Resource: "knowledge-lifecycle"},

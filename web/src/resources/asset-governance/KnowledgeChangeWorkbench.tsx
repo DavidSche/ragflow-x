@@ -17,6 +17,8 @@ interface ChangeCase {
   impact_index_reasons_json: string; validation_decision: string; validation_coverage: string;
   validation_run_id: string; approval_id: string; publish_attempt_id: string;
   last_error: string; attempt_count: number; row_version: number; updated_at: string;
+  risk_accepted_by?: string | null; risk_accepted_at?: string | null;
+  risk_acceptance_reason?: string | null;
 }
 interface CaseList { items: ChangeCase[]; total: number; page: number; page_size: number; }
 interface CaseDetail { case: ChangeCase; impact_items: ImpactItem[]; }
@@ -96,7 +98,7 @@ export const KnowledgeChangeWorkbench = () => {
   const act = async (item: ChangeCase, path: string) => {
     const version = Number(expectedVersion || item.row_version);
     const body: Record<string, unknown> = { expected_row_version: version };
-    if (path === "publish" || path === "cancel" || path === "approval") body.reason = reason;
+    if (path === "publish" || path === "cancel" || path === "approval" || path === "risk-acceptance") body.reason = reason;
     if (path === "validation") {
       body.validation_run_id = runID;
       body.decision = "";
@@ -210,6 +212,14 @@ export const KnowledgeChangeWorkbench = () => {
               <div>{t("assetGovernance.change_approval")}: {selected.case.approval_id || "-"}</div>
               <div>{t("assetGovernance.change_publish_attempt")}: {selected.case.publish_attempt_id || "-"}</div>
               <div>{t("assetGovernance.change_row_version")}: {selected.case.row_version}</div>
+              {selected.case.risk_accepted_at ? (
+                <div className="md:col-span-2 rounded border bg-muted/40 px-2 py-1">
+                  <div className="font-medium">{t("assetGovernance.change_risk_accepted")}</div>
+                  <div>{t("assetGovernance.change_risk_accepted_by")}: {selected.case.risk_accepted_by || "-"}</div>
+                  <div>{t("assetGovernance.change_risk_accepted_at")}: {selected.case.risk_accepted_at}</div>
+                  <div>{t("assetGovernance.change_risk_acceptance_reason")}: {selected.case.risk_acceptance_reason || "-"}</div>
+                </div>
+              ) : null}
             </div>
             <div className="grid gap-3 md:grid-cols-2">
               <div className="space-y-1">
@@ -243,6 +253,14 @@ export const KnowledgeChangeWorkbench = () => {
               ))}
             </div>
             <div className="flex flex-wrap gap-2">
+              {["validation_pending", "approval_pending"].includes(selected.case.state) ? (
+                <>
+                  <span className="self-center text-muted-foreground">{t("assetGovernance.change_risk_acceptance_hint")}</span>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(selected.case, "risk-acceptance")}>
+                    {t("assetGovernance.change_action_accept_risk")}
+                  </Button>
+                </>
+              ) : null}
               {selected.case.state === "retirement_pending" ? (
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void retryCleanup(selected.case)}>
                   {t("assetGovernance.change_action_retry_cleanup")}

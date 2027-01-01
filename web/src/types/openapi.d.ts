@@ -6041,6 +6041,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/knowledge-ops/change-cases/{id}/risk-acceptance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 记录知识变更风险接受
+         * @description 由租户管理员在验证或审批待处理阶段记录必填风险接受原因；风险接受持久化在 case 行并写入审计，后续检索预检 409/41181 门禁对已接受风险的 case 放行。缺失覆盖的 validation_pending case 推进到 approval_pending。需要 manage:knowledge-lifecycle 且操作者为 tenant_admin。
+         */
+        post: operations["acceptKnowledgeChangeRisk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowledge-ops/change-cases/{id}/validation": {
         parameters: {
             query?: never;
@@ -50022,6 +50042,79 @@ export interface operations {
             };
             /** @description 50330 恢复后重新启用文档失败 */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    acceptKnowledgeChangeRisk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description case ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 风险接受请求（expected_row_version 与 reason 必填） */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["internal_handler.lifecycleCaseWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeChangeCaseEnvelope"];
+                };
+            };
+            /** @description 40060 请求体非法 / 40090 风险接受原因为空或超长 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40305 无 manage:knowledge-lifecycle 权限 / 40300 需要 tenant_admin 角色 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 case 不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41180 版本冲突 / 41195 当前状态不允许风险接受 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
