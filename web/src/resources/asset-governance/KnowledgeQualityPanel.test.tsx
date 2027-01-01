@@ -4,11 +4,14 @@ import { KnowledgeQualityPanel } from "./KnowledgeQualityPanel";
 
 const getMock = vi.fn();
 const postMock = vi.fn();
+const access = vi.hoisted(() => ({ governanceRead: true }));
 
 vi.mock("ra-core", () => ({
   useTranslate: () => (key: string) => key,
   useNotify: () => vi.fn(),
-  useCanAccess: () => ({ canAccess: true }),
+  useCanAccess: ({ resource, action }: { resource?: string; action?: string }) => ({
+    canAccess: resource === "tenant" && action === "governance.read" ? access.governanceRead : true,
+  }),
 }));
 
 vi.mock("../../lib/api", () => ({
@@ -49,6 +52,7 @@ const layers = {
 
 describe("KnowledgeQualityPanel", () => {
   beforeEach(() => {
+    access.governanceRead = true;
     getMock.mockReset();
     postMock.mockReset();
     postMock.mockResolvedValue({ data: { data: {} } });
@@ -234,6 +238,17 @@ describe("KnowledgeQualityPanel", () => {
     expect(screen.getByTestId("quality-sampling-overview")).toHaveTextContent(
       "assetGovernance.quality_sampling_attribution_retrieval",
     );
+  });
+
+  it("hides weekly quality reports and skips their requests without tenant governance read", async () => {
+    access.governanceRead = false;
+    render(<KnowledgeQualityPanel datasets={[{ id: "ds-1", name: "Dataset One" }]} />);
+    await waitFor(() => expect(screen.getByTestId("quality-sampling-overview")).toHaveTextContent("2026-12-07"));
+    expect(screen.queryByTestId("quality-weekly-reports")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("quality-weekly-generate")).not.toBeInTheDocument();
+    const requested = getMock.mock.calls.map(([url]) => String(url));
+    expect(requested).not.toContain("/knowledge-ops/weekly-reports?page=1&page_size=8");
+    expect(postMock).not.toHaveBeenCalled();
   });
 
   it("shows judge status and lets admins generate a brief and request a judge run", async () => {

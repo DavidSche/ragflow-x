@@ -184,6 +184,7 @@ export const KnowledgeQualityPanel = ({
   const [selectedEvalRun, setSelectedEvalRun] = useState("");
   const [reportBusy, setReportBusy] = useState(false);
   const [judgeBusy, setJudgeBusy] = useState(false);
+  const { canAccess: canReadGovernance } = useCanAccess({ resource: "tenant", action: "governance.read" });
   const { canAccess: canManageOps } = useCanAccess({ resource: "knowledge-ops", action: "manage" });
   const { canAccess: canReadJudge } = useCanAccess({ resource: "eval-judge", action: "read" });
   const { canAccess: canManageJudge } = useCanAccess({ resource: "eval-judge", action: "manage" });
@@ -211,7 +212,8 @@ export const KnowledgeQualityPanel = ({
     }
   }, [fail]);
 
-  const loadQualityOps = useCallback(async () => {
+  const loadWeeklyReports = useCallback(async () => {
+    if (!canReadGovernance) return;
     try {
       const reportPage = await unwrap(
         api.get<ApiEnvelope<{ items: WeeklyQualityReport[]; total: number }>>(
@@ -222,6 +224,9 @@ export const KnowledgeQualityPanel = ({
     } catch {
       setReports([]);
     }
+  }, [canReadGovernance]);
+
+  const loadSampling = useCallback(async () => {
     try {
       const batchPage = await unwrap(
         api.get<ApiEnvelope<{ items: QualitySampleBatch[]; total: number }>>(
@@ -297,8 +302,15 @@ export const KnowledgeQualityPanel = ({
 
   useEffect(() => {
     void loadLayers();
-    void loadQualityOps();
-  }, [loadLayers, loadQualityOps]);
+  }, [loadLayers]);
+
+  useEffect(() => {
+    void loadSampling();
+  }, [loadSampling]);
+
+  useEffect(() => {
+    void loadWeeklyReports();
+  }, [loadWeeklyReports]);
 
   useEffect(() => {
     if (canReadJudge) void loadJudgeRuns();
@@ -309,17 +321,18 @@ export const KnowledgeQualityPanel = ({
   }, [canManageJudge, loadEvalRuns]);
 
   const generateWeeklyReport = useCallback(async () => {
+    if (!canReadGovernance) return;
     setReportBusy(true);
     try {
       await unwrap(api.post<ApiEnvelope<unknown>>("/knowledge-ops/weekly-reports/generate", {}));
       notify(t("assetGovernance.quality_weekly_generated"), { type: "success" });
-      await loadQualityOps();
+      await loadWeeklyReports();
     } catch (error) {
       fail(error);
     } finally {
       setReportBusy(false);
     }
-  }, [fail, loadQualityOps, notify, t]);
+  }, [canReadGovernance, fail, loadWeeklyReports, notify, t]);
 
   const requestJudgeRun = useCallback(async () => {
     if (!selectedEvalRun) {
@@ -648,6 +661,7 @@ export const KnowledgeQualityPanel = ({
           </CardContent>
         </Card>
 
+        {canReadGovernance ? (
         <Card data-testid="quality-weekly-reports">
           <CardHeader className="pb-2">
             <div className="flex items-start justify-between gap-2">
@@ -655,7 +669,7 @@ export const KnowledgeQualityPanel = ({
                 <CardTitle className="text-base">{t("assetGovernance.quality_weekly_reports_title")}</CardTitle>
                 <p className="text-xs text-muted-foreground">{t("assetGovernance.quality_weekly_reports_subtitle")}</p>
               </div>
-              {canManageOps ? (
+              {canManageOps && canReadGovernance ? (
                 <Button
                   size="sm"
                   variant="outline"
@@ -755,6 +769,7 @@ export const KnowledgeQualityPanel = ({
             )}
           </CardContent>
         </Card>
+        ) : null}
       </div>
     </div>
   );
