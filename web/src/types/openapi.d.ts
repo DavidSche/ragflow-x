@@ -5664,7 +5664,7 @@ export type paths = {
         put?: never;
         /**
          * Create Knowledge Impact Report
-         * @description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 CreateKnowledgeImpactReportRequest。成功返回 *model.ImpactReport。声明了 2 个业务错误码：40140(400)、40305(403)（括号内是 HTTP 状态）
+         * @description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 CreateKnowledgeImpactReportRequest。成功返回 *model.ImpactReport。声明了 4 个业务错误码：40140(400)、40305(403)、42263(403)、50300(503)（括号内是 HTTP 状态）
          */
         post: operations["createKnowledgeImpactReport"];
         delete?: never;
@@ -5972,7 +5972,7 @@ export type paths = {
         put?: never;
         /**
          * 提交知识变更审批
-         * @description 通过共享审批引擎为 case 提交 update/retire 审批；未命中审批策略时直接记录无审批并允许继续流程。需要 manage:knowledge-lifecycle。
+         * @description 通过共享审批引擎为 case 提交 update/retire 审批；未命中审批策略时直接记录无审批并允许继续流程。HIGH/CRITICAL 数据集的最新影响报告检索预检未通过且未接受风险时返回 409/41181。需要 manage:knowledge-lifecycle。
          */
         post: operations["submitKnowledgeChangeApproval"];
         delete?: never;
@@ -6052,7 +6052,7 @@ export type paths = {
         put?: never;
         /**
          * 提交知识变更验证门
-         * @description 记录验证运行结论与覆盖范围并推进 case 状态；失败证据保留，不能以缺失覆盖代替通过。传入 eval_set_id 时评估集未就绪返回 202 与等待原因，不创建空跑。需要 manage:knowledge-lifecycle。
+         * @description 记录验证运行结论与覆盖范围并推进 case 状态；失败证据保留，不能以缺失覆盖代替通过。HIGH/CRITICAL 数据集的最新影响报告检索预检未通过且未接受风险时返回 409/41181。传入 eval_set_id 时评估集未就绪返回 202 与等待原因，不创建空跑。需要 manage:knowledge-lifecycle。
          */
         post: operations["validateKnowledgeChangeCase"];
         delete?: never;
@@ -6807,6 +6807,26 @@ export type paths = {
          * @description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 service.KnowledgeTaskUpdateInput。成功返回 *model.KnowledgeTask。声明了 22 个业务错误码：40000(400)、40060(400)、40072(400)、40087(400)、40088(400)、40089(400)、40090(400)、40091(400)、40092(400)、40093(400)、40094(400)、40097(400)、40099(400)、40152(400)、40305(403)、40976(409)、41167(400)、41192(409)、42940(429)、44104(409)、44105(400)、50000(500)（括号内是 HTTP 状态）
          */
         patch: operations["updateKnowledgeTask"];
+        trace?: never;
+    };
+    "/api/v1/knowledge-tasks/{id}/retrieval-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 运行知识任务回归检索快筛
+         * @description C2：为 knowledge 类任务执行轻量检索快筛，top-K 任一 chunk 的 document_id 命中目标文档即 passed，并将证据写回任务；query、dataset_id、document_ids 可覆盖来源快照推导。需要 manage:knowledge-ops。
+         */
+        post: operations["runKnowledgeTaskRetrievalTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/knowledge-tasks/summary": {
@@ -14129,7 +14149,10 @@ export type components = {
             priority?: string;
             regression_eval_case_id?: string;
             regression_eval_set_id?: string;
+            regression_evidence_json?: string;
+            regression_mode?: string;
             regression_status?: string;
+            regression_verified_at?: string;
             requires_approval?: boolean;
             resolution_note?: string;
             resolved_at?: string;
@@ -18212,6 +18235,26 @@ export type components = {
             source_request_id?: string;
             title?: string;
         };
+        "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskRetrievalTestInput": {
+            dataset_id?: string;
+            document_ids?: string[];
+            page_size?: number;
+            query?: string;
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskRetrievalTestResponse": {
+            result?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskRetrievalTestResult"];
+            task?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_model.KnowledgeTask"];
+        };
+        "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskRetrievalTestResult": {
+            dataset_id?: string;
+            duration_ms?: number;
+            hit_document_ids?: string[];
+            page_size?: number;
+            query?: string;
+            ran_at?: string;
+            status?: string;
+            target_document_ids?: string[];
+        };
         "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskUpdateInput": {
             due_at?: string;
             owner_id?: string;
@@ -22035,7 +22078,9 @@ export type components = {
             trace_id?: string;
         };
         "internal_handler.CreateKnowledgeImpactReportRequest": {
+            document_ids?: string[];
             project_id?: string;
+            queries?: string[];
             target_id?: string;
             target_type?: string;
             target_version?: string;
@@ -23809,6 +23854,12 @@ export type components = {
         "internal_handler.KnowledgeTagListEnvelope": {
             code?: number;
             data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTagSummary"][];
+            message?: string;
+            trace_id?: string;
+        };
+        "internal_handler.KnowledgeTaskRetrievalTestEnvelope": {
+            code?: number;
+            data?: components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskRetrievalTestResponse"];
             message?: string;
             trace_id?: string;
         };
@@ -48828,8 +48879,17 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 错误码 40305 */
+            /** @description 错误码 40305 / 42263 */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 错误码 50300 */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -49750,7 +49810,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 41180 版本冲突或状态不允许提交审批 */
+            /** @description 41180 版本冲突 / 41181 最新影响报告检索预检未通过 / 状态不允许提交审批 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -50042,7 +50102,7 @@ export interface operations {
                     "application/json": components["schemas"]["docs.Envelope"];
                 };
             };
-            /** @description 41180 版本冲突或 41195 状态不允许验证 */
+            /** @description 41180 版本冲突 / 41181 最新影响报告检索预检未通过 / 41195 状态不允许验证 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -52639,6 +52699,97 @@ export interface operations {
             };
             /** @description 错误码 50000 */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+        };
+    };
+    runKnowledgeTaskRetrievalTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 知识任务 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 可选覆盖查询、数据集与目标文档 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskRetrievalTestInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["internal_handler.KnowledgeTaskRetrievalTestEnvelope"];
+                };
+            };
+            /** @description 40097 载荷非法或缺少可用查询/目标文档 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 401 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 40305 / 41316 / 42263 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 404 知识任务不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 41192 任务状态不允许快筛 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 50000 证据编码失败 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["docs.Envelope"];
+                };
+            };
+            /** @description 50300 检索控制状态不可用 */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

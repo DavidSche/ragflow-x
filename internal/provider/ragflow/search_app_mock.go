@@ -255,10 +255,33 @@ func (m *Mock) RetrieveDatasets(ctx context.Context, req RetrieveDatasetsRequest
 	m.mu.Lock()
 	m.lastRetrieval = &req
 	m.mu.Unlock()
+	return mockRetrieveDatasetsResult(req), nil
+}
+
+// RetrievalTesting returns deterministic raw chunks plus normalized hits for
+// the named retrieval-testing capability.
+func (m *Mock) RetrievalTesting(ctx context.Context, req RetrievalTestingRequest) (*RetrievalTestingResult, error) {
+	raw := req.toRetrieveDatasetsRequest()
+	if err := validateRetrieveDatasetsRequest(raw); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	m.lastRetrievalTesting = &req
+	m.retrievalTestingCalls++
+	m.mu.Unlock()
+	result := mockRetrieveDatasetsResult(raw)
+	return &RetrievalTestingResult{
+		Chunks: result.Chunks,
+		Hits:   NormalizeRetrievalHits(result.Chunks),
+		Total:  result.Total,
+	}, nil
+}
+
+func mockRetrieveDatasetsResult(req RetrieveDatasetsRequest) *RetrieveDatasetsResult {
 	chunks := []map[string]interface{}{
 		{
 			"id": "chunk-1", "content": "mock retrieval hit", "dataset_id": req.DatasetIDs[0],
-			"similarity": 0.9, "compile_kwd": "mock",
+			"document_id": "doc-1", "similarity": 0.9, "compile_kwd": "mock",
 		},
 	}
 	// Retrieval-test panels request more than one row; existing callers that
@@ -266,10 +289,10 @@ func (m *Mock) RetrieveDatasets(ctx context.Context, req RetrieveDatasetsRequest
 	if req.PageSize > 1 {
 		chunks = append(chunks, map[string]interface{}{
 			"id": "chunk-2", "content": "mock retrieval hit 2", "dataset_id": req.DatasetIDs[0],
-			"similarity": 0.72, "docnm_kwd": "doc-2.txt",
+			"document_id": "doc-2", "similarity": 0.72, "docnm_kwd": "doc-2.txt",
 		})
 	}
-	return &RetrieveDatasetsResult{Chunks: chunks, Total: int64(len(chunks))}, nil
+	return &RetrieveDatasetsResult{Chunks: chunks, Total: int64(len(chunks))}
 }
 
 func (m *Mock) SearchDataset(

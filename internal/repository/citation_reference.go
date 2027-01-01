@@ -20,6 +20,23 @@ func (s *store) ListCitationReferences(ctx context.Context, tenantID, requestID 
 	return rows, err
 }
 
+// ListCitationReferenceDocumentIDs returns the distinct cited document ids for a
+// dataset, capped and ordered. The impact precheck uses it as the last fallback
+// target list when neither the operator nor an affected eval case names one.
+func (s *store) ListCitationReferenceDocumentIDs(ctx context.Context, tenantID, datasetID string, limit int) ([]string, error) {
+	rows := make([]string, 0)
+	if limit <= 0 {
+		limit = 20
+	}
+	err := s.WithContext(ctx).Raw(
+		"SELECT DISTINCT document_id FROM rgx_citation_reference "+
+			"WHERE tenant_id = ? AND dataset_id = ? AND document_id <> '' "+
+			"ORDER BY document_id ASC LIMIT ?",
+		tenantID, datasetID, limit,
+	).Scan(&rows).Error
+	return rows, err
+}
+
 // ListChatCitationReferences returns the citation evidence for a chat turn,
 // optionally narrowed to a session. Entries are ordered by their reference
 // index (answer-side [n] marker order) and then by retrieval time so the

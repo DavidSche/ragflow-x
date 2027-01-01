@@ -5100,7 +5100,16 @@
                     "regression_eval_set_id": {
                         "type": "string"
                     },
+                    "regression_evidence_json": {
+                        "type": "string"
+                    },
+                    "regression_mode": {
+                        "type": "string"
+                    },
                     "regression_status": {
+                        "type": "string"
+                    },
+                    "regression_verified_at": {
                         "type": "string"
                     },
                     "requires_approval": {
@@ -15290,6 +15299,75 @@
                 },
                 "type": "object"
             },
+            "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskRetrievalTestInput": {
+                "properties": {
+                    "dataset_id": {
+                        "type": "string"
+                    },
+                    "document_ids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "page_size": {
+                        "type": "integer"
+                    },
+                    "query": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskRetrievalTestResponse": {
+                "properties": {
+                    "result": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskRetrievalTestResult"
+                    },
+                    "task": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_model.KnowledgeTask"
+                    }
+                },
+                "type": "object"
+            },
+            "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskRetrievalTestResult": {
+                "properties": {
+                    "dataset_id": {
+                        "type": "string"
+                    },
+                    "duration_ms": {
+                        "type": "integer"
+                    },
+                    "hit_document_ids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "page_size": {
+                        "type": "integer"
+                    },
+                    "query": {
+                        "type": "string"
+                    },
+                    "ran_at": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "target_document_ids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
             "github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskUpdateInput": {
                 "properties": {
                     "due_at": {
@@ -24216,8 +24294,22 @@
             },
             "internal_handler.CreateKnowledgeImpactReportRequest": {
                 "properties": {
+                    "document_ids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "project_id": {
                         "type": "string"
+                    },
+                    "queries": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     },
                     "target_id": {
                         "type": "string"
@@ -29115,6 +29207,23 @@
                         },
                         "type": "array",
                         "uniqueItems": false
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "trace_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "internal_handler.KnowledgeTaskRetrievalTestEnvelope": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskRetrievalTestResponse"
                     },
                     "message": {
                         "type": "string"
@@ -71457,10 +71566,10 @@
                 ]
             },
             "post": {
-                "description": "需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 CreateKnowledgeImpactReportRequest。成功返回 *model.ImpactReport。声明了 2 个业务错误码：40140(400)、40305(403)（括号内是 HTTP 状态）",
+                "description": "需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 CreateKnowledgeImpactReportRequest。成功返回 *model.ImpactReport。声明了 4 个业务错误码：40140(400)、40305(403)、42263(403)、50300(503)（括号内是 HTTP 状态）",
                 "operationId": "createKnowledgeImpactReport",
                 "x-ragflow-permission": "manage:knowledge-ops",
-                "x-error-codes": ["40140", "40305"],
+                "x-error-codes": ["40140", "40305", "42263", "50300"],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -71513,7 +71622,17 @@
                                 }
                             }
                         },
-                        "description": "错误码 40305"
+                        "description": "错误码 40305 / 42263"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "错误码 50300"
                     }
                 },
                 "security": [
@@ -72832,10 +72951,10 @@
         },
         "/api/v1/knowledge-ops/change-cases/{id}/approval": {
             "post": {
-                "description": "通过共享审批引擎为 case 提交 update/retire 审批；未命中审批策略时直接记录无审批并允许继续流程。需要 manage:knowledge-lifecycle。",
+                "description": "通过共享审批引擎为 case 提交 update/retire 审批；未命中审批策略时直接记录无审批并允许继续流程。HIGH/CRITICAL 数据集的最新影响报告检索预检未通过且未接受风险时返回 409/41181。需要 manage:knowledge-lifecycle。",
                 "operationId": "submitKnowledgeChangeApproval",
                 "x-ragflow-permission": "manage:knowledge-lifecycle",
-                "x-error-codes": ["40000", "40087", "40088", "41167", "41180", "42940", "50000"],
+                "x-error-codes": ["40000", "40087", "40088", "41167", "41180", "41181", "42940", "50000"],
                 "parameters": [
                     {
                         "description": "case ID",
@@ -72909,7 +73028,7 @@
                                 }
                             }
                         },
-                        "description": "41180 版本冲突或状态不允许提交审批"
+                        "description": "41180 版本冲突 / 41181 最新影响报告检索预检未通过 / 状态不允许提交审批"
                     },
                     "429": {
                         "content": {
@@ -73223,10 +73342,10 @@
         },
         "/api/v1/knowledge-ops/change-cases/{id}/validation": {
             "post": {
-                "description": "记录验证运行结论与覆盖范围并推进 case 状态；失败证据保留，不能以缺失覆盖代替通过。传入 eval_set_id 时评估集未就绪返回 202 与等待原因，不创建空跑。需要 manage:knowledge-lifecycle。",
+                "description": "记录验证运行结论与覆盖范围并推进 case 状态；失败证据保留，不能以缺失覆盖代替通过。HIGH/CRITICAL 数据集的最新影响报告检索预检未通过且未接受风险时返回 409/41181。传入 eval_set_id 时评估集未就绪返回 202 与等待原因，不创建空跑。需要 manage:knowledge-lifecycle。",
                 "operationId": "validateKnowledgeChangeCase",
                 "x-ragflow-permission": "manage:knowledge-lifecycle",
-                "x-error-codes": ["40070", "40072", "40090", "41180", "41195", "50000"],
+                "x-error-codes": ["40070", "40072", "40090", "41180", "41181", "41195", "50000"],
                 "parameters": [
                     {
                         "description": "case ID",
@@ -73320,7 +73439,7 @@
                                 }
                             }
                         },
-                        "description": "41180 版本冲突或 41195 状态不允许验证"
+                        "description": "41180 版本冲突 / 41181 最新影响报告检索预检未通过 / 41195 状态不允许验证"
                     },
                     "500": {
                         "content": {
@@ -77289,6 +77408,129 @@
                     }
                 ],
                 "summary": "Update Knowledge Task",
+                "tags": [
+                    "knowledge-ops"
+                ]
+            }
+        },
+        "/api/v1/knowledge-tasks/{id}/retrieval-test": {
+            "post": {
+                "description": "C2：为 knowledge 类任务执行轻量检索快筛，top-K 任一 chunk 的 document_id 命中目标文档即 passed，并将证据写回任务；query、dataset_id、document_ids 可覆盖来源快照推导。需要 manage:knowledge-ops。",
+                "operationId": "runKnowledgeTaskRetrievalTest",
+                "x-ragflow-permission": "manage:knowledge-ops",
+                "x-error-codes": ["40097", "40305", "41192", "41316", "42263", "50000", "50300"],
+                "parameters": [
+                    {
+                        "description": "知识任务 ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/github_com_ragflow-x_ragflow-x_internal_service.KnowledgeTaskRetrievalTestInput",
+                                "summary": "body",
+                                "description": "可选覆盖查询、数据集与目标文档"
+                            }
+                        }
+                    },
+                    "description": "可选覆盖查询、数据集与目标文档",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/internal_handler.KnowledgeTaskRetrievalTestEnvelope"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40097 载荷非法或缺少可用查询/目标文档"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "401 未认证"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "40305 / 41316 / 42263"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "404 知识任务不存在"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "41192 任务状态不允许快筛"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "50000 证据编码失败"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/docs.Envelope"
+                                }
+                            }
+                        },
+                        "description": "50300 检索控制状态不可用"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "运行知识任务回归检索快筛",
                 "tags": [
                     "knowledge-ops"
                 ]

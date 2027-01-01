@@ -731,6 +731,9 @@ func (s *Service) RequestKnowledgeValidationForCase(ctx context.Context, tenantI
 	if err != nil {
 		return nil, err
 	}
+	if err := s.enforceImpactRetrievalPrecheck(ctx, tenantID, actorID, item); err != nil {
+		return nil, err
+	}
 	gate, err := s.EvaluateQualityGates(ctx, tenantID, item.AssetID, nil, item.ImpactLevel)
 	if err != nil {
 		return nil, err

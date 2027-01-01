@@ -339,7 +339,7 @@ had already reached the latest schema version. Startup reconciliation replaces
 the built-in matrix with current explicit grants and prevents stale wildcard
 permissions from remaining active.
 
-As of schema 234 the matrix holds **507 rows across 71 resources with
+As of schema 235 the matrix holds **507 rows across 71 resources with
 zero read-privilege inversions**. `viewer` keeps read-only access to 14 business
 resources, `trial-run` has been its own resource (`read`/`execute`) since
 migration 160, and the superset edges `business_user ⊇ viewer` and

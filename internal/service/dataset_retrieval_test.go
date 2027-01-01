@@ -102,7 +102,7 @@ func TestDatasetRetrievalPassesTuningParamsToProvider(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	sent := svc.RAGFlow.(*ragflow.Mock).LastRetrievalRequest()
+	sent := svc.RAGFlow.(*ragflow.Mock).LastRetrievalTestingRequest()
 	if sent == nil {
 		t.Fatal("provider did not receive the retrieval request")
 		return
@@ -128,9 +128,9 @@ type failingRetrieveClient struct {
 	ragflow.Mock
 }
 
-func (f *failingRetrieveClient) RetrieveDatasets(
-	ctx context.Context, req ragflow.RetrieveDatasetsRequest,
-) (*ragflow.RetrieveDatasetsResult, error) {
+func (f *failingRetrieveClient) RetrievalTesting(
+	ctx context.Context, req ragflow.RetrievalTestingRequest,
+) (*ragflow.RetrievalTestingResult, error) {
 	return nil, &ragflow.Error{Type: ragflow.ErrorTypeProtocol, Message: "engine unavailable"}
 }
 

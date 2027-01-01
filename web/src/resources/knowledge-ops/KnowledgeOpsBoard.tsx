@@ -336,21 +336,32 @@ export const KnowledgeOpsBoard = () => {
   const updateTask = async (
     task: KnowledgeTask,
     status: "in_progress" | "resolved" | "canceled",
-    regression: { evalSetId: string; regressionCaseId: string },
+    regression?: { evalSetId: string; regressionCaseId: string },
   ) => {
-    if (status === "resolved" && (!regression.evalSetId || !regression.regressionCaseId)) {
+    const useRetrievalTest =
+      status === "resolved" &&
+      task.regression_mode === "retrieval_test" &&
+      task.regression_status === "passed";
+    if (
+      status === "resolved" &&
+      !useRetrievalTest &&
+      (!regression?.evalSetId || !regression?.regressionCaseId)
+    ) {
       notify(t("knowledgeOps.task_regression_required"), { type: "warning" });
       return;
     }
     setReviewing(`task-${task.id}`);
+    const payload: Record<string, unknown> = { status };
+    if (status === "resolved") {
+      payload.resolution_note = t("knowledgeOps.task_default_resolution");
+      if (!useRetrievalTest) {
+        payload.regression_eval_set_id = regression?.evalSetId;
+        payload.regression_eval_case_id = regression?.regressionCaseId;
+        payload.regression_status = "passed";
+      }
+    }
     try {
-      await api.patch(`/knowledge-tasks/${task.id}`, {
-        status,
-        resolution_note: status === "resolved" ? t("knowledgeOps.task_default_resolution") : undefined,
-        regression_eval_set_id: status === "resolved" ? regression.evalSetId : undefined,
-        regression_eval_case_id: status === "resolved" ? regression.regressionCaseId : undefined,
-        regression_status: status === "resolved" ? "passed" : undefined,
-      });
+      await api.patch(`/knowledge-tasks/${task.id}`, payload);
       notify(
         status === "resolved"
           ? t("knowledgeOps.task_resolved")
@@ -362,6 +373,40 @@ export const KnowledgeOpsBoard = () => {
       await load();
     } catch (err) {
       notify(err instanceof ApiError ? err.displayMessage : t("knowledgeOps.task_update_failed"), { type: "error" });
+    } finally {
+      setReviewing(null);
+    }
+  };
+
+  const runTaskRetrievalTest = async (task: KnowledgeTask) => {
+    setReviewing(`task-${task.id}:retrieval-test`);
+    try {
+      const response = await api.post<
+        Envelope<{ task?: KnowledgeTask; result?: { status?: string } }>
+      >(`/knowledge-tasks/${task.id}/retrieval-test`, {});
+      const payload = response.data.data;
+      if (payload?.task) {
+        const updatedTask = payload.task;
+        setTasks((prev) =>
+          prev.map((item) => (item.id === updatedTask.id ? updatedTask : item)),
+        );
+      }
+      const passed =
+        payload?.result?.status === "passed" ||
+        payload?.task?.regression_status === "passed";
+      notify(
+        passed
+          ? t("knowledgeOps.task_retrieval_test_passed")
+          : t("knowledgeOps.task_retrieval_test_failed"),
+        { type: passed ? "success" : "warning" },
+      );
+    } catch (err) {
+      notify(
+        err instanceof ApiError
+          ? err.displayMessage
+          : t("knowledgeOps.task_retrieval_test_failed_toast"),
+        { type: "error" },
+      );
     } finally {
       setReviewing(null);
     }
@@ -727,6 +772,7 @@ export const KnowledgeOpsBoard = () => {
         onEvalSetIdChange={setEvalSetId}
         onCreateTask={createTask}
         onUpdateTask={updateTask}
+        onRetrievalTest={runTaskRetrievalTest}
       />
       <MetricContractBoard />
       {/* doc/301 T20: proxy metrics are separate from the metric contract above on

@@ -175,9 +175,8 @@ func (s *Service) UpdateKnowledgeTask(ctx context.Context, actorID, tenantID, ta
 	}
 	if input.RegressionEvalSetID != "" {
 		updates["regression_eval_set_id"] = input.RegressionEvalSetID
-	}
-	if input.RegressionEvalCaseID != "" {
 		updates["regression_eval_case_id"] = input.RegressionEvalCaseID
+		updates["regression_mode"] = model.KnowledgeTaskRegressionModeEval
 	}
 	if input.RegressionStatus != "" {
 		if !validKnowledgeTaskRegressionStatus(input.RegressionStatus) {
@@ -210,11 +209,32 @@ func (s *Service) UpdateKnowledgeTask(ctx context.Context, actorID, tenantID, ta
 		if regressionStatus == "" {
 			regressionStatus = task.RegressionStatus
 		}
-		if regressionSet == "" || regressionCase == "" || regressionStatus != model.KnowledgeTaskRegressionPassed {
-			return nil, httperr.BadRequest(40097, "resolved tasks require a passed regression eval set and case")
+		regressionMode := task.RegressionMode
+		if input.RegressionEvalSetID != "" || input.RegressionEvalCaseID != "" {
+			regressionMode = model.KnowledgeTaskRegressionModeEval
 		}
-		if err := validateKnowledgeTaskRegression(ctx, s, tenantID, regressionSet, regressionCase); err != nil {
-			return nil, err
+		evidenceJSON := task.RegressionEvidenceJSON
+		verifiedAt := task.RegressionVerifiedAt
+		if regressionMode == model.KnowledgeTaskRegressionModeRetrievalTest {
+			if regressionStatus != model.KnowledgeTaskRegressionPassed {
+				return nil, httperr.BadRequest(40097, "resolved tasks require a passed retrieval test or regression eval set and case")
+			}
+			if err := validateKnowledgeTaskRetrievalEvidence(task); err != nil {
+				return nil, err
+			}
+		} else {
+			if regressionMode == "" {
+				regressionMode = model.KnowledgeTaskRegressionModeEval
+			}
+			if regressionSet == "" || regressionCase == "" || regressionStatus != model.KnowledgeTaskRegressionPassed {
+				return nil, httperr.BadRequest(40097, "resolved tasks require a passed regression eval set and case")
+			}
+			if err := validateKnowledgeTaskRegression(ctx, s, tenantID, regressionSet, regressionCase); err != nil {
+				return nil, err
+			}
+			if regressionMode == model.KnowledgeTaskRegressionModeEval {
+				evidenceJSON = task.RegressionEvidenceJSON
+			}
 		}
 		if task.RequiresApproval {
 			approval, approvalErr := s.SubmitApproval(ctx, actorID, ApprovalSubmitRequest{
@@ -223,10 +243,13 @@ func (s *Service) UpdateKnowledgeTask(ctx context.Context, actorID, tenantID, ta
 				Title:  "Resolve knowledge task: " + task.Title,
 				Reason: strings.TrimSpace(input.ResolutionNote),
 				Payload: map[string]any{
-					"resolution_note":         strings.TrimSpace(input.ResolutionNote),
-					"regression_eval_set_id":  regressionSet,
-					"regression_eval_case_id": regressionCase,
-					"regression_status":       regressionStatus,
+					"resolution_note":          strings.TrimSpace(input.ResolutionNote),
+					"regression_mode":          regressionMode,
+					"regression_eval_set_id":   regressionSet,
+					"regression_eval_case_id":  regressionCase,
+					"regression_status":        regressionStatus,
+					"regression_evidence_json": evidenceJSON,
+					"regression_verified_at":   verifiedAt,
 				},
 				IdempotencyKey: "knowledge-task-resolve-" + task.ID + "-" + strconv.FormatInt(task.UpdatedAt.UnixNano(), 10),
 			})
@@ -368,30 +391,54 @@ func executeKnowledgeTaskResolve(ctx context.Context, svc *Service, approval *mo
 	if err != nil {
 		return nil, httperr.BadRequest(40097, "invalid knowledge task approval payload")
 	}
-	var input KnowledgeTaskUpdateInput
-	if err := json.Unmarshal(raw, &input); err != nil {
+	var decoded struct {
+		KnowledgeTaskUpdateInput
+		RegressionMode         string     `json:"regression_mode"`
+		RegressionEvidenceJSON string     `json:"regression_evidence_json"`
+		RegressionVerifiedAt   *time.Time `json:"regression_verified_at"`
+	}
+	if err := json.Unmarshal(raw, &decoded); err != nil {
 		return nil, httperr.BadRequest(40097, "invalid knowledge task approval payload")
 	}
+	input := decoded.KnowledgeTaskUpdateInput
 	if input.Status == "" {
 		input.Status = model.KnowledgeTaskResolved
 	}
+	mode := decoded.RegressionMode
+	if mode == "" {
+		mode = model.KnowledgeTaskRegressionModeEval
+	}
 	if input.Status != model.KnowledgeTaskResolved || strings.TrimSpace(input.ResolutionNote) == "" ||
-		input.RegressionEvalSetID == "" || input.RegressionEvalCaseID == "" ||
 		input.RegressionStatus != model.KnowledgeTaskRegressionPassed {
 		return nil, httperr.BadRequest(40097, "invalid knowledge task resolution approval payload")
 	}
-	if err := validateKnowledgeTaskRegression(ctx, svc, approval.TenantID, input.RegressionEvalSetID, input.RegressionEvalCaseID); err != nil {
-		return nil, err
+	updates := map[string]interface{}{
+		"status":            model.KnowledgeTaskResolved,
+		"resolution_note":   strings.TrimSpace(input.ResolutionNote),
+		"regression_mode":   mode,
+		"regression_status": model.KnowledgeTaskRegressionPassed,
+		"resolved_at":       time.Now().UTC(),
 	}
-	now := time.Now().UTC()
-	updated, err := svc.Store.UpdateKnowledgeTask(ctx, approval.TenantID, approval.ObjectID, false, map[string]interface{}{
-		"status":                  model.KnowledgeTaskResolved,
-		"resolution_note":         strings.TrimSpace(input.ResolutionNote),
-		"regression_eval_set_id":  input.RegressionEvalSetID,
-		"regression_eval_case_id": input.RegressionEvalCaseID,
-		"regression_status":       model.KnowledgeTaskRegressionPassed,
-		"resolved_at":             now,
-	})
+	switch mode {
+	case model.KnowledgeTaskRegressionModeEval:
+		if input.RegressionEvalSetID == "" || input.RegressionEvalCaseID == "" {
+			return nil, httperr.BadRequest(40097, "invalid knowledge task resolution approval payload")
+		}
+		if err := validateKnowledgeTaskRegression(ctx, svc, approval.TenantID, input.RegressionEvalSetID, input.RegressionEvalCaseID); err != nil {
+			return nil, err
+		}
+		updates["regression_eval_set_id"] = input.RegressionEvalSetID
+		updates["regression_eval_case_id"] = input.RegressionEvalCaseID
+	case model.KnowledgeTaskRegressionModeRetrievalTest:
+		if err := validateKnowledgeTaskRetrievalEvidenceJSON(decoded.RegressionEvidenceJSON, decoded.RegressionVerifiedAt); err != nil {
+			return nil, err
+		}
+		updates["regression_evidence_json"] = decoded.RegressionEvidenceJSON
+		updates["regression_verified_at"] = decoded.RegressionVerifiedAt
+	default:
+		return nil, httperr.BadRequest(40097, "invalid knowledge task resolution approval payload")
+	}
+	updated, err := svc.Store.UpdateKnowledgeTask(ctx, approval.TenantID, approval.ObjectID, false, updates)
 	if err != nil {
 		return nil, err
 	}

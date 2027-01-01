@@ -150,8 +150,8 @@ func (s *Service) TestDatasetRetrieval(
 	if scopeErr != nil {
 		activeScope = nil
 	}
-	buildRequest := func(size int) ragflow.RetrieveDatasetsRequest {
-		return ragflow.RetrieveDatasetsRequest{
+	buildRequest := func(size int) ragflow.RetrievalTestingRequest {
+		return ragflow.RetrievalTestingRequest{
 			DatasetIDs:             []string{found.RAGFlowDatasetID},
 			Question:               question,
 			DocumentIDs:            documentIDs,
@@ -164,7 +164,7 @@ func (s *Service) TestDatasetRetrieval(
 		}
 	}
 	startedAt := time.Now()
-	result, activeFilter, retrievalErr := s.retrieveWithActiveVersions(ctx, activeScope, pageSize, buildRequest)
+	result, activeFilter, retrievalErr := s.retrieveTestingWithActiveVersions(ctx, activeScope, pageSize, buildRequest)
 	event.DurationMs = time.Since(startedAt).Milliseconds()
 	if scopeErr != nil {
 		activeFilter.Degraded = true
@@ -175,7 +175,7 @@ func (s *Service) TestDatasetRetrieval(
 		return nil, retrievalErr
 	}
 	if result == nil {
-		result = &ragflow.RetrieveDatasetsResult{}
+		result = &ragflow.RetrievalTestingResult{}
 	}
 	if result.Chunks == nil {
 		result.Chunks = []map[string]interface{}{}

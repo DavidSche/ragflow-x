@@ -67,6 +67,28 @@ func (h *Handler) KnowledgeTaskSummary(c *gin.Context) {
 	response.OK(c, out)
 }
 
+// RunKnowledgeTaskRetrievalTest executes the inline retrieval pre-check for a
+// knowledge task and persists its pass/fail evidence on the task.
+func (h *Handler) RunKnowledgeTaskRetrievalTest(c *gin.Context) {
+	var input service.KnowledgeTaskRetrievalTestInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		response.Fail(c, 400, 40097, "invalid knowledge task retrieval test payload")
+		return
+	}
+	tenantID := c.GetString(middleware.ContextTenantID)
+	userID := c.GetString(middleware.ContextUserID)
+	out, err := h.Service.RunKnowledgeTaskRetrievalTest(c.Request.Context(), userID, tenantID, c.Param("id"), input)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	h.RecordAudit(c.Request.Context(), &model.AuditLog{
+		TenantID: tenantID, UserID: userID, Action: "knowledge-task.retrieval-test", Resource: "knowledge-ops",
+		ResourceID: out.Task.ID, DetailJSON: out.Result.Status, IP: c.ClientIP(), TraceID: c.GetString("request_id"),
+	})
+	response.OK(c, out)
+}
+
 func (h *Handler) UpdateKnowledgeTask(c *gin.Context) {
 	var req service.KnowledgeTaskUpdateInput
 	if err := c.ShouldBindJSON(&req); err != nil {

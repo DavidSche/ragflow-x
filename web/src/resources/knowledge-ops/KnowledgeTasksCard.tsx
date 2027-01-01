@@ -22,6 +22,9 @@ export interface KnowledgeTask {
   regression_eval_set_id?: string;
   regression_eval_case_id?: string;
   regression_status: string;
+  regression_mode?: string;
+  regression_evidence_json?: string;
+  regression_verified_at?: string;
   created_at: string;
 }
 
@@ -52,8 +55,9 @@ interface KnowledgeTasksCardProps {
   onUpdateTask: (
     task: KnowledgeTask,
     status: "in_progress" | "resolved" | "canceled",
-    regression: { evalSetId: string; regressionCaseId: string },
+    regression?: { evalSetId: string; regressionCaseId: string },
   ) => Promise<void>;
+  onRetrievalTest: (task: KnowledgeTask) => Promise<void>;
 }
 
 export interface KnowledgeTaskForm {
@@ -74,9 +78,30 @@ const emptyForm: KnowledgeTaskForm = {
   owner_id: "", due_at: "", priority: "medium", requires_approval: false,
 };
 
+interface RetrievalEvidence {
+  target_document_ids?: string[];
+  hit_document_ids?: string[];
+  duration_ms?: number;
+}
+
+// Regression evidence is stored as JSON on the task; a malformed or legacy
+// value must never break the task card, so parsing falls back to null.
+function parseRetrievalEvidence(raw?: string): RetrievalEvidence | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as RetrievalEvidence;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export function KnowledgeTasksCard({
   tasks, summary, canManage, reviewing, evalSets, evalSetId,
-  onEvalSetIdChange, onCreateTask, onUpdateTask,
+  onEvalSetIdChange, onCreateTask, onUpdateTask, onRetrievalTest,
 }: KnowledgeTasksCardProps) {
   const t = useTranslate();
   const [form, setForm] = useState<KnowledgeTaskForm>(emptyForm);
@@ -87,8 +112,13 @@ export function KnowledgeTasksCard({
     setForm(emptyForm);
   };
 
-  const update = (task: KnowledgeTask, status: "in_progress" | "resolved" | "canceled") =>
-    onUpdateTask(task, status, { evalSetId, regressionCaseId });
+  const update = (task: KnowledgeTask, status: "in_progress" | "resolved" | "canceled") => {
+    const retrievalPassed =
+      status === "resolved" &&
+      task.regression_mode === "retrieval_test" &&
+      task.regression_status === "passed";
+    return onUpdateTask(task, status, retrievalPassed ? undefined : { evalSetId, regressionCaseId });
+  };
 
   return (
     <Card>
@@ -211,7 +241,12 @@ export function KnowledgeTasksCard({
         {tasks.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">{t("knowledgeOps.task_empty")}</p>
         ) : (
-          tasks.map((task) => (
+          tasks.map((task) => {
+            const retrievalEvidence =
+              task.regression_mode === "retrieval_test"
+                ? parseRetrievalEvidence(task.regression_evidence_json)
+                : null;
+            return (
             <div key={task.id} className="rounded border p-3">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
@@ -224,12 +259,54 @@ export function KnowledgeTasksCard({
                     {task.regression_eval_case_id ? (
                       <span>{t("knowledgeOps.task_regression_case")}: {task.regression_eval_case_id}</span>
                     ) : null}
+                    {task.regression_mode ? (
+                      <span className="rounded bg-muted px-1.5 py-0.5">
+                        {t(task.regression_mode === "retrieval_test"
+                          ? "knowledgeOps.task_retrieval_mode_retrieval_test"
+                          : "knowledgeOps.task_retrieval_mode_eval")}
+                      </span>
+                    ) : null}
+                    {task.regression_status === "passed" || task.regression_status === "failed" ? (
+                      <span>
+                        {t(task.regression_status === "passed"
+                          ? "knowledgeOps.task_retrieval_test_passed"
+                          : "knowledgeOps.task_retrieval_test_failed")}
+                      </span>
+                    ) : null}
+                    {task.regression_verified_at ? (
+                      <span>{t("knowledgeOps.task_retrieval_verified_at")}: {new Date(task.regression_verified_at).toLocaleString()}</span>
+                    ) : null}
                   </div>
                   <p className="mt-1 text-sm font-medium">{task.title}</p>
                   {task.description ? <p className="mt-1 text-xs text-muted-foreground">{task.description}</p> : null}
+                  {retrievalEvidence ? (
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <span>
+                        {t("knowledgeOps.task_retrieval_targets", {
+                          count: retrievalEvidence.target_document_ids?.length ?? 0,
+                          ids: (retrievalEvidence.target_document_ids ?? []).join(", "),
+                        })}
+                      </span>
+                      {typeof retrievalEvidence.duration_ms === "number" ? (
+                        <span>{t("knowledgeOps.task_retrieval_duration", { ms: retrievalEvidence.duration_ms })}</span>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
                   {canManage && (task.status === "open" || task.status === "in_progress" || task.status === "blocked") ? (
                   <div className="flex shrink-0 flex-wrap gap-2">
+                    {task.category === "knowledge" ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={reviewing === `task-${task.id}:retrieval-test`}
+                        onClick={() => void onRetrievalTest(task)}
+                      >
+                        {reviewing === `task-${task.id}:retrieval-test`
+                          ? t("knowledgeOps.task_retrieval_test_running")
+                          : t("knowledgeOps.task_retrieval_test")}
+                      </Button>
+                    ) : null}
                     {task.status !== "in_progress" ? (
                       <Button size="sm" variant="secondary" disabled={reviewing === `task-${task.id}`} onClick={() => void update(task, "in_progress")}>
                         {t("knowledgeOps.task_start")}
@@ -245,7 +322,8 @@ export function KnowledgeTasksCard({
                 ) : null}
               </div>
             </div>
-          ))
+            );
+          })
         )}
       </CardContent>
     </Card>

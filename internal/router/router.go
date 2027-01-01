@@ -319,6 +319,7 @@ func New(cfg config.Config, h *handler.Handler, limiter ratelimit.Limiter) *gin.
 		protected.GET("/knowledge-tasks/summary", h.KnowledgeTaskSummary)
 		protected.GET("/knowledge-tasks/:id", h.GetKnowledgeTask)
 		protected.PATCH("/knowledge-tasks/:id", h.UpdateKnowledgeTask)
+		protected.POST("/knowledge-tasks/:id/retrieval-test", h.RunKnowledgeTaskRetrievalTest)
 		protected.GET("/workbench/recent-sessions", h.RecentCrossAppSessions)
 		protected.GET("/tasks/jobs", h.ListJobs)
 		protected.GET("/tasks", h.ListTasks)

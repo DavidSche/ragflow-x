@@ -259,6 +259,10 @@ type DatasetRepo interface {
 	GetDocumentRowSnapshotByContentHash(ctx context.Context, tenantID, contentHash string) (*model.DocumentRowSnapshot, error)
 	CreateCitationReference(ctx context.Context, reference *model.CitationReference) error
 	ListCitationReferences(ctx context.Context, tenantID, requestID string) ([]model.CitationReference, error)
+	// ListCitationReferenceDocumentIDs returns the distinct cited document ids for a
+	// dataset, capped and ordered, so an impact precheck can fall back to documents
+	// that production traffic actually cited when no eval case names a target.
+	ListCitationReferenceDocumentIDs(ctx context.Context, tenantID, datasetID string, limit int) ([]string, error)
 	// ListChatCitationReferences returns a chat turn's citation evidence,
 	// optionally narrowed by session, ordered by reference index then retrieval
 	// time (P2 citation drawer).

@@ -22,6 +22,7 @@ type KnowledgeOpsRepo interface {
 	TopKnowledgeQueries(ctx context.Context, tenantID string, scopeAll bool, dateFrom, dateTo string, limit int, scopes ...KnowledgeOpsDataScope) ([]model.KnowledgeOpsQueryRow, error)
 	ListKnowledgeOpsEvents(ctx context.Context, tenantID string, scopeAll bool, page, pageSize int, filter KnowledgeOpsFilter, scopes ...KnowledgeOpsDataScope) ([]model.KnowledgeOpsEvent, int64, error)
 	GetKnowledgeOpsEvent(ctx context.Context, tenantID, eventID string, scopeAll bool, scopes ...KnowledgeOpsDataScope) (*model.KnowledgeOpsEvent, error)
+	GetKnowledgeOpsEventByRequestID(ctx context.Context, tenantID, requestID string) (*model.KnowledgeOpsEvent, error)
 	AttachMessageFeedbackToKnowledgeOpsEvent(ctx context.Context, tenantID, requestID string, feedback *model.MessageFeedback) (bool, error)
 	ReviewKnowledgeOpsEvent(ctx context.Context, tenantID, eventID string, scopeAll bool, review KnowledgeOpsReview, scopes ...KnowledgeOpsDataScope) (bool, error)
 	CountCitedChatAnswers(ctx context.Context, tenantID, assistantID string) (int64, error)
@@ -450,6 +451,22 @@ func (s *store) GetKnowledgeOpsEvent(ctx context.Context, tenantID, eventID stri
 		return nil, nil
 	}
 	return &event, err
+}
+
+func (s *store) GetKnowledgeOpsEventByRequestID(ctx context.Context, tenantID, requestID string) (*model.KnowledgeOpsEvent, error) {
+	var event model.KnowledgeOpsEvent
+	q := s.WithContext(ctx).Where("request_id = ?", requestID)
+	if tenantID != "" {
+		q = q.Where("tenant_id = ?", tenantID)
+	}
+	err := q.First(&event).Error
+	if err == gorm.ErrRecordNotFound {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &event, nil
 }
 
 func (s *store) AttachMessageFeedbackToKnowledgeOpsEvent(ctx context.Context, tenantID, requestID string, feedback *model.MessageFeedback) (bool, error) {

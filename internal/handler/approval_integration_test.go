@@ -135,6 +135,7 @@ func approvalAccessRules() []middleware.Rule {
 		{Method: "POST", Path: "/api/v1/datasets/:id/incremental/restore", Action: "execute", Resource: "document"},
 		{Method: "DELETE", Path: "/api/v1/datasets/:id", Action: "manage", Resource: "dataset"},
 		{Method: "DELETE", Path: "/api/v1/datasets", Action: "manage", Resource: "dataset"},
+		{Method: "POST", Path: "/api/v1/knowledge-tasks/:id/retrieval-test", Action: "manage", Resource: "knowledge-ops"},
 	}
 }
 
@@ -254,6 +255,7 @@ func setupTestEnv(t *testing.T) *testEnv {
 		protected.PUT("/datasets/:id/project", h.BindDatasetProject)
 		protected.DELETE("/datasets/:id", h.DeleteDataset)
 		protected.DELETE("/datasets", h.DeleteDatasets)
+		protected.POST("/knowledge-tasks/:id/retrieval-test", h.RunKnowledgeTaskRetrievalTest)
 		protected.GET("/datasets/export", h.ExportDatasets)
 	}
 

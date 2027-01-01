@@ -188,3 +188,82 @@ func TestMock_RetrieveDatasetsContract(t *testing.T) {
 		t.Fatal("retrieval without question must fail")
 	}
 }
+
+func TestHTTPClient_RetrievalTestingContractNormalizesHits(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/retrieval" {
+			http.Error(w, "unexpected endpoint "+r.Method+" "+r.URL.Path, http.StatusNotFound)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		want := `{"dataset_ids":["dataset-1"],"question":"Where is the policy?","include_knowledge_compilation":false,` +
+			`"page":1,"page_size":5,"similarity_threshold":0.2,"vector_similarity_weight":0.3}`
+		if string(body) != want {
+			t.Fatalf("unexpected retrieval-testing body:\n got %s\nwant %s", body, want)
+		}
+		writeEnvelope(t, w, map[string]interface{}{
+			"chunks": []map[string]interface{}{
+				{
+					"id": "chunk-1", "content": "hit", "dataset_id": "dataset-1",
+					"document_id": " doc-1 ", "similarity": 0.91, "docnm_kwd": "policy.pdf",
+				},
+				{
+					"chunk_id": "chunk-2", "content": "hit 2", "dataset_id": "dataset-1",
+					"document_id": "doc-2", "similarity": "0.72", "document_name": "faq.md",
+				},
+			},
+			"total": 2,
+		})
+	}))
+	defer srv.Close()
+	client := NewHTTPClient(srv.URL, "key", 5*time.Second, 2)
+	threshold, weight := 0.2, 0.3
+	result, err := client.RetrievalTesting(context.Background(), RetrievalTestingRequest{
+		DatasetIDs: []string{"dataset-1"}, Question: "Where is the policy?",
+		Page: 1, PageSize: 5, SimilarityThreshold: &threshold, VectorSimilarityWeight: &weight,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Chunks) != 2 || result.Total != 2 || len(result.Hits) != 2 {
+		t.Fatalf("unexpected retrieval-testing result: %+v", result)
+	}
+	if result.Hits[0].ChunkID != "chunk-1" || result.Hits[0].DocumentID != "doc-1" ||
+		result.Hits[0].DatasetID != "dataset-1" || result.Hits[0].DocumentName != "policy.pdf" ||
+		result.Hits[0].Similarity != 0.91 {
+		t.Fatalf("unexpected first hit: %+v", result.Hits[0])
+	}
+	if result.Hits[1].ChunkID != "chunk-2" || result.Hits[1].DocumentName != "faq.md" ||
+		result.Hits[1].Similarity != 0.72 {
+		t.Fatalf("unexpected second hit: %+v", result.Hits[1])
+	}
+}
+
+func TestMock_RetrievalTestingReturnsHitsAndRecordsDedicatedCall(t *testing.T) {
+	mock := NewMock()
+	request := RetrievalTestingRequest{
+		DatasetIDs: []string{"dataset-1"}, Question: "What changed?", PageSize: 5,
+	}
+	result, err := mock.RetrievalTesting(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Chunks) != 2 || len(result.Hits) != 2 || result.Total != 2 {
+		t.Fatalf("unexpected mock retrieval-testing result: %+v", result)
+	}
+	if result.Hits[0].DocumentID != "doc-1" || result.Hits[1].DocumentID != "doc-2" {
+		t.Fatalf("mock hits were not normalized: %+v", result.Hits)
+	}
+	if mock.RetrievalTestingCalls() != 1 {
+		t.Fatalf("RetrievalTestingCalls = %d, want 1", mock.RetrievalTestingCalls())
+	}
+	if captured := mock.LastRetrievalTestingRequest(); captured == nil || !reflect.DeepEqual(*captured, request) {
+		t.Fatalf("unexpected captured request: %+v", captured)
+	}
+	if mock.LastRetrievalRequest() != nil {
+		t.Fatalf("RetrievalTesting must not overwrite RetrieveDatasets capture: %+v", mock.LastRetrievalRequest())
+	}
+	if _, err := mock.RetrievalTesting(context.Background(), RetrievalTestingRequest{Question: "q"}); err == nil {
+		t.Fatal("retrieval-testing without datasets must fail")
+	}
+}

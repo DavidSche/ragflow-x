@@ -1272,3 +1272,10 @@ type ConversationWelcomeEnvelope struct {
 	EnvelopeMeta
 	Data service.ConversationWelcome `json:"data"`
 }
+
+// KnowledgeTaskRetrievalTestEnvelope is the success envelope of
+// POST /api/v1/knowledge-tasks/{id}/retrieval-test (C2).
+type KnowledgeTaskRetrievalTestEnvelope struct {
+	EnvelopeMeta
+	Data service.KnowledgeTaskRetrievalTestResponse `json:"data"`
+}

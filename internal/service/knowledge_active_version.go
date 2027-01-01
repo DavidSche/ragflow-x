@@ -225,29 +225,37 @@ func mergeKnowledgeActiveFilters(into, add *KnowledgeActiveFilter) *KnowledgeAct
 // request the first call built (strategy type, pushdown condition, rerank, keyword
 // — all of it). Rebuilding by hand here is how the second call would quietly ask a
 // different question, which would make the extra recall meaningless.
-func (s *Service) retrieveWithActiveVersions(
-	ctx context.Context, scope *knowledgeActiveVersionScope, pageSize int,
-	build func(pageSize int) ragflow.RetrieveDatasetsRequest,
-) (*ragflow.RetrieveDatasetsResult, *KnowledgeActiveFilter, error) {
+// retrievedPage is the provider-neutral page shape shared by RetrieveDatasets
+// and RetrievalTesting so active-version filtering has a single implementation.
+type retrievedPage struct {
+	Chunks []map[string]interface{}
+	Total  int64
+}
+
+// filterRetrievedChunks runs the bounded over-fetch/filter loop against a
+// caller-supplied fetch callback. Both RetrieveDatasets and RetrievalTesting use
+// it so superseded revisions and ACL drops are handled identically on every
+// retrieval surface (C2).
+func (s *Service) filterRetrievedChunks(
+	scope *knowledgeActiveVersionScope, pageSize int,
+	fetch func(pageSize int) (retrievedPage, error),
+) (retrievedPage, *KnowledgeActiveFilter, error) {
 	filter := &KnowledgeActiveFilter{Applied: scope != nil, Rounds: 1}
 	if scope != nil {
 		filter.ACLPolicyVersion = scope.acl.aclPolicyVersionForCacheKey()
 	}
 	if scope == nil {
-		result, err := s.RAGFlow.RetrieveDatasets(ctx, build(pageSize))
-		return result, filter, err
+		page, err := fetch(pageSize)
+		return page, filter, err
 	}
 	if pageSize < 1 {
 		// The caller did not ask for a page width (the engine applies its own). There
 		// is nothing to refill against: inventing a width here would change the
 		// request the caller built and make "the report retrieved 10 chunks" a fact
 		// about this helper rather than about the engine. Filter the single page.
-		page, err := s.RAGFlow.RetrieveDatasets(ctx, build(pageSize))
+		page, err := fetch(pageSize)
 		if err != nil {
-			return nil, filter, err
-		}
-		if page == nil {
-			page = &ragflow.RetrieveDatasetsResult{Chunks: []map[string]interface{}{}}
+			return retrievedPage{}, filter, err
 		}
 		verdict := scope.apply(page.Chunks)
 		kept := verdict.Kept
@@ -257,19 +265,17 @@ func (s *Service) retrieveWithActiveVersions(
 		// stays false: this page is exactly what the engine would have returned, minus
 		// the superseded rows, and claiming a shortfall would invent the number this
 		// branch exists to avoid inventing.
-		page.Chunks = kept
-		page.Total = int64(len(kept))
-		return page, filter, nil
+		return retrievedPage{Chunks: kept, Total: int64(len(kept))}, filter, nil
 	}
 	requested := pageSize
 	for round := 1; ; round++ {
 		filter.Rounds = round
-		page, err := s.RAGFlow.RetrieveDatasets(ctx, build(requested))
+		page, err := fetch(requested)
 		if err != nil {
-			return nil, filter, err
+			return retrievedPage{}, filter, err
 		}
-		if page == nil {
-			page = &ragflow.RetrieveDatasetsResult{Chunks: []map[string]interface{}{}}
+		if page.Chunks == nil {
+			page.Chunks = []map[string]interface{}{}
 		}
 		verdict := scope.apply(page.Chunks)
 		kept := verdict.Kept
@@ -300,12 +306,61 @@ func (s *Service) retrieveWithActiveVersions(
 	}
 }
 
+// retrieveWithActiveVersions runs one retrieval (or several, when over-fetching)
+// and returns the page with superseded revisions removed.
+//
+// `build` is called with the page size to ask for, so the retry reuses the exact
+// request the first call built (strategy type, pushdown condition, rerank, keyword
+// — all of it). Rebuilding by hand here is how the second call would quietly ask a
+// different question, which would make the extra recall meaningless.
+func (s *Service) retrieveWithActiveVersions(
+	ctx context.Context, scope *knowledgeActiveVersionScope, pageSize int,
+	build func(pageSize int) ragflow.RetrieveDatasetsRequest,
+) (*ragflow.RetrieveDatasetsResult, *KnowledgeActiveFilter, error) {
+	page, filter, err := s.filterRetrievedChunks(scope, pageSize, func(requested int) (retrievedPage, error) {
+		result, err := s.RAGFlow.RetrieveDatasets(ctx, build(requested))
+		if result == nil {
+			return retrievedPage{}, err
+		}
+		return retrievedPage{Chunks: result.Chunks, Total: result.Total}, err
+	})
+	if err != nil {
+		return nil, filter, err
+	}
+	return &ragflow.RetrieveDatasetsResult{Chunks: page.Chunks, Total: page.Total}, filter, nil
+}
+
+// retrieveTestingWithActiveVersions is the C2 retrieval-testing twin of
+// retrieveWithActiveVersions. It shares the same active/ACL filtering loop but
+// calls the dedicated RetrievalTesting provider method and recomputes normalized
+// hits after filtering so a dropped revision can never look like a hit.
+func (s *Service) retrieveTestingWithActiveVersions(
+	ctx context.Context, scope *knowledgeActiveVersionScope, pageSize int,
+	build func(pageSize int) ragflow.RetrievalTestingRequest,
+) (*ragflow.RetrievalTestingResult, *KnowledgeActiveFilter, error) {
+	page, filter, err := s.filterRetrievedChunks(scope, pageSize, func(requested int) (retrievedPage, error) {
+		result, err := s.RAGFlow.RetrievalTesting(ctx, build(requested))
+		if result == nil {
+			return retrievedPage{}, err
+		}
+		return retrievedPage{Chunks: result.Chunks, Total: result.Total}, err
+	})
+	if err != nil {
+		return nil, filter, err
+	}
+	return &ragflow.RetrievalTestingResult{
+		Chunks: page.Chunks,
+		Hits:   ragflow.NormalizeRetrievalHits(page.Chunks),
+		Total:  page.Total,
+	}, filter, nil
+}
+
 // finishActivePage stamps the answer and the account in one place, so the three exit
 // paths of the over-fetch loop cannot disagree about what `partial` means.
 func finishActivePage(
-	page *ragflow.RetrieveDatasetsResult, kept []map[string]interface{},
+	page retrievedPage, kept []map[string]interface{},
 	dropped, pageSize int, filter *KnowledgeActiveFilter,
-) *ragflow.RetrieveDatasetsResult {
+) retrievedPage {
 	page.Chunks = kept
 	page.Total = int64(len(kept))
 	filter.Partial = dropped > 0 && len(kept) < pageSize

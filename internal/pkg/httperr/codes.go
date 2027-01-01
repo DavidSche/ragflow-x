@@ -147,6 +147,12 @@ const (
 	// governance_version or expected_policy_version. The conflict response data
 	// carries the latest read-only view, and there is no force override.
 	CodeGovernanceVersionConflict = 41180
+	// Impact report retrieval gate (41181, C2). A HIGH/CRITICAL change cannot enter
+	// validation or approval while the dataset's latest impact report carries a
+	// failed or unavailable retrieval precheck; accepting the risk or rerunning
+	// retrieval testing clears it. 40144 was already the memory search threshold
+	// refusal, so this refusal takes its own code.
+	CodeImpactRetrievalPrecheckBlocked = 41181
 
 	// Object state and release state (41190-41199). Four sites used to answer with a status
 	// their bucket did not mean: a preflight veto arrived as a 400 ("check your input"), a
@@ -250,6 +256,7 @@ var Declared = []Declaration{
 	{CodePublishAttemptNotResolvable, "publish_attempt_not_resolvable", "该发布尝试不在等待人工释放的状态（被拦住的意图走决策端点，在飞的留下由对账器处理）"},
 	{CodePublishAttemptEngineMismatch, "publish_attempt_engine_mismatch", "引擎实际状态不支持你声明的结论（请重新核对 RAGFlow 元数据与启用位）"},
 	{CodeGovernanceVersionConflict, "governance_version_conflict", "治理版本已变化，请刷新最新视图后重试"},
+	{CodeImpactRetrievalPrecheckBlocked, "impact_retrieval_precheck_blocked", "最新影响面报告的检索预检未通过，需显式接受风险或重新执行检索快筛"},
 	{CodeFreshnessPolicyInvalid, "freshness_policy_invalid", "新鲜度阈值不能是 0 或负数，也不能超过上限（「不比」的唯一写法是留空）"},
 	{CodeSensitivityRoutingPolicyInvalid, "sensitivity_routing_policy_invalid", "分级路由规则不合法：密级必须是 public/internal/restricted/confidential 之一，检索深度上限不能为负，相似度阈值必须落在 0 到 1 之间"},
 }

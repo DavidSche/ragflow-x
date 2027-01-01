@@ -40,6 +40,8 @@ type Mock struct {
 	lastChatFiles                   []map[string]interface{}
 	lastSearchCondition             *MetadataCondition
 	lastRetrieval                   *RetrieveDatasetsRequest
+	lastRetrievalTesting            *RetrievalTestingRequest
+	retrievalTestingCalls           int
 	lastSearchDataset               *SearchDatasetRequest
 	artifacts                       map[string][]DatasetArtifact
 	lastArtifacts                   *DatasetArtifactFilter
@@ -193,6 +195,24 @@ func (m *Mock) LastRetrievalRequest() *RetrieveDatasetsRequest {
 	}
 	captured := *m.lastRetrieval
 	return &captured
+}
+
+// LastRetrievalTestingRequest returns the latest retrieval-testing request.
+func (m *Mock) LastRetrievalTestingRequest() *RetrievalTestingRequest {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.lastRetrievalTesting == nil {
+		return nil
+	}
+	captured := *m.lastRetrievalTesting
+	return &captured
+}
+
+// RetrievalTestingCalls returns how many times RetrievalTesting was invoked.
+func (m *Mock) RetrievalTestingCalls() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.retrievalTestingCalls
 }
 
 func (m *Mock) LastSearchDatasetRequest() *SearchDatasetRequest {

@@ -130,6 +130,7 @@ func protectedRoutes() []string {
 		"GET /api/v1/knowledge-tasks/summary",
 		"GET /api/v1/knowledge-tasks/:id",
 		"PATCH /api/v1/knowledge-tasks/:id",
+		"POST /api/v1/knowledge-tasks/:id/retrieval-test",
 		"GET /api/v1/answer-snapshots/:snapshotId",
 		"GET /api/v1/answer-snapshots/by-request/:requestId",
 		"POST /api/v1/answer-snapshots/:snapshotId/export",

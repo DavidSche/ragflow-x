@@ -327,6 +327,9 @@ func (s *Service) RequestKnowledgeValidationGate(ctx context.Context, tenantID, 
 	if item.ImpactLevel == model.ImpactLevelUnknown {
 		return nil, httperr.BadRequest(40090, "impact analysis is required before validation")
 	}
+	if err := s.enforceImpactRetrievalPrecheck(ctx, tenantID, actorID, item); err != nil {
+		return nil, err
+	}
 	if runID != "" {
 		item.ValidationRunID = runID
 	}
@@ -387,6 +390,9 @@ func (s *Service) SubmitKnowledgeChangeApproval(ctx context.Context, tenantID, a
 	}
 	if expectedVersion != item.RowVersion {
 		return nil, s.rejectStaleCaseVersion(ctx, item, expectedVersion, "knowledge_change_case.submit_approval")
+	}
+	if err := s.enforceImpactRetrievalPrecheck(ctx, tenantID, actorID, item); err != nil {
+		return nil, err
 	}
 	if strings.TrimSpace(approvalID) != "" {
 		item.ApprovalID = approvalID

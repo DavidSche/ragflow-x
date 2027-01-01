@@ -183,6 +183,9 @@ type Client interface {
 	// RetrieveDatasets executes the provider's generic multi-dataset retrieval
 	// contract with explicit metadata-condition pushdown.
 	RetrieveDatasets(ctx context.Context, req RetrieveDatasetsRequest) (*RetrieveDatasetsResult, error)
+	// RetrievalTesting executes the retrieval-testing surface of /retrieval and
+	// returns normalized hits for panels, quick checks and impact prechecks.
+	RetrievalTesting(ctx context.Context, req RetrievalTestingRequest) (*RetrievalTestingResult, error)
 	SearchDataset(ctx context.Context, datasetID string, req SearchDatasetRequest) (*SearchDatasetResult, error)
 	// ListDatasetArtifacts lists compiled dataset artifacts for probe cross-validation.
 	ListDatasetArtifacts(ctx context.Context, datasetID string, filter DatasetArtifactFilter) ([]DatasetArtifact, int64, error)

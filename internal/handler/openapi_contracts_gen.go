@@ -2988,10 +2988,12 @@ type ListKnowledgeImpactReportsEnvelope struct {
 
 // CreateKnowledgeImpactReportRequest is the request body of POST /api/v1/knowledge-impact-reports, derived from the anonymous struct the handler binds.
 type CreateKnowledgeImpactReportRequest struct {
-	ProjectID     string `json:"project_id"`
-	TargetType    string `json:"target_type"`
-	TargetID      string `json:"target_id"`
-	TargetVersion string `json:"target_version"`
+	ProjectID     string   `json:"project_id"`
+	TargetType    string   `json:"target_type"`
+	TargetID      string   `json:"target_id"`
+	TargetVersion string   `json:"target_version"`
+	Queries       []string `json:"queries"`
+	DocumentIDs   []string `json:"document_ids"`
 }
 
 // CreateKnowledgeImpactReportEnvelope is the success envelope of POST /api/v1/knowledge-impact-reports.
@@ -10269,7 +10271,7 @@ func contractListKnowledgeImpactReportsEnvelope() {}
 // contractCreateKnowledgeImpactReportEnvelope documents POST /api/v1/knowledge-impact-reports.
 //
 // @Summary Create Knowledge Impact Report
-// @Description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 CreateKnowledgeImpactReportRequest。成功返回 *model.ImpactReport。声明了 2 个业务错误码：40140(400)、40305(403)（括号内是 HTTP 状态）
+// @Description 需要权限 manage:knowledge-ops（由 accessRules 强制）。请求体类型 CreateKnowledgeImpactReportRequest。成功返回 *model.ImpactReport。声明了 4 个业务错误码：40140(400)、40305(403)、42263(403)、50300(503)（括号内是 HTTP 状态）
 // @Tags knowledge-ops
 // @ID createKnowledgeImpactReport
 // @Security BearerAuth
@@ -10278,7 +10280,8 @@ func contractListKnowledgeImpactReportsEnvelope() {}
 // @Success 200 {object} CreateKnowledgeImpactReportEnvelope
 // @Failure 400 {object} docs.Envelope "错误码 40140"
 // @Failure 401 {object} docs.Envelope "错误码 401"
-// @Failure 403 {object} docs.Envelope "错误码 40305"
+// @Failure 403 {object} docs.Envelope "错误码 40305 / 42263"
+// @Failure 503 {object} docs.Envelope "错误码 50300"
 // @Router /api/v1/knowledge-impact-reports [post]
 func contractCreateKnowledgeImpactReportEnvelope() {}
 

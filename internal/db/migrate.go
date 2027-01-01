@@ -4653,6 +4653,36 @@ var migrations = []Migration{
 			return applyKnowledgeOpsDatasetAttributionMigration(tx)
 		},
 	},
+	{
+		Version: 235,
+		Name:    "knowledge_task_retrieval_evidence",
+		Migrate: func(tx *gorm.DB) error {
+			return applyKnowledgeTaskRetrievalEvidenceMigration(tx)
+		},
+	},
+}
+
+// applyKnowledgeTaskRetrievalEvidenceMigration (C2) records how a knowledge
+// task's regression was verified: the existing EvalSet/EvalCase path or the
+// lightweight retrieval-test path. Historical tasks already pointing at an eval
+// set/case are backfilled to "eval"; rows with neither stay empty on purpose so
+// an old unverified task is never mistaken for a retrieval-test pass.
+func applyKnowledgeTaskRetrievalEvidenceMigration(tx *gorm.DB) error {
+	if !tx.Migrator().HasTable(&model.KnowledgeTask{}) {
+		return nil
+	}
+	fields := []string{"RegressionMode", "RegressionEvidenceJSON", "RegressionVerifiedAt"}
+	for _, field := range fields {
+		if tx.Migrator().HasColumn(&model.KnowledgeTask{}, field) {
+			continue
+		}
+		if err := tx.Migrator().AddColumn(&model.KnowledgeTask{}, field); err != nil {
+			return err
+		}
+	}
+	return tx.Model(&model.KnowledgeTask{}).
+		Where("regression_mode = '' AND (regression_eval_set_id <> '' OR regression_eval_case_id <> '')").
+		Update("regression_mode", model.KnowledgeTaskRegressionModeEval).Error
 }
 
 // applyKnowledgeOpsDatasetAttributionMigration adds DS-25 / G4-01 attribution

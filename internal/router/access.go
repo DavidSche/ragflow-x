@@ -494,6 +494,7 @@ func accessRules(svc *service.Service) []middleware.Rule {
 		{Method: "GET", Path: "/api/v1/knowledge-tasks/summary", Action: "read", Resource: "knowledge-ops"},
 		{Method: "GET", Path: "/api/v1/knowledge-tasks/:id", Action: "read", Resource: "knowledge-ops"},
 		{Method: "PATCH", Path: "/api/v1/knowledge-tasks/:id", Action: "manage", Resource: "knowledge-ops"},
+		{Method: "POST", Path: "/api/v1/knowledge-tasks/:id/retrieval-test", Action: "manage", Resource: "knowledge-ops"},
 		// Answer delivery contract (doc/100 §4): snapshot reads/export stay on
 		// the chat resource because exports read chat answers; impact/duplicate
 		// governance rides the knowledge-ops resource.

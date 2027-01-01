@@ -141,7 +141,7 @@ func (s *store) ListImpactReports(ctx context.Context, tenantID string, page, pa
 		return nil, 0, err
 	}
 	offset, limit := paginate(page, pageSize)
-	err := q.Order("created_at DESC").Offset(offset).Limit(limit).Find(&list).Error
+	err := q.Order("created_at DESC, id DESC").Offset(offset).Limit(limit).Find(&list).Error
 	return list, total, err
 }
 

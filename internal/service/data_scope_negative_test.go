@@ -84,13 +84,13 @@ func TestDataScopeDirectRouteBRefusedBeforeEngine(t *testing.T) {
 	if _, err := svc.TestDatasetRetrieval(ctx, actorID, scope, "link-biz-2", DatasetRetrievalTestInput{Question: "q"}); dsErrCode(err) != httperr.CodeDataScopeAccessDenied {
 		t.Fatalf("retrieval on ungranted B = %v, want 41316", err)
 	}
-	if got := live.LastRetrievalRequest(); got != nil {
+	if got := live.LastRetrievalTestingRequest(); got != nil {
 		t.Fatalf("ungranted retrieval reached provider: %+v", got)
 	}
 	if _, err := svc.TestDatasetRetrieval(ctx, actorID, scope, "link-biz-1", DatasetRetrievalTestInput{Question: "q"}); err != nil {
 		t.Fatalf("retrieval on granted A = %v", err)
 	}
-	got := live.LastRetrievalRequest()
+	got := live.LastRetrievalTestingRequest()
 	if got == nil || len(got.DatasetIDs) != 1 || got.DatasetIDs[0] != "rag-biz-1" {
 		t.Fatalf("provider retrieval ids = %+v, want only rag-biz-1", got)
 	}

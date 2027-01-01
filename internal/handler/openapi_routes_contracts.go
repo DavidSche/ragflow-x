@@ -2186,7 +2186,7 @@ func contractAnalyzeKnowledgeChangeCase() {}
 // contractValidateKnowledgeChangeCase documents POST /api/v1/knowledge-ops/change-cases/{id}/validation.
 //
 // @Summary 提交知识变更验证门
-// @Description 记录验证运行结论与覆盖范围并推进 case 状态；失败证据保留，不能以缺失覆盖代替通过。传入 eval_set_id 时评估集未就绪返回 202 与等待原因，不创建空跑。需要 manage:knowledge-lifecycle。
+// @Description 记录验证运行结论与覆盖范围并推进 case 状态；失败证据保留，不能以缺失覆盖代替通过。HIGH/CRITICAL 数据集的最新影响报告检索预检未通过且未接受风险时返回 409/41181。传入 eval_set_id 时评估集未就绪返回 202 与等待原因，不创建空跑。需要 manage:knowledge-lifecycle。
 // @Tags knowledge-lifecycle
 // @ID validateKnowledgeChangeCase
 // @Accept json
@@ -2199,7 +2199,7 @@ func contractAnalyzeKnowledgeChangeCase() {}
 // @Failure 401 {object} docs.Envelope "401 未认证"
 // @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
 // @Failure 404 {object} docs.Envelope "404 case 不存在"
-// @Failure 409 {object} docs.Envelope "41180 版本冲突或 41195 状态不允许验证"
+// @Failure 409 {object} docs.Envelope "41180 版本冲突 / 41181 最新影响报告检索预检未通过 / 41195 状态不允许验证"
 // @Failure 500 {object} docs.Envelope "50000 内部写入失败"
 // @Security BearerAuth
 // @Router /api/v1/knowledge-ops/change-cases/{id}/validation [post]
@@ -2208,7 +2208,7 @@ func contractValidateKnowledgeChangeCase() {}
 // contractSubmitKnowledgeChangeApproval documents POST /api/v1/knowledge-ops/change-cases/{id}/approval.
 //
 // @Summary 提交知识变更审批
-// @Description 通过共享审批引擎为 case 提交 update/retire 审批；未命中审批策略时直接记录无审批并允许继续流程。需要 manage:knowledge-lifecycle。
+// @Description 通过共享审批引擎为 case 提交 update/retire 审批；未命中审批策略时直接记录无审批并允许继续流程。HIGH/CRITICAL 数据集的最新影响报告检索预检未通过且未接受风险时返回 409/41181。需要 manage:knowledge-lifecycle。
 // @Tags knowledge-lifecycle
 // @ID submitKnowledgeChangeApproval
 // @Accept json
@@ -2219,7 +2219,7 @@ func contractValidateKnowledgeChangeCase() {}
 // @Failure 400 {object} docs.Envelope "40000 / 40087 / 40088 / 41167 审批策略或审批主体校验失败"
 // @Failure 401 {object} docs.Envelope "401 未认证"
 // @Failure 403 {object} docs.Envelope "403 无 manage:knowledge-lifecycle 权限"
-// @Failure 409 {object} docs.Envelope "41180 版本冲突或状态不允许提交审批"
+// @Failure 409 {object} docs.Envelope "41180 版本冲突 / 41181 最新影响报告检索预检未通过 / 状态不允许提交审批"
 // @Failure 429 {object} docs.Envelope "42940 审批提交过于频繁"
 // @Failure 500 {object} docs.Envelope "50000 内部写入失败"
 // @Security BearerAuth
@@ -3158,3 +3158,25 @@ func contractConversationOpsSessionDetail() {}
 // @Security BearerAuth
 // @Router /api/v1/conversation/welcome [get]
 func contractConversationWelcome() {}
+
+// contractRunKnowledgeTaskRetrievalTest documents POST /api/v1/knowledge-tasks/{id}/retrieval-test.
+//
+// @Summary 运行知识任务回归检索快筛
+// @Description C2：为 knowledge 类任务执行轻量检索快筛，top-K 任一 chunk 的 document_id 命中目标文档即 passed，并将证据写回任务；query、dataset_id、document_ids 可覆盖来源快照推导。需要 manage:knowledge-ops。
+// @Tags knowledge-ops
+// @ID runKnowledgeTaskRetrievalTest
+// @Accept json
+// @Produce json
+// @Param id path string true "知识任务 ID"
+// @Param body body service.KnowledgeTaskRetrievalTestInput true "可选覆盖查询、数据集与目标文档"
+// @Success 200 {object} KnowledgeTaskRetrievalTestEnvelope
+// @Failure 400 {object} docs.Envelope "40097 载荷非法或缺少可用查询/目标文档"
+// @Failure 401 {object} docs.Envelope "401 未认证"
+// @Failure 403 {object} docs.Envelope "40305 / 41316 / 42263"
+// @Failure 404 {object} docs.Envelope "404 知识任务不存在"
+// @Failure 409 {object} docs.Envelope "41192 任务状态不允许快筛"
+// @Failure 500 {object} docs.Envelope "50000 证据编码失败"
+// @Failure 503 {object} docs.Envelope "50300 检索控制状态不可用"
+// @Security BearerAuth
+// @Router /api/v1/knowledge-tasks/{id}/retrieval-test [post]
+func contractRunKnowledgeTaskRetrievalTest() {}

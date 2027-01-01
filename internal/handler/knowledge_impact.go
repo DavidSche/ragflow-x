@@ -20,7 +20,9 @@ func (h *Handler) CreateKnowledgeImpactReport(c *gin.Context) {
 	}
 	tenantID := c.GetString(middleware.ContextTenantID)
 	userID := c.GetString(middleware.ContextUserID)
-	report, err := h.Service.CreateKnowledgeImpactReport(c.Request.Context(), userID, tenantID, req.ProjectID, req.TargetType, req.TargetID, req.TargetVersion)
+	report, err := h.Service.CreateKnowledgeImpactReportWithOptions(c.Request.Context(), userID, tenantID, req.ProjectID, req.TargetType, req.TargetID, req.TargetVersion, service.KnowledgeImpactReportOptions{
+		Queries: req.Queries, DocumentIDs: req.DocumentIDs,
+	})
 	if err != nil {
 		response.Err(c, err)
 		return

@@ -1,6 +1,6 @@
 # Backup, Restore, Upgrade and Rollback SOP
 
-> Applies to: RAGFlow-X v0.7.8 (schema migration v234 and later) | Updated: 2026-12-21
+> Applies to: RAGFlow-X v0.7.8 (schema migration v235 and later) | Updated: 2026-12-21
 
 ## Scope
 

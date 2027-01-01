@@ -31,6 +31,9 @@ type KnowledgeTask struct {
 	RegressionEvalSetID      string     `gorm:"column:regression_eval_set_id;size:32;index" json:"regression_eval_set_id"`
 	RegressionEvalCaseID     string     `gorm:"column:regression_eval_case_id;size:32;index" json:"regression_eval_case_id"`
 	RegressionStatus         string     `gorm:"column:regression_status;size:16;not null;default:pending" json:"regression_status"`
+	RegressionMode           string     `gorm:"column:regression_mode;size:16;not null;default:''" json:"regression_mode"`
+	RegressionEvidenceJSON   string     `gorm:"column:regression_evidence_json;type:text;not null;default:''" json:"regression_evidence_json"`
+	RegressionVerifiedAt     *time.Time `gorm:"column:regression_verified_at" json:"regression_verified_at"`
 	CreatedBy                string     `gorm:"column:created_by;size:32;not null" json:"created_by"`
 	CreatedAt                time.Time  `gorm:"column:created_at;index" json:"created_at"`
 	UpdatedAt                time.Time  `gorm:"column:updated_at" json:"updated_at"`
@@ -55,6 +58,9 @@ const (
 	KnowledgeTaskRegressionPending = "pending"
 	KnowledgeTaskRegressionPassed  = "passed"
 	KnowledgeTaskRegressionFailed  = "failed"
+
+	KnowledgeTaskRegressionModeEval          = "eval"
+	KnowledgeTaskRegressionModeRetrievalTest = "retrieval_test"
 )
 
 type KnowledgeTaskSummary struct {

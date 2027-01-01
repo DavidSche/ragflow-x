@@ -42,6 +42,10 @@ func resolveImpactLevel(facts *model.KnowledgeImpactFacts) string {
 }
 
 func (s *Service) CreateKnowledgeImpactReport(ctx context.Context, actorID, tenantID, projectID, targetType, targetID, targetVersion string) (*model.ImpactReport, error) {
+	return s.CreateKnowledgeImpactReportWithOptions(ctx, actorID, tenantID, projectID, targetType, targetID, targetVersion, KnowledgeImpactReportOptions{})
+}
+
+func (s *Service) CreateKnowledgeImpactReportWithOptions(ctx context.Context, actorID, tenantID, projectID, targetType, targetID, targetVersion string, options KnowledgeImpactReportOptions) (*model.ImpactReport, error) {
 	if err := s.Authorize(ctx, actorID, "manage", "knowledge-ops"); err != nil {
 		return nil, err
 	}
@@ -65,6 +69,9 @@ func (s *Service) CreateKnowledgeImpactReport(ctx context.Context, actorID, tena
 		"badcase_scope":    map[string]int64{"badcase_count": facts.HistoricalBadcaseCount},
 		"tenant_scope":     map[string]int64{"tenant_count": facts.AffectedTenantCount},
 	}
+	dimensions["retrieval_precheck"] = s.runImpactRetrievalPrecheck(
+		ctx, actorID, tenantID, targetID, impactLevel, affectedSets, affectedBadcases, options,
+	)
 	marshal := func(value interface{}) (string, error) {
 		data, err := json.Marshal(value)
 		if err != nil {

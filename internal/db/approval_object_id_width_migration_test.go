@@ -41,8 +41,8 @@ func TestMigrationV230ApprovalObjectIDWidthSQLite(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("schema version 230 rows = %d, want 1", count)
 	}
-	if LatestMigrationVersion() != 234 {
-		t.Fatalf("latest migration = %d, want 234", LatestMigrationVersion())
+	if LatestMigrationVersion() != 235 {
+		t.Fatalf("latest migration = %d, want 235", LatestMigrationVersion())
 	}
 	if err := applyApprovalObjectIDWidthMigration(gdb); err != nil {
 		t.Fatalf("idempotent rerun: %v", err)
