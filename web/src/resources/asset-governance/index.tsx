@@ -290,6 +290,12 @@ export const AssetGovernanceBoard = () => {
   const [copyTarget, setCopyTarget] = useState("");
   const { canAccess: canCopyAcrossWorkspaces } = useCanAccess({ resource: "tenant", action: "governance.manage" });
   const { canAccess: canInstantiateChat } = useCanAccess({ resource: "chat", action: "manage" });
+  const { canAccess: canManageTemplate } = useCanAccess({ resource: "scenario-template", action: "manage" });
+  const { canAccess: canManageEvalSet } = useCanAccess({ resource: "eval-set", action: "manage" });
+  const { canAccess: canManagePromptPolicy } = useCanAccess({ resource: "prompt-policy", action: "manage" });
+  const { canAccess: canManageKnowledgeLifecycle } = useCanAccess({ resource: "knowledge-lifecycle", action: "manage" });
+  const { canAccess: canManageReleaseGovernance } = useCanAccess({ resource: "release-governance", action: "manage" });
+  const canCopyTemplates = canCopyAcrossWorkspaces && canManageTemplate;
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [policyForm, setPolicyForm] = useState(defaultPolicyForm);
@@ -372,6 +378,7 @@ export const AssetGovernanceBoard = () => {
   }, [notify]);
 
   const saveTemplate = async () => {
+    if (!canManageTemplate) return;
     if (!templateFormValid || templatePayloadCheck.error) {
       notify(t("assetGovernance.template_form_incomplete"), { type: "warning" });
       return;
@@ -415,6 +422,7 @@ export const AssetGovernanceBoard = () => {
   };
 
   const savePolicy = async () => {
+    if (!canManagePromptPolicy) return;
     if (!policyFormValid || policyPayloadCheck.error) {
       notify(t("assetGovernance.policy_form_incomplete"), { type: "warning" });
       return;
@@ -433,21 +441,24 @@ export const AssetGovernanceBoard = () => {
     } catch (error) { fail(error, notify); } finally { setBusy(false); }
   };
 
-  const saveLifecycle = () => run(async () => {
-    if (!lifecycleForm) return;
-    await api.put(`/datasets/${lifecycleForm.id}/lifecycle`, {
-      owner_id: lifecycleForm.owner_id, owner_team_id: lifecycleForm.owner_team_id,
-      source_type: lifecycleForm.source_type || "manual",
-      business_domain: lifecycleForm.business_domain,
-      sensitivity: lifecycleForm.sensitivity || "internal",
-      expires_at: lifecycleForm.expires_at || null,
-      review_status: lifecycleForm.review_status || "none",
-      quality_score: lifecycleForm.quality_score,
-    });
-    setLifecycleForm(null);
-  }, t("assetGovernance.lifecycle_updated"));
+  const saveLifecycle = () => {
+    if (!canManageKnowledgeLifecycle || !lifecycleForm) return;
+    void run(async () => {
+      await api.put(`/datasets/${lifecycleForm.id}/lifecycle`, {
+        owner_id: lifecycleForm.owner_id, owner_team_id: lifecycleForm.owner_team_id,
+        source_type: lifecycleForm.source_type || "manual",
+        business_domain: lifecycleForm.business_domain,
+        sensitivity: lifecycleForm.sensitivity || "internal",
+        expires_at: lifecycleForm.expires_at || null,
+        review_status: lifecycleForm.review_status || "none",
+        quality_score: lifecycleForm.quality_score,
+      });
+      setLifecycleForm(null);
+    }, t("assetGovernance.lifecycle_updated"));
+  };
 
   const confirmEvalCase = async () => {
+    if (!canManageEvalSet) return;
     if (!confirmingCase) return;
     if (!confirmForm.expected_answer.trim() && !confirmForm.expected_keywords.trim() && !confirmForm.expected_citation_doc_ids.trim()) {
       notify(t("assetGovernance.eval_confirm_required"), { type: "warning" });
@@ -464,6 +475,7 @@ export const AssetGovernanceBoard = () => {
   };
 
   const createEvalSet = async () => {
+    if (!canManageEvalSet) return;
     if (!evalFormValid) {
       notify(t("assetGovernance.eval_form_invalid"), { type: "warning" });
       return;
@@ -490,9 +502,12 @@ export const AssetGovernanceBoard = () => {
     });
   };
 
-  const createTemplateReleaseCandidate = (item: TemplateAsset) => run(async () => {
-    await api.post(`/scenario-template-assets/${item.id}/release-candidate`, {});
-  }, t("release_governance.candidate_from_template_created"));
+  const createTemplateReleaseCandidate = (item: TemplateAsset) => {
+    if (!canManageReleaseGovernance) return;
+    void run(async () => {
+      await api.post(`/scenario-template-assets/${item.id}/release-candidate`, {});
+    }, t("release_governance.candidate_from_template_created"));
+  };
 
   const openChatWizard = (item: TemplateAsset) => {
     navigate(`/scenario-templates?template_id=${encodeURIComponent(item.id)}`);
@@ -521,15 +536,17 @@ export const AssetGovernanceBoard = () => {
         </TabsList>
 
         <TabsContent value="templates" className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => { setEditingTemplate(null); setTemplateForm({ ...emptyTemplate }); setDialogOpen(true); }}><Plus className="size-4" /> {t("assetGovernance.create_template")}</Button>
-            <Button variant="outline" onClick={() => void run(async () => {
-              const result = await unwrap(api.post<ApiEnvelope<{ created: number }>>("/eval-sets/generate-from-templates"));
-              if (!result.created) throw new Error(t("assetGovernance.eval_sets_all_generated"));
-            }, t("assetGovernance.eval_sets_generated"))} disabled={busy}><Sparkles className="size-4" /> {t("assetGovernance.auto_fill_eval_sets")}</Button>
-            <Button variant="outline" onClick={() => { const input = document.createElement("input"); input.type = "file"; input.accept = ".json"; input.onchange = async () => { const file = input.files?.[0]; if (!file) return; setImportText(await file.text()); await run(async () => { await api.post("/scenario-template-assets/import", JSON.parse(importText || await file.text())); }, t("assetGovernance.import_success")); }; input.click(); }}><Upload className="size-4" /> {t("assetGovernance.import")}</Button>
-          </div>
-          {canCopyAcrossWorkspaces ? (
+          {canManageTemplate || canManageEvalSet ? (
+            <div className="flex flex-wrap gap-2">
+              {canManageTemplate ? <Button onClick={() => { setEditingTemplate(null); setTemplateForm({ ...emptyTemplate }); setDialogOpen(true); }}><Plus className="size-4" /> {t("assetGovernance.create_template")}</Button> : null}
+              {canManageEvalSet ? <Button variant="outline" onClick={() => void run(async () => {
+                const result = await unwrap(api.post<ApiEnvelope<{ created: number }>>("/eval-sets/generate-from-templates"));
+                if (!result.created) throw new Error(t("assetGovernance.eval_sets_all_generated"));
+              }, t("assetGovernance.eval_sets_generated"))} disabled={busy}><Sparkles className="size-4" /> {t("assetGovernance.auto_fill_eval_sets")}</Button> : null}
+              {canManageTemplate ? <Button variant="outline" onClick={() => { const input = document.createElement("input"); input.type = "file"; input.accept = ".json"; input.onchange = async () => { const file = input.files?.[0]; if (!file) return; setImportText(await file.text()); await run(async () => { await api.post("/scenario-template-assets/import", JSON.parse(importText || await file.text())); }, t("assetGovernance.import_success")); }; input.click(); }}><Upload className="size-4" /> {t("assetGovernance.import")}</Button> : null}
+            </div>
+          ) : null}
+          {canCopyTemplates ? (
             <Card><CardContent className="grid gap-2 md:grid-cols-[1fr_auto]">
               <select
                 className="w-full rounded border bg-background px-2 py-1 text-sm"
@@ -558,16 +575,16 @@ export const AssetGovernanceBoard = () => {
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" onClick={() => void exportTemplate(item)}><Download className="size-4" /> {t("assetGovernance.export")}</Button>
-                <Button size="sm" variant="outline" onClick={() => { setEditingTemplate(item); setTemplateForm({ ...emptyTemplate, key: item.key || "", name: item.name, description: item.description, app_types: item.app_types || "chat", status: item.status, payload_json: formatPayload(item.payload_json) }); setDialogOpen(true); }}>{t("assetGovernance.new_version")}</Button>
-                {canCopyAcrossWorkspaces ? <Button size="sm" variant="outline" onClick={() => void run(() => api.post(`/scenario-template-assets/${item.id}/copy`, { target_tenant_id: copyTarget }), t("assetGovernance.copied"))} disabled={!copyTarget}><Copy className="size-4" /> {t("assetGovernance.copy")}</Button> : null}
-                <Button size="sm" variant="outline" onClick={() => void run(() => api.post(`/scenario-template-assets/${item.id}/eval-set`, { name: t("assetGovernance.eval_set_default_name", { name: item.name }) }), t("assetGovernance.eval_set_generated"))}>{t("assetGovernance.generate_eval")}</Button>
+                {canManageTemplate ? <Button size="sm" variant="outline" onClick={() => { setEditingTemplate(item); setTemplateForm({ ...emptyTemplate, key: item.key || "", name: item.name, description: item.description, app_types: item.app_types || "chat", status: item.status, payload_json: formatPayload(item.payload_json) }); setDialogOpen(true); }}>{t("assetGovernance.new_version")}</Button> : null}
+                {canCopyTemplates ? <Button size="sm" variant="outline" onClick={() => void run(() => api.post(`/scenario-template-assets/${item.id}/copy`, { target_tenant_id: copyTarget }), t("assetGovernance.copied"))} disabled={!copyTarget}><Copy className="size-4" /> {t("assetGovernance.copy")}</Button> : null}
+                {canManageEvalSet ? <Button size="sm" variant="outline" onClick={() => void run(() => api.post(`/scenario-template-assets/${item.id}/eval-set`, { name: t("assetGovernance.eval_set_default_name", { name: item.name }) }), t("assetGovernance.eval_set_generated"))}>{t("assetGovernance.generate_eval")}</Button> : null}
                 {canInstantiateChat && item.status === "published" && parseAppTypes(item.app_types).includes("chat") ? (
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => openChatWizard(item)}>
                     <Sparkles className="size-4" /> {t("release_governance.create_chat_from_template")}
                   </Button>
                 ) : null}
-                <Button size="sm" variant="outline" onClick={() => void createTemplateReleaseCandidate(item)} disabled={busy}><ShieldCheck className="size-4" /> {t("release_governance.create_candidate_from_template")}</Button>
-                <Button size="sm" variant="ghost" onClick={() => void run(() => api.delete(`/scenario-template-assets/${item.id}`), t("assetGovernance.archived"))}><Archive className="size-4" /> {t("assetGovernance.archive")}</Button>
+                {canManageReleaseGovernance ? <Button size="sm" variant="outline" onClick={() => void createTemplateReleaseCandidate(item)} disabled={busy}><ShieldCheck className="size-4" /> {t("release_governance.create_candidate_from_template")}</Button> : null}
+                {canManageTemplate ? <Button size="sm" variant="ghost" onClick={() => void run(() => api.delete(`/scenario-template-assets/${item.id}`), t("assetGovernance.archived"))}><Archive className="size-4" /> {t("assetGovernance.archive")}</Button> : null}
               </div>
             </CardContent></Card>
           ))}
@@ -581,8 +598,8 @@ export const AssetGovernanceBoard = () => {
           {loading ? <Skeleton className="h-40" /> : <KnowledgeHealthCards summary={health} />}
         </TabsContent>
 
-        <TabsContent value="prompts" className="grid gap-4 lg:grid-cols-[360px_1fr]">
-          <Card><CardHeader><CardTitle className="text-sm">{t("assetGovernance.new_default_policy")}</CardTitle></CardHeader><CardContent className="space-y-3">
+        <TabsContent value="prompts" className={cn("grid gap-4", canManagePromptPolicy && "lg:grid-cols-[360px_1fr]")}>
+          {canManagePromptPolicy ? (<Card><CardHeader><CardTitle className="text-sm">{t("assetGovernance.new_default_policy")}</CardTitle></CardHeader><CardContent className="space-y-3">
             <FormField label={t("assetGovernance.scope")} htmlFor="policy-scope" required>
               <select id="policy-scope" aria-label={t("assetGovernance.scope")} className={selectClassName} value={policyForm.scope} onChange={(event) => setPolicyForm({ ...policyForm, scope: event.target.value, object_id: "" })}>
                 <option value="tenant">{t("assetGovernance.scope_tenant_default")}</option>
@@ -629,12 +646,12 @@ export const AssetGovernanceBoard = () => {
             />
             {!policyFormValid ? <p className="text-xs text-muted-foreground">{t("assetGovernance.policy_form_incomplete")}</p> : null}
             <Button className="w-full" onClick={() => void savePolicy()} disabled={busy || !policyFormValid}>{t("assetGovernance.save_new_version")}</Button>
-          </CardContent></Card>
+          </CardContent></Card>) : null}
           <div className="space-y-3">
             {policies.map((item) => (
               <Card key={item.id}><CardContent className="flex items-center justify-between gap-3">
                 <div><div className="flex items-center gap-2"><span className="font-medium">{item.scope}</span><span className="rounded bg-muted px-1.5 text-xs">v{item.version}</span>{item.active ? <span className="rounded bg-primary/10 px-1.5 text-xs text-primary">active</span> : null}</div><p className="text-xs text-muted-foreground">{item.object_id ? governanceObjectName(item.object_id) : t("assetGovernance.global_default")}</p></div>
-                <div className="flex gap-2"><Button size="sm" variant="outline" disabled={item.active || busy} onClick={() => void run(() => api.post(`/prompt-policies/${item.id}/rollback`), t("assetGovernance.rolled_back"))}><RotateCcw className="size-4" /> {t("assetGovernance.rollback")}</Button><Button size="sm" variant="ghost" disabled={item.active || busy} onClick={() => void run(() => api.delete(`/prompt-policies/${item.id}`), t("assetGovernance.deleted"))}>{t("assetGovernance.delete")}</Button></div>
+                {canManagePromptPolicy ? <div className="flex gap-2"><Button size="sm" variant="outline" disabled={item.active || busy} onClick={() => void run(() => api.post(`/prompt-policies/${item.id}/rollback`), t("assetGovernance.rolled_back"))}><RotateCcw className="size-4" /> {t("assetGovernance.rollback")}</Button><Button size="sm" variant="ghost" disabled={item.active || busy} onClick={() => void run(() => api.delete(`/prompt-policies/${item.id}`), t("assetGovernance.deleted"))}>{t("assetGovernance.delete")}</Button></div> : null}
               </CardContent></Card>
             ))}
           </div>
@@ -644,7 +661,7 @@ export const AssetGovernanceBoard = () => {
           {datasets.map((item) => (
             <Card key={item.id}><CardContent className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div><div className="font-medium">{item.name}</div><div className="text-xs text-muted-foreground">{item.owner_id ? governanceUserName(item.owner_id) : t("assetGovernance.no_owner")} · {item.source_type || t("assetGovernance.no_source")} · {item.sensitivity || t("assetGovernance.no_sensitivity")}</div></div>
-              <div className="flex items-center gap-2"><span className={`rounded px-2 py-1 text-xs ${item.lifecycle_status === "expired" ? "bg-destructive/10 text-destructive" : item.lifecycle_status === "due" ? "bg-amber-500/10 text-amber-600" : "bg-muted"}`}>{item.lifecycle_status}</span><Button size="sm" variant="outline" onClick={() => openLifecycle(item)}>{t("assetGovernance.edit")}</Button></div>
+              <div className="flex items-center gap-2"><span className={`rounded px-2 py-1 text-xs ${item.lifecycle_status === "expired" ? "bg-destructive/10 text-destructive" : item.lifecycle_status === "due" ? "bg-amber-500/10 text-amber-600" : "bg-muted"}`}>{item.lifecycle_status}</span>{canManageKnowledgeLifecycle ? <Button size="sm" variant="outline" onClick={() => openLifecycle(item)}>{t("assetGovernance.edit")}</Button> : null}</div>
             </CardContent></Card>
           ))}
         </TabsContent>
@@ -727,8 +744,8 @@ export const AssetGovernanceBoard = () => {
           <KnowledgeQualityPanel datasets={datasets} onOpenEvalCases={() => setTab("evals")} />
         </TabsContent>
 
-        <TabsContent value="evals" className="grid gap-4 lg:grid-cols-[360px_1fr]">
-          <Card><CardHeader><CardTitle className="text-sm">{t("assetGovernance.create_eval_set")}</CardTitle></CardHeader><CardContent className="space-y-3">
+        <TabsContent value="evals" className={cn("grid gap-4", canManageEvalSet && "lg:grid-cols-[360px_1fr]")}>
+          {canManageEvalSet ? (<Card><CardHeader><CardTitle className="text-sm">{t("assetGovernance.create_eval_set")}</CardTitle></CardHeader><CardContent className="space-y-3">
             <FormField label={t("assetGovernance.eval_name_label")} htmlFor="eval-name" required>
               <Input id="eval-name" placeholder={t("assetGovernance.eval_name_placeholder")} value={evalForm.name} onChange={(event) => setEvalForm({ ...evalForm, name: event.target.value })} />
             </FormField>
@@ -744,13 +761,13 @@ export const AssetGovernanceBoard = () => {
             </FormField>
             {!evalFormValid ? <p className="text-xs text-muted-foreground">{t("assetGovernance.eval_form_invalid")}</p> : null}
             <Button className="w-full" onClick={() => void createEvalSet()} disabled={busy || !evalFormValid}>{t("assetGovernance.create")}</Button>
-          </CardContent></Card>
+          </CardContent></Card>) : null}
           <div className="space-y-3">
             {evalSets.map((item) => (<Card key={item.id}><CardContent className="flex items-center justify-between"><div><div className="font-medium">{item.name}</div><div className="text-xs text-muted-foreground">{item.app_type} · {item.item_count} {t("assetGovernance.eval_items_suffix")} · {item.status}</div></div><Button size="sm" variant="outline" onClick={() => void loadCases(item.id)}>{t("assetGovernance.view")}</Button></CardContent></Card>))}
             {selectedEvalSet ? <Card><CardHeader><CardTitle className="text-sm">{t("assetGovernance.eval_cases")}</CardTitle></CardHeader><CardContent className="space-y-2">{evalCases.map((item) => (<div key={item.id} className="rounded border p-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="text-sm">{item.question}</div>
-                {item.status === "draft" ? (
+                {item.status === "draft" && canManageEvalSet ? (
                   <Button size="sm" variant="outline" onClick={() => { setConfirmingCase(item); setConfirmForm({ expected_answer: item.expected_answer || "", expected_keywords: "", expected_citation_doc_ids: "" }); }}>
                     {t("assetGovernance.eval_confirm_action")}
                   </Button>

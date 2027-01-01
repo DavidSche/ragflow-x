@@ -10,9 +10,22 @@ const mocks = vi.hoisted(() => ({
   post: vi.fn(),
 }));
 
+const access = vi.hoisted(() => ({
+  lifecycleManage: true,
+  logicalDocumentExecute: true,
+  role: "tenant_admin",
+}));
+
 vi.mock("ra-core", () => ({
   useTranslate: () => tZh,
   useNotify: () => mocks.notify,
+  useGetIdentity: () => ({ data: { role: access.role } }),
+  useCanAccess: ({ resource, action }: { resource?: string; action?: string }) => ({
+    canAccess:
+      resource === "knowledge-lifecycle" && action === "manage" ? access.lifecycleManage
+        : resource === "logical-document" && action === "execute" ? access.logicalDocumentExecute
+          : false,
+  }),
 }));
 
 vi.mock("../../lib/api", () => ({
@@ -54,15 +67,23 @@ const changeCase = {
   risk_acceptance_reason: null,
 };
 
+function mockCases(state = "validation_pending") {
+  const item = { ...changeCase, state };
+  mocks.get.mockImplementation((path: string) => {
+    if (path.startsWith("/knowledge-ops/change-cases?")) {
+      return Promise.resolve({ data: { data: { items: [item], total: 1, page: 1, page_size: 50 } } });
+    }
+    return Promise.resolve({ data: { data: { case: item, impact_items: [] } } });
+  });
+}
+
 describe("KnowledgeChangeWorkbench risk acceptance", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.get.mockImplementation((path: string) => {
-      if (path.startsWith("/knowledge-ops/change-cases?")) {
-        return Promise.resolve({ data: { data: { items: [changeCase], total: 1, page: 1, page_size: 50 } } });
-      }
-      return Promise.resolve({ data: { data: { case: changeCase, impact_items: [] } } });
-    });
+    access.lifecycleManage = true;
+    access.logicalDocumentExecute = true;
+    access.role = "tenant_admin";
+    mockCases();
     mocks.post.mockResolvedValue({ data: { data: {} } });
   });
 
@@ -83,5 +104,61 @@ describe("KnowledgeChangeWorkbench risk acceptance", () => {
         { expected_row_version: 1, reason: "缺少评估集，接受本次风险" },
       );
     });
+  });
+
+  it("hides primary and expert write actions without knowledge-lifecycle manage", async () => {
+    access.lifecycleManage = false;
+    const user = userEvent.setup();
+    render(<KnowledgeChangeWorkbench />);
+
+    const expert = await screen.findByRole("button", { name: tZh("assetGovernance.change_expert_view") });
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.change_action_retry_validation") })).not.toBeInTheDocument();
+
+    await user.click(expert);
+    await screen.findByTestId("knowledge-change-expert");
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.change_action_accept_risk") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.change_action_cancel") })).not.toBeInTheDocument();
+  });
+
+  it("gates publish on logical-document execute", async () => {
+    mockCases("publish_pending");
+    access.logicalDocumentExecute = false;
+    const { rerender } = render(<KnowledgeChangeWorkbench />);
+    await screen.findByRole("button", { name: tZh("assetGovernance.change_expert_view") });
+
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.change_action_publish") })).not.toBeInTheDocument();
+
+    access.logicalDocumentExecute = true;
+    rerender(<KnowledgeChangeWorkbench />);
+    expect(await screen.findByRole("button", { name: tZh("assetGovernance.change_action_publish") })).toBeInTheDocument();
+  });
+
+  it("hides risk acceptance for platform admin even with lifecycle manage", async () => {
+    access.role = "platform_admin";
+    const user = userEvent.setup();
+    render(<KnowledgeChangeWorkbench />);
+
+    const expert = await screen.findByRole("button", { name: tZh("assetGovernance.change_expert_view") });
+    await user.click(expert);
+    await screen.findByTestId("knowledge-change-expert");
+
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.change_action_accept_risk") })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: tZh("assetGovernance.change_action_cancel") })).toBeInTheDocument();
+  });
+
+  it("hides cleanup retry without knowledge-lifecycle manage", async () => {
+    mockCases("retirement_pending");
+    access.lifecycleManage = false;
+    const user = userEvent.setup();
+    const { rerender } = render(<KnowledgeChangeWorkbench />);
+
+    const expert = await screen.findByRole("button", { name: tZh("assetGovernance.change_expert_view") });
+    await user.click(expert);
+    await screen.findByTestId("knowledge-change-expert");
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.change_action_retry_cleanup") })).not.toBeInTheDocument();
+
+    access.lifecycleManage = true;
+    rerender(<KnowledgeChangeWorkbench />);
+    expect(await screen.findByRole("button", { name: tZh("assetGovernance.change_action_retry_cleanup") })).toBeInTheDocument();
   });
 });

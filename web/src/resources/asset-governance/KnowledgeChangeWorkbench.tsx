@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNotify, useTranslate } from "ra-core";
+import { useCanAccess, useGetIdentity, useNotify, useTranslate } from "ra-core";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -52,6 +52,11 @@ const stateTone = (state: string) =>
 export const KnowledgeChangeWorkbench = () => {
   const t = useTranslate();
   const notify = useNotify();
+  const { data: identityData } = useGetIdentity();
+  const identityRole = (identityData as { role?: string } | undefined)?.role;
+  const { canAccess: canManageLifecycle } = useCanAccess({ resource: "knowledge-lifecycle", action: "manage" });
+  const { canAccess: canExecuteLogicalDocument } = useCanAccess({ resource: "logical-document", action: "execute" });
+  const canAcceptRisk = canManageLifecycle && identityRole === "tenant_admin";
   const [cases, setCases] = useState<ChangeCase[]>([]);
   const [total, setTotal] = useState(0);
   const [stateFilter, setStateFilter] = useState("");
@@ -96,6 +101,8 @@ export const KnowledgeChangeWorkbench = () => {
   };
 
   const act = async (item: ChangeCase, path: string) => {
+    const allowed = path === "publish" ? canExecuteLogicalDocument : path === "risk-acceptance" ? canAcceptRisk : canManageLifecycle;
+    if (!allowed) return;
     const version = Number(expectedVersion || item.row_version);
     const body: Record<string, unknown> = { expected_row_version: version };
     if (path === "publish" || path === "cancel" || path === "approval" || path === "risk-acceptance") body.reason = reason;
@@ -117,6 +124,7 @@ export const KnowledgeChangeWorkbench = () => {
   };
 
   const retryCleanup = async (item: ChangeCase) => {
+    if (!canManageLifecycle) return;
     setBusy(true);
     try {
       await api.post(`/knowledge-lifecycle/retirements/${item.id}/cleanup-retry`, {});
@@ -158,6 +166,7 @@ export const KnowledgeChangeWorkbench = () => {
       <div className="space-y-2">
         {cases.map((item) => {
           const action = primaryAction(item);
+          const canRunPrimary = action !== null && (action.path === "publish" ? canExecuteLogicalDocument : canManageLifecycle);
           return (
             <Card key={item.id}>
               <CardHeader className="pb-2">
@@ -183,7 +192,7 @@ export const KnowledgeChangeWorkbench = () => {
                   {item.last_error ? <span className="text-destructive">{t("assetGovernance.change_last_error")}: {item.last_error}</span> : null}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {action ? (
+                  {action && canRunPrimary ? (
                     <Button size="sm" disabled={busy} onClick={() => void act(item, action.path)}>
                       {t(`assetGovernance.${action.key}`)}
                     </Button>
@@ -252,26 +261,28 @@ export const KnowledgeChangeWorkbench = () => {
                 </div>
               ))}
             </div>
-            <div className="flex flex-wrap gap-2">
-              {["validation_pending", "approval_pending"].includes(selected.case.state) ? (
-                <>
-                  <span className="self-center text-muted-foreground">{t("assetGovernance.change_risk_acceptance_hint")}</span>
-                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(selected.case, "risk-acceptance")}>
-                    {t("assetGovernance.change_action_accept_risk")}
+            {canManageLifecycle ? (
+              <div className="flex flex-wrap gap-2">
+                {canAcceptRisk && ["validation_pending", "approval_pending"].includes(selected.case.state) ? (
+                  <>
+                    <span className="self-center text-muted-foreground">{t("assetGovernance.change_risk_acceptance_hint")}</span>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(selected.case, "risk-acceptance")}>
+                      {t("assetGovernance.change_action_accept_risk")}
+                    </Button>
+                  </>
+                ) : null}
+                {selected.case.state === "retirement_pending" ? (
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void retryCleanup(selected.case)}>
+                    {t("assetGovernance.change_action_retry_cleanup")}
                   </Button>
-                </>
-              ) : null}
-              {selected.case.state === "retirement_pending" ? (
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => void retryCleanup(selected.case)}>
-                  {t("assetGovernance.change_action_retry_cleanup")}
-                </Button>
-              ) : null}
-              {!["published", "retired", "cancelled"].includes(selected.case.state) ? (
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(selected.case, "cancel")}>
-                  {t("assetGovernance.change_action_cancel")}
-                </Button>
-              ) : null}
-            </div>
+                ) : null}
+                {!["published", "retired", "cancelled"].includes(selected.case.state) ? (
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(selected.case, "cancel")}>
+                    {t("assetGovernance.change_action_cancel")}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       ) : null}

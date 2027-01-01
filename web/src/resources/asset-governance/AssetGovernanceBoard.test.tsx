@@ -13,13 +13,34 @@ const mocks = vi.hoisted(() => ({
   del: vi.fn(),
 }));
 
+const access = vi.hoisted(() => ({
+  templateManage: true,
+  evalManage: true,
+  promptManage: true,
+  lifecycleManage: true,
+  releaseManage: true,
+  copyAcrossWorkspaces: true,
+  chatManage: true,
+}));
+
 vi.mock("ra-core", () => ({
   useTranslate: () => tZh,
   useNotify: () => mocks.notify,
   useNavigate: () => mocks.navigate,
   useGetIdentity: () => ({ data: { role: "admin" } }),
   useGetList: () => ({ data: [] }),
-  useCanAccess: () => ({ canAccess: true }),
+  useCanAccess: ({ resource, action }: { resource?: string; action?: string }) => {
+    const canAccess =
+      resource === "scenario-template" && action === "manage" ? access.templateManage
+        : resource === "eval-set" && action === "manage" ? access.evalManage
+          : resource === "prompt-policy" && action === "manage" ? access.promptManage
+            : resource === "knowledge-lifecycle" && action === "manage" ? access.lifecycleManage
+              : resource === "release-governance" && action === "manage" ? access.releaseManage
+                : resource === "tenant" && action === "governance.manage" ? access.copyAcrossWorkspaces
+                  : resource === "chat" && action === "manage" ? access.chatManage
+                    : false;
+    return { canAccess };
+  },
 }));
 
 vi.mock("../../lib/api", () => ({
@@ -104,6 +125,50 @@ const templateAsset = {
   payload_json: "{}",
 };
 
+const lifecycleDataset = {
+  id: "ds-1",
+  name: "制度文件",
+  owner_id: "",
+  owner_team_id: "",
+  source_type: "manual",
+  business_domain: "",
+  sensitivity: "internal",
+  review_status: "none",
+  quality_score: 80,
+  lifecycle_status: "current",
+};
+
+const promptPolicy = {
+  id: "policy-1",
+  scope: "tenant",
+  object_id: "",
+  version: 1,
+  active: false,
+  preset_id: "",
+  profile_id: "",
+  payload: "{}",
+  created_at: "2027-01-01T00:00:00Z",
+};
+
+const evalSet = {
+  id: "eval-1",
+  name: "冒烟评测集",
+  app_type: "chat",
+  item_count: 1,
+  status: "active",
+};
+
+const draftEvalCase = {
+  id: "case-eval-1",
+  question: "报销流程是什么",
+  expected_answer: "",
+  expected_keywords: "",
+  expected_citation_doc_ids: "",
+  source: "manual",
+  status: "draft",
+  binding_status: "unbound",
+};
+
 function apiResponses() {
   return {
     "/scenario-template-assets?page=1&page_size=100": { items: [templateAsset], total: 1 },
@@ -119,6 +184,13 @@ function apiResponses() {
   };
 }
 
+function mockApi(overrides: Record<string, unknown> = {}) {
+  const responses: Record<string, unknown> = { ...apiResponses(), ...overrides };
+  mocks.get.mockImplementation((url: string) =>
+    Promise.resolve({ data: { code: 0, data: responses[url] ?? [] } }),
+  );
+}
+
 describe("AssetGovernanceBoard", () => {
   beforeEach(() => {
     mocks.navigate.mockReset();
@@ -127,10 +199,14 @@ describe("AssetGovernanceBoard", () => {
     mocks.put.mockReset();
     mocks.del.mockReset();
     mocks.get.mockReset();
-    const responses = apiResponses();
-    mocks.get.mockImplementation((url: string) =>
-      Promise.resolve({ data: { code: 0, data: responses[url as keyof typeof responses] ?? [] } }),
-    );
+    access.templateManage = true;
+    access.evalManage = true;
+    access.promptManage = true;
+    access.lifecycleManage = true;
+    access.releaseManage = true;
+    access.copyAcrossWorkspaces = true;
+    access.chatManage = true;
+    mockApi();
   });
 
   it("sends the list action to the scenario wizard with the template preselected", async () => {
@@ -227,5 +303,76 @@ describe("AssetGovernanceBoard", () => {
     expect(evalCases.value).toContain("报销流程是什么");
     fireEvent.change(document.getElementById("eval-name")!, { target: { value: "冒烟评测集" } });
     expect(screen.getByRole("button", { name: tZh("assetGovernance.create") })).not.toBeDisabled();
+  });
+
+  it("hides template write actions without scenario-template manage but keeps read actions", async () => {
+    access.templateManage = false;
+    render(<AssetGovernanceBoard />);
+    await screen.findByText("企业知识问答");
+
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.create_template") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.import") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.new_version") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.archive") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.copy") })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: tZh("assetGovernance.export") })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: tZh("assetGovernance.auto_fill_eval_sets") })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: tZh("assetGovernance.generate_eval") })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: tZh("release_governance.create_candidate_from_template") })).toBeInTheDocument();
+  });
+
+  it("hides template-derived eval and release candidate actions without their permissions", async () => {
+    access.evalManage = false;
+    access.releaseManage = false;
+    render(<AssetGovernanceBoard />);
+    await screen.findByText("企业知识问答");
+
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.auto_fill_eval_sets") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.generate_eval") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: tZh("release_governance.create_candidate_from_template") })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: tZh("assetGovernance.create_template") })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: tZh("assetGovernance.new_version") })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: tZh("assetGovernance.import") })).toBeInTheDocument();
+  });
+
+  it("hides prompt, lifecycle and eval set write controls without their permissions", async () => {
+    access.promptManage = false;
+    access.lifecycleManage = false;
+    access.evalManage = false;
+    mockApi({
+      "/prompt-policies?page=1&page_size=100": { items: [promptPolicy], total: 1 },
+      "/knowledge-lifecycle": [lifecycleDataset],
+      "/eval-sets?page=1&page_size=100": { items: [evalSet], total: 1 },
+      "/eval-sets/eval-1": { cases: [draftEvalCase] },
+    });
+    const user = userEvent.setup();
+    render(<AssetGovernanceBoard />);
+    await screen.findByText("制度文件");
+
+    expect(screen.queryByText(tZh("assetGovernance.new_default_policy"))).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.save_new_version") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.rollback") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.delete") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.edit") })).not.toBeInTheDocument();
+    expect(screen.queryByText(tZh("assetGovernance.create_eval_set"))).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: tZh("assetGovernance.view") }));
+    await screen.findByText("报销流程是什么");
+    expect(screen.queryByRole("button", { name: tZh("assetGovernance.eval_confirm_action") })).not.toBeInTheDocument();
+  });
+
+  it("keeps eval set creation and draft confirmation with eval-set manage", async () => {
+    mockApi({
+      "/eval-sets?page=1&page_size=100": { items: [evalSet], total: 1 },
+      "/eval-sets/eval-1": { cases: [draftEvalCase] },
+    });
+    const user = userEvent.setup();
+    render(<AssetGovernanceBoard />);
+    await screen.findByText("冒烟评测集");
+
+    expect(screen.getByText(tZh("assetGovernance.create_eval_set"))).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: tZh("assetGovernance.view") }));
+    await screen.findByText("报销流程是什么");
+    expect(screen.getByRole("button", { name: tZh("assetGovernance.eval_confirm_action") })).toBeInTheDocument();
   });
 });
