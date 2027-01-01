@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useTranslate } from "ra-core";
+import { useCanAccess, useTranslate } from "ra-core";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -117,6 +117,10 @@ function auditReasonLabel(
 
 export function CitationAuditCard() {
   const t = useTranslate();
+  const { canAccess: canReadGovernance } = useCanAccess({
+    resource: "tenant",
+    action: "governance.read",
+  });
   const [runs, setRuns] = useState<CitationAuditRun[] | null>(null);
   const [findings, setFindings] = useState<CitationAuditFinding[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -138,6 +142,7 @@ export function CitationAuditCard() {
   }, []);
 
   const load = useCallback(async () => {
+    if (!canReadGovernance) return;
     setLoading(true);
     try {
       const res = await api.get<Envelope<{ runs: CitationAuditRun[] }>>(
@@ -159,7 +164,7 @@ export function CitationAuditCard() {
     } finally {
       setLoading(false);
     }
-  }, [loadFindings]);
+  }, [canReadGovernance, loadFindings]);
 
   useEffect(() => {
     void load();
@@ -177,6 +182,8 @@ export function CitationAuditCard() {
       setTriggering(false);
     }
   }, [load, t]);
+
+  if (!canReadGovernance) return null;
 
   const unavailable = t("knowledgeOps.audit_ratio_unavailable");
   const latest = runs && runs.length > 0 ? runs[0] : null;

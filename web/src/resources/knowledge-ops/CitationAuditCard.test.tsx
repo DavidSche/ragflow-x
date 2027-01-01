@@ -3,10 +3,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { translateFor, tZh } from "../../test/translate";
 import { CitationAuditCard, formatAuditRate, isCitationAuditRunsPayload } from "./CitationAuditCard";
 
+const access = vi.hoisted(() => ({ governanceRead: true }));
+
 // The dictionary is resolved for real (`tZh`), never mocked as `(key) => key`: these
 // assertions exist to prove a reader sees 「暂无判定」/「预算用尽」 and not a key name.
 vi.mock("ra-core", () => ({
   useTranslate: () => translateFor("zh"),
+  useCanAccess: ({ resource, action }: { resource: string; action?: string }) => ({
+    canAccess:
+      resource === "tenant" && action === "governance.read" ? access.governanceRead : false,
+  }),
 }));
 
 const apiGet = vi.fn();
@@ -64,6 +70,16 @@ describe("<CitationAuditCard />", () => {
   beforeEach(() => {
     apiGet.mockReset();
     apiPost.mockReset();
+    access.governanceRead = true;
+  });
+
+  it("hides the card and skips citation audit requests without tenant governance read", () => {
+    access.governanceRead = false;
+    apiGet.mockImplementation(() => envelope({ runs: [] }));
+    const { container } = render(<CitationAuditCard />);
+    expect(container.querySelector('[data-testid="citation-audit"]')).toBeNull();
+    expect(apiGet).not.toHaveBeenCalled();
+    expect(apiPost).not.toHaveBeenCalled();
   });
 
   it("prints every rate next to its denominator", async () => {
