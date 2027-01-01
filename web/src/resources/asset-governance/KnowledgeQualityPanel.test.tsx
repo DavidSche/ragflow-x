@@ -4,14 +4,27 @@ import { KnowledgeQualityPanel } from "./KnowledgeQualityPanel";
 
 const getMock = vi.fn();
 const postMock = vi.fn();
-const access = vi.hoisted(() => ({ governanceRead: true }));
+const access = vi.hoisted(() => ({
+  governanceRead: true,
+  opsRead: true,
+  opsManage: true,
+  judgeRead: true,
+  judgeManage: true,
+}));
 
 vi.mock("ra-core", () => ({
   useTranslate: () => (key: string) => key,
   useNotify: () => vi.fn(),
-  useCanAccess: ({ resource, action }: { resource?: string; action?: string }) => ({
-    canAccess: resource === "tenant" && action === "governance.read" ? access.governanceRead : true,
-  }),
+  useCanAccess: ({ resource, action }: { resource?: string; action?: string }) => {
+    const canAccess =
+      resource === "tenant" && action === "governance.read" ? access.governanceRead
+        : resource === "knowledge-ops" && action === "read" ? access.opsRead
+          : resource === "knowledge-ops" && action === "manage" ? access.opsManage
+            : resource === "eval-judge" && action === "read" ? access.judgeRead
+              : resource === "eval-judge" && action === "manage" ? access.judgeManage
+                : false;
+    return { canAccess };
+  },
 }));
 
 vi.mock("../../lib/api", () => ({
@@ -53,6 +66,10 @@ const layers = {
 describe("KnowledgeQualityPanel", () => {
   beforeEach(() => {
     access.governanceRead = true;
+    access.opsRead = true;
+    access.opsManage = true;
+    access.judgeRead = true;
+    access.judgeManage = true;
     getMock.mockReset();
     postMock.mockReset();
     postMock.mockResolvedValue({ data: { data: {} } });
@@ -249,6 +266,20 @@ describe("KnowledgeQualityPanel", () => {
     const requested = getMock.mock.calls.map(([url]) => String(url));
     expect(requested).not.toContain("/knowledge-ops/weekly-reports?page=1&page_size=8");
     expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it("hides quality layers and sampling without knowledge-ops read and skips their requests", async () => {
+    access.opsRead = false;
+    render(<KnowledgeQualityPanel datasets={[{ id: "ds-1", name: "Dataset One" }]} />);
+
+    await waitFor(() => expect(screen.getByLabelText("assetGovernance.quality_gates_dataset")).toBeInTheDocument());
+    expect(screen.queryByTestId("quality-scoring-note")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("quality-binding-coverage")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("quality-sampling-overview")).not.toBeInTheDocument();
+    const requested = getMock.mock.calls.map(([url]) => String(url));
+    expect(requested).not.toContain("/quality/layers");
+    expect(requested.some((url) => url.startsWith("/knowledge-ops/samples/batches"))).toBe(false);
+    expect(requested).toContain("/knowledge-ops/weekly-reports?page=1&page_size=8");
   });
 
   it("shows judge status and lets admins generate a brief and request a judge run", async () => {

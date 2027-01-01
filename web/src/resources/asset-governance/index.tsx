@@ -257,6 +257,35 @@ const JsonEditor = ({
   );
 };
 
+const WorkspaceCopySelector = ({
+  value,
+  onChange,
+  busy,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  busy: boolean;
+}) => {
+  const t = useTranslate();
+  const { data: workspaceRecords = [] } = useGetList("tenants", { pagination: { page: 1, perPage: 200 } });
+  return (
+    <Card><CardContent className="grid gap-2 md:grid-cols-[1fr_auto]">
+      <select
+        className="w-full rounded border bg-background px-2 py-1 text-sm"
+        aria-label={t("assetGovernance.target_workspace")}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">{t("assetGovernance.select_target_workspace")}</option>
+        {workspaceRecords.map((workspace) => (
+          <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
+        ))}
+      </select>
+      <Button variant="outline" disabled={!value || busy}>{t("assetGovernance.copy_mode_enabled")}</Button>
+    </CardContent></Card>
+  );
+};
+
 export const AssetGovernanceBoard = () => {
   const t = useTranslate();
   const notify = useNotify();
@@ -265,7 +294,6 @@ export const AssetGovernanceBoard = () => {
   };
   const { data: identityData } = useGetIdentity();
   const identity = identityData as { role?: string } | undefined;
-  const { data: workspaceRecords = [] } = useGetList("tenants", { pagination: { page: 1, perPage: 200 } });
   const { data: userRecords = [] } = useGetList("users", { pagination: { page: 1, perPage: 200 } });
   const { data: teamRecords = [] } = useGetList("teams", { pagination: { page: 1, perPage: 200 } });
   const { data: chatRecords = [] } = useGetList("chats", { pagination: { page: 1, perPage: 200 } });
@@ -547,20 +575,7 @@ export const AssetGovernanceBoard = () => {
             </div>
           ) : null}
           {canCopyTemplates ? (
-            <Card><CardContent className="grid gap-2 md:grid-cols-[1fr_auto]">
-              <select
-                className="w-full rounded border bg-background px-2 py-1 text-sm"
-                aria-label={t("assetGovernance.target_workspace")}
-                value={copyTarget}
-                onChange={(event) => setCopyTarget(event.target.value)}
-              >
-                <option value="">{t("assetGovernance.select_target_workspace")}</option>
-                {workspaceRecords.map((workspace) => (
-                  <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
-                ))}
-              </select>
-              <Button variant="outline" disabled={!copyTarget || busy}>{t("assetGovernance.copy_mode_enabled")}</Button>
-            </CardContent></Card>
+            <WorkspaceCopySelector value={copyTarget} onChange={setCopyTarget} busy={busy} />
           ) : null}
           {loading ? <Skeleton className="h-40" /> : templates.map((item) => (
             <Card key={item.id}><CardContent className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

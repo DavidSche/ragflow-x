@@ -185,6 +185,7 @@ export const KnowledgeQualityPanel = ({
   const [reportBusy, setReportBusy] = useState(false);
   const [judgeBusy, setJudgeBusy] = useState(false);
   const { canAccess: canReadGovernance } = useCanAccess({ resource: "tenant", action: "governance.read" });
+  const { canAccess: canReadOps } = useCanAccess({ resource: "knowledge-ops", action: "read" });
   const { canAccess: canManageOps } = useCanAccess({ resource: "knowledge-ops", action: "manage" });
   const { canAccess: canReadJudge } = useCanAccess({ resource: "eval-judge", action: "read" });
   const { canAccess: canManageJudge } = useCanAccess({ resource: "eval-judge", action: "manage" });
@@ -201,6 +202,11 @@ export const KnowledgeQualityPanel = ({
   }, [notify, t]);
 
   const loadLayers = useCallback(async () => {
+    if (!canReadOps) {
+      setView(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const data = await unwrap(api.get<ApiEnvelope<QualityLayersView>>("/quality/layers"));
@@ -210,7 +216,7 @@ export const KnowledgeQualityPanel = ({
     } finally {
       setLoading(false);
     }
-  }, [fail]);
+  }, [canReadOps, fail]);
 
   const loadWeeklyReports = useCallback(async () => {
     if (!canReadGovernance) return;
@@ -227,6 +233,10 @@ export const KnowledgeQualityPanel = ({
   }, [canReadGovernance]);
 
   const loadSampling = useCallback(async () => {
+    if (!canReadOps) {
+      setSampling(null);
+      return;
+    }
     try {
       const batchPage = await unwrap(
         api.get<ApiEnvelope<{ items: QualitySampleBatch[]; total: number }>>(
@@ -268,7 +278,7 @@ export const KnowledgeQualityPanel = ({
     } catch {
       setSampling(null);
     }
-  }, []);
+  }, [canReadOps]);
 
   const loadJudgeRuns = useCallback(async () => {
     try {
@@ -301,12 +311,17 @@ export const KnowledgeQualityPanel = ({
   }, []);
 
   useEffect(() => {
-    void loadLayers();
-  }, [loadLayers]);
+    if (canReadOps) void loadLayers();
+    else {
+      setView(null);
+      setLoading(false);
+    }
+  }, [canReadOps, loadLayers]);
 
   useEffect(() => {
-    void loadSampling();
-  }, [loadSampling]);
+    if (canReadOps) void loadSampling();
+    else setSampling(null);
+  }, [canReadOps, loadSampling]);
 
   useEffect(() => {
     void loadWeeklyReports();
@@ -423,6 +438,8 @@ export const KnowledgeQualityPanel = ({
 
   return (
     <div className="space-y-4">
+      {canReadOps ? (
+        <>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold">{t("assetGovernance.quality_layers_title")}</h2>
@@ -500,6 +517,8 @@ export const KnowledgeQualityPanel = ({
             ) : null}
           </CardContent>
         </Card>
+      ) : null}
+        </>
       ) : null}
 
       <Card>
@@ -625,7 +644,9 @@ export const KnowledgeQualityPanel = ({
         </Card>
       ) : null}
 
+      {canReadOps || canReadGovernance ? (
       <div className="grid gap-3 lg:grid-cols-2">
+        {canReadOps ? (
         <Card data-testid="quality-sampling-overview">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">{t("assetGovernance.quality_sampling_title")}</CardTitle>
@@ -660,6 +681,7 @@ export const KnowledgeQualityPanel = ({
             )}
           </CardContent>
         </Card>
+        ) : null}
 
         {canReadGovernance ? (
         <Card data-testid="quality-weekly-reports">
@@ -771,6 +793,7 @@ export const KnowledgeQualityPanel = ({
         </Card>
         ) : null}
       </div>
+      ) : null}
     </div>
   );
 };

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   post: vi.fn(),
   put: vi.fn(),
   del: vi.fn(),
+  getList: vi.fn(),
 }));
 
 const access = vi.hoisted(() => ({
@@ -28,7 +29,10 @@ vi.mock("ra-core", () => ({
   useNotify: () => mocks.notify,
   useNavigate: () => mocks.navigate,
   useGetIdentity: () => ({ data: { role: "admin" } }),
-  useGetList: () => ({ data: [] }),
+  useGetList: (resource: string, params: unknown) => {
+    const result = mocks.getList(resource, params);
+    return result ?? { data: [] };
+  },
   useCanAccess: ({ resource, action }: { resource?: string; action?: string }) => {
     const canAccess =
       resource === "scenario-template" && action === "manage" ? access.templateManage
@@ -199,6 +203,8 @@ describe("AssetGovernanceBoard", () => {
     mocks.put.mockReset();
     mocks.del.mockReset();
     mocks.get.mockReset();
+    mocks.getList.mockReset();
+    mocks.getList.mockReturnValue({ data: [] });
     access.templateManage = true;
     access.evalManage = true;
     access.promptManage = true;
@@ -303,6 +309,36 @@ describe("AssetGovernanceBoard", () => {
     expect(evalCases.value).toContain("报销流程是什么");
     fireEvent.change(document.getElementById("eval-name")!, { target: { value: "冒烟评测集" } });
     expect(screen.getByRole("button", { name: tZh("assetGovernance.create") })).not.toBeDisabled();
+  });
+
+  it("skips the tenant list when cross-workspace template copy is unavailable", async () => {
+    access.copyAcrossWorkspaces = false;
+    const first = render(<AssetGovernanceBoard />);
+    await screen.findByText("企业知识问答");
+    expect(mocks.getList.mock.calls.map(([resource]) => resource)).not.toContain("tenants");
+    expect(screen.queryByLabelText(tZh("assetGovernance.target_workspace"))).not.toBeInTheDocument();
+    first.unmount();
+
+    mocks.getList.mockClear();
+    access.copyAcrossWorkspaces = true;
+    access.templateManage = false;
+    render(<AssetGovernanceBoard />);
+    await screen.findByText("企业知识问答");
+    expect(mocks.getList.mock.calls.map(([resource]) => resource)).not.toContain("tenants");
+    expect(screen.queryByLabelText(tZh("assetGovernance.target_workspace"))).not.toBeInTheDocument();
+  });
+
+  it("loads the tenant list only when template copy controls are available", async () => {
+    mocks.getList.mockImplementation((resource: string) =>
+      resource === "tenants"
+        ? { data: [{ id: "ws-1", name: "目标工作区" }] }
+        : { data: [] },
+    );
+    render(<AssetGovernanceBoard />);
+    await screen.findByText("企业知识问答");
+
+    expect(mocks.getList).toHaveBeenCalledWith("tenants", { pagination: { page: 1, perPage: 200 } });
+    expect(screen.getByLabelText(tZh("assetGovernance.target_workspace"))).toHaveTextContent("目标工作区");
   });
 
   it("hides template write actions without scenario-template manage but keeps read actions", async () => {
