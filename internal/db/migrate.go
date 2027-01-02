@@ -4676,6 +4676,15 @@ func applyKnowledgeTaskRetrievalEvidenceMigration(tx *gorm.DB) error {
 		if tx.Migrator().HasColumn(&model.KnowledgeTask{}, field) {
 			continue
 		}
+		// MySQL rejects a literal DEFAULT on TEXT/BLOB columns (Error 1101).
+		// Adding the column NOT NULL without a default still fills existing
+		// rows with the implicit empty string, matching the model's zero value.
+		if field == "RegressionEvidenceJSON" && tx.Dialector.Name() == "mysql" {
+			if err := tx.Exec("ALTER TABLE rgx_knowledge_task ADD COLUMN regression_evidence_json TEXT NOT NULL").Error; err != nil {
+				return err
+			}
+			continue
+		}
 		if err := tx.Migrator().AddColumn(&model.KnowledgeTask{}, field); err != nil {
 			return err
 		}

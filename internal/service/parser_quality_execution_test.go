@@ -8,6 +8,7 @@ import (
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
+	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
 
 func TestExtractHeuristicParseMetrics(t *testing.T) {
@@ -273,6 +274,35 @@ func TestListDatasetLatestParseQualityReports(t *testing.T) {
 		}
 	}
 
+	// Force the two reports onto the same timestamp and give the older attempt
+	// the lexicographically larger id. "Latest" must still follow attempt_no,
+	// not the random primary key, on SQLite/PostgreSQL/MySQL.
+	raw, ok := svc.Store.(repository.RawDBProvider)
+	if !ok {
+		t.Fatal("store does not expose RawDB")
+	}
+	tiedAt := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := raw.RawDB().Exec(
+		`UPDATE rgx_parse_quality_report
+		 SET created_at = ?, id = CASE WHEN heuristic_score > 0.92 THEN ? ELSE ? END
+		 WHERE tenant_id = ? AND document_id = ?`,
+		tiedAt,
+		"00000000000000000000000000000001",
+		"ffffffffffffffffffffffffffffffff",
+		tenant.ID,
+		uploaded.ID,
+	); err != nil {
+		t.Fatalf("tie report timestamps: %v", err)
+	}
+
+	latest, err := svc.LatestParseQualityReport(ctx, tenant.ID, uploaded.ID)
+	if err != nil || latest == nil || math.Abs(latest.HeuristicScore-0.95) > 0.000001 {
+		t.Fatalf("latest single report not selected by attempt order: %v %+v", err, latest)
+	}
+	listed, listedTotal, err := svc.ListParseQualityReports(ctx, tenant.ID, uploaded.ID, 1, 10)
+	if err != nil || listedTotal != 2 || len(listed) != 2 || math.Abs(listed[0].HeuristicScore-0.95) > 0.000001 {
+		t.Fatalf("listed reports not ordered by attempt: %v total=%d items=%+v", err, listedTotal, listed)
+	}
 	reports, total, err := svc.ListDatasetLatestParseQualityReports(ctx, tenant.ID, dataset.ID, 1, 20)
 	if err != nil || total != 1 || len(reports) != 1 {
 		t.Fatalf("dataset reports: %v total=%d items=%+v", err, total, reports)

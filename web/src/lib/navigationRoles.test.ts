@@ -86,7 +86,7 @@ describe("navigation views", () => {
       "conversation-center", "memories", "notifications",
     ]);
     expect(groups.find((group) => group.key === "gateway")?.resources).toEqual([
-      "model-providers", "api-keys", "usage",
+      "model-providers", "sensitivity-routing", "api-keys", "usage",
     ]);
     expect(groups.find((group) => group.key === "lifecycle")?.resources).toContain("conversation-ops");
     expect(groups.find((group) => group.key === "system")?.resources).toEqual(["system"]);

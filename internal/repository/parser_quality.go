@@ -41,11 +41,18 @@ func (s *store) CreateParseQualityReport(ctx context.Context, report *model.Pars
 	return s.WithContext(ctx).Create(report).Error
 }
 
+// parseQualityReportOrder orders reports newest-first with attempt_no as the
+// semantic tie-break: report CreatedAt is assigned when the row is written,
+// and a single document's report rows can share the same timestamp. Comparing
+// the random hex primary key in that case picks an arbitrary attempt, so fall
+// back to the attempt sequence before the id.
+const parseQualityReportOrder = "rgx_parse_quality_report.created_at DESC, COALESCE((SELECT a.attempt_no FROM rgx_parse_attempt AS a WHERE a.id = rgx_parse_quality_report.attempt_id), 0) DESC, rgx_parse_quality_report.id DESC"
+
 func (s *store) GetLatestParseQualityReport(ctx context.Context, tenantID, documentID string) (*model.ParseQualityReport, error) {
 	var report model.ParseQualityReport
 	err := s.WithContext(ctx).
 		Where("tenant_id = ? AND document_id = ?", tenantID, documentID).
-		Order("created_at DESC").
+		Order(parseQualityReportOrder).
 		First(&report).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -57,7 +64,7 @@ func (s *store) GetLatestParseQualityReport(ctx context.Context, tenantID, docum
 }
 
 func (s *store) ListParseQualityReports(ctx context.Context, tenantID, documentID string, page, pageSize int) ([]model.ParseQualityReport, int64, error) {
-	return listTenantPage(ctx, s.DB, &[]model.ParseQualityReport{}, "tenant_id = ? AND document_id = ?", "created_at DESC", page, pageSize, tenantID, documentID)
+	return listTenantPage(ctx, s.DB, &[]model.ParseQualityReport{}, "tenant_id = ? AND document_id = ?", parseQualityReportOrder, page, pageSize, tenantID, documentID)
 }
 
 func (s *store) ListLatestParseQualityReports(ctx context.Context, tenantID string, documentIDs []string) ([]model.ParseQualityReport, int64, error) {
@@ -66,8 +73,14 @@ func (s *store) ListLatestParseQualityReports(ctx context.Context, tenantID stri
 	}
 	latestCondition := `NOT EXISTS (
 		SELECT 1 FROM rgx_parse_quality_report newer
+		LEFT JOIN rgx_parse_attempt newer_attempt ON newer_attempt.id = newer.attempt_id
+		LEFT JOIN rgx_parse_attempt attempt ON attempt.id = r.attempt_id
 		WHERE newer.tenant_id = r.tenant_id AND newer.document_id = r.document_id
-		AND (newer.created_at > r.created_at OR newer.created_at = r.created_at AND newer.id > r.id)
+		AND (
+			newer.created_at > r.created_at
+			OR (newer.created_at = r.created_at AND COALESCE(newer_attempt.attempt_no, 0) > COALESCE(attempt.attempt_no, 0))
+			OR (newer.created_at = r.created_at AND COALESCE(newer_attempt.attempt_no, 0) = COALESCE(attempt.attempt_no, 0) AND newer.id > r.id)
+		)
 	)`
 	items := make([]model.ParseQualityReport, 0, len(documentIDs))
 	var total int64

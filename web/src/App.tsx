@@ -11,6 +11,7 @@ import { tenants } from "./resources/tenants";
 import { datasets } from "./resources/datasets";
 import { users } from "./resources/users";
 import { modelProviders } from "./resources/model-providers";
+import { sensitivityRouting } from "./resources/sensitivity-routing";
 import { apiKeys } from "./resources/api-keys";
 import { connectors } from "./resources/connectors";
 import { tasks } from "./resources/tasks";
@@ -63,6 +64,7 @@ export default function App() {
             <Resource {...datasets} />
             <Resource {...users} />
             <Resource {...modelProviders} />
+            <Resource {...sensitivityRouting} />
             <Resource {...apiKeys} />
             <Resource {...connectors} />
             <Resource {...tasks} />

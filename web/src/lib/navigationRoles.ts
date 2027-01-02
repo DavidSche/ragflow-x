@@ -141,7 +141,9 @@ const PLATFORM_ADMIN_GROUPS: NavigationGroupProfile[] = [
   group("assistant-apps", "sidebar.group_assistant_apps", ASSISTANT_APP_RESOURCES),
   group("interaction", "sidebar.group_interaction", INTERACTION_RESOURCES),
   group("lifecycle", "sidebar.group_lifecycle", ADMIN_LIFECYCLE_RESOURCES),
-  group("gateway", "sidebar.group_gateway", ["model-providers", "api-keys", "usage"]),
+  group("gateway", "sidebar.group_gateway", [
+    "model-providers", "sensitivity-routing", "api-keys", "usage",
+  ]),
   group("governance", "sidebar.group_governance", [
     "approvals", "approval-policies", "alerts", "alert-deliveries",
   ]),
@@ -158,7 +160,7 @@ const WORKSPACE_ADMIN_GROUPS: NavigationGroupProfile[] = [
   group("interaction", "sidebar.group_interaction", INTERACTION_RESOURCES),
   group("lifecycle", "sidebar.group_lifecycle", ADMIN_LIFECYCLE_RESOURCES),
   group("access-usage", "sidebar.group_access_usage", [
-    "model-providers", "api-keys", "usage",
+    "model-providers", "sensitivity-routing", "api-keys", "usage",
   ]),
   group("governance", "sidebar.group_governance", [
     "approvals", "approval-policies", "alerts", "alert-deliveries",
