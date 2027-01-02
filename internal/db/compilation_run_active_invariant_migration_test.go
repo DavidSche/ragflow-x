@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -32,7 +31,7 @@ func seedCompilationRun(t *testing.T, gdb *gorm.DB, id, tenant, dataset, kind, s
 }
 
 func TestMigrationV147CompilationRunActiveInvariant(t *testing.T) {
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "run-invariant.db")})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedToTestDSN(t, "run-invariant.db", 146)})
 	if err != nil {
 		t.Fatal(err)
 	}

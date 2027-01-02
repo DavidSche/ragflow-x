@@ -5639,17 +5639,22 @@ func migrateTo(db *gorm.DB, target int64, requirePlatformTenant bool) error {
 		return fmt.Errorf("create schema version table: %w", err)
 	}
 
+	var appliedVersions []int64
+	if err := db.Model(&model.SchemaVersion{}).
+		Where("version <= ?", target).
+		Pluck("version", &appliedVersions).Error; err != nil {
+		return fmt.Errorf("load applied schema versions: %w", err)
+	}
+	applied := make(map[int64]struct{}, len(appliedVersions))
+	for _, version := range appliedVersions {
+		applied[version] = struct{}{}
+	}
+
 	for _, m := range migrations {
 		if m.Version > target {
 			continue
 		}
-		var count int64
-		if err := db.Model(&model.SchemaVersion{}).
-			Where("version = ?", m.Version).
-			Count(&count).Error; err != nil {
-			return err
-		}
-		if count > 0 {
+		if _, ok := applied[m.Version]; ok {
 			continue
 		}
 
@@ -5671,7 +5676,8 @@ func migrateTo(db *gorm.DB, target int64, requirePlatformTenant bool) error {
 		// permission matrix (BuiltinPermissionMatrix) is applied even when the
 		// schema is already at the latest version and no migration callback
 		// fires (idempotent). Keeps the documented “startup reconciliation”
-		// contract true: built-in grants are replaced wholesale each boot.
+		// contract true: built-in grants are converged to the canonical matrix
+		// each boot (stale/duplicate rows deleted, missing grants inserted).
 		if err := seedDefaultRBAC(db); err != nil {
 			return fmt.Errorf("seed default rbac: %w", err)
 		}
@@ -6339,7 +6345,8 @@ func BuiltinPermissionMatrix() []PermissionGrant {
 
 // seedDefaultRBAC installs the built-in roles and reconciles the canonical
 // permission matrix on every run. Built-in role grants are immutable at
-// runtime, so rows are replaced wholesale to keep existing databases in sync.
+// runtime, so stale grants are removed and missing grants inserted to keep
+// existing databases in sync without rewriting already-canonical rows.
 func seedDefaultRBAC(tx *gorm.DB) error {
 	roles := []model.Role{
 		{ID: model.RolePlatformAdmin, Name: "平台管理员", Scope: model.RoleScopePlatform, Description: "平台级全量管理"},
@@ -6389,9 +6396,6 @@ func seedBuiltinGovernanceDictionary(tx *gorm.DB) error {
 	return nil
 }
 
-// reconcileBuiltinPermissions replaces the built-in roles' grants with the
-// canonical matrix. Because built-in roles are immutable, any stale or
-// coarse wildcard grants from earlier schema versions are dropped.
 // PermissionCatalog aggregates the built-in permission matrix into the set of
 // (resource, action) pairs a role may be granted. It drives the role permission
 // management UI so it always stays in sync with the built-in grants.
@@ -6604,23 +6608,67 @@ func pruneInvalidRoleParents(tx *gorm.DB) error {
 	return nil
 }
 
+// reconcileBuiltinPermissions converges the built-in roles' grants to the
+// canonical matrix. It only deletes rows that are absent from the matrix (or
+// duplicated / non-allow) and only inserts rows that are missing. On an
+// already-converged database this is a read-only no-op; the previous
+// delete-and-reinsert implementation rewrote every grant on each call, which
+// made startup reconciliation and migration replay prohibitively slow under
+// the race detector.
 func reconcileBuiltinPermissions(tx *gorm.DB) error {
-	if err := tx.Where("role_id IN ?", builtinRoleIDs).Delete(&model.Permission{}).Error; err != nil {
-		return err
+	type grant struct {
+		role, action, resource string
 	}
-	seen := map[string]bool{}
+
+	canonical := make(map[grant]struct{})
+	ordered := make([]grant, 0, len(BuiltinPermissionMatrix()))
 	for _, p := range BuiltinPermissionMatrix() {
-		key := p.Role + "|" + p.Action + "|" + p.Resource
-		if seen[key] {
+		g := grant{role: p.Role, action: p.Action, resource: p.Resource}
+		if _, ok := canonical[g]; ok {
 			continue
 		}
-		seen[key] = true
-		perm := model.Permission{ID: id.New(), RoleID: p.Role, Action: p.Action, Resource: p.Resource, Effect: model.PermissionEffectAllow}
-		if err := tx.Create(&perm).Error; err != nil {
+		canonical[g] = struct{}{}
+		ordered = append(ordered, g)
+	}
+
+	var existing []model.Permission
+	if err := tx.Where("role_id IN ?", builtinRoleIDs).Find(&existing).Error; err != nil {
+		return err
+	}
+	kept := make(map[grant]bool, len(canonical))
+	staleIDs := make([]string, 0)
+	for _, row := range existing {
+		key := grant{role: row.RoleID, action: row.Action, resource: row.Resource}
+		if _, ok := canonical[key]; ok && row.Effect == model.PermissionEffectAllow && !kept[key] {
+			kept[key] = true
+			continue
+		}
+		staleIDs = append(staleIDs, row.ID)
+	}
+	for start := 0; start < len(staleIDs); start += 500 {
+		end := start + 500
+		if end > len(staleIDs) {
+			end = len(staleIDs)
+		}
+		if err := tx.Where("id IN ?", staleIDs[start:end]).Delete(&model.Permission{}).Error; err != nil {
 			return err
 		}
 	}
-	return nil
+
+	missing := make([]model.Permission, 0)
+	for _, g := range ordered {
+		if kept[g] {
+			continue
+		}
+		missing = append(missing, model.Permission{
+			ID: id.New(), RoleID: g.role, Action: g.action, Resource: g.resource,
+			Effect: model.PermissionEffectAllow,
+		})
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return tx.CreateInBatches(&missing, 200).Error
 }
 
 // seedTeamAdminOwners grants the team_admin role to every user who owns at

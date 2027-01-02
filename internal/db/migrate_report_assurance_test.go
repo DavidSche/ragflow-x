@@ -17,7 +17,6 @@ package db
 //  5. running 183 twice is a no-op (idempotent `AutoMigrate`).
 
 import (
-	"path/filepath"
 	"testing"
 
 	"gorm.io/gorm"
@@ -28,7 +27,11 @@ import (
 
 func reportAssuranceMigrateFixture(t *testing.T, version int64) *gorm.DB {
 	t.Helper()
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "report-assurance.db")})
+	dsn := migratedTestDSN(t, "report-assurance.db")
+	if version != 0 {
+		dsn = migratedToTestDSN(t, "report-assurance.db", version)
+	}
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: dsn})
 	if err != nil {
 		t.Fatal(err)
 	}

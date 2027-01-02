@@ -7,7 +7,7 @@ import (
 )
 
 func TestMigrationV223DataScopeSchemaAndIdempotency(t *testing.T) {
-	gdb := openFreshSQLite(t, "data-scope-schema.db")
+	gdb := openMigratedSQLite(t, "data-scope-schema.db")
 	if err := Migrate(gdb); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

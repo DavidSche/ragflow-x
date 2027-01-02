@@ -8,7 +8,7 @@ import (
 )
 
 func TestMigrationV235KnowledgeTaskRetrievalEvidence(t *testing.T) {
-	gdb := openFreshSQLite(t, "knowledge-task-retrieval-235.db")
+	gdb := openFreshSQLiteAtVersion(t, "knowledge-task-retrieval-235.db", 234)
 	if err := MigrateTo(gdb, 234); err != nil {
 		t.Fatalf("migrate to 234: %v", err)
 	}

@@ -10,7 +10,7 @@ import (
 )
 
 func TestMigrationV227AuthorizationProjectionValiditySQLite(t *testing.T) {
-	gdb := openFreshSQLite(t, "authz-projection-v227.db")
+	gdb := openFreshSQLiteAtVersion(t, "authz-projection-v227.db", 226)
 	if err := MigrateTo(gdb, 226); err != nil {
 		t.Fatalf("migrate to 226: %v", err)
 	}

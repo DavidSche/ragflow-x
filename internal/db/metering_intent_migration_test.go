@@ -17,7 +17,7 @@ import (
 //   - the intent table carries a unique request_id, because that uniqueness is
 //     what makes a recovery replay a no-op instead of a second charge.
 func TestMigrationV190AddsMeteringIntentAndState(t *testing.T) {
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: t.TempDir() + "/metering-intent.db"})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedToTestDSN(t, "metering-intent.db", 189)})
 	if err != nil {
 		t.Fatal(err)
 	}

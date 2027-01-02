@@ -8,7 +8,6 @@ package db
 // than guessed at.
 
 import (
-	"path/filepath"
 	"testing"
 
 	"gorm.io/gorm"
@@ -19,7 +18,7 @@ import (
 
 func backfillFixture(t *testing.T) *gorm.DB {
 	t.Helper()
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "backfill.db")})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedToTestDSN(t, "backfill.db", 184)})
 	if err != nil {
 		t.Fatal(err)
 	}

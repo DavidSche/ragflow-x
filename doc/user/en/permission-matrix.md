@@ -335,9 +335,9 @@ Known residue (`E157`, not fixed in v0.6.5): deleting a user does not remove its
 ## Reconciliation and compatibility
 
 Migrations 128 and 129 backfill newer built-in permissions into databases that
-had already reached the latest schema version. Startup reconciliation replaces
-the built-in matrix with current explicit grants and prevents stale wildcard
-permissions from remaining active.
+had already reached the latest schema version. Startup reconciliation converges
+the built-in matrix to the current explicit grants (stale rows removed, missing
+rows inserted) and prevents stale wildcard permissions from remaining active.
 
 As of schema 235 the matrix holds **507 rows across 71 resources with
 zero read-privilege inversions**. `viewer` keeps read-only access to 14 business

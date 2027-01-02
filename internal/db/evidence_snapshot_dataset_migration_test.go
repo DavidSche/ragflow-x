@@ -1,14 +1,13 @@
 package db
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/ragflow-x/ragflow-x/internal/model"
 )
 
 func TestMigrationV127EvidenceSnapshotDatasetProjection(t *testing.T) {
-	gdb := openMigrationTestDB(t, filepath.Join(t.TempDir(), "evidence-dataset-projection.db"))
+	gdb := openMigrationTestDB(t, migratedTestDSN(t, "evidence-dataset-projection.db"))
 	if !gdb.Migrator().HasTable(&model.EvidenceSnapshotDataset{}) {
 		t.Fatal("evidence snapshot dataset projection table missing")
 	}

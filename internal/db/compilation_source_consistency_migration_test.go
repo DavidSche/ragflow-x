@@ -8,7 +8,7 @@ import (
 )
 
 func TestMigrationV139CompilationSourceConsistency(t *testing.T) {
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: t.TempDir() + "/compilation-source-consistency.db"})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedTestDSN(t, "compilation-source-consistency.db")})
 	if err != nil {
 		t.Fatal(err)
 	}

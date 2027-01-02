@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -21,7 +20,7 @@ import (
 //   - `team_admin` does not get the grant: it manages the datasets it runs, not
 //     the promise every dataset in the workspace inherits.
 func TestFreshnessPolicyMigrationCreatesScopedTableAndGrants(t *testing.T) {
-	gdb, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "freshness-policy.db")), &gorm.Config{})
+	gdb, err := gorm.Open(sqlite.Open(migratedTestDSN(t, "freshness-policy.db")), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}

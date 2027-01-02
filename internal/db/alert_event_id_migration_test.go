@@ -14,7 +14,7 @@ import (
 // ON CONFLICT (id) DO NOTHING. Migration 189 gives the surviving row an ID so
 // the existing buttons start working again.
 func TestMigrationV189RepairsAlertEventIDs(t *testing.T) {
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: t.TempDir() + "/alert-ids.db"})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedToTestDSN(t, "alert-ids.db", 188)})
 	if err != nil {
 		t.Fatal(err)
 	}

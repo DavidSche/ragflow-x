@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/ragflow-x/ragflow-x/internal/config"
@@ -9,9 +8,11 @@ import (
 )
 
 func TestMigrateToAppliesBoundedPendingMigrations(t *testing.T) {
+	baseline := LatestMigrationVersion() - 1
+	latest := LatestMigrationVersion()
 	gdb, err := Open(config.Database{
 		Driver: "sqlite",
-		DSN:    filepath.Join(t.TempDir(), "bounded-migration.db"),
+		DSN:    migratedToTestDSN(t, "bounded-migration.db", baseline),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -22,8 +23,6 @@ func TestMigrateToAppliesBoundedPendingMigrations(t *testing.T) {
 	}
 	defer func() { _ = sqlDB.Close() }()
 
-	baseline := LatestMigrationVersion() - 1
-	latest := LatestMigrationVersion()
 	if err := MigrateTo(gdb, baseline); err != nil {
 		t.Fatalf("migrate to baseline: %v", err)
 	}

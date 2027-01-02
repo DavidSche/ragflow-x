@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,7 +11,7 @@ import (
 )
 
 func TestBuiltinRBACReconciliationMigrationBackfillsExistingDatabase(t *testing.T) {
-	gdb, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "rbac.db")), &gorm.Config{})
+	gdb, err := gorm.Open(sqlite.Open(migratedToTestDSN(t, "rbac.db", 126)), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
@@ -80,7 +79,7 @@ func TestBuiltinRBACReconciliationMigrationBackfillsExistingDatabase(t *testing.
 // unconditionally at the end of the real startup path (Migrate) so grants
 // added to BuiltinPermissionMatrix() are applied immediately.
 func TestLatestSchemaStartupReconcilesBuiltinRBAC(t *testing.T) {
-	gdb, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "rbac-latest.db")), &gorm.Config{})
+	gdb, err := gorm.Open(sqlite.Open(migratedTestDSN(t, "rbac-latest.db")), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}

@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -12,7 +11,7 @@ import (
 // Milestone 225 follow-up: migration 155 must preserve legacy operator intent
 // when splitting the overloaded status column into enabled + runtime status.
 func TestConnectorActorEnabledMigration(t *testing.T) {
-	gdb, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "connector-actor.db")), &gorm.Config{})
+	gdb, err := gorm.Open(sqlite.Open(migratedToTestDSN(t, "connector-actor.db", 154)), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}

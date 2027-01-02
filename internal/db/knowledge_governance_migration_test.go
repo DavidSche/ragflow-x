@@ -1,12 +1,13 @@
 package db
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"gorm.io/gorm"
+
+	"path/filepath"
 
 	"github.com/ragflow-x/ragflow-x/internal/config"
 	"github.com/ragflow-x/ragflow-x/internal/model"
@@ -26,8 +27,41 @@ func openFreshSQLite(t *testing.T, name string) *gorm.DB {
 	return gdb
 }
 
+// openMigratedSQLite opens a sqlite copy of the full migrated schema. Tests
+// that only assert the latest schema call this instead of replaying all 235
+// migrations from an empty file.
+func openMigratedSQLite(t *testing.T, name string) *gorm.DB {
+	t.Helper()
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedTestDSN(t, name)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	return gdb
+}
+
+// openFreshSQLiteAtVersion opens a sqlite copy already at baseline, for tests
+// that seed legacy rows at that version and then apply the next migration.
+func openFreshSQLiteAtVersion(t *testing.T, name string, version int64) *gorm.DB {
+	t.Helper()
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedToTestDSN(t, name, version)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	return gdb
+}
+
 func TestMigrationV219KnowledgeGovernanceSchema(t *testing.T) {
-	gdb := openFreshSQLite(t, "gov-schema.db")
+	gdb := openMigratedSQLite(t, "gov-schema.db")
 	if err := Migrate(gdb); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -143,7 +177,7 @@ func TestMigrationV219KnowledgeGovernanceSchema(t *testing.T) {
 }
 
 func TestMigrationV219BackfillIdempotentAndPermissions(t *testing.T) {
-	gdb := openFreshSQLite(t, "gov-backfill.db")
+	gdb := openFreshSQLiteAtVersion(t, "gov-backfill.db", 218)
 	if err := MigrateTo(gdb, 218); err != nil {
 		t.Fatalf("migrate to 218: %v", err)
 	}

@@ -22,7 +22,7 @@ func assertDataScopePreActivationWindowV231(t *testing.T, gdb *gorm.DB, dialect 
 }
 
 func TestMigrationV231DataScopePreActivationWindowSQLite(t *testing.T) {
-	gdb := openFreshSQLite(t, "ds-pre-activation-v231.db")
+	gdb := openFreshSQLiteAtVersion(t, "ds-pre-activation-v231.db", 230)
 	if err := MigrateTo(gdb, 230); err != nil {
 		t.Fatalf("migrate to 230: %v", err)
 	}

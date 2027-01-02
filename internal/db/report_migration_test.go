@@ -14,7 +14,7 @@ import (
 // columns are NOT NULL (a row without a clock would be immortal), and the
 // partial unique index on the idempotency key really rejects a replay.
 func TestMigrationV168ReportTablesExist(t *testing.T) {
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: t.TempDir() + "/report-v168.db"})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedTestDSN(t, "report-v168.db")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestMigrationV168ReportTablesExist(t *testing.T) {
 // then failed its audit insert (SQLSTATE 42703) and answered 500 — the audit
 // table is immutable, so "serve the bytes anyway" was not an option.
 func TestMigrationV174AddsTheReportRevisionColumnToAnExistingAuditTable(t *testing.T) {
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: t.TempDir() + "/report-v174.db"})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedToTestDSN(t, "report-v174.db", 173)})
 	if err != nil {
 		t.Fatal(err)
 	}

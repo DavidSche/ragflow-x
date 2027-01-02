@@ -23,7 +23,7 @@ import (
 //   - `viewer` does not. A read-only role must not silently acquire the ability
 //     to write a new thread; that is exactly the boundary §4 E155 claims.
 func TestMigrationV191GrantsChatSessionCreate(t *testing.T) {
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: t.TempDir() + "/chat-session-create.db"})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedToTestDSN(t, "chat-session-create.db", 190)})
 	if err != nil {
 		t.Fatal(err)
 	}

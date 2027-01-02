@@ -8,7 +8,6 @@ package db
 // guard, so it is asserted against a real schema here.
 
 import (
-	"path/filepath"
 	"testing"
 
 	"gorm.io/gorm"
@@ -19,7 +18,7 @@ import (
 
 func chatCitationAuditFixture(t *testing.T) *gorm.DB {
 	t.Helper()
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "citation-audit.db")})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedTestDSN(t, "citation-audit.db")})
 	if err != nil {
 		t.Fatal(err)
 	}

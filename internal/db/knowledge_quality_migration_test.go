@@ -9,7 +9,7 @@ import (
 )
 
 func TestMigrationV221KnowledgeQualitySchema(t *testing.T) {
-	gdb := openFreshSQLite(t, "knowledge-quality-schema.db")
+	gdb := openMigratedSQLite(t, "knowledge-quality-schema.db")
 	if err := Migrate(gdb); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

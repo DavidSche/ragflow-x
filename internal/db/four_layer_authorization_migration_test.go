@@ -10,7 +10,7 @@ import (
 )
 
 func TestMigrationV122FourLayerAuthorizationScopes(t *testing.T) {
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "four-layer.db")})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedTestDSN(t, "four-layer.db")})
 	if err != nil {
 		t.Fatal(err)
 	}

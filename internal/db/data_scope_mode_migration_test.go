@@ -10,7 +10,7 @@ import (
 )
 
 func TestMigrationV229DataScopeRuntimeModeSQLite(t *testing.T) {
-	gdb := openFreshSQLite(t, "ds-mode-v229.db")
+	gdb := openFreshSQLiteAtVersion(t, "ds-mode-v229.db", 228)
 	if err := MigrateTo(gdb, 228); err != nil {
 		t.Fatalf("migrate to 228: %v", err)
 	}

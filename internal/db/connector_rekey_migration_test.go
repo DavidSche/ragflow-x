@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -19,7 +18,7 @@ import (
 //     run to retire every document under the old keys, which is the one action
 //     that needs a human.
 func TestConnectorRekeyMigrationAddsApprovalOnly(t *testing.T) {
-	gdb, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "connector-rekey.db")), &gorm.Config{})
+	gdb, err := gorm.Open(sqlite.Open(migratedToTestDSN(t, "connector-rekey.db", 210)), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}

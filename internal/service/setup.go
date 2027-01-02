@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
-	"github.com/ragflow-x/ragflow-x/internal/pkg/password"
 	"github.com/ragflow-x/ragflow-x/internal/provider/ragflow"
 )
 
@@ -100,7 +99,7 @@ func (s *Service) ResetUserPassword(ctx context.Context, username, plain string)
 	if u == nil {
 		return httperr.BadRequest(40004, "account does not exist")
 	}
-	hash, err := password.Hash(plain)
+	hash, err := hashPassword(plain)
 	if err != nil {
 		return err
 	}

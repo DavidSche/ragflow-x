@@ -8,7 +8,7 @@ import (
 )
 
 func TestMigrationV222QualityOpsPhase2Schema(t *testing.T) {
-	gdb := openFreshSQLite(t, "quality-ops-phase2-schema.db")
+	gdb := openMigratedSQLite(t, "quality-ops-phase2-schema.db")
 	if err := Migrate(gdb); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

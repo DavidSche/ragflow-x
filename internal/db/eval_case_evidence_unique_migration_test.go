@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -29,7 +28,7 @@ func openMigrationTestDB(t *testing.T, dsn string) *gorm.DB {
 }
 
 func TestMigrationV126EvalCaseEvidenceHasOneCurrentSet(t *testing.T) {
-	gdb := openMigrationTestDB(t, filepath.Join(t.TempDir(), "evidence-current.db"))
+	gdb := openMigrationTestDB(t, migratedTestDSN(t, "evidence-current.db"))
 	if !gdb.Migrator().HasTable(&model.EvalCaseEvidence{}) {
 		t.Fatal("eval case evidence table missing")
 	}

@@ -8,7 +8,6 @@ package db
 // which is what makes a replayed daily job unable to double-count one day's findings.
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -20,7 +19,7 @@ import (
 
 func gatewayBillingFixture(t *testing.T) *gorm.DB {
 	t.Helper()
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "gw-billing-migrate.db")})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedTestDSN(t, "gw-billing-migrate.db")})
 	if err != nil {
 		t.Fatal(err)
 	}

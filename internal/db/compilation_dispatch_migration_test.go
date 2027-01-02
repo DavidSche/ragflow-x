@@ -8,7 +8,7 @@ import (
 )
 
 func TestMigrationV136CompilationDispatchStateContract(t *testing.T) {
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: t.TempDir() + "/compilation-dispatch.db"})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedTestDSN(t, "compilation-dispatch.db")})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,7 @@ import (
 )
 
 func TestMigrationV140CompilationUnknownRecoveryGovernance(t *testing.T) {
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: t.TempDir() + "/compilation-recovery.db"})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedTestDSN(t, "compilation-recovery.db")})
 	if err != nil {
 		t.Fatal(err)
 	}

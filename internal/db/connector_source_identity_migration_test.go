@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -104,7 +103,7 @@ func TestConnectorSourceIdentityMigrationDedupesLegacyDuplicates(t *testing.T) {
 
 func openConnectorIdentityDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	gdb, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "connector-identity.db")), &gorm.Config{})
+	gdb, err := gorm.Open(sqlite.Open(migratedToTestDSN(t, "connector-identity.db", 155)), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}

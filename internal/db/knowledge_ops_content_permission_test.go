@@ -7,7 +7,7 @@ import (
 )
 
 func TestMigrationV226KnowledgeOpsContentPermission(t *testing.T) {
-	gdb := openFreshSQLite(t, "knowledge-ops-content-permission.db")
+	gdb := openMigratedSQLite(t, "knowledge-ops-content-permission.db")
 	if err := Migrate(gdb); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

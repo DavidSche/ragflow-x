@@ -215,7 +215,7 @@ func (s *Service) BootstrapAdmin(ctx context.Context, username, pass string) err
 		return nil
 	}
 
-	hash, err := password.Hash(pass)
+	hash, err := hashPassword(pass)
 	if err != nil {
 		return err
 	}

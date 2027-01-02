@@ -11,7 +11,7 @@ import (
 )
 
 func TestMigrationV220KnowledgeLifecycleSchema(t *testing.T) {
-	gdb := openFreshSQLite(t, "lifecycle-schema.db")
+	gdb := openMigratedSQLite(t, "lifecycle-schema.db")
 	if err := Migrate(gdb); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

@@ -15,7 +15,7 @@ import (
 
 func newRoleOwnershipDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: t.TempDir() + "/role-ownership.db"})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedTestDSN(t, "role-ownership.db")})
 	if err != nil {
 		t.Fatal(err)
 	}

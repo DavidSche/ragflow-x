@@ -10,7 +10,6 @@ import (
 	"github.com/ragflow-x/ragflow-x/internal/model"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/httperr"
 	"github.com/ragflow-x/ragflow-x/internal/pkg/id"
-	"github.com/ragflow-x/ragflow-x/internal/pkg/password"
 	"github.com/ragflow-x/ragflow-x/internal/repository"
 )
 
@@ -137,7 +136,7 @@ func (s *Service) CreateUserAs(ctx context.Context, actorID, tenantID, actorRole
 			return nil, httperr.BadRequest(40026, "email already exists")
 		}
 	}
-	hash, err := password.Hash(req.Password)
+	hash, err := hashPassword(req.Password)
 	if err != nil {
 		return nil, err
 	}
@@ -397,7 +396,7 @@ func (s *Service) UpdateUserProfileAs(ctx context.Context, actorID, actorTenantI
 		if len(newPassword) < 8 {
 			return httperr.BadRequest(40024, "password must be at least 8 characters")
 		}
-		hash, herr := password.Hash(newPassword)
+		hash, herr := hashPassword(newPassword)
 		if herr != nil {
 			return herr
 		}

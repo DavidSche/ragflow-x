@@ -8,7 +8,7 @@ import (
 )
 
 func TestMigrationV141CompilationArtifactContentHash(t *testing.T) {
-	gdb, err := Open(config.Database{Driver: "sqlite", DSN: t.TempDir() + "/artifact-content-hash.db"})
+	gdb, err := Open(config.Database{Driver: "sqlite", DSN: migratedToTestDSN(t, "artifact-content-hash.db", 136)})
 	if err != nil {
 		t.Fatal(err)
 	}

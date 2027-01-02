@@ -7,7 +7,7 @@ import (
 )
 
 func TestMigrationV232AttributionSourceSQLite(t *testing.T) {
-	gdb := openFreshSQLite(t, "attribution-source-v232.db")
+	gdb := openFreshSQLiteAtVersion(t, "attribution-source-v232.db", 231)
 	if err := MigrateTo(gdb, 231); err != nil {
 		t.Fatalf("migrate to 231: %v", err)
 	}

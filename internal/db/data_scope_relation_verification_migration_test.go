@@ -10,7 +10,7 @@ import (
 )
 
 func TestMigrationV228DataScopeRelationVerificationSQLite(t *testing.T) {
-	gdb := openFreshSQLite(t, "ds-relation-v228.db")
+	gdb := openFreshSQLiteAtVersion(t, "ds-relation-v228.db", 227)
 	if err := MigrateTo(gdb, 227); err != nil {
 		t.Fatalf("migrate to 227: %v", err)
 	}

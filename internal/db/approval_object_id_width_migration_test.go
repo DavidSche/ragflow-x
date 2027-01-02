@@ -30,7 +30,7 @@ func approvalObjectIDWidth230(t *testing.T, gdb *gorm.DB, dialect string) int64 
 }
 
 func TestMigrationV230ApprovalObjectIDWidthSQLite(t *testing.T) {
-	gdb := openFreshSQLite(t, "approval-object-id-v230.db")
+	gdb := openMigratedSQLite(t, "approval-object-id-v230.db")
 	if err := Migrate(gdb); err != nil {
 		t.Fatalf("migrate v230: %v", err)
 	}
