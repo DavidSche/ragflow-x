@@ -8,6 +8,5 @@ export const agents: ResourceProps = {
   list: AgentList,
   show: AgentShow,
   recordRepresentation: (record: { title?: string }): string => record.title ?? "",
-  options: { label: "智能体" },
   icon: Bot,
 };

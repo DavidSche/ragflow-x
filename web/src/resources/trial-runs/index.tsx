@@ -8,7 +8,6 @@ export const trialRuns: ResourceProps = {
   list: TrialRunList,
   show: TrialRunShow,
   recordRepresentation: (record: { id: string }) => record.id,
-  options: { label: "scenarioTemplates.trial.resourceLabel" },
   icon: FlaskConical,
 };
 

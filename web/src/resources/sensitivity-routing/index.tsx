@@ -21,6 +21,5 @@ export function SensitivityRoutingPage() {
 export const sensitivityRouting: ResourceProps = {
   name: "sensitivity-routing",
   list: SensitivityRoutingPage,
-  options: { label: "sensitivityRouting.title" },
   icon: ShieldCheck,
 };

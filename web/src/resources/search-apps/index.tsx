@@ -8,6 +8,5 @@ export const searchApps: ResourceProps = {
 	list: SearchAppList,
 	show: SearchAppShow,
 	recordRepresentation: (record: { name?: string }): string => record.name ?? "",
-  options: { label: "检索应用" },
   icon: Search,
 };

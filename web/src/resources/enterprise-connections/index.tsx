@@ -7,6 +7,5 @@ export const enterpriseConnections: ResourceProps = {
   list: EnterpriseConnectionList,
   recordRepresentation: (record: { display_name?: string; provider_name?: string }): string =>
     record.display_name || record.provider_name || "",
-  options: { label: "企业连接" },
   icon: Network,
 };

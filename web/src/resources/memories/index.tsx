@@ -8,6 +8,5 @@ export const memories: ResourceProps = {
   list: MemoryList,
   show: MemoryShow,
   recordRepresentation: (record: { name?: string }): string => record.name ?? "",
-  options: { label: "记忆管理" },
   icon: Brain,
 };

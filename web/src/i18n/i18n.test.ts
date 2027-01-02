@@ -446,3 +446,60 @@ describe("agents i18n", () => {
     }
   });
 });
+
+describe("registered resource labels", () => {
+  // App.tsx registers these resources; `useGetResourceLabel` reads
+  // `resources.<name>.name` first. A missing entry falls back to a hardcoded
+  // options.label or humanized resource name, which printed Chinese in the
+  // English build.
+  const REGISTERED_RESOURCES = [
+    "agents",
+    "alerts",
+    "api-keys",
+    "approvals",
+    "asset-governance",
+    "assistant-releases",
+    "audit",
+    "branding",
+    "chats",
+    "connectors",
+    "conversation-center",
+    "conversation-ops",
+    "datasets",
+    "enterprise-connections",
+    "knowledge-freshness",
+    "knowledge-ops",
+    "knowledge-tags",
+    "logical-documents",
+    "memories",
+    "model-providers",
+    "notifications",
+    "projects",
+    "release-governance",
+    "report-center",
+    "roles",
+    "scenario-templates",
+    "search-apps",
+    "sensitivity-routing",
+    "system",
+    "tasks",
+    "teams",
+    "tenants",
+    "trial-runs",
+    "usage",
+    "users",
+  ] as const;
+
+  it("defines a non-empty label for every registered resource in both locales", () => {
+    for (const name of REGISTERED_RESOURCES) {
+      const zhLabel = (zh.resources as Record<string, { name?: string }>)[name]?.name;
+      const enLabel = (en.resources as Record<string, { name?: string }>)[name]?.name;
+      expect(typeof zhLabel, `${name} (zh)`).toBe("string");
+      expect(zhLabel?.trim().length, `${name} (zh)`).toBeGreaterThan(0);
+      expect(typeof enLabel, `${name} (en)`).toBe("string");
+      expect(enLabel?.trim().length, `${name} (en)`).toBeGreaterThan(0);
+      expect(zhLabel, `${name} (zh)`).toMatch(CJK);
+      expect(enLabel, `${name} (en)`).not.toMatch(CJK);
+    }
+  });
+});

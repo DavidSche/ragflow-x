@@ -16,6 +16,5 @@ export const logicalDocuments: ResourceProps = {
   list: LogicalDocumentList,
   show: LogicalDocumentStatusShow,
   recordRepresentation: (record) => record?.name ?? record?.id,
-  options: { label: "逻辑文档" },
   icon: FileClock,
 };

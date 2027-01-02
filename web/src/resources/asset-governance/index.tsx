@@ -1007,7 +1007,5 @@ export const AssetGovernanceBoard = () => {
 export const assetGovernance: ResourceProps = {
   name: "asset-governance",
   list: AssetGovernanceBoard,
-  recordRepresentation: () => "资产治理",
-  options: { label: "资产治理" },
   icon: Boxes,
 };

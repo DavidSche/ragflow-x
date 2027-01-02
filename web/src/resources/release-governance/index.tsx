@@ -1909,7 +1909,5 @@ function RuntimePinEvidenceDetails({ item }: { item: RuntimePinEvidence }) {
 export const releaseGovernance: ResourceProps = {
   name: "release-governance",
   list: ReleaseGovernanceBoard,
-  recordRepresentation: () => "Release Governance",
-  options: { label: "Release Governance" },
   icon: GitBranch,
 };

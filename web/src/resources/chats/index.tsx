@@ -8,6 +8,5 @@ export const chats: ResourceProps = {
   list: ChatList,
   show: ChatShow,
   recordRepresentation: (record: { name?: string }): string => record.name ?? "",
-  options: { label: "Chat 管理" },
   icon: MessageSquare,
 };

@@ -545,7 +545,5 @@ export function AssistantReleaseBoard() {
 export const assistantReleases: ResourceProps = {
   name: "assistant-releases",
   list: AssistantReleaseBoard,
-  recordRepresentation: () => "Assistant Releases",
-  options: { label: "Assistant Releases" },
   icon: GitBranch,
 };
